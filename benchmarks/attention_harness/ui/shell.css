@@ -1187,3 +1187,4 @@ html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-
 .c2-scene{height:24px;padding:0 9px;border:1px solid var(--sh-line);border-radius:999px;background:var(--sh-card);color:var(--sh-ink);font:500 11.5px/1 "DM Sans",system-ui,sans-serif;cursor:pointer}
 .c2-scene[data-tone="fail"]{color:var(--sh-badink)}
 .c2-scene:hover{border-color:var(--sh-ink)}
+.c2-sys.c2-rule{text-align:left;background:var(--sh-warnbg);color:var(--sh-warnink);border-radius:12px;padding:8px 12px;margin:0 0 8px}

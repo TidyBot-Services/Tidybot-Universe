@@ -326,6 +326,11 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
             forced_fallback=clean(soft(public,'events/forced-fallback.json')),
             ask_required=[r for r in records if r.get('error')=='ask_required'])
     from .dev_agent_ui_projection import compat, error_groups, scenes_of
+    if selection.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2':
+        try:
+            frozen=json.loads(Path(experiment['manifest']['uri']).read_bytes()).get('cross_seed') if experiment.get('manifest') else None
+        except (OSError,ValueError,KeyError,TypeError):frozen=None
+        result['agent']['cross_seed']=dict(extra=frozen['extra'],required=frozen.get('required',frozen['extra']+1)) if isinstance(frozen,dict) and 'extra' in frozen else None
     if selection.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2':result['agent']['scenes']=clean(scenes_of(cell))
     result['agent']['failure_errors'], result['agent']['details'] = error_groups(errors, records)
     from .dev_agent_ledger import attention_summary

@@ -87,7 +87,9 @@
   function feed(m, opts) {
     const ids = opts.attemptIds || new Map(), recs = opts.tryRecordings || new Map();
     const claimed = new Set(), helpNo = new Map(m.helps.map((h, i) => [h, i + 1]));
-    let html = '';
+    // 11-20 (user): a run that checks other scenes says how it is accepted, once, at the top of the conversation.
+    const rule = opts.crossSeed ? `<div class="c2-sys c2-rule" data-c2-rule>How a run is accepted: once an attempt succeeds on its own scene, the same code is run on ${esc(opts.crossSeed.extra)} other scenes. ${opts.crossSeed.required >= opts.crossSeed.extra + 1 ? `All ${esc(opts.crossSeed.extra + 1)} scenes must pass.` : `${esc(opts.crossSeed.required)} of ${esc(opts.crossSeed.extra + 1)} scenes must pass.`}</div>` : '';
+    let html = rule;
     const helpsAfterTry = (tries) => {
       // A help asked right after one of these tries sits after that stretch.
       return m.helps.filter(h => !claimed.has(h) && tries.some(t => tryId(t.number) === h.executionId));
@@ -127,7 +129,7 @@
       html += `<div class="c2-msg" data-feed-wait><div class="c2-av">R</div><div class="c2-card ask live"><div class="c2-meta"><b>The robot asks you now</b>${m.wait.demo ? ' · <b class="c2-sample">SAMPLE, not a real request</b>' : ''}</div>${long(m.wait.question || '')}<div class="c2-count" data-c2-deadline="${esc(m.wait.deadline_at)}"></div></div></div>`;
     }
     if (st.ended) html += `<div class="c2-sys">${st.kind === 'solved' ? `Solved on Attempt ${m.solvedAttempt ? m.solvedAttempt.n : ''}.` : st.kind === 'stopped' ? 'You stopped this run.' : /^Solved/.test(st.label||'') ? `The run counts as solved from its first success on its own scene (${st.label.replace('Solved · ','')}). It ended with ${m.used} of ${m.limit} attempts used.` : `The run ended without solving the task (${m.used} of ${m.limit} attempts used).`} The conversation stays here.</div>`;
-    return html || '<div class="c2-sys">Nothing has happened yet.</div>';
+    return (html && html !== rule) ? html : rule + '<div class="c2-sys">Nothing has happened yet.</div>';
   }
 
   // Composer shown when the robot is not asking: says why it is off.
