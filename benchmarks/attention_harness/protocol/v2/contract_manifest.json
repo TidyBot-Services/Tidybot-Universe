@@ -5,7 +5,7 @@
   "benchmarks/attention_harness/protocol/v2/perception.json": "3f27b8612f56f887d1d9a7eec57c12ba1572fce3b832644ff58962535b3c656d",
   "tidybot_sdk/perception.py": "6f5ea3d2ed9e38a17158cc2dc64a2cc4597381a76879151b482f2bd0ea6ed184",
   "tidybot_sdk/yolo.py": "9812994eb2901d220b8acd43134251d49662f30ccb8931f14925bb8d281ddbdb",
-  "openarm365_dev_v2/oracle_perception.py": "b895a89ae84425c112718cb3bb355d0a04754d66548f66f73317be7048ace226"
+  "openarm365_dev_v2/oracle_perception.py": "6dc8ccfdd7df1a6d8119a0a99b899799f91561a53e7b9662658651398c427fd1"
  },
  "v1_freeze_digest_sha256": "e6fc381706cbaa158b58541000b29f0db6f0e0ee51693467a9be52aef62bdb91",
  "task_policy_frozen": false,

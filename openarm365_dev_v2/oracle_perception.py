@@ -10,6 +10,7 @@ import re
 import time
 from pathlib import Path
 from types import MappingProxyType
+from typing import NamedTuple
 
 import numpy as np
 
@@ -44,7 +45,11 @@ SYNONYMS = tuple(frozenset(normalize(w) for w in group) for group in
 
 def matches(prompt, class_name):
     name = normalize(class_name)
+    # Frozen, directional synonym rule: a generic fixture button query also
+    # selects its qualified buttons; a start query never selects a stop button.
     return any(term == name or any(term in group and name in group for group in SYNONYMS)
+               or (term.endswith(' button') and name.startswith(term[:-6])
+                   and name.endswith(' button'))
                for term in (normalize(p) for p in prompt.split(',')) if term)
 
 
@@ -88,6 +93,13 @@ def _fixture_class(fixture):
     return next((types[c.__name__] for c in type(fixture).__mro__ if c.__name__ in types), None)
 
 
+class _Target(NamedTuple):
+    label: str
+    geoms: list
+    centre: np.ndarray
+    collision_only: bool = False
+
+
 class OraclePerception:
     source = 'vision'
     provider = 'oracle'
@@ -107,7 +119,7 @@ class OraclePerception:
             if not isinstance(label, str) or not label.strip() or ROLE.fullmatch(normalize(label)): continue
             label = label.strip()
             geoms = [g for g in range(m.ngeom) if _descendant(m, int(m.geom_bodyid[g]), int(bid))]
-            targets.append((label, geoms, _data(d, 'body_xpos')[bid].copy()))
+            targets.append(_Target(label, geoms, _data(d, 'body_xpos')[bid].copy()))
         if not fixtures: return targets
         fixtures = {}
         for value in [*getattr(self.env, 'fixtures', {}).values(), *vars(self.env).values(),
@@ -127,14 +139,23 @@ class OraclePerception:
                 suffix = name.removeprefix(f.name + '_')
                 part = next((p for p in ('handle', 'button', 'knob', 'spout', 'door') if p in suffix), None)
                 if part:
+                    if part == 'button':
+                        qualifier = next((p for p in ('start', 'stop') if p in suffix.split('_')), None)
+                        if qualifier: part = qualifier + ' button'
                     # Multiple render/collision geoms of one part form one mask.
                     key = (part, bid, re.sub(r'(?:_g?\d+|_main|_visual|_collision)+$', '', suffix))
                 else: key = ('fixture', root, '')
                 groups.setdefault(key, []).append(gid)
             for (part, bid, _), geoms in sorted(groups.items()):
+                collision_only = False
+                if part != 'fixture':
+                    visual = [gid for gid in geoms if m.geom_group[gid] == 1]
+                    collision_only = not visual
+                    if visual: geoms = visual
                 centre = (_data(d, 'body_xpos')[root] if part == 'fixture'
                           else np.mean(d.geom_xpos[geoms], axis=0))
-                targets.append((label if part == 'fixture' else label + ' ' + part, geoms, centre.copy()))
+                targets.append(_Target(label if part == 'fixture' else label + ' ' + part,
+                                       geoms, centre.copy(), collision_only))
         return targets
 
     def _render(self, name):
@@ -143,9 +164,25 @@ class OraclePerception:
         # its read_pixels rows are bottom-up just like its RGB frames.
         rgb = sim.render(WIDTH, HEIGHT, camera_name=name, depth=False)
         seg = sim.render(WIDTH, HEIGHT, camera_name=name, depth=False, segmentation=True)
+        return np.asarray(rgb)[::-1].copy(), self._segmentation_ids(seg)
+
+    @staticmethod
+    def _segmentation_ids(seg):
         import mujoco
         ids = np.where(seg[..., 0] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 1], -1)
-        return np.asarray(rgb)[::-1].copy(), ids[::-1].copy()
+        return ids[::-1].copy()
+
+    def _render_part_ids(self, name):
+        """Add collision occluders for part masks only, restoring owner options."""
+        sim = self.env.sim
+        groups = sim._render_context_offscreen.vopt.geomgroup
+        saved = groups.copy()
+        try:
+            groups[0] = 1
+            seg = sim.render(WIDTH, HEIGHT, camera_name=name, depth=False, segmentation=True)
+            return self._segmentation_ids(seg)
+        finally:
+            groups[:] = saved
 
     def _camera(self, camera_id):
         _, name = camera_name(camera_id)
@@ -179,10 +216,14 @@ class OraclePerception:
                 raise ValueError('oracle requires 640x480 RGB and segmentation')
             origin, rotation = self._camera(camera_id)
             intrinsics = self._intrinsics(camera_id)
+            targets = [target for target in self._targets() if matches(text_prompt, target.label)]
+            part_ids = self._render_part_ids(name) if any(t.collision_only for t in targets) else None
+            if part_ids is not None and part_ids.shape != (HEIGHT, WIDTH):
+                raise ValueError('oracle requires 640x480 part segmentation')
             detections = []
-            for label, geoms, centre in self._targets():
-                pixels = np.isin(ids, geoms)
-                if int(pixels.sum()) < MIN_PIXELS or not matches(text_prompt, label): continue
+            for label, geoms, centre, collision_only in targets:
+                pixels = np.isin(part_ids if collision_only else ids, geoms)
+                if int(pixels.sum()) < MIN_PIXELS: continue
                 point = rotation.T @ (centre - origin)
                 if point[2] <= 0: continue
                 y, x = np.where(pixels)
@@ -258,6 +299,6 @@ class OraclePerception:
 
     def snapshot(self):
         """Public overview log: all semantic classes, still visibility-gated."""
-        labels = sorted({label for label, _, _ in self._targets()})
+        labels = sorted({target.label for target in self._targets()})
         self.segment_camera_3d(', '.join(labels), 'overview', mask_format='none')
         return dict(self.last_record)

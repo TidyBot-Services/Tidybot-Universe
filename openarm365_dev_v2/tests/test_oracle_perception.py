@@ -36,16 +36,18 @@ MJCF = '''<mujoco><visual><global offwidth="640" offheight="480"/></visual><worl
 
 class TinySim:
     """Adapter with robosuite's bottom-up RGB and (objtype,objid) segmentation."""
-    def __init__(self):
-        self.model = mujoco.MjModel.from_xml_string(MJCF)
+    def __init__(self, xml=MJCF):
+        self.model = mujoco.MjModel.from_xml_string(xml)
         self.data = mujoco.MjData(self.model)
         mujoco.mj_forward(self.model, self.data)
         self.renderer = mujoco.Renderer(self.model, height=480, width=640)
+        self._render_context_offscreen = NS(vopt=mujoco.MjvOption())
 
     def render(self, width, height, *, camera_name, depth=False, segmentation=False):
         assert (width, height, depth) == (640, 480, False)
         self.renderer.disable_segmentation_rendering()
-        self.renderer.update_scene(self.data, camera=camera_name)
+        self.renderer.update_scene(self.data, camera=camera_name,
+                                   scene_option=self._render_context_offscreen.vopt)
         if segmentation: self.renderer.enable_segmentation_rendering()
         out = self.renderer.render().copy()
         if segmentation: out = out[..., ::-1]
@@ -117,7 +119,7 @@ class OracleTests(unittest.TestCase):
         result = self.backend.segment_camera_3d('sink, sink handle')
         self.assertEqual(set(result.class_names), {'sink', 'sink handle'})
         self.assertFalse(any(k in json.dumps(result.to_dict()) for k in ('joint', 'state', 'fixture_base')))
-        labels = [label for label, _, _ in self.provider._targets(objects=False)]
+        labels = [target.label for target in self.provider._targets(objects=False)]
         self.assertEqual(set(labels), {'sink', 'sink handle'})
 
     def test_pixel_threshold_and_mask_come_from_segmentation(self):
@@ -276,6 +278,144 @@ class OracleTests(unittest.TestCase):
             ModeBoundPerceptionBackend(self.executor, mode='sim_gt', target='real_robot', provider=self.provider)
         bad = ModeBoundPerceptionBackend(self.executor, mode='sim_gt', target='robocasa_sim', provider=self.provider)
         with self.assertRaisesRegex(ValueError, 'source'): bad.segment_camera_3d('apple')
+
+
+COLLISION_PARTS_MJCF = '''<mujoco>
+<visual><global offwidth="640" offheight="480"/></visual>
+<asset><mesh name="shell" vertex="-.4 -.25 -.08  .4 -.25 -.08  .4 .25 -.08  -.4 .25 -.08
+                                    -.4 -.25 .08  .4 -.25 .08  .4 .25 .08  -.4 .25 .08"/></asset>
+<worldbody><light pos="0 0 3"/>
+<camera name="robot0_agentview_left" pos="0 0 2.5" fovy="50"/>
+<body name="microwave">
+  <geom name="microwave_group_g10" type="mesh" mesh="shell" group="1" contype="0" conaffinity="0"/>
+  <geom name="microwave_group_g20" type="box" pos="-.6 .3 0" size=".1 .1 .08" group="0"/>
+  <geom name="microwave_group_start_button" type="box" pos="-.2 0 .14" size=".06 .06 .03" group="0"/>
+  <geom name="microwave_group_stop_button" type="box" pos=".2 0 .14" size=".06 .06 .03" group="0"/>
+  <geom name="microwave_group_door_visual" type="box" pos="0 -.18 .14" size=".12 .02 .02" group="1"/>
+  <geom name="microwave_group_door_collision" type="box" pos="0 -.18 .14" size=".15 .03 .03" group="0"/>
+</body>
+<body name="collision_object" pos=".7 0 .2"><geom type="box" size=".1 .1 .1" group="0"/></body>
+<geom name="occluder" type="box" pos=".2 0 .4" size=".09 .09 .04" group="0"/>
+</worldbody></mujoco>'''
+
+
+class Microwave:
+    name = 'microwave'
+    root_body = 'microwave'
+
+
+class CollisionPartTests(unittest.TestCase):
+    def setUp(self):
+        self.sim = TinySim(COLLISION_PARTS_MJCF)
+        self.addCleanup(self.sim.close)
+        self.groups = self.sim._render_context_offscreen.vopt.geomgroup
+        self.groups[:] = [0, 1, 0, 1, 0, 1]
+        self.saved_groups = self.groups.copy()
+        self.executor = NS(sequence=0, physics_steps=0, held=None)
+        self.env = NS(sim=self.sim, fixtures={'microwave': Microwave()},
+                      obj_body_id={'obj': mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_BODY,
+                                                          'collision_object')},
+                      get_obj_lang=lambda _: 'apple')
+        self.tmp = tempfile.TemporaryDirectory(prefix='oracle-collision-parts-')
+        self.addCleanup(self.tmp.cleanup)
+        self.provider = OraclePerception(self.env, self.executor, self.tmp.name)
+
+    def gid(self, name):
+        return mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_GEOM, name)
+
+    def test_collision_button_uses_second_pass_and_keeps_visual_targets_and_rgb(self):
+        before = state_fingerprint(self.env, self.executor)
+        rgb, visual_ids = self.provider._render(CAMERAS['overview'])
+        part_ids = self.provider._render_part_ids(CAMERAS['overview'])
+        start = self.gid('microwave_group_start_button')
+        self.assertFalse(np.any(visual_ids == start))
+        expected = part_ids == start
+        self.assertGreaterEqual(int(expected.sum()), 40)
+        with patch.object(self.provider, '_record', wraps=self.provider._record) as record:
+            result = self.provider.segment_camera_3d('microwave, microwave button, microwave door, apple')
+        self.assertEqual(set(result.class_names), {'microwave', 'microwave start button', 'microwave door'})
+        np.testing.assert_array_equal(record.call_args.args[0], rgb)
+        button = result.get_by_class('microwave start button')[0]
+        np.testing.assert_array_equal(button.mask, expected.astype(np.float32))
+        self.assertEqual(button.area, float(expected.sum()))
+        y, x = np.where(expected)
+        self.assertEqual(button.bbox, [int(x.min()), int(y.min()), int(x.max())+1, int(y.max())+1])
+        targets = {target.label: target for target in self.provider._targets()}
+        # Objects and whole-fixture geom inventories stay unchanged; their masks
+        # use only the visual pass even when the collision pass sees more geoms.
+        fixture = targets['microwave']
+        self.assertIn(self.gid('microwave_group_g20'), fixture.geoms)
+        expected_fixture = np.isin(visual_ids, fixture.geoms)
+        np.testing.assert_array_equal(result.get_mask_for('microwave'), expected_fixture)
+        self.assertTrue(np.any(part_ids == self.gid('microwave_group_g20')))
+        self.assertFalse(np.array_equal(np.isin(part_ids, fixture.geoms), expected_fixture))
+        door = targets['microwave door']
+        self.assertEqual(door.geoms, [self.gid('microwave_group_door_visual')])
+        self.assertFalse(door.collision_only)
+        np.testing.assert_array_equal(result.get_mask_for('microwave door'), np.isin(visual_ids, door.geoms))
+        self.assertTrue(np.any(np.isin(part_ids, targets['apple'].geoms)))
+        np.testing.assert_array_equal(self.groups, self.saved_groups)
+        self.assertEqual(state_fingerprint(self.env, self.executor), before)
+
+    def test_collision_button_occluded_by_either_group_is_hidden(self):
+        for group in (0, 1):
+            with self.subTest(occluder_group=group):
+                # A separate tiny scene for each occluder group; never edit a
+                # live model or advance physics to test visibility.
+                xml = COLLISION_PARTS_MJCF.replace('size=".09 .09 .04" group="0"',
+                                                   f'size=".09 .09 .04" group="{group}"')
+                sim = TinySim(xml)
+                try:
+                    sim._render_context_offscreen.vopt.geomgroup[:] = self.saved_groups
+                    env = NS(sim=sim, fixtures={'microwave': Microwave()})
+                    provider = OraclePerception(env, self.executor, self.tmp.name)
+                    result = provider.segment_camera_3d('microwave button')
+                    self.assertEqual(result.class_names, ['microwave start button'])
+                finally:
+                    sim.close()
+
+    def test_button_qualifiers_and_generic_frozen_matching(self):
+        for prompt in ('microwave button', 'the microwave buttons', 'unknown, microwave button',
+                       'microwave start button'):
+            self.assertEqual(self.provider.segment_camera(prompt).class_names, ['microwave start button'])
+        for prompt in ('microwave stop button', 'button', 'microwave start', 'oven button', 'micro button'):
+            self.assertEqual(self.provider.segment_camera(prompt).class_names, [])
+        self.assertTrue(matches('microwave button', 'microwave stop button'))
+        self.assertFalse(matches('microwave start button', 'microwave stop button'))
+        self.assertFalse(matches('microwave stop button', 'microwave start button'))
+
+    def test_second_pass_threshold_is_still_40_pixels(self):
+        ids = np.full((480, 640), -1)
+        ids[20:24, 10:20] = self.gid('microwave_group_start_button')
+        with patch.object(self.provider, '_render_part_ids', return_value=ids):
+            result = self.provider.segment_camera_3d('microwave button')
+            self.assertEqual(result.detections[0].area, 40.)
+            np.testing.assert_array_equal(result.detections[0].mask, ids >= 0)
+            ids[20, 10] = -1
+            self.assertEqual(self.provider.segment_camera_3d('microwave button').detections, [])
+
+    def test_render_options_restored_on_second_pass_error(self):
+        render = self.sim.render
+        before = state_fingerprint(self.env, self.executor)
+        def fail_collision_pass(*args, **kwargs):
+            if self.groups[0]:
+                raise ValueError('collision render failed')
+            return render(*args, **kwargs)
+        with patch.object(self.sim, 'render', side_effect=fail_collision_pass):
+            with self.assertRaisesRegex(ValueError, 'collision render failed'):
+                self.provider.segment_camera_3d('microwave button')
+        np.testing.assert_array_equal(self.groups, self.saved_groups)
+        self.assertEqual(state_fingerprint(self.env, self.executor), before)
+
+    def test_second_pass_state_mutation_is_detected(self):
+        render = self.sim.render
+        def mutate_collision_pass(*args, **kwargs):
+            if self.groups[0]: self.executor.sequence += 1
+            return render(*args, **kwargs)
+        with patch.object(self.sim, 'render', side_effect=mutate_collision_pass):
+            with self.assertRaisesRegex(RuntimeError, 'perception_mutated_scene'):
+                self.provider.segment_camera_3d('microwave button')
+        np.testing.assert_array_equal(self.groups, self.saved_groups)
 
 
 if __name__ == '__main__': unittest.main()

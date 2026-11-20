@@ -45,7 +45,7 @@ def observe(env, executor, episode):
 def public_snapshot(env, executor, episode, yolo):
     value = observe(env, executor, episode)
     # Log what an overview camera detects at this moment, not the entire scene.
-    labels = sorted({label for label, _, _ in yolo._provider._targets()})
+    labels = sorted({target.label for target in yolo._provider._targets()})
     yolo.segment_camera_3d(', '.join(labels), 'overview', mask_format='none')
     from .perception_boundary import vision_record
     value['perception'] = vision_record(yolo.last_perception_record)
@@ -59,7 +59,7 @@ def perception_call(yolo, operation, args=(), kwargs=None):
 
 def visible_fixtures(yolo):
     # Compatibility operation for R5; exactly the same visible-part YOLO schema.
-    labels = sorted({label for label, _, _ in yolo._provider._targets(objects=False)})
+    labels = sorted({target.label for target in yolo._provider._targets(objects=False)})
     return perception_call(yolo, 'segment_camera_3d', (', '.join(labels), 'overview'))
 
 

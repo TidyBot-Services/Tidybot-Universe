@@ -200,3 +200,53 @@ MUJOCO_GL=egl PYTHONDONTWRITEBYTECODE=1 \
 No real simulation, RoboCasa kitchen, `daily_dev_v2`, simulation lease or `sim.lock` was started/acquired. Tests used synthetic data and temporary test directories only; no existing experiment/run directory was accessed. Main, `wt-cross-seed`, the cross-seed cache, and services on ports 8769/8878/8920 were untouched. No staging, commit attempt, branch switch, merge or push occurred. Pre-existing untracked phase/task/reference files were left unchanged.
 
 The local SDK structure/default/mask parity gap is resolved. The remaining deferred checks are actual bubblewrap execution on a host permitting its namespaces, and Claude's later real end-to-end run after the live experiment: real kitchen segmentation/fixture coverage, wrist-camera mapping/extrinsics under motion, and the complete recording/Dev/Eval/Memory lifecycle. No real-task success is claimed here.
+
+## Round 3
+
+### Collision-only fixture parts
+
+`openarm365_dev_v2/oracle_perception.py:114` now marks each target with its segmentation source. Objects and whole fixtures retain exactly their previous geom inventories and use the original visual segmentation. For fixture parts (button, knob, handle, door, spout), named group-1 geoms take precedence; if a part has none, its named geoms from any group are used instead.
+
+`oracle_perception.py:175` renders one additional segmentation for matching collision-only parts, from the same camera and current state, with group 0 enabled in the offscreen context's `vopt.geomgroup`. Other group options are preserved, so all rendered geometry participates in occlusion. The entire saved geomgroup array is restored in `finally`, including on render failure. The existing scene-state fingerprint still surrounds the full operation. Only fallback parts obtain visibility, area, bbox and mask from this second pass; their threshold remains **at least 40 pixels**. RGB and the annotated JPEG continue to use the original visual render.
+
+Geom names containing `start` or `stop` button tokens produce `microwave start button` and `microwave stop button`. The deterministic frozen matching logic at `oracle_perception.py:46` adds a directional rule: `<fixture> button` matches qualified `<fixture> <x> button` classes. Specific start/stop prompts remain distinct; articles, plurals and comma-separated prompts retain their existing normalization. No fuzzy matching or model call was added.
+
+The private target records now carry the segmentation-source flag. `openarm365_dev_v2/worker.py:45` and `:60` read their label attribute when building snapshot and fixture queries; public schemas and visibility projection are unchanged. The V2 contract manifest pins the new oracle source SHA-256; all other pinned hashes, the V1 freeze and safety/identity checks remain unchanged.
+
+### Synthetic tests
+
+`openarm365_dev_v2/tests/test_oracle_perception.py:307` adds six tests using only a tiny synthetic MJCF scene: a fixture with a semantically unnamed group-1 visual mesh, named group-0 start/stop buttons, a visual/collision door pair, a collision-only object, and box occluders. The adapter now exposes the same offscreen `vopt` used by robosuite and passes it to MuJoCo's renderer.
+
+- The visible start button's exact area, bbox and float32 mask come from the second segmentation. The whole-fixture mask still equals the original visual segmentation, the collision-only object stays undetected, the door uses only its group-1 geom, and the recorded RGB equals the visual RGB.
+- Either a group-0 or group-1 occluder hides the stop button in the second segmentation.
+- Generic button prompts match both start and stop class names, with exact specific-button matching and rejection of unrelated/partial prompts. Both 2D and 3D entry points are exercised.
+- Exactly 40 second-pass pixels pass; 39 fail.
+- The full geomgroup array is restored after successful calls and a deliberately failed second render.
+- A mutation during the second render still triggers `perception_mutated_scene`.
+
+The existing fixture test only changes its private target-label iteration for the extended target record; its visibility assertions are unchanged. No baseline regression assertion was edited.
+
+```bash
+MUJOCO_GL=egl PYTHONDONTWRITEBYTECODE=1 \
+/home/truares/.cache/tidybot-attention/venv/bin/python -m pytest -q --tb=short -p no:cacheprovider \
+  openarm365_dev_v2/tests/test_oracle_perception.py \
+  openarm365_dev_v2/tests/test_oracle_boundaries.py \
+  openarm365_dev_v2/tests/test_oracle_identity.py
+```
+
+**37 passed, 1 skipped in 3.54 s** (38 collected). The skip is the existing bubblewrap test for the host's `NETLINK_ROUTE` permission restriction. Log: `/tmp/oracle-round3-oracle.log`.
+
+### Regression and final checks
+
+```bash
+MUJOCO_GL=egl PYTHONDONTWRITEBYTECODE=1 \
+/home/truares/.cache/tidybot-attention/venv/bin/python -m pytest -q --tb=short -p no:cacheprovider \
+  $(cat .codex-ref/test_files.txt) \
+  benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py
+```
+
+**223 passed, 8 failed in 143.82 s** (231 collected). Failure node IDs were compared as a set with `.codex-ref/main_baseline_failures.txt`: **exact match; zero new failures, zero missing baseline failures**. These remain the seven `test_v1_public_bytes_and_legacy_decide_golden` variants and `test_memory_query_failure_clears_previous_grant`. No baseline test was weakened, skipped or marked xfail. Log: `/tmp/oracle-round3-regression.log`.
+
+`git diff --check` passed. All **three changed Python files** passed `ast.parse`, and all **four V2 manifest source hashes** match their files. The worktree remains on `attentionbench/oracle-perception-20261120`.
+
+No real simulation, RoboCasa kitchen, `daily_dev_v2`, simulation lease or `sim.lock` was started or acquired. Rendering used only tiny synthetic MJCF unit-test scenes; other tests used offline fixtures and temporary test directories. No existing run directory was accessed, including the optional reference `scene.xml`. Main, `wt-cross-seed`, the cross-seed cache, and ports 8769/8878/8920 were untouched. No staging, commit attempt, branch switch, merge or push occurred. Pre-existing untracked files were left alone. Real-kitchen validation remains for Claude; no live-task success is claimed.
