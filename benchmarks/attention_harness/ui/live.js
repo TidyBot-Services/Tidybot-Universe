@@ -5929,6 +5929,9 @@
       return t&&model.tryX?.has(t.number)?model.tryX.get(t.number):null;
     };
     const maxHumanSeconds=Math.max(1,...model.requests.filter(r=>r.responder==='human'||snapshot.agent&&(r.help.delivered||r.help.charged===true)).map(r=>r.seconds));
+    // 11-21 (user: stems ran through the labels below them): helps that point at the same spot stack their labels;
+    // only the lowest label draws the stem and arrow, so no line crosses another label.
+    const lowestAt=new Map();model.requests.forEach(r=>{const px=snapshot.agent?helpTry(r):null;if(px!=null)lowestAt.set(px,Math.max(lowestAt.get(px)??-Infinity,r.top));});
     const marks=model.requests.map(r=>{
       const x0=r.after<0?(snapshot.agent?(model.startX??model.left-160):x(-1))+6:x(r.after)+R, x1=r.after+1>=model.attempts.length?(model.ended?endX-58:x(model.attempts.length)-14):x(r.after+1)-R;
       const y0=baseline-5, apex=r.top, cx=2*r.x-(x0+x1)/2, cy=2*apex-y0;
@@ -5943,7 +5946,7 @@
       if(px!=null){
         // Label straight above the try (stacked helps keep their heights), a stem down to the dot, and a small arrowhead.
         const tipY=baseline-11,lx=px;
-        const shape=`<path class="op-attn-arc op-attn-pointer" d="M ${lx} ${apex+11} L ${px} ${tipY}"/><path class="op-attn-pointer-head" d="M ${px-4.5} ${tipY-6} L ${px} ${tipY} L ${px+4.5} ${tipY-6}"/>`;
+        const shape=lowestAt.get(px)===r.top?`<path class="op-attn-arc op-attn-pointer" d="M ${lx} ${apex+11} L ${px} ${tipY}"/><path class="op-attn-pointer-head" d="M ${px-4.5} ${tipY-6} L ${px} ${tipY} L ${px+4.5} ${tipY-6}"/>`:'';
         return `<g class="op-attn-help op-attn-help-point ${r.responder==='human'?'person':'automatic'}${r.dashed?' dashed':''}${!r.help.delivered?' op-agent-refused':''}${!attentionFilterMatches(r,filter)?' dim':''}${selected?.id===r.id?' selected':''}" role="button" tabindex="0" data-attn-help="${esc(r.id)}" aria-label="${esc(tip)}"><title>${esc(tip)}</title>${shape}<rect class="op-attn-help-label" x="${lx-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${lx}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text></g>`;
       }
       return `<g class="op-attn-help ${r.responder==='human'?'person':'automatic'}${r.dashed?' dashed':''}${snapshot.agent&&!r.help.delivered?' op-agent-refused':''}${!attentionFilterMatches(r,filter)?' dim':''}${selected?.id===r.id?' selected':''}" role="button" tabindex="0" data-attn-help="${esc(r.id)}" aria-label="${esc(tip)}"><title>${esc(tip)}</title><path class="op-attn-arc" d="M ${x0} ${y0} Q ${cx} ${cy} ${x1} ${y0}"/><rect class="op-attn-help-label" x="${r.x-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${r.x}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text>${snapshot.agent?'':`<rect class="op-attn-cost" x="${r.x-13}" y="${baseline+costBottom-bar}" width="26" height="${bar}" rx="4"/><text class="op-attn-cost-label" x="${r.x}" y="${baseline+costBottom+16}" text-anchor="middle">${esc(cost)}</text>`}</g>`;

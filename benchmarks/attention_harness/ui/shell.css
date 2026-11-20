@@ -1192,11 +1192,13 @@ html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-
 
 /* 11-21 (user): more than 4 tries between attempts = one chip; click lists them */
 .op-try-chip{cursor:pointer}
-.op-try-chip rect{fill:var(--sh-card);stroke:var(--sh-mut);stroke-width:1.4}
-.op-try-chip.red rect{fill:var(--sh-badbg);stroke:var(--sh-acc)}
-.op-try-chip text{font:700 11px "DM Sans",system-ui,sans-serif;fill:var(--sh-ink)}
+.op-try-chip{outline:none}
+.op-try-chip:focus,.op-try-chip:focus-visible{outline:none}
+.op-try-chip rect{fill:var(--sh-card);stroke:color-mix(in srgb,var(--sh-mut) 55%,transparent);stroke-width:1.2;transition:stroke .15s}
+.op-try-chip.red rect{fill:var(--sh-card);stroke:color-mix(in srgb,var(--sh-acc) 45%,transparent)}
+.op-try-chip text{font:600 11px "DM Sans",system-ui,sans-serif;fill:var(--sh-ink)}
 .op-try-chip .op-try-glyph{fill:none;stroke:var(--sh-acc);stroke-width:1.6;stroke-linecap:round}
-.op-try-chip:hover rect,.op-try-chip:focus-visible rect{stroke-width:2.2}
+.op-try-chip:hover rect,.op-try-chip:focus-visible rect{stroke:var(--sh-ink);stroke-width:1.4}
 .op-try-chip.selected rect{stroke:var(--sh-ink);stroke-width:2.4}
 [data-attention-efficiency]{position:relative}
 .op-try-pop{position:fixed;z-index:60;width:300px;max-height:320px;overflow:auto;padding:5px;border:1px solid var(--sh-line);border-radius:12px;background:var(--sh-card);box-shadow:var(--sh-shadow),0 16px 32px -16px #0007;animation:op-try-pop-in .12s ease-out}
