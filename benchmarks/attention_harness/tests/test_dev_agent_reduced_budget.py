@@ -37,7 +37,7 @@ def test_normalize_accepts_lower_values_and_drops_the_official_budget():
 
 
 @pytest.mark.parametrize('value,message', [
-    (dict(versions=11, wall_seconds=21600), 'exceed'), (dict(versions=10, wall_seconds=21601), 'exceed'),
+    (dict(versions=21, wall_seconds=21600), 'exceed'), (dict(versions=10, wall_seconds=43201), 'exceed'),
     (dict(versions=99, wall_seconds=99999), 'exceed'),
     (dict(versions=0, wall_seconds=7200), 'below'), (dict(versions=2, wall_seconds=1199), 'below'),
     (dict(versions=-1, wall_seconds=7200), 'below'),
@@ -73,7 +73,7 @@ def test_create_freezes_a_reduced_budget_and_marks_it(tmp_path, offline_dev_iden
         dev_experiment.create(DevV2Store(tmp_path / 'run.db'), tmp_path / 'runs', dict(SELECTION, agent_limits=dict(versions=3, wall_seconds=7200)))
 
 
-@pytest.mark.parametrize('value', [dict(versions=11, wall_seconds=21600), dict(versions=10, wall_seconds=21601), dict(versions=2, wall_seconds=60)])
+@pytest.mark.parametrize('value', [dict(versions=21, wall_seconds=21600), dict(versions=10, wall_seconds=43201), dict(versions=2, wall_seconds=60)])
 def test_create_refuses_enlarged_or_too_short_budgets(tmp_path, offline_dev_identity, value):
     with pytest.raises(ValueError, match='agent_limits'):
         create(tmp_path, dict(SELECTION, agent_limits=value))
@@ -110,7 +110,7 @@ def test_a_manifest_cannot_hide_or_fake_a_reduced_budget(tmp_path, offline_dev_i
     changes = (lambda m: m.pop('reduced_budget'), lambda m: m.update(reduced_budget=False),
                lambda m: m['agent_budget'].update(formal_versions=10), lambda m: m['agent_budget'].update(eval_runs=10),
                lambda m: m['agent_budget'].update(active_wall_seconds=21600), lambda m: m['schedule'][0].update(through_version=10),
-               lambda m: m.update(agent_limits=dict(versions=11, wall_seconds=7200)), lambda m: m.pop('agent_limits'))
+               lambda m: m.update(agent_limits=dict(versions=21, wall_seconds=7200)), lambda m: m.pop('agent_limits'))
     for change in changes:
         value = copy.deepcopy(manifest)
         change(value)
@@ -146,7 +146,7 @@ def test_ledger_budget_is_frozen_and_enforced(tmp_path):
     with pytest.raises(ValueError, match='immutable_agent_budget'):
         AgentLedger(tmp_path / 'r.db', 'c', help_limit=1, budget=dict(versions=3, wall_seconds=7200))
     AgentLedger(tmp_path / 'r.db', 'c', help_limit=1, budget=REDUCED)  # the same budget reopens
-    for bad in (DEFAULT, dict(versions=11, wall_seconds=7200), dict(versions=2, wall_seconds=30000)):
+    for bad in (DEFAULT, dict(versions=21, wall_seconds=7200), dict(versions=2, wall_seconds=43201)):
         with pytest.raises(ValueError):
             AgentLedger(tmp_path / 'x.db', 'c', budget=bad)
 
@@ -189,7 +189,7 @@ def test_the_request_the_dialog_sends_creates_a_reduced_run(tmp_path, offline_de
     other.mkdir()
     _, plain = create(other, official)
     assert 'reduced_budget' not in plain and plain['agent_budget']['formal_versions'] == 10
-    for bigger in (dict(versions=11, wall_seconds=7200), dict(versions=2, wall_seconds=21601)):
+    for bigger in (dict(versions=21, wall_seconds=7200), dict(versions=2, wall_seconds=43201)):
         with pytest.raises(ValueError, match='agent_limits_exceed_envelope'):
             create(other, dict(selection, request_key='bigger-0123456', agent_limits=bigger), 'big')
 

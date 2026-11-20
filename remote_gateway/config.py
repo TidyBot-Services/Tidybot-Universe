@@ -34,9 +34,9 @@ class Limits:
     logins_global_per_hour: int = 200
 
     def __post_init__(self):
-        # Agent runs accept 1-10 versions and 20 minutes to 6 hours; a limit outside that could never be honoured.
-        if not 1 <= self.versions <= 10 or not 1200 <= self.wall_seconds <= 21600 or self.wall_seconds % 60:
-            raise ValueError('versions must be 1-10 and wall_seconds whole minutes from 1200 to 21600')
+        # Agent runs accept 1-20 versions and 20 minutes to 6 hours (the Remote wall field is nominal); a limit outside that could never be honoured.
+        if not 1 <= self.versions <= 20 or not 1200 <= self.wall_seconds <= 21600 or self.wall_seconds % 60:
+            raise ValueError('versions must be 1-20 and wall_seconds whole minutes from 1200 to 21600')
         if not 30 <= self.human_reply_seconds <= 600:raise ValueError('human_reply_seconds must be 30-600')
         if not 1 <= self.help_requests <= 10 or self.runs_per_day < 1 or self.active_runs < 1:
             raise ValueError('help_requests, runs_per_day and active_runs must be positive')

@@ -6,10 +6,10 @@ FIELDS={'dev_mode','dev_model','dev_reasoning_effort','eval_model','quota_stop_p
 # The Agent envelope. A run may lower versions and run time (cheaper tests); it can never raise them.
 DEFAULT_VERSIONS=10
 DEFAULT_WALL_SECONDS=21600
-# 11-20 test instances only: ATTENTIONBENCH_AGENT_MAX_VERSIONS raises the ceiling a run may ask for (default: the official 10).
-# Unset in every production service, so the envelope there is unchanged.
+# 11-21 (user): a run may ask for up to 20 versions (and 12 hours); a run that asks for nothing still gets the official 10 / 6 h.
+# ATTENTIONBENCH_AGENT_MAX_VERSIONS can change the ceiling on one instance. Executions, probes and the quota cap scale with the versions.
 import os as _os
-MAX_VERSIONS=max(DEFAULT_VERSIONS,int(_os.environ.get('ATTENTIONBENCH_AGENT_MAX_VERSIONS') or DEFAULT_VERSIONS))
+MAX_VERSIONS=max(DEFAULT_VERSIONS,int(_os.environ.get('ATTENTIONBENCH_AGENT_MAX_VERSIONS') or 20))
 MAX_WALL_SECONDS=DEFAULT_WALL_SECONDS*-(-MAX_VERSIONS//DEFAULT_VERSIONS)
 MIN_WALL_SECONDS=1200
 MODELS={'gpt-6.1-sol','gpt-6-astra','gpt-6-sol'}

@@ -136,7 +136,7 @@ def test_the_log_shows_no_identifiers():
 
 
 def test_settings_refuse_what_could_never_be_honoured(tmp_path):
-    for bad in (dict(versions=11), dict(wall_seconds=1199), dict(wall_seconds=3601), dict(help_requests=0)):
+    for bad in (dict(versions=21), dict(wall_seconds=1199), dict(wall_seconds=3601), dict(help_requests=0)):
         with pytest.raises(ValueError):Limits(**bad)
     with pytest.raises(ValueError, match='loopback'):Config(state_dir=tmp_path, upstream='http://127.0.0.1:1', ui_dir=tmp_path, listen_host='0.0.0.0')
 
