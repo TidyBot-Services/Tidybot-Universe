@@ -219,13 +219,30 @@ class AgentLedger:
                 if run['deadline'] is not None: run['deadline']+=elapsed
                 run['sim_wait_seconds']=run.get('sim_wait_seconds',0)+elapsed; run['sim_wait_at']=None; self._put_run(db,run)
 
+    def side_begin(self):
+        """Cross-seed confirmation runs: like an operator pause for the clock and the no-progress timer, but it
+        takes no budget, opens no job and, unlike pause(), still lets the open request settle."""
+        with self.tx() as db:
+            run=self._run(db)
+            if run.get('side_at') is None:
+                run['side_at']=self.clock(); self._put_run(db,run)
+
+    def side_end(self):
+        with self.tx() as db:
+            run=self._run(db)
+            if run.get('side_at') is not None:
+                elapsed=max(0,self.clock()-run['side_at'])
+                if run['deadline'] is not None: run['deadline']+=elapsed
+                run['side_seconds']=run.get('side_seconds',0)+elapsed; run['side_at']=None; self._put_run(db,run)
+
     @staticmethod
     def _active_seconds(run, now):
         """Seconds this run has been active: from its first claim, minus operator pauses and waits for the robot."""
         if run.get('started_at') is None:return 0
         open_pause=max(0,now-run['paused_at']) if run.get('paused_at') is not None else 0
         open_wait=max(0,now-run['sim_wait_at']) if run.get('sim_wait_at') is not None else 0
-        return max(0,now-run['started_at']-run['paused_seconds']-run.get('sim_wait_seconds',0)-open_pause-open_wait)
+        side=run.get('side_seconds',0)+(max(0,now-run['side_at']) if run.get('side_at') is not None else 0)
+        return max(0,now-run['started_at']-run['paused_seconds']-run.get('sim_wait_seconds',0)-open_pause-open_wait-side)
 
     def mark_progress(self):
         """A new execution, version or help request: the no-progress clock starts again."""
@@ -239,7 +256,7 @@ class AgentLedger:
             run=self._run(db); rows=self._jobs(db)
         used={k:sum(r['resources'].get(k,0) for r in rows if r['state'] not in ('reserved','released')) for k in self.limits}
         held={k:sum(r['resources'].get(k,0) for r in rows if r['state']=='reserved') for k in self.limits}
-        now=run['paused_at'] if run['paused_at'] is not None else self.clock()
+        now=run['paused_at'] if run['paused_at'] is not None else run['side_at'] if run.get('side_at') is not None else self.clock()
         remaining=max(0,run['deadline']-now) if run['deadline'] is not None else run['wall_seconds']
         extra={}
         if run.get('wall_unlimited'):

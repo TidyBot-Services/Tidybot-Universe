@@ -1,5 +1,6 @@
 """Creation seals and read-time checks, exclusively for agent policy v2."""
 import hashlib
+import json
 from pathlib import Path
 
 V1 = 'agent-policy-v1'
@@ -21,6 +22,8 @@ def freeze(manifest):
     manifest['agent_policy_parameters_sha256'] = {
         policy: parameters_sha256(policy, params) for policy, params in manifest['policies'].items()}
     manifest['agent_policy_sources_sha256'] = source_hashes()
+    if manifest.get('cross_seed'):
+        manifest['agent_policy_cross_seed_sha256'] = hashlib.sha256(json.dumps(manifest['cross_seed'], sort_keys=True).encode()).hexdigest()
 
 
 def validate(manifest):
@@ -46,6 +49,9 @@ def validate(manifest):
         raise ValueError('agent_policy_parameters_digest_mismatch')
     if manifest.get('agent_policy_sources_sha256') != source_hashes():
         raise ValueError('agent_policy_source_drift')
+    if manifest.get('cross_seed') and manifest.get('agent_policy_cross_seed_sha256') != hashlib.sha256(
+            json.dumps(manifest['cross_seed'], sort_keys=True).encode()).hexdigest():
+        raise ValueError('agent_policy_cross_seed_drift')
 
 
 def validate_comparison(manifests):

@@ -83,7 +83,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
           version_record=lambda row:None, progress=lambda row:None, external_deadline=None, quota_interval=60,
           memory=None, exporter=None, before_step=lambda kind:True,
           agent_policy_version='agent-policy-v1', validation=False, advisor_client_constructed=False, sim_token=None,
-          prespawn=False):
+          prespawn=False, cross_seed=None):
     """Injectable offline seam; production always supplies a preflighted session."""
     if agent_policy_version not in ('agent-policy-v1','agent-policy-v2'):
         raise ValueError('unsupported agent policy version')
@@ -175,6 +175,22 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         row['agree']=row['agreement']
         if vid in completion_failures:row.update(native='unknown',native_error=completion_failures[vid])
         row['reason']=broker.records[response['request_id']]['request']['payload'].get('reason') or value['outcome']['status']
+        cross=None
+        if success and cross_seed is not None:
+            # Cross-seed confirmation (11-20): the same policy.py on extra scenes, before the run may end. Not charged.
+            try:
+                source=(workspace.private/'sources'/(response['request_id']+'.py')).read_bytes()
+                cross=cross_seed.confirm(vid,source)
+            except Exception as exc:
+                traceback.print_exc()
+                cross=dict(state='unverified',version_id=vid,runs=[],env_errors=[dict(error=type(exc).__name__+': '+str(exc))],redraws=0,extra=2,passed=0,failed=0,seconds=0)
+            atomic_write(workspace.private,'cross-seed/'+vid+'.json',encode(cross))
+            from .dev_agent_cross_seed import public_summary,feedback
+            row['cross_seed']=public_summary(cross)
+            workspace.publish('versions/'+vid+'/cross_seed.json',public_summary(cross))
+            if cross['state']=='failed':
+                success=False;value['message']=feedback(cross)
+                workspace.publish('versions/'+vid+'/continue.json',dict(message=value['message']))
         atomic_write(workspace.private,'versions/'+vid+'.json',encode(row))
         if exporter:exporter.capture(response,row,executor)
         else:version_record(row)
@@ -184,7 +200,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         elif disagreement_streak(json.loads(p.read_bytes()) for p in (workspace.private/'versions').glob('v*.json'))>=DISAGREEMENT_LIMIT:
             stop='eval_native_disagreement';broker.stop_reason='eval_native_disagreement'
             session.cancel('eval_native_disagreement')
-        elif value.get('eval',{}).get('passed') is True:
+        elif value.get('eval',{}).get('passed') is True and not (cross and cross['state']=='failed'):
             value['message']=CONTINUE_MESSAGE
             workspace.publish('versions/'+vid+'/continue.json',dict(message=CONTINUE_MESSAGE))
         if memory and memory_visible and stop is None and not getattr(memory,'validation',None):
@@ -264,7 +280,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         unknown=ledger.recover()
         if broker.quarantined or unknown:raise ValueError('unresolved_agent_work')
         for path in (workspace.private/'versions').glob('*.json'):
-            if json.loads(path.read_bytes()).get('native_success') is True:
+            saved_row=json.loads(path.read_bytes())
+            if saved_row.get('native_success') is True and (saved_row.get('cross_seed') or {}).get('state')!='failed':
                 return dict(state='completed',reason='native_success',resources=ledger.snapshot())
         ledger.resume()
         broker.resume_pending_eval()
@@ -537,12 +554,17 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         if sim_lock is not None:
             from .sim_timeshare import SimToken
             sim_token=SimToken(sim_lock,label=exp['experiment_id'])
+        cross_seed=None
+        if manifest.get('cross_seed') and not validation:
+            from .dev_agent_cross_seed import Confirm,make_run_one
+            cross_seed=Confirm(manifest['cross_seed'],workspace.private/'cross-seed',
+                make_run_one(sim_python=SIM_PYTHON,runner_factory=runner_factory,sim_token=sim_token,cancelled=lambda:control()=='cancel'),ledger=ledger)
         result=drive(workspace,session,ledger,executor=Executor(config,sim_python=SIM_PYTHON,runner_factory=runner_factory,**execution_options),
             prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,run_seconds=None if sim_lock is not None else 21600),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,policy=cell['policy_id'],
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,
-            prespawn=prespawn)
+            prespawn=prespawn,cross_seed=cross_seed)
         store.update_cell(key,**{k:v for k,v in result.items() if k!='resources'},agent_resources=result['resources'],owner=None)
         print(end_line(key,result),file=sys.stderr,flush=True)
         return result

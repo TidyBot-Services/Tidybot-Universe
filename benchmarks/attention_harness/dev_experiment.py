@@ -16,7 +16,7 @@ from openarm365_dev_v2.diag_budget import DEV_TIER_BUDGET_SCALE,task_limits
 # connectivity retries are declared separately in the manifest and request.
 MODEL={'model':'parcc/GLM','temperature':0,'max_tokens':8192,'reasoning_effort':'low','provider_retries':0}
 CELL_BUDGET=dict(LIMITS,dev_calls=2,advisor_calls=1,executions=2,provider_tokens=60000,input_tokens=60000,output_tokens=20480,sdk_calls=160,control_steps=4800,help_credits=1,help_count=1,execution_seconds=1000,model_seconds=360,help_wait_seconds=180)
-ALLOWED_SELECTION_FIELDS={'request_key','tasks','seeds','policies','help_budget','mode','policy_parameters','trace_visible','configuration','name_suffix','eval_agent','advisor_proxy','human_proxy','budget_tier','model_source','fork','planner_source','dev_mode','dev_model','dev_reasoning_effort','eval_model','quota_stop_percent','advisor_model','agent_policy_version','agent_provider','agent_limits','human_reply_seconds','help_mode','bimanual_collaboration','rules_profile','arm_motion','dev_context_profile'}|FIELDS
+ALLOWED_SELECTION_FIELDS={'request_key','tasks','seeds','policies','help_budget','mode','policy_parameters','trace_visible','configuration','name_suffix','eval_agent','advisor_proxy','human_proxy','budget_tier','model_source','fork','planner_source','dev_mode','dev_model','dev_reasoning_effort','eval_model','quota_stop_percent','advisor_model','agent_policy_version','agent_provider','agent_limits','human_reply_seconds','help_mode','bimanual_collaboration','rules_profile','arm_motion','dev_context_profile','cross_seed'}|FIELDS
 def validate_selection_fields(selection):
     if isinstance(selection,dict) and 'test_fixture' in selection:raise ValueError('product run creation rejects test_fixture')
     if not isinstance(selection,dict) or set(selection)-ALLOWED_SELECTION_FIELDS:raise ValueError('bounded explicit experiment selection required')
@@ -165,6 +165,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     for t in tasks:
         for seed in seeds:validate_selection(t,seed,**({'fixture':True} if fixture else {}))
     require_scene_gate(mode,selection,tasks,seeds)
+    if selection.get('cross_seed') not in (None,{'extra':2}) and 'cross_seed' in selection:raise ValueError('cross_seed must be {"extra": 2} or null')
     help_budget=selection.get('help_budget',1)
     # The operator may authorize up to ten requests per task; ledger credit and
     # request accounting still enforce the explicit cell and goal allocations.
@@ -380,6 +381,11 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
             if visibility:
                 for row in (manifest,*cells):row['memory_visibility']=visibility
         for config in configs.values():config['dev_mode']='agent'
+        if agent_v2 and not fixture and validation_origin is None and selection.get('cross_seed',{'extra':2}) is not None:
+            # Default ON for new Agent v2 runs (11-20). The candidates are drawn now and frozen with the policy.
+            from .dev_agent_cross_seed import build_block
+            block=build_block(configs,tasks[0],seeds[0],key)
+            if block:manifest['cross_seed']=block
         if agent_v2:
             from .dev_agent_policy_freeze import freeze
             freeze(manifest)

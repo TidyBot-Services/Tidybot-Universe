@@ -237,6 +237,10 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
     motion = selection.get('arm_motion', 'short')
     if motion not in ('short', 'long'):raise Refused('invalid_body', 'Arm motion must be short or long.', 400)
     if motion == 'long':result['arm_motion'] = 'long'
+    # 11-20 (user): extra-scene confirmation is ON by default for Agent runs. The only value a browser may send is {"extra": 2}.
+    if 'cross_seed' in selection:
+        if selection['cross_seed'] != {'extra': 2}:raise Refused('invalid_body', 'Extra-scene confirmation takes exactly 2 extra scenes.', 400)
+        result['cross_seed'] = dict(extra=2)
     suffix = selection.get('name_suffix')
     if isinstance(suffix, str) and suffix.strip():result['name_suffix'] = suffix.strip()[:80]
     if lab_codex is not None and uses_lab_codex(result):result.update(dev_reasoning_effort=lab_codex['effort'], quota_stop_percent=lab_codex['stop_percent'])

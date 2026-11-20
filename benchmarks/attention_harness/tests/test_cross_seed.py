@@ -1,0 +1,147 @@
+"""Cross-seed confirmation (11-20): draw, 3/3 rule, redraws, hidden details, and no budget charge."""
+import json
+import re
+import pytest
+from benchmarks.attention_harness import dev_agent_cross_seed as cs
+from benchmarks.attention_harness.dev_agent_ledger import AgentLedger
+from benchmarks.attention_harness.dev_agent_loop import drive
+from benchmarks.attention_harness.dev_agent_adapters import FakeProber
+from benchmarks.attention_harness.tests.test_dev_agent_d2 import ws,Executor,fake_session  # noqa: F401
+from benchmarks.attention_harness.tests.c21_fixtures import base, r4_deployment, offline_dev_identity  # noqa: F401
+
+TASK = 'pick_place_counter_to_sink'
+
+
+def write_pool(tmp_path, seeds, task=TASK):
+    path = tmp_path / 'pool.json'
+    path.write_text(json.dumps(dict(schema=cs.POOL_SCHEMA, tasks={task: dict(seeds=seeds)})))
+    return path
+
+
+def block(seeds=(104, 105, 106, 107)):
+    return dict(extra=2, pool_sha256='x', candidates=list(seeds), configs={str(s): dict(seed=s) for s in seeds})
+
+
+def scripted(outcomes):
+    """run_one that answers per seed: 'pass' | 'fail' | 'env'."""
+    calls = []
+    def run_one(config, source, directory):
+        calls.append((config['seed'], source))
+        out = outcomes[config['seed']]
+        if out == 'env':
+            return dict(outcome='env_error', status='condition_invalid', trace=[], error='scene_contract_mismatch')
+        trace = [dict(sequence=0, operation='get_observation', status='completed', error=None),
+                 dict(sequence=1, operation='move_to_pose', status='failed', error='IK failed at 0.42 -1.92')]
+        return dict(outcome=out, status='completed', trace=[] if out == 'pass' else trace)
+    run_one.calls = calls
+    return run_one
+
+
+def test_pool_draw_is_random_but_reproducible_and_excludes_dev_seed(tmp_path):
+    pool, digest = cs.load_pool(write_pool(tmp_path, list(range(101, 111))))
+    a = cs.draw(pool, TASK, 101, 'k1')
+    assert a == cs.draw(pool, TASK, 101, 'k1') and 101 not in a and len(a) == 4 and len(set(a)) == 4
+    assert any(cs.draw(pool, TASK, 101, f'k{i}') != a for i in range(2, 8))
+
+
+def test_small_pool_or_unknown_task_means_single_seed(tmp_path):
+    pool, _ = cs.load_pool(write_pool(tmp_path, [101, 102]))
+    assert cs.draw(pool, TASK, 101, 'k') is None and cs.draw(pool, 'other', 101, 'k') is None
+
+
+def test_held_out_seed_cannot_enter_a_pool(tmp_path):
+    with pytest.raises(ValueError, match='outside_dev_range'):
+        cs.load_pool(write_pool(tmp_path, [101, 102, 1001]))
+
+
+def test_three_of_three_solves_and_only_two_extra_runs_happen(tmp_path):
+    run = scripted({104: 'pass', 105: 'pass', 106: 'fail', 107: 'fail'})
+    result = cs.Confirm(block(), tmp_path, run).confirm('v0001', b'code')
+    assert result['state'] == 'solved' and [r['seed'] for r in result['runs']] == [104, 105]
+    assert [c[1] for c in run.calls] == [b'code', b'code']              # the same policy bytes
+
+
+def test_a_failure_does_not_solve_and_feedback_hides_seed_and_numbers(tmp_path):
+    result = cs.Confirm(block(), tmp_path, scripted({104: 'pass', 105: 'fail', 106: 'pass', 107: 'pass'})).confirm('v0001', b'c')
+    assert result['state'] == 'failed' and result['failed'] == 1
+    text = cs.feedback(result) + json.dumps(cs.public_summary(result))
+    assert 'at step 2 (move_to_pose)' in text and 'a robot step was rejected' in text
+    assert not re.search(r'10[0-9]|0\.42|1\.92|IK failed|seed|/', text.replace('1 of 2', '').replace('step 2', ''))
+
+
+def test_environment_errors_redraw_twice_then_count_as_unverified(tmp_path):
+    run = scripted({104: 'env', 105: 'env', 106: 'env', 107: 'pass'})
+    result = cs.Confirm(block(), tmp_path, run).confirm('v0001', b'c')
+    assert result['state'] == 'unverified' and result['redraws'] == 3 and len(run.calls) == 3
+    one = cs.Confirm(block(), tmp_path, scripted({104: 'env', 105: 'pass', 106: 'pass', 107: 'pass'})).confirm('v0002', b'c')
+    assert one['state'] == 'solved' and [r['seed'] for r in one['runs']] == [105, 106]
+
+
+def test_exception_in_a_run_is_environment_not_code(tmp_path):
+    def boom(config, source, directory):
+        raise RuntimeError('simulator crashed')
+    result = cs.Confirm(block(), tmp_path, boom).confirm('v0001', b'c')
+    assert result['state'] == 'unverified' and result['env_errors'][0]['error'].startswith('RuntimeError')
+
+
+def test_ledger_side_work_is_not_wall_time_or_idle_time(tmp_path):
+    now = [1000.]
+    ledger = AgentLedger(tmp_path / 'db', 'cell', clock=lambda: now[0])
+    ledger.resume()
+    jid = 'setup:1'
+    ledger.reserve(jid, 'setup', {}); ledger.claim(jid); ledger.settle(jid, {})
+    before = ledger.snapshot()
+    ledger.side_begin(); now[0] += 3000
+    assert ledger.snapshot()['wall_remaining'] == before['wall_remaining']
+    ledger.side_end(); now[0] += 10
+    after = ledger.snapshot()
+    assert before['wall_remaining'] - after['wall_remaining'] == 10 and after['used'] == before['used']
+
+
+def test_drive_runs_extras_before_ending_and_continues_on_failure(ws, tmp_path):
+    ledger = AgentLedger(ws.private / 'experiment.sqlite', 'cell')
+    seq = iter(['pass', 'fail', 'pass', 'pass'])                          # v1: 1 of 2 fails; v2: both pass
+    base = scripted({s: 'pass' for s in (104, 105, 106, 107)})
+    def run(config, source, directory):
+        out = next(seq)
+        return dict(base(config, source, directory), **({} if out == 'pass' else dict(outcome='fail', trace=base.calls and scripted({config['seed']: 'fail'})(config, source, directory)['trace'])))
+    confirm = cs.Confirm(block(), ws.private / 'cross-seed', run, ledger=ledger)
+    session = fake_session(ws, ["tool('submit')", "Path('work/main.py').write_text(Path('work/main.py').read_text()+'\\n# v2')\ntool('submit')"])
+    result = drive(ws, session, ledger, executor=Executor((1, 2)), prober=FakeProber(), cross_seed=confirm)
+    row1 = json.loads((ws.private / 'versions/v0001.json').read_text())
+    assert row1['native_success'] is True and row1['cross_seed']['state'] == 'failed'
+    msg = json.loads((ws.ws / 'versions/v0001/continue.json').read_text())['message']
+    assert 'did not work on 1 of 2 other scenes' in msg and 'step 2' in msg and not re.search(r'10[4-7]', msg)
+    assert result['reason'] == 'native_success'                         # only the second version is 3/3
+    row2 = json.loads((ws.private / 'versions/v0002.json').read_text())
+    dev_visible = ''.join(p.read_text() for p in ws.ws.rglob('cross_seed.json'))
+    assert 'seed' not in dev_visible and not (ws.ws / 'cross-seed').exists()
+    full = json.loads((ws.private / 'cross-seed/v0001.json').read_text())
+    assert [r['seed'] for r in full['runs']] == [104, 105]              # kept privately for the page
+    assert row2['cross_seed']['state'] == 'solved'
+    used = ledger.snapshot()['used']
+    assert used['formal_versions'] == 2 and used['moving_executions'] == 2   # extras were never charged
+
+
+def test_new_agent_v2_run_freezes_candidates_and_default_is_on(tmp_path, offline_dev_identity, monkeypatch):
+    from benchmarks.attention_harness.dev_ledger import DevV2Store
+    from benchmarks.attention_harness import dev_experiment as exp
+    from benchmarks.attention_harness.dev_agent_policy_freeze import validate
+    from benchmarks.attention_harness.tests.test_dev_agent_configuration import SELECTION
+    pool = write_pool(tmp_path, list(range(101, 111)), task=SELECTION['tasks'][0])
+    monkeypatch.setattr(cs, 'POOL_FILE', pool)
+    selection = dict(SELECTION, agent_policy_version='agent-policy-v2')
+    manifest = exp.verify_manifest(exp.create(DevV2Store(tmp_path / 'db'), tmp_path / 'runs', selection))
+    block = manifest['cross_seed']
+    seed = manifest['cells'][0]['seed']
+    assert len(block['candidates']) == 4 and seed not in block['candidates'] and set(map(int, block['configs'])) == set(block['candidates'])
+    for s, config in block['configs'].items():
+        assert config['seed'] == int(s) == config['global_random_seed'] and config['task_id'] == manifest['cells'][0]['task_id']
+    validate(manifest)
+    tampered = json.loads(json.dumps(manifest)); tampered['cross_seed']['candidates'] = [101, 102, 103, 104]
+    with pytest.raises(ValueError, match='cross_seed_drift'):
+        validate(tampered)
+    off = exp.verify_manifest(exp.create(DevV2Store(tmp_path / 'db2'), tmp_path / 'runs2', dict(selection, cross_seed=None)))
+    assert 'cross_seed' not in off
+    with pytest.raises(ValueError, match='cross_seed must be'):
+        exp.create(DevV2Store(tmp_path / 'db3'), tmp_path / 'runs3', dict(selection, cross_seed={'extra': 5}))

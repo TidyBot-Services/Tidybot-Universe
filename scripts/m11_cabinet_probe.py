@@ -15,7 +15,10 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-TASK = 'pick_place_counter_to_cabinet'
+# 11-20: the cross-seed pool contract is built for the sink task by the same probe (the default is unchanged).
+TASK = os.environ.get('M11_PROBE_TASK', 'pick_place_counter_to_cabinet')
+if TASK not in ('pick_place_counter_to_cabinet', 'pick_place_counter_to_sink'):
+    raise SystemExit('unsupported M11_PROBE_TASK')
 
 
 def parse_seeds(text):
@@ -154,7 +157,7 @@ def probe_once(seed, out, planner_source=None):
                     raise ValueError('expected default kp=1500 on both arms')
                 rows.append(dict(reset_index=index, state=state, kp=gains,
                     normalized_sha256=fingerprint(state, True), raw_sha256=fingerprint(state),
-                    scene=geometry(env)))
+                    scene=geometry(env) if TASK == 'pick_place_counter_to_cabinet' else {}))
         result = dict(schema='attentionbench.m11-cabinet-probe.v1', task_id=TASK, seed=seed,
             scene_reset_seed=seed, layout_style=[11, 34], pid=os.getpid(),
             execution_settings=settings.to_dict(), identity=identity, resets=rows,

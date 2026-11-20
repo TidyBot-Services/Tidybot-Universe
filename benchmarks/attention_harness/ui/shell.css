@@ -1174,3 +1174,4 @@ html body #attentionbench-clear .op-attn-scroll .op-try-mark.selected circle{str
 .c2-peek video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:#000}
 .c2-peek p{margin:6px 4px 2px;font:500 12px/1.35 "DM Sans",system-ui,sans-serif;color:#d9dccf}
 .c2-peek p b{color:#fff}
+.c2-cross{color:var(--sh-mut);font-size:.92em}

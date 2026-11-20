@@ -69,6 +69,15 @@
     if (state === 'completed') return 'unsolved';
     return 'running';
   }
+  // 11-20: a native success on the run's own scene is only "solved" once the same code also passed 2 other scenes.
+  function crossOf(ver) {
+    const c = ver && ver.cross_seed;
+    if (!c) return {here: ver && ver.native_success === true, line: '', headline: ''};
+    const here = ver.native_success === true && c.state !== 'failed';
+    const line = c.state === 'failed' ? `Also tried on ${c.extra} other scenes: ${c.passed} of ${c.extra} passed.`
+      : c.state === 'unverified' ? 'Multi-scene check could not run on the other scenes (not verified).' : `Also tried on ${c.extra} other scenes: ${c.passed} of ${c.extra} passed.`;
+    return {here, line, headline: c.state === 'failed' ? `solved here · ${1 + c.passed}/${1 + c.extra}` : ''};
+  }
   const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Trying'};
   function statusOf(view, exp, agent, wait) {
     const state = exp && exp.state || view.state, reason = exp && exp.reason || view.reason;
@@ -111,10 +120,10 @@
         const tUri = trim && trim.videos && trim.videos[TRIM_KEY[key] || key] && trim.videos[TRIM_KEY[key] || key].uri;
         return {key, label, url: fileUrl(base, tUri || r.uri), trimmed: Boolean(tUri)};
       }).filter(v => v && v.url);
-      const solved = ver.native_success === true;
+      const cross = crossOf(ver), solved = cross.here;
       attempts.push({
         n: i + 1, version: ver.version || i + 1, executionId: sub.execution_id, start: prevEnd, end,
-        solved, headline: solved ? 'solved' : clean((ver.story && ver.story.short) || 'not solved'),
+        solved, cross: cross.line, headline: solved ? 'solved' : clean(cross.headline || (ver.story && ver.story.short) || 'not solved'),
         sentence: clean(solved ? (ver.story && ver.story.sentence) || '' : sub.wrong || (ver.story && ver.story.sentence) || sub.why),
         wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
         practice: practice.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null})),
@@ -140,10 +149,10 @@
         const sub = (ver.execution_id && tries.find(t => t.submitted && t.execution_id === ver.execution_id)) || {};
         const old = attempts.find(x => ver.execution_id && x.executionId === ver.execution_id);
         const end = formalAt(ver.version_id) ?? (old ? old.end : startAt);
-        const solved = ver.native_success === true, story = ver.story || {};
+        const cross = crossOf(ver), solved = cross.here, story = ver.story || {};
         const row = {
           n: ver.version || i + 1, version: ver.version || i + 1, executionId: ver.execution_id || null, start: startAt, end, solved,
-          headline: solved ? 'solved' : clean(story.short || 'not solved'),
+          cross: cross.line, headline: solved ? 'solved' : clean(cross.headline || story.short || 'not solved'),
           sentence: clean(solved ? story.sentence || '' : sub.wrong || story.sentence || sub.why || ''),
           wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
           practice: practice.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null})),

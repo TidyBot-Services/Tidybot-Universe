@@ -267,3 +267,11 @@ def test_arm_motion_long_passes_and_nothing_else_does():
     assert rebuilt(body(arm_motion='long'))['arm_motion'] == 'long'
     with pytest.raises(policy.Refused):
         rebuilt(body(arm_motion='fast'))
+
+
+def test_extra_scene_confirmation_takes_only_two_extra_scenes():
+    # 11-20 (user): on by default (the harness decides), and the only value a browser may send is {"extra": 2}.
+    made = lambda **extra: policy.rebuild(body(mode='experiment', **extra), user='u-1', options=OPTIONS, limits=LIMITS, credentials=MINE)
+    assert 'cross_seed' not in made() and made(cross_seed={'extra': 2})['cross_seed'] == {'extra': 2}
+    for bad in ({'extra': 3}, {'extra': 0}, None, True, {'extra': 2, 'pool': 'x'}, 2):
+        with pytest.raises(policy.Refused):made(cross_seed=bad)

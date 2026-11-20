@@ -414,7 +414,7 @@
       status:devV2State(session.state,session.experiment_state),reason:session.reason,end_summary:devEndSummary(session),development:true,fork:session.fork,lifecycle:session.lifecycle,versions:session.versions||[],jobs:session.jobs||[],
       policy_ids:session.policy_segments?.length?session.policy_segments:session.policy_id?[session.policy_id]:(session.attention_control?.segments||[]).map(s=>s.policy_id),
       attempts_used:agent?(()=>{const value=Number(counts?.formal_versions??versions.length)||0,high=Math.max(value,versionsSeen.get(session.session_id)||0);versionsSeen.set(session.session_id,high);return high;})():session.used?.executions,attempts_limit:agent?(session.agent?.limits?.formal_versions??session.agent_resources?.limits?.formal_versions??session.agent_versions_limit??10):session.budget?.executions,
-      agent_solved:agent&&(versions.some(v=>v.native_success===true)||session.reason==='native_success'),
+      agent_solved:agent&&(versions.some(v=>v.native_success===true&&v.cross_seed?.state!=='failed')||session.reason==='native_success'),
       // Ran to the boundary with every execution failed: "completed" alone says nothing about the task outcome.
       all_attempts_failed:session.state==='completed'&&(()=>{const e=(session.jobs||[]).filter(j=>j.kind==='execute');return e.length>0&&e.every(j=>j.receipt?.execution_status==='failed');})()};
   }
@@ -640,7 +640,7 @@
     if(tone==='waiting'&&recordIsActive(r))return `<span class="ab-tr-out" data-o="wait">${c&&!c.mine?'Needs a person':'Needs you'}</span>`;
     if(recordIsActive(r))return `<span class="ab-tr-out" data-o="live">● Running</span>`;
     if(r.reason==='operator_paused'&&tone!=='success')return `<span class="ab-tr-out" data-o="idle">Paused</span>`;
-    if(tone==='success'){const v=(r.versions||[]).findIndex(v=>v.native_success===true);return `<span class="ab-tr-out" data-o="ok">Solved${v>=0&&r.attempts_limit?` ${v+1}/${r.attempts_limit}`:''}</span>`;}
+    if(tone==='success'){const v=(r.versions||[]).findIndex(v=>v.native_success===true&&v.cross_seed?.state!=='failed');return `<span class="ab-tr-out" data-o="ok">Solved${v>=0&&r.attempts_limit?` ${v+1}/${r.attempts_limit}`:''}</span>`;}
     const word=recordStatus(r);
     return `<span class="ab-tr-out" data-o="${tone==='failed'?'no':'idle'}">${esc(/^paused/i.test(word)?'Paused':tone==='failed'?'Not solved':tone==='waiting'?'Stopped':/^(planned|not_started|ready)$/i.test(word)?'Not started':word)}</span>`;
   }
@@ -1852,6 +1852,7 @@
   }
   function forkAttemptVerdict(version,row) {
     if(row?.valid===false||version?.valid===false)return ['Invalid','grey'];
+    if(version?.native_success===true&&version.cross_seed?.state==='failed')return [`Solved here · ${1+version.cross_seed.passed}/${1+version.cross_seed.extra}`,'amber'];
     if(version?.native_success===true)return ['Solved','green'];
     const passed=version?.evaluator_review?.passed;
     if(passed===false)return ['Eval fail','red'];
@@ -1901,7 +1902,7 @@
     function render() {
       const p=state.preview,keep=focusKey();
       if(p?.attempts)state.attempts=p.attempts;
-      const rows=state.attempts||cell.versions,solved=cell.versions.some(v=>v.native_success===true);
+      const rows=state.attempts||cell.versions,solved=cell.versions.some(v=>v.native_success===true&&v.cross_seed?.state!=='failed');
       const card=state.manifest?taskPickerCards([{value:taskKey,label:taskName(source.task_id),group:'',seeds:[source.seed]}],state.manifest)[0]:null;
       const title=card?.title||taskName(source.task_id),v=state.version;
       const earlier=v===1?'Attempt 1':`Attempts 1–${v}`;
