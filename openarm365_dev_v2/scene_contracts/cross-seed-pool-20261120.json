@@ -1,0 +1,29 @@
+{
+ "scene_contract": {
+  "file": "cross-seed-contract-20261120.json",
+  "sha256": "152d276a3e27bf7a5dcd9120d65a23b0a35fb1758805628f3abe6aced847d59d"
+ },
+ "schema": "attentionbench.cross-seed-pool.v1",
+ "screen": {
+  "note": "endpoint IK feasible only (grasp 3 layers + carry endpoint); base search grid x[-0.4,0.6] y[-0.9,0.6]; not a guarantee the task can be done",
+  "seeds": "101-125",
+  "stages": [
+   "reset",
+   "ik"
+  ],
+  "tool": "benchmarks/attention_harness/diagnostics/scene_screen.py"
+ },
+ "screened": "2026-11-20",
+ "tasks": {
+  "pick_place_counter_to_sink": {
+   "seeds": [
+    102,
+    104,
+    105,
+    114,
+    122,
+    123
+   ]
+  }
+ }
+}

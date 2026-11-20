@@ -1,0 +1,251 @@
+{
+  "provenance": {
+    "candidate": true,
+    "execution_profile": "r4-20261027",
+    "hook": "scene_reset_seed == seed (canonical region order)",
+    "kp": 1500,
+    "layout_style": [
+      11,
+      34
+    ],
+    "registered": false,
+    "sources": [
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed102/process-001/probe.json",
+        "pid": 3770571,
+        "sha256": "0297dc0a66aa12a8dbde83512c6bb72173ef6f05dac9ac9036f684b84c1abc85"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed102/process-002/probe.json",
+        "pid": 3772979,
+        "sha256": "2a471e232bfebd44ff5422e3078ed39397b664683243ef5c9e500f5fe5040acf"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed102/process-003/probe.json",
+        "pid": 3775762,
+        "sha256": "320cb7835030186fb32bca5eeed98404d79288f8097eeb12868fa60c4d51f726"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed102/process-004/probe.json",
+        "pid": 3777417,
+        "sha256": "1b94608b431d0f9e01cf1c4504d28c1a1542f273b7bb55f11da66028f6f4fe06"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed102/process-005/probe.json",
+        "pid": 3779163,
+        "sha256": "39059d389c298bb4f1767136eb554afc00e6a46af0f56eef9646a7f0751e70c9"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed102/process-006/probe.json",
+        "pid": 3780848,
+        "sha256": "7d92e1e253c80efb9012aa7896a3e6538440c52e3e4143506b0a4952c28dcbd2"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed104/process-001/probe.json",
+        "pid": 3782528,
+        "sha256": "d1fdb9cb93f6a35201dcfe36f8d92f4eeba50fa284ed29bb378ed036c2966f91"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed104/process-002/probe.json",
+        "pid": 3784089,
+        "sha256": "3d25f1d955e6db4244cc7326f848916be2b8cf7b1b10937f389f692171e4249e"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed104/process-003/probe.json",
+        "pid": 3785685,
+        "sha256": "9dea5810e1535a6948db0c11fa66b05cf47776aa5665cd4a815dab057d86ec7d"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed104/process-004/probe.json",
+        "pid": 3787233,
+        "sha256": "227eac9037fffef886240f8e4c099d2ac2436b0c3df57ef245d51d6db878e592"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed104/process-005/probe.json",
+        "pid": 3788795,
+        "sha256": "cc08f9a50af0f4bffa3b14785d8871c39f5af6cfd2e5ca0bfaf269d2692d9ee4"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed104/process-006/probe.json",
+        "pid": 3790393,
+        "sha256": "767f7e77c7fc2b16908c3fcaf10882e9972342d8fb0ab21d288884121edbf136"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed105/process-001/probe.json",
+        "pid": 3791974,
+        "sha256": "cd81ae7a2990ac4f3c8939dc760a7b23b41f1678502704cb3b334ede95078209"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed105/process-002/probe.json",
+        "pid": 3793812,
+        "sha256": "7493a7f84573cee6a585e1c13d26dc8e9e633d3f362aa27f7a8cd9256ff6c747"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed105/process-003/probe.json",
+        "pid": 3795638,
+        "sha256": "1dac08b62e714e70da097fa8ab59a5633db117b3f6dddbfe7c619f492eb839b3"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed105/process-004/probe.json",
+        "pid": 3797491,
+        "sha256": "dd7e57c7bb6ce6576267b3b1a4ff1148a3e9a3f7c7f61f298b4a7536e568b823"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed105/process-005/probe.json",
+        "pid": 3799381,
+        "sha256": "7283b4ad568e025c5d3455fe57d7a9db9517df9dc986c0816df16c81877a5aef"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed105/process-006/probe.json",
+        "pid": 3801272,
+        "sha256": "0928f207d7e433e191540b1fc1eeb860a8fb615fb87151685e0ccb9819577b23"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed114/process-001/probe.json",
+        "pid": 3803621,
+        "sha256": "1a4d8169d3fd6a8476e44a4703eff75169200e705ff968c4e60f4cb5e4c959b5"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed114/process-002/probe.json",
+        "pid": 3805483,
+        "sha256": "cf407ae06d12ce5109d7a25d6dcfb3988b48db3e7b05b05dcd66334d7666dc3f"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed114/process-003/probe.json",
+        "pid": 3807780,
+        "sha256": "fa39525f87a70b6be8267b9d7ff4cb5a858c8390b7c6027f740b14bae4efad50"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed114/process-004/probe.json",
+        "pid": 3809303,
+        "sha256": "a4a0af34addc6b85e656610db0f2e3f194637f9019c3d0138b8062376ea25f90"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed114/process-005/probe.json",
+        "pid": 3810842,
+        "sha256": "a2c55e3920dc81e496d0f7aea12cdf920ea6196c9b0d2207da8af8a5b77b46d5"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed114/process-006/probe.json",
+        "pid": 3812861,
+        "sha256": "fffbbedca657ce89cd1b10b0fbba62da3483c73cf89281e87535239c49d75e3a"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed122/process-001/probe.json",
+        "pid": 3814452,
+        "sha256": "32a4491880086d35b0061ecc50d254a032a4bd92e135f4e337e18c009eba83e2"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed122/process-002/probe.json",
+        "pid": 3816000,
+        "sha256": "f341d6a0839c538010f5c0553d89d61d132e1646c3d5985623fd31cf3fdefd0f"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed122/process-003/probe.json",
+        "pid": 3817611,
+        "sha256": "7f6f449b10ecf658446cd1e0c39aa2a3f0a41d8198dbd50bddffdfd89f18ee31"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed122/process-004/probe.json",
+        "pid": 3819176,
+        "sha256": "e36637056575bd1a850faca21871b9be6431dab8f152890d7735a63a76f99696"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed122/process-005/probe.json",
+        "pid": 3820717,
+        "sha256": "b40f97a30c6d4f33c34a5e984c2d8fe5e7ad0265bbca02b0a0710d08bc8b3c55"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed122/process-006/probe.json",
+        "pid": 3822254,
+        "sha256": "847136c7db6c21e30b33a6cd38ca5680a505667433ad2383c12fd996c564b40c"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed123/process-001/probe.json",
+        "pid": 3823807,
+        "sha256": "59b05b3b3476be8e38964cdb615366193c1095e5792e7df565a04a9bf8e879ed"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed123/process-002/probe.json",
+        "pid": 3825602,
+        "sha256": "f3ee70da01f8a7e8808855c7521f0ee17048ad4cedc84ecc28247ec160ba4359"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed123/process-003/probe.json",
+        "pid": 3827420,
+        "sha256": "4f5539e07b0145f9198467f1f0fe6a3541c8541ab6394882b85598252abedff0"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed123/process-004/probe.json",
+        "pid": 3829244,
+        "sha256": "47537475e4f0d7dbc2c143c29d77d50b4fcb373f12787380f7a23d19db5a364b"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed123/process-005/probe.json",
+        "pid": 3831063,
+        "sha256": "47050d7aea205a001a55b9276f7825fe2f64db07ee7aad3fcff33188a80dcc2a"
+      },
+      {
+        "path": "/tmp/claude-1000/-home-truares----AttentionBench-Workspace-development/d6f51410-e5ff-4217-9303-676f3b3766fa/scratchpad/contract-probe/seed123/process-006/probe.json",
+        "pid": 3832884,
+        "sha256": "b0a052768a073923c00dd289e904abd85fcf6664ea0336cf31967806775a1c09"
+      }
+    ]
+  },
+  "schema": "attentionbench.public-scene-contract.v2",
+  "tasks": {
+    "pick_place_counter_to_sink": {
+      "seeds": {
+        "102": {
+          "fresh_processes": 6,
+          "normalized_sha256": "d7d2f8f3f6f5cc1a628dcbbe547e6b426aeefd255fa47a1d2f68e8dc36a0d033",
+          "raw_sha256s": [
+            "8428ccd251ce0810c22d53c94ca8f2a85f82ca1d12c9da38c7e345a44f79fba1"
+          ],
+          "resets": 12
+        },
+        "104": {
+          "fresh_processes": 6,
+          "normalized_sha256": "a6faa8040c6bf68b43defc0afc0b9bde20544b232111a6c973f3fa78bb9f094e",
+          "raw_sha256s": [
+            "ed94a296dcd50b2b0cda8574fc91e06da8d46cd8fdbeb2519d6e048970fafe31"
+          ],
+          "resets": 12
+        },
+        "105": {
+          "fresh_processes": 6,
+          "normalized_sha256": "97a18ffbab20389e8da263d4763a0b036c7e63cbc1d24a2070e31f1c4c0b18ba",
+          "raw_sha256s": [
+            "91491e6b5407f812b1448aa985cc231ad7b826c724b13338ba4dc529d9d6cb8a"
+          ],
+          "resets": 12
+        },
+        "114": {
+          "fresh_processes": 6,
+          "normalized_sha256": "70cab614f9e24dfd26586e9538777b70f28277021083ea5827b59369324cb387",
+          "raw_sha256s": [
+            "d42a9ac22744f567124cbf2226b9e476c1a1a7d5a69cf7652c539577fbf94b4d"
+          ],
+          "resets": 12
+        },
+        "122": {
+          "fresh_processes": 6,
+          "normalized_sha256": "be1acec3fad0c65ce063ea541afb6e8c6ce04c8aa2ca0f0c58bcf0d4be45d238",
+          "raw_sha256s": [
+            "a73c6a19fa284fc45a3ed3a83aec530325540a74d765ac244f395737fe5cce51"
+          ],
+          "resets": 12
+        },
+        "123": {
+          "fresh_processes": 6,
+          "normalized_sha256": "3222d64c76aa1bd57941b85048c73acef44b90a297e266e348b554390aa430d8",
+          "raw_sha256s": [
+            "5189528c6f447d812d587c1302d76e253062d1311090996d9383174222415d30"
+          ],
+          "resets": 12
+        }
+      }
+    }
+  },
+  "tolerance": 1e-06
+}
