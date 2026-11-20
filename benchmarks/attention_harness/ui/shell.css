@@ -1209,3 +1209,10 @@ html body #attentionbench-clear .op-try-pop .op-try-row[aria-selected="true"]{ba
 .op-try-pop .op-try-row.red .op-try-ico{color:var(--sh-acc)}
 .op-try-pop .op-try-row .op-try-ico{color:var(--sh-mut)}
 @keyframes op-try-pop-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+/* 11-21 (user: the left column's edge looked out of place): on a small screen the conversation sits in the left column
+   without its own box — no square border, no white scrollbar gutter; a thin scrollbar on the column's own background */
+html body #attentionbench-clear.c2-left .c2-panel .c2-body{border:0!important;background:transparent!important}
+html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pane]){scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--sh-mut) 40%,transparent) transparent}
+html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pane])::-webkit-scrollbar{width:8px}
+html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pane])::-webkit-scrollbar-track{background:transparent}
+html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pane])::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--sh-mut) 40%,transparent);border-radius:8px;border:2px solid transparent;background-clip:content-box}
