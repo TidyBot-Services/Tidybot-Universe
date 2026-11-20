@@ -6310,9 +6310,16 @@
     if(up){const inList=leftTab==='runs',short=name.charAt(0)+name.slice(1).toLowerCase();up.textContent=inList?'← Back to run':'← All runs';up.dataset.lc=inList?leftBack:'runs';up.hidden=inList&&!name;up.title=inList?`Back to ${short}`:'All runs';}
     if(crumb)crumb.hidden=leftTab==='runs';
     if(leftTab!=='runs'){if(panel.dataset.tab!==leftTab){panel.dataset.tab=leftTab;chatTab=leftTab;}if(panel.dataset.open!=='true')panel.dataset.open='true';}
+    placeLeft();
+  }
+  // 11-21 (user): dragging the left column's edge fast left the conversation at its old width over the video —
+  // it was only re-measured on a page change. Follow the column's own size, before the frame is painted.
+  function placeLeft(){
+    if(!root.classList.contains('c2-left'))return;const strip=sidebar.querySelector(':scope>.lc-strip');if(!strip)return;
     const r=sidebar.getBoundingClientRect(),t=strip.getBoundingClientRect();
     root.style.setProperty('--lc-left',`${r.left}px`);root.style.setProperty('--lc-top',`${t.bottom+6}px`);root.style.setProperty('--lc-w',`${r.width}px`);
   }
+  if(typeof ResizeObserver==='function')new ResizeObserver(()=>placeLeft()).observe(sidebar);
   sidebarToggle.addEventListener('click',e=>{if(!root.classList.contains('c2-left'))return;e.stopImmediatePropagation();e.preventDefault();
     if(leftTab==='runs')leftTab=leftBack;else{leftBack=leftTab;leftTab='runs';}applyLeft();},true);
   sidebar.addEventListener('click',e=>{if(root.classList.contains('c2-left')&&leftTab==='runs'&&e.target.closest?.('[data-dev-session],[data-view-run]')){leftTab='chat';requestAnimationFrame(applyLeft);}},true);
