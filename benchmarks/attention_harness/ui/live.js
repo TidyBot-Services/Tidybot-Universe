@@ -414,7 +414,8 @@
       status:devV2State(session.state,session.experiment_state),reason:session.reason,end_summary:devEndSummary(session),development:true,fork:session.fork,lifecycle:session.lifecycle,versions:session.versions||[],jobs:session.jobs||[],
       policy_ids:session.policy_segments?.length?session.policy_segments:session.policy_id?[session.policy_id]:(session.attention_control?.segments||[]).map(s=>s.policy_id),
       attempts_used:agent?(()=>{const value=Number(counts?.formal_versions??versions.length)||0,high=Math.max(value,versionsSeen.get(session.session_id)||0);versionsSeen.set(session.session_id,high);return high;})():session.used?.executions,attempts_limit:agent?(session.agent?.limits?.formal_versions??session.agent_resources?.limits?.formal_versions??session.agent_versions_limit??10):session.budget?.executions,
-      agent_solved:agent&&(versions.some(v=>v.native_success===true&&v.cross_seed?.state!=='failed')||session.reason==='native_success'),
+      first_success:session.first_success||null,best_scene:session.best_scene||null,
+      agent_solved:agent&&(versions.some(v=>v.native_success===true)||session.reason==='native_success'),
       // Ran to the boundary with every execution failed: "completed" alone says nothing about the task outcome.
       all_attempts_failed:session.state==='completed'&&(()=>{const e=(session.jobs||[]).filter(j=>j.kind==='execute');return e.length>0&&e.every(j=>j.receipt?.execution_status==='failed');})()};
   }
@@ -425,8 +426,15 @@
   function navigationRecords(){return allNavigationRecords().filter(r=>!r.history_deleted_at||recordIsActive(r));}
   function deletedNavigationRecords(){return allNavigationRecords().filter(r=>r.history_deleted_at&&!recordIsActive(r));}
   function recordIsActive(item){if(item.lobby)return window.Lobby.isActive(item);if(['completed','failed','cancelled','condition_invalid','needs_review','stopped','budget_exhausted','timed_out','not_started'].includes(item.status))return false;if(item.lifecycle)return ['model','advisor','approval','sdk','preparing','robot_wait'].includes(item.lifecycle.phase);return item.development?['ready','running','stopping'].includes(item.status):item.status==='running';}
+  // 11-20 (user): the run counts as solved from its first native success on its own scene; the word says how many scenes it reached.
+  function solvedWord(item){
+    if(!item.first_success)return null;
+    const b=item.best_scene;
+    return b&&b.passed_of<b.total?`Solved · best ${b.passed_of}/${b.total} scenes`:'Solved';
+  }
   function recordStatus(item){
     if(item.lobby)return window.Lobby.statusWord(item);
+    const first=solvedWord(item);if(first)return first;
     if(item.agent&&!recordIsActive(item))return item.agent_solved?'Solved':'Not solved';
     if(!DEBUG_VIEW&&item.all_attempts_failed)return 'Failed';
     if(!DEBUG_VIEW&&item.development&&/infrastructure|dispatch unknown|outcome_unknown/i.test(String(item.reason||'')))return 'System problem';
@@ -441,7 +449,7 @@
     return {running:'Running',completed:'Finished',succeeded:'Succeeded',failed:'Failed',cancelled:'Stopped',timed_out:'Timed out'}[item.status]||label(item.status||'Not recorded');
   }
   // Colour of a status word, the same as the cover's task rail (shell.js outcome): ok, bad, run, or '' (amber).
-  function outcomeKind(word){return word==='Solved'?'ok':['Not solved','Failed','System problem','Condition invalid'].includes(word)?'bad':['Running','Waiting'].includes(word)?'run':'';}
+  function outcomeKind(word){return String(word).startsWith('Solved')?'ok':['Not solved','Failed','System problem','Condition invalid'].includes(word)?'bad':['Running','Waiting'].includes(word)?'run':'';}
   // End task navigation projection.
   function policyTitle(id){return ({agent_initiated_help:'Agent initiated help',demo_first:'Demonstration first',autonomous:'Autonomous',reactive_help:'Reactive help',trace_aware_hint_only:'Trace aware Hint',full_trace_aware_attention_planner:'Full trace aware planner',retry_k_then_ask:'Retry K then ask'})[id]||label(id);}
   function devEndSummary(s){
@@ -640,7 +648,7 @@
     if(tone==='waiting'&&recordIsActive(r))return `<span class="ab-tr-out" data-o="wait">${c&&!c.mine?'Needs a person':'Needs you'}</span>`;
     if(recordIsActive(r))return `<span class="ab-tr-out" data-o="live">● Running</span>`;
     if(r.reason==='operator_paused'&&tone!=='success')return `<span class="ab-tr-out" data-o="idle">Paused</span>`;
-    if(tone==='success'){const v=(r.versions||[]).findIndex(v=>v.native_success===true&&v.cross_seed?.state!=='failed');return `<span class="ab-tr-out" data-o="ok">Solved${v>=0&&r.attempts_limit?` ${v+1}/${r.attempts_limit}`:''}</span>`;}
+    if(tone==='success'){const v=(r.versions||[]).findIndex(v=>v.native_success===true);return `<span class="ab-tr-out" data-o="ok">Solved${v>=0&&r.attempts_limit?` ${v+1}/${r.attempts_limit}`:''}</span>`;}
     const word=recordStatus(r);
     return `<span class="ab-tr-out" data-o="${tone==='failed'?'no':'idle'}">${esc(/^paused/i.test(word)?'Paused':tone==='failed'?'Not solved':tone==='waiting'?'Stopped':/^(planned|not_started|ready)$/i.test(word)?'Not started':word)}</span>`;
   }
@@ -1852,7 +1860,6 @@
   }
   function forkAttemptVerdict(version,row) {
     if(row?.valid===false||version?.valid===false)return ['Invalid','grey'];
-    if(version?.native_success===true&&version.cross_seed?.state==='failed')return [`Solved here · ${1+version.cross_seed.passed}/${1+version.cross_seed.extra}`,'amber'];
     if(version?.native_success===true)return ['Solved','green'];
     const passed=version?.evaluator_review?.passed;
     if(passed===false)return ['Eval fail','red'];
@@ -1902,7 +1909,7 @@
     function render() {
       const p=state.preview,keep=focusKey();
       if(p?.attempts)state.attempts=p.attempts;
-      const rows=state.attempts||cell.versions,solved=cell.versions.some(v=>v.native_success===true&&v.cross_seed?.state!=='failed');
+      const rows=state.attempts||cell.versions,solved=cell.versions.some(v=>v.native_success===true);
       const card=state.manifest?taskPickerCards([{value:taskKey,label:taskName(source.task_id),group:'',seeds:[source.seed]}],state.manifest)[0]:null;
       const title=card?.title||taskName(source.task_id),v=state.version;
       const earlier=v===1?'Attempt 1':`Attempts 1–${v}`;
@@ -5353,9 +5360,7 @@
   // lists the trial runs that led up to it. Tries without a saved recording are listed but cannot play.
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
     const shown=currentReplay?null:attempt?.attempt_id;
-    // 11-20: solved here but not on the 2 extra scenes is not solved (amber, not green).
-    const crossFailed=a=>(snapshot.agent?.versions||[]).find(v=>v.version===(a.index??-2)+1)?.cross_seed?.state==='failed';
-    const solved=a=>!crossFailed(a)&&(snapshot.eval?.native_outcomes?.[a.attempt_id]?.native_success===true||a.status==='succeeded');
+    const solved=a=>snapshot.eval?.native_outcomes?.[a.attempt_id]?.native_success===true||a.status==='succeeded';
     const mark=a=>solved(a)?'✓':a.status==='running'?'●':neverStarted(snapshot)?'⚠':'✕';
     const tone=a=>solved(a)?'ok':a.status==='running'?'run':'fail';
     const real=attempts.filter(a=>!a.try_number).sort((a,b)=>a.index-b.index);
@@ -5755,9 +5760,7 @@
   // Attention is the time between a help request and a person's reply, plus the logical credit each reply costs.
   function attentionLedger(snapshot) {
     const attempts=[...snapshot.attempts].sort((a,b)=>a.index-b.index);
-    // 11-20: a native success that failed the 2 extra scenes is not a solved attempt.
-    const crossFailed=a=>(snapshot.agent?.versions||[]).find(v=>v.version===a.index+1)?.cross_seed?.state==='failed';
-    const succeeded=a=>{if(crossFailed(a))return false;const n=snapshot.eval?.native_outcomes?.[a.attempt_id];return n?.evaluated===true?n.native_success===true:a.status==='succeeded';};
+    const succeeded=a=>{const n=snapshot.eval?.native_outcomes?.[a.attempt_id];return n?.evaluated===true?n.native_success===true:a.status==='succeeded';};
     const solved=attempts.find(succeeded)||null;
     const rows=[], control=snapshot.attention_control, dev=snapshot.dev_session;
     if (snapshot.agent) {

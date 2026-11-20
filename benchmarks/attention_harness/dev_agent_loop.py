@@ -84,7 +84,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
           version_record=lambda row:None, progress=lambda row:None, external_deadline=None, quota_interval=60,
           memory=None, exporter=None, before_step=lambda kind:True,
           agent_policy_version='agent-policy-v1', validation=False, advisor_client_constructed=False, sim_token=None,
-          prespawn=False, cross_seed=None):
+          prespawn=False, cross_seed=None, first_success=lambda rec:None):
     """Injectable offline seam; production always supplies a preflighted session."""
     if agent_policy_version not in ('agent-policy-v1','agent-policy-v2'):
         raise ValueError('unsupported agent policy version')
@@ -186,6 +186,12 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                 traceback.print_exc()
                 cross=dict(state='unverified',version_id=vid,runs=[],env_errors=[dict(error=type(exc).__name__+': '+str(exc))],redraws=0,extra=2,passed=0,failed=0,seconds=0)
             atomic_write(workspace.private,'cross-seed/'+vid+'.json',encode(cross))
+            from .dev_agent_cross_seed import first_success_record
+            marker=workspace.private/'first-success.json'
+            if not marker.exists():
+                # The run counts as solved from here on, whatever the extra scenes say. Stored once, with the attention used so far.
+                record=first_success_record(vid,ledger.snapshot(),time.time())
+                atomic_write(workspace.private,'first-success.json',encode(record));first_success(record)
             from .dev_agent_cross_seed import public_summary,feedback
             row['cross_seed']=public_summary(cross)
             workspace.publish('versions/'+vid+'/cross_seed.json',public_summary(cross))
@@ -372,8 +378,15 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         if watching:watching.set()
         finish_v2(stop)
         if stop=='operator_paused':ledger.pause()
+        extra_fields={}
+        marker=workspace.private/'first-success.json'
+        if marker.exists():
+            from .dev_agent_cross_seed import best_scene
+            extra_fields['first_success']=json.loads(marker.read_bytes())
+            best=best_scene(json.loads(p.read_bytes()) for p in (workspace.private/'versions').glob('v*.json'))
+            if best:extra_fields['best_scene']=best
         result=dict(state='completed' if stop=='native_success' else 'planned' if stop=='operator_paused' else 'cancelled' if stop=='operator_cancel' else 'needs_review' if stop in ('fatal_error','quota_unavailable','quota_unreadable_after_probe') else 'failed',
-                    reason=stop,resources=ledger.snapshot())
+                    reason=stop,resources=ledger.snapshot(),**extra_fields)
         if stop=='no_progress':result['stop_detail']=NO_PROGRESS_MESSAGE
         if export_errors:result['export_errors']=export_errors
         if memory_errors:result['memory_errors']=memory_errors
@@ -565,7 +578,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,
-            prespawn=prespawn,cross_seed=cross_seed)
+            prespawn=prespawn,cross_seed=cross_seed,first_success=lambda rec:store.update_cell(key,first_success=rec))
         store.update_cell(key,**{k:v for k,v in result.items() if k!='resources'},agent_resources=result['resources'],owner=None)
         print(end_line(key,result),file=sys.stderr,flush=True)
         return result

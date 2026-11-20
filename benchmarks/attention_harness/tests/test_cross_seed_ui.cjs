@@ -13,9 +13,10 @@ test('3 of 3 is solved and says so', () => {
   const a = run({state: 'solved', extra: 2, passed: 2, failed: 0});
   assert.equal(a.solved, true); assert.match(a.cross, /2 of 2 passed/);
 });
-test('1 of 2 is not solved: solved here 2/3, no green', () => {
-  const a = run({state: 'failed', extra: 2, passed: 1, failed: 1, failures: ['a robot step was rejected, at step 2 (move_to_pose)']});
-  assert.equal(a.solved, false); assert.equal(a.headline, 'solved here · 2/3'); assert.match(a.cross, /1 of 2 passed/);
+test('1 of 2: solved on its own scene, amber partial tag with its own k/3', () => {
+  const a = run({state: 'failed', extra: 2, passed: 1, failed: 1, required: 3, failures: ['a robot step was rejected, at step 2 (move_to_pose)']});
+  assert.equal(a.solved, true); assert.equal(a.partial, true); assert.equal(a.headline, 'solved here · 2/3');
+  assert.match(a.cross, /1 of 2 passed\./);
 });
 test('unverified is solved but says it could not be checked', () => {
   const a = run({state: 'unverified', extra: 2, passed: 0, failed: 0});
@@ -27,10 +28,10 @@ test('the line never carries a seed number', () => {
 test('the row itself may carry it too', () => {
   const v = {version: 1, version_id: 'v0001', execution_id: 'e000001', native_success: true, agree: true, cross_seed: {state: 'failed', extra: 2, passed: 0, failed: 2}};
   const a = model.build({view: {experiment_id: 'x', key: 'k', state: 'running', dev_v2_compat: {versions: [v]}, agent: {tries: [{number: 1, execution_id: 'e000001', submitted: true}], timeline: []}}, exp: {selection: {}}, now: 1e9}).attempts[0];
-  assert.equal(a.solved, false); assert.equal(a.headline, 'solved here · 1/3');
+  assert.equal(a.solved, true); assert.equal(a.headline, 'solved here · 1/3');
 });
 test('test phase: solved with failed extras shows the count and the threshold, stays solved', () => {
   const a = run({state: 'solved', extra: 2, passed: 0, failed: 2, required: 1});
-  assert.equal(a.solved, true); assert.equal(a.headline, 'solved');
-  assert.match(a.cross, /0 of 2 passed \(test phase: 1 of 3 is enough\)/);
+  assert.equal(a.solved, true); assert.equal(a.headline, 'solved'); assert.equal(a.partial, false);
+  assert.match(a.cross, /0 of 2 passed \(needs 1 of 3\)/);
 });

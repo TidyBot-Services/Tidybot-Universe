@@ -170,7 +170,7 @@ def test_new_run_freezes_the_threshold(tmp_path):
     pool, _ = m.load_pool(write_pool(tmp_path, list(range(101, 111))))
     cfgs = {f'{TASK}:101': dict(seed=101, global_random_seed=101)}
     path = write_pool(tmp_path, list(range(101, 111)))
-    assert m.build_block(cfgs, TASK, 101, 'k', pool_path=path)['required'] == m.REQUIRED == 1
+    assert m.build_block(cfgs, TASK, 101, 'k', pool_path=path)['required'] == m.REQUIRED == 3
 
 
 def test_task_json_names_the_extra_scenes_only_for_runs_that_have_them(tmp_path):
@@ -188,3 +188,57 @@ def test_task_json_names_the_extra_scenes_only_for_runs_that_have_them(tmp_path)
         assert 'seed' not in json.dumps(task).lower().replace('scenes', '')
     from benchmarks.attention_harness.dev_agent_diagnostics import safe_text
     assert safe_text(cs.SCENES_TEXT) and '2 other scenes' in cs.SCENES_TEXT
+
+
+def run_drive(ws, outcomes_by_call, successes, required=3):
+    ledger = AgentLedger(ws.private / 'experiment.sqlite', 'cell')
+    seq = iter(outcomes_by_call)
+    base = scripted({s: 'pass' for s in (104, 105, 106, 107)})
+    def run(config, source, directory):
+        out = next(seq)
+        r = base(config, source, directory)
+        return r if out == 'pass' else dict(r, outcome='fail', trace=scripted({config['seed']: 'fail'})(config, source, directory)['trace'])
+    confirm = cs.Confirm(block(required=required), ws.private / 'cross-seed', run, ledger=ledger)
+    recorded = []
+    session = fake_session(ws, ["tool('submit')", "Path('work/main.py').write_text(Path('work/main.py').read_text()+'\\n# v2')\ntool('submit')",
+                                "Path('work/main.py').write_text(Path('work/main.py').read_text()+'\\n# v3')\ntool('submit')"])
+    result = drive(ws, session, ledger, executor=Executor(successes), prober=FakeProber(), cross_seed=confirm,
+                   first_success=recorded.append)
+    return result, ledger, recorded
+
+
+def test_first_success_is_recorded_and_the_run_goes_on_with_feedback(ws):
+    result, ledger, recorded = run_drive(ws, ['pass', 'fail', 'pass', 'pass'], successes=(1, 2))
+    assert [r['version_id'] for r in recorded] == ['v0001']                       # once, at the first success
+    first = json.loads((ws.private / 'first-success.json').read_text())
+    assert first['version_id'] == 'v0001' and 'attention' in first and first['at'] > 0
+    msg = json.loads((ws.ws / 'versions/v0001/continue.json').read_text())['message']
+    assert 'did not work on 1 of 2 other scenes' in msg and not re.search(r'10[4-7]', msg)   # no leak
+    assert result['first_success']['version_id'] == 'v0001'
+
+
+def test_later_three_of_three_ends_the_run_and_best_scene_is_recorded(ws):
+    result, ledger, recorded = run_drive(ws, ['pass', 'fail', 'pass', 'pass'], successes=(1, 2))
+    assert result['reason'] == 'native_success' and result['state'] == 'completed'
+    assert result['best_scene'] == dict(version_id='v0002', passed_of=3, total=3)
+
+
+def test_budget_end_keeps_solved_with_best_k_of_3(ws, monkeypatch):
+    # every confirmation fails one extra scene; the run never reaches 3 of 3 and ends on the version budget
+    from benchmarks.attention_harness import dev_agent_ledger as dl
+    result, ledger, recorded = run_drive(ws, ['pass', 'fail'] * 6, successes=(1, 2, 3, 4, 5, 6))
+    assert result['reason'] != 'native_success'
+    assert result['first_success']['version_id'] == 'v0001'
+    assert result['best_scene']['passed_of'] == 2 and result['best_scene']['total'] == 3
+    from benchmarks.attention_harness import home_status as home
+    row = dict(state='failed', reason=result['reason'], first_success=result['first_success'], best_scene=result['best_scene'])
+    assert home.solved(row) and 'best 2 of 3 scenes' in home.plain_reason(row)
+
+
+def test_best_scene_reads_the_rows():
+    rows = [dict(version=1, version_id='v0001', native_success=True, cross_seed=dict(passed=0)),
+            dict(version=2, version_id='v0002', native_success=False),
+            dict(version=3, version_id='v0003', native_success=True, cross_seed=dict(passed=1)),
+            dict(version=4, version_id='v0004', native_success=True, cross_seed=dict(passed=1))]
+    assert cs.best_scene(rows) == dict(version_id='v0003', passed_of=2, total=3)
+    assert cs.best_scene([dict(version=1, version_id='v0001', native_success=False)]) is None

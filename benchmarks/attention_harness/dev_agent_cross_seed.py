@@ -10,9 +10,10 @@ import time
 
 EXTRA = 2
 REDRAWS = 2
-# Passes needed out of 1 + EXTRA scenes (the run's own scene counts). 11-20 test phase (user): 1, the extras are information only.
-# Frozen into each run's cross_seed block at creation; the final rule is 3.
-REQUIRED = 1
+# Passes needed out of 1 + EXTRA scenes (the run's own scene counts) for the run to END. Frozen into each run's
+# cross_seed block at creation. 11-20 (user): 3. The first native success on the run's own scene is recorded
+# separately (first_success_record) and counts the run as solved; the run goes on until this many scenes pass.
+REQUIRED = 3
 POOL_SEEDS = range(101, 126)          # development seeds only; held-out 1001+ never enter a pool
 POOL_FILE = Path(__file__).resolve().parents[2] / 'openarm365_dev_v2/scene_contracts/cross-seed-pool-20261120.json'
 POOL_SCHEMA = 'attentionbench.cross-seed-pool.v1'
@@ -199,3 +200,23 @@ def build_block(configs, task, dev_seed, request_key, *, pool_path=None):
             c['scene_contract'] = ref
         out[str(seed)] = c
     return dict(extra=EXTRA, redraws=REDRAWS, required=REQUIRED, pool_sha256=digest, candidates=candidates, configs=out)
+
+
+def first_success_record(vid, snapshot, now):
+    """The run's first native success on its own scene: which version, when, and the human attention used up to then,
+    so the existing attention metrics still read the same moment. Written once."""
+    return dict(version_id=vid, at=now, attention=snapshot.get('attention'), used=snapshot.get('used'),
+                active_seconds=snapshot.get('active_seconds'), help_count=(snapshot.get('used') or {}).get('help'))
+
+
+def best_scene(rows):
+    """Best k out of 1 + EXTRA reached by any attempt that succeeded on its own scene, and the version that reached it."""
+    best = None
+    for row in sorted(rows, key=lambda r: r.get('version', 0)):
+        if row.get('native_success') is not True:
+            continue
+        c = row.get('cross_seed')
+        k = 1 + c['passed'] if c else EXTRA + 1
+        if best is None or k > best['passed_of']:
+            best = dict(version_id=row['version_id'], passed_of=k, total=EXTRA + 1)
+    return best

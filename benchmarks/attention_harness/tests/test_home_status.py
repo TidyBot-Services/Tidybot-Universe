@@ -141,3 +141,8 @@ def test_native_success_agent_run_counts_as_solved():
     assert not home.solved(dict(done, state='cancelled')) and not home.solved(dict(done, reason='budget_exhausted'))
     now = 1_700_000_000
     assert home.today_summary([dict(done, created_at=now - 60)], now)['solved'] == 1
+
+
+def test_first_success_counts_as_solved_while_the_run_goes_on():
+    running = {'state': 'running', 'reason': None, 'versions': [1], 'first_success': {'version_id': 'v0001'}}
+    assert home.solved(running) and not home.solved(dict(running, first_success=None))
