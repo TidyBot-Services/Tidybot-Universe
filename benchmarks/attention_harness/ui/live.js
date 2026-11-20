@@ -5971,6 +5971,21 @@
     // 11-18 (user): the cards and the attempt strip always show, even with no help (an empty 02 read as missing data).
     return `<div class="op-attention" data-attention-efficiency data-attention-state="${state}" aria-label="Attention efficiency"><div class="op-attn-head" title="${esc(head+' · '+sub)}"><h4>Attention efficiency</h4><span class="op-attn-outcome ${state}">${state==='solved'?'Solved':state==='running'?'In progress':'Not solved'}</span><span class="op-attn-progress">${esc(progressLine)}</span><span class="op-attn-sr">${esc(head+' · '+sub)}</span></div><div class="op-attn-filters" role="group" aria-label="Highlight help requests">${kpis}</div>${strip}<div class="op-attn-detail" data-attn-detail aria-live="polite">${detail}</div>${frontier?`<details class="op-attn-compare" data-persist-detail="attention-compare:${esc(runId)}"><summary>Compare with other strategies</summary>${frontier}</details>`:''}</div>`;
   }
+  // 11-21 (user): while a run is live, picking a try or attempt shows its recording; after 15 s with no click, key,
+  // wheel or touch anywhere on the page, the view goes back to live by itself (same as pressing "Back to live").
+  const BACK_LIVE_MS=15000;let backLiveTimer=0;
+  function armBackLive(){
+    clearTimeout(backLiveTimer);const snap=currentSnapshot;
+    if(!snap?.agent||isTerminal(snap))return;
+    const picked=stored(`attention.history:${snap.run.run_id}`);if(!picked||picked==='live')return;
+    backLiveTimer=setTimeout(()=>{
+      if(currentSnapshot!==snap&&currentSnapshot?.run?.run_id!==snap.run.run_id)return;
+      if(globalThis.document?.hidden){armBackLive();return;}
+      view.querySelector('.op-back-live[data-history-select="live"],.op-pill-live[data-history-select="live"]')?.click();
+    },BACK_LIVE_MS);
+  }
+  for(const t of ['click','keydown','wheel','touchstart'])globalThis.document?.addEventListener(t,()=>armBackLive(),{passive:true});
+  globalThis.document?.addEventListener('visibilitychange',()=>armBackLive());
   // Width the b1 flow row has on screen (0 = not measured / not that layout); re-render when it changes.
   let attnFitWidth=0;
   // 11-21 (user): a quick drag of a panel edge left the flow at its old width — the redraw went through refresh(),
@@ -6247,7 +6262,7 @@
   function applyTier(){
     if(root.classList.contains('c2-left')){delete root.dataset.tier;return;}
     const replay=view.querySelector('.ab-execution-viewer[data-b1]'),panel=view.querySelector('[data-c2]');
-    const w=view.clientWidth,open=panel?.dataset.open==='true',tier=!replay||!panel?'':w<700?'narrow':(w<1000&&open)?'mid':'wide';  // mid only while the panel is open (closed = the steps stay beside the video)
+    const w=view.clientWidth,open=panel?.dataset.open==='true',tier=!replay||!panel?'':w<700?'narrow':(w<820&&open)?'mid':'wide';  // mid only while the panel is open (closed = the steps stay beside the video); 11-21 (user): 1000→820, the step list kept vanishing into a tab at ordinary laptop widths
     if(root.dataset.tier!==tier){if(tier)root.dataset.tier=tier;else delete root.dataset.tier;}
     if(!panel)return;
     const trace=view.querySelector('.ab-viewer-trace');
