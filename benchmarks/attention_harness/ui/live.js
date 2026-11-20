@@ -5371,7 +5371,7 @@
     const mark=ok=>ok?'✓':'✕';
     const button=(id,text,ok,on)=>`<button type="button" class="op-scene" data-history-select="${esc(id)}" data-tone="${ok?'ok':'fail'}" aria-pressed="${on}">${text} ${mark(ok)}</button>`;
     const shown=attempt.scene_of?attempt:null;
-    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,'This scene',true,!shown)}${scenes.map(s=>button(s.attempt_id,`${esc(s.scene_label)} · seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
+    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,true,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
   }
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
     const shown=currentReplay?null:(attempt?.scene_of||attempt?.attempt_id);
@@ -6198,7 +6198,7 @@
     const memoryFailures=(snapshot.agent.errors||[]).filter(e=>e.source==='Memory analysis').map(e=>typeof e.error==='object'?JSON.stringify(e.error):String(e.error));
     const sceneIds=new Map();
     for(const sc of snapshot.scene_attempts||[]){if(!sceneIds.has(sc.dev_version))sceneIds.set(sc.dev_version,[]);sceneIds.get(sc.dev_version).push({id:sc.attempt_id,of:sc.scene_of,label:sc.scene_label,seed:sc.seed,ok:sc.status==='succeeded'});}
-    let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds,crossSeed:snapshot.agent.cross_seed||null});
+    let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds,crossSeed:snapshot.agent.cross_seed||null,ownSeed:snapshot.rawCell?.seed??null});
     if(m.wait&&!m.wait.demo)html=html.replace(/<div class="c2-count" data-c2-deadline="([^"]*)"><\/div>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';

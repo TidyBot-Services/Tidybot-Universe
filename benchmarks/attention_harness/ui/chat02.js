@@ -51,11 +51,11 @@
     return ask + `<div class="c2-msg you"><div class="c2-bubble adv"><div class="c2-meta">AI advisor · ${clock(h.at)} · ${esc(why)} · <b>0 s of your attention</b></div>${h.content ? long(h.content) : '<p class="c2-dim">Answered, but no text was recorded.</p>'}</div><div class="c2-av adv">AI</div></div>`;
   }
 
-  function attempt(m, a, ids, scenes) {
+  function attempt(m, a, ids, scenes, ownSeed) {
     const dur = a.end && a.start ? span(a.end - a.start) : '';
     const tag = a.partial ? `<span class="c2-tag mid">${esc(a.headline)}</span>` : a.solved ? '<span class="c2-tag good">solved</span>' : `<span class="c2-tag bad">${esc(a.headline || 'not solved')}</span>`;
     return `<div class="c2-msg" data-feed-attempt="${a.n}"><div class="c2-av">R</div><div class="c2-card"><div class="c2-head"><div class="c2-meta"><b>Attempt ${a.n}</b> · ${clock(a.start)}–${clock(a.end)}${dur ? ' · ' + dur : ''}</div>${tag}${watch('data-c2-attempt', a.notRun ? null : ids.get(a.n))}</div>
-      ${a.sentence ? `<p>${esc(a.sentence)}</p>` : ''}${a.cross ? `<p class="c2-cross">${esc(a.cross)}</p>` : ''}${scenes.length ? `<p class="c2-scenes">${[['This scene', true, scenes[0].of]].concat(scenes.map(x => [`${x.label} · seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok ? 'ok' : 'fail'}">${esc(text)} ${ok ? '✓' : '✕'}</button>`).join('')}</p>` : ''}${a.next && !a.solved ? `<p class="c2-next"><b>Checker suggests</b> ${esc(a.next)}</p>` : ''}</div></div>`;
+      ${a.sentence ? `<p>${esc(a.sentence)}</p>` : ''}${a.cross ? `<p class="c2-cross">${esc(a.cross)}</p>` : ''}${scenes.length ? `<p class="c2-scenes">${[[`seed ${ownSeed}`, true, scenes[0].of]].concat(scenes.map(x => [`seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok ? 'ok' : 'fail'}">${esc(text)} ${ok ? '✓' : '✕'}</button>`).join('')}</p>` : ''}${a.next && !a.solved ? `<p class="c2-next"><b>Checker suggests</b> ${esc(a.next)}</p>` : ''}</div></div>`;
   }
 
   // Memory: what the system handed the robot and what the robot itself said about it.
@@ -87,9 +87,7 @@
   function feed(m, opts) {
     const ids = opts.attemptIds || new Map(), recs = opts.tryRecordings || new Map();
     const claimed = new Set(), helpNo = new Map(m.helps.map((h, i) => [h, i + 1]));
-    // 11-20 (user): a run that checks other scenes says how it is accepted, once, at the top of the conversation.
-    const rule = opts.crossSeed ? `<div class="c2-sys c2-rule" data-c2-rule><i class="c2-rule-i" aria-hidden="true">i</i><span><b>How a run is accepted</b> · once an attempt succeeds on its own scene, the same code is run on ${esc(opts.crossSeed.extra)} other scenes. ${opts.crossSeed.required >= opts.crossSeed.extra + 1 ? `All ${esc(opts.crossSeed.extra + 1)} scenes must pass.` : `${esc(opts.crossSeed.required)} of ${esc(opts.crossSeed.extra + 1)} scenes must pass.`}</span></div>` : '';
-    let html = rule;
+    let html = '';
     const helpsAfterTry = (tries) => {
       // A help asked right after one of these tries sits after that stretch.
       return m.helps.filter(h => !claimed.has(h) && tries.some(t => tryId(t.number) === h.executionId));
@@ -109,7 +107,7 @@
     m.attempts.forEach(a => {
       html += stretch(a.practice, `Before Attempt ${a.n}`);
       if (memory.has(a.version)) html += memoryMsg(memory.get(a.version), a.n);
-      html += attempt(m, a, ids, (opts.sceneIds && opts.sceneIds.get(a.version)) || []);
+      html += attempt(m, a, ids, (opts.sceneIds && opts.sceneIds.get(a.version)) || [], opts.ownSeed);
       m.helps.filter(h => h.executionId === a.executionId && !claimed.has(h)).forEach(h => { claimed.add(h); html += exchange(m, h, helpNo.get(h)); });
     });
     const st = m.status;
@@ -129,7 +127,7 @@
       html += `<div class="c2-msg" data-feed-wait><div class="c2-av">R</div><div class="c2-card ask live"><div class="c2-meta"><b>The robot asks you now</b>${m.wait.demo ? ' · <b class="c2-sample">SAMPLE, not a real request</b>' : ''}</div>${long(m.wait.question || '')}<div class="c2-count" data-c2-deadline="${esc(m.wait.deadline_at)}"></div></div></div>`;
     }
     if (st.ended) html += `<div class="c2-sys">${st.kind === 'solved' ? `Solved on Attempt ${m.solvedAttempt ? m.solvedAttempt.n : ''}.` : st.kind === 'stopped' ? 'You stopped this run.' : /^Solved/.test(st.label||'') ? `The run counts as solved from its first success on its own scene (${st.label.replace('Solved · ','')}). It ended with ${m.used} of ${m.limit} attempts used.` : `The run ended without solving the task (${m.used} of ${m.limit} attempts used).`} The conversation stays here.</div>`;
-    return (html && html !== rule) ? html : rule + '<div class="c2-sys">Nothing has happened yet.</div>';
+    return html || '<div class="c2-sys">Nothing has happened yet.</div>';
   }
 
   // Composer shown when the robot is not asking: says why it is off.
