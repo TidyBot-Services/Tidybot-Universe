@@ -333,6 +333,25 @@ def test_trimmed_replay_reaches_observers_for_settled_attempts_only(tmp_path):
         with pytest.raises(LobbyError):demo.get(run,base+name,other)
 
 
+def test_extra_scene_replay_paths_are_not_private_for_observers_but_obey_the_clock(tmp_path):
+    clock = Clock();demo = engine(tmp_path,clock)
+    owner,_ = demo.lobby.identify();other,_ = demo.lobby.identify()
+    card = demo.lobby.enqueue(owner,task_key='lift');demo.tick()
+    clock.step(60);demo.tick()
+    run = demo.lobby.find(card['experiment_id']);key = demo.key(run)
+    base = f'/cells/{key}/agent/files/'
+    def status(name):
+        with pytest.raises(LobbyError) as error:demo.get(run,base+name,other)
+        return error.value.status
+    # An extra-scene replay is a recorded replay asset: not refused as private (it is simply absent from this fixture).
+    assert status('compat/x0001-1/replay.json') == 404
+    assert status(f'replays/x0001-2/{"d"*64}/trim/overview.mp4') == 404
+    # Version 999 is in the future: closed by the clock. Odd ids and other file types stay private.
+    assert status('compat/x0999-1/replay.json') == 404
+    for name in ('compat/x1-1/replay.json','compat/x0001-0/replay.json',f'replays/x0001-1/{"d"*64}/trim/segments.json','private/cross-seed/v0001.json'):
+        assert status(name) == 403
+
+
 def test_redaction_keeps_only_the_trim_schema_name():
     view = recording();trim = view['dev_v2_compat']['versions'][0]['recording']['trim']
     assert redact_for_other(view)['dev_v2_compat']['versions'][0]['recording']['trim']['schema'] == 'attentionbench.replay-trim.v1'
