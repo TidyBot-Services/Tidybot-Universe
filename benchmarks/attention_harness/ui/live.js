@@ -6010,7 +6010,7 @@
     for(let i=0;i<=n;i++){
       const v=i<n?snapshot.dev_session.versions.find(v=>v.version===i+1):null;
       let t=0;if(v)t=(v.before_attempt?.trials||[]).length;else if(i<n&&loose){t=loose;loose=0;}
-      gaps.push({tries:t,width:Math.max(i===0?100:110,64+t*20,(helps.get(i)||0)*92+48)});
+      gaps.push({tries:t,width:Math.max(i===0?100:110,64+Math.min(t,4)*20,(helps.get(i)||0)*92+48)});  // 11-21: more than 4 tries = one chip
     }
     // 11-18 (user, b1 proportions): in the one-screen layout the flow fills the row's width; the spare room is shared
     // equally by the gaps, so circles, dots and text keep their size.
@@ -6502,8 +6502,10 @@
     const attemptIdOf=n=>(currentSnapshot?.attempts||[]).find(a=>!a.try_number&&a.index+1===Number(n))?.attempt_id;
     const playAttempt=id=>{if(!id)return false;const pill=[...view.querySelectorAll('.op-pill-attempt[data-history-select]')].find(b=>b.dataset.historySelect===id);if(!pill)return false;pill.click();chatPlaySoon();return true;};
     const playTry=n=>{const id=recordingOfTry(n);if(!id||!openTryRecording(id))return false;chatPlaySoon();return true;};
+    const chip=t.closest?.('[data-try-chip]');
+    if(chip){e.preventDefault();e.stopPropagation();openTryChip(chip);return;}
     const mark=t.closest?.('.op-try-link');
-    if(mark){e.preventDefault();e.stopPropagation();chatMarkTry(mark.dataset.tryNumber);playTry(mark.dataset.tryNumber);showInConversation(`[data-feed-try-${mark.dataset.tryNumber}]`);return;}
+    if(mark){view.querySelector('.op-try-pop')?.remove();e.preventDefault();e.stopPropagation();chatMarkTry(mark.dataset.tryNumber);playTry(mark.dataset.tryNumber);showInConversation(`[data-feed-try-${mark.dataset.tryNumber}]`);return;}
     const help=t.closest?.('[data-attn-help]');
     if(help){const n=(help.getAttribute('aria-label')||'').match(/Help #(\d+)/)?.[1];if(n&&chatScrollTo(`[data-feed-help="${n}"]`)){e.preventDefault();e.stopPropagation();}return;}
     const att=t.closest?.('[data-attn-attempt]');
@@ -7335,6 +7337,23 @@
     return (activity.trials||[]).map(t=>`<span class="op-agent-chip"><i class="op-agent-trial ${t.color==='red'?'red':'grey'}" aria-hidden="true"></i>1 trial run · ${esc(t.cause)}</span>`).join('');
   }
   // Tries since the last submitted attempt belong to no version yet, so they wait before the next attempt.
+  function openTryChip(chip){
+    const old=view.querySelector('.op-try-pop');const same=old&&old.dataset.for===chip.dataset.tryChip;old?.remove();if(same)return;
+    const panel=chip.closest('[data-attention-efficiency]');if(!panel)return;
+    let rows=[];try{rows=JSON.parse(chip.dataset.tryChip);}catch(_){return;}
+    const picked=stored(`attention.flow-try:${currentSnapshot?.run?.run_id}`)||stored(`attention.try:${currentSnapshot?.run?.run_id}`);
+    const pop=document.createElement('div');pop.className='op-try-pop';pop.dataset.for=chip.dataset.tryChip;pop.setAttribute('role','listbox');pop.setAttribute('aria-label',`Tries ${chip.dataset.tryBefore||''}`);
+    pop.innerHTML=`<div class="op-try-pop-head">Tries ${esc(chip.dataset.tryBefore||'')}</div>`+rows.map(r=>`<button type="button" role="option" class="${Number.isFinite(r.n)?'op-try-link ':''}op-try-row${r.red?' red':''}" ${Number.isFinite(r.n)?`data-try-number="${esc(r.n)}"`:'disabled'} aria-selected="${String(r.n)===picked}"><span class="op-try-ico" aria-hidden="true">${r.red?'⊗':'○'}</span><b>${Number.isFinite(r.n)?`Try ${esc(r.n)}`:'Try'}</b><span>${esc(r.red?(r.cause||'Stopped by a safety limit'):'Ran through')}</span></button>`).join('');
+    view.append(pop);  // fixed to the window: the flow panel clips anything that hangs below it
+    const cr=chip.getBoundingClientRect(),room=innerHeight-cr.bottom-14;
+    pop.style.left=`${Math.max(8,Math.min(cr.left+cr.width/2-150,innerWidth-308))}px`;pop.style.top=`${cr.bottom+6}px`;pop.style.maxHeight=`${Math.max(160,Math.min(320,room))}px`;
+    // the page itself scrolling or resizing moves the chip away from the list: close it (inner panels scrolling do not)
+    const away=e=>{if(e.type==='scroll'&&e.target!==document&&!e.target?.contains?.(chip))return;pop.remove();removeEventListener('scroll',away,true);removeEventListener('resize',away);};
+    addEventListener('scroll',away,true);addEventListener('resize',away);
+    const close=e=>{if(e.type==='keydown'&&e.key!=='Escape')return;if(e.type==='pointerdown'&&(pop.contains(e.target)||chip.contains(e.target)))return;pop.remove();document.removeEventListener('pointerdown',close,true);document.removeEventListener('keydown',close);};
+    document.addEventListener('pointerdown',close,true);document.addEventListener('keydown',close);
+    pop.querySelector('[aria-selected="true"],button:not([disabled])')?.focus({preventScroll:true});
+  }
   function looseTries(snapshot) {
     const tries=snapshot.agent?.tries||[],last=tries.findLastIndex(t=>t.submitted);
     return tries.slice(last+1).map(t=>({color:t.ok?'grey':'red',cause:tryLabel(t)}));
@@ -7363,6 +7382,17 @@
       const r=Math.max(3,Math.min(7,spacing/2-1));
       const group=inOrder?ordered.slice(cursor,cursor+=(activity.trials||[]).length):isLoose?pending:byAttempt.get(a.index)||[];
       const before=isLoose?'before the next attempt':`before Attempt ${a.index+1}`;
+      // 11-21 (user: "Tries 1–x" with many circles read badly): more than 4 tries become one chip, "⊗ 12 tries";
+      // clicking it lists them, and a row plays that try (same as clicking a circle).
+      if(trials.length>4){
+        const rows=trials.map((t,i)=>{const tr=group.length===trials.length?group[i]:null;return {n:tr?.number??null,red:t.color==='red',cause:t.cause||''};});
+        rows.forEach(r=>{if(Number.isFinite(r.n))(model.tryX||(model.tryX=new Map())).set(r.n,mid);});
+        const stopped=rows.filter(r=>r.red).length,pickedN=stored(`attention.flow-try:${snapshot.run.run_id}`)||stored(`attention.try:${snapshot.run.run_id}`);
+        const picked=rows.find(r=>String(r.n)===pickedN);
+        const label=picked?`Try ${picked.n}`:`${trials.length} tries`,w=Math.max(70,label.length*6.6+(stopped?26:16)),cy=model.baseline;
+        const tip=`${trials.length} tries ${before}${stopped?` · ${stopped} stopped by a safety limit`:''} · click to list them`;
+        return `<g class="op-try-chip${stopped?' red':''}${picked?' selected':''}" data-try-chip='${esc(JSON.stringify(rows))}' data-try-before="${esc(before)}" role="button" tabindex="0" aria-haspopup="listbox" aria-label="${esc(tip)}"><title>${esc(tip)}</title><rect x="${mid-w/2}" y="${cy-11}" width="${w}" height="22" rx="11"/>${stopped?`<path class="op-try-glyph" d="M ${mid-w/2+9} ${cy-3.5} l 7 7 M ${mid-w/2+16} ${cy-3.5} l -7 7"/>`:''}<text x="${mid+(stopped?6:0)}" y="${cy+4}" text-anchor="middle">${esc(label)} ▾</text></g>${(()=>{const nums=rows.map(r=>r.n).filter(Number.isFinite);const cap=nums.length===rows.length?`Tries ${Math.min(...nums)}–${Math.max(...nums)}`:'';return cap?`<text class="op-agent-activity op-try-caption" x="${mid}" y="${model.baseline+26}" text-anchor="middle">${cap}</text>`:'';})()}`.replace(/^/,`<g data-agent-interval="${a.index+1}">`)+'</g>';
+      }
       const marks=trials.map((t,i)=>{
         const tr=group.length===trials.length?group[i]:null,rec=tr&&playable.get(tr.number),red=t.color==='red';
         const cx=mid+(i-(trials.length-1)/2)*spacing,cy=model.baseline;

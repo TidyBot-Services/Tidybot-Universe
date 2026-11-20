@@ -1189,3 +1189,23 @@ html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-
 .c2-sys.c2-rule .c2-rule-i{flex:none;width:18px;height:18px;border-radius:50%;background:#ffb257;color:#242822;font:700 12px/18px Georgia,serif;text-align:center;font-style:italic;margin-top:1px}
 html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene-rule{margin-left:auto;display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border-radius:999px;background:#fff;color:#242822;border:1px solid var(--sh-line);box-shadow:0 2px 8px -4px #0003;font:500 12px/1 "DM Sans",system-ui,sans-serif}
 html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene-rule i{width:16px;height:16px;border-radius:50%;background:#ffb257;color:#242822;font:700 11px/16px Georgia,serif;font-style:italic;text-align:center}
+
+/* 11-21 (user): more than 4 tries between attempts = one chip; click lists them */
+.op-try-chip{cursor:pointer}
+.op-try-chip rect{fill:var(--sh-card);stroke:var(--sh-mut);stroke-width:1.4}
+.op-try-chip.red rect{fill:var(--sh-badbg);stroke:var(--sh-acc)}
+.op-try-chip text{font:700 11px "DM Sans",system-ui,sans-serif;fill:var(--sh-ink)}
+.op-try-chip .op-try-glyph{fill:none;stroke:var(--sh-acc);stroke-width:1.6;stroke-linecap:round}
+.op-try-chip:hover rect,.op-try-chip:focus-visible rect{stroke-width:2.2}
+.op-try-chip.selected rect{stroke:var(--sh-ink);stroke-width:2.4}
+[data-attention-efficiency]{position:relative}
+.op-try-pop{position:fixed;z-index:60;width:300px;max-height:320px;overflow:auto;padding:5px;border:1px solid var(--sh-line);border-radius:12px;background:var(--sh-card);box-shadow:var(--sh-shadow),0 16px 32px -16px #0007;animation:op-try-pop-in .12s ease-out}
+.op-try-pop-head{padding:6px 9px 5px;color:var(--sh-mut);font:600 11px "DM Sans",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em}
+html body #attentionbench-clear .op-try-pop .op-try-row{display:grid!important;grid-template-columns:16px 52px 1fr;align-items:baseline;gap:6px;width:100%!important;height:auto!important;min-height:0!important;margin:0!important;padding:7px 9px!important;border:0!important;border-radius:7px!important;background:none!important;box-shadow:none!important;color:var(--sh-ink)!important;font:400 12.5px/1.35 "DM Sans",system-ui,sans-serif!important;text-align:left;text-transform:none!important;letter-spacing:0!important;cursor:pointer}
+html body #attentionbench-clear .op-try-pop .op-try-row:is(:hover,:focus-visible){background:var(--sh-chip)!important;outline:none}
+html body #attentionbench-clear .op-try-pop .op-try-row[aria-selected="true"]{background:var(--sh-chip)!important;box-shadow:inset 2px 0 0 var(--sh-ink)!important}
+.op-try-pop .op-try-row b{font-weight:700}
+.op-try-pop .op-try-row span:last-child{color:var(--sh-mut)}
+.op-try-pop .op-try-row.red .op-try-ico{color:var(--sh-acc)}
+.op-try-pop .op-try-row .op-try-ico{color:var(--sh-mut)}
+@keyframes op-try-pop-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
