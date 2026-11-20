@@ -27,7 +27,9 @@ PART_PATTERNS = MappingProxyType({
 WHITELIST_SHA256 = hashlib.sha256(json.dumps(dict(PART_PATTERNS),sort_keys=True,
     separators=(',',':')).encode()).hexdigest()
 DEFAULT_PILOT_TASKS = ('turn_on_microwave','turn_off_stove','open_drawer','open_cabinet')
-PILOT_SEEDS = MappingProxyType({'open_cabinet': (101, 102, 103), 'close_blender_lid': (101, 102, 103), 'open_drawer': (101, 102, 103), 'turn_on_microwave': (101, 102, 103), 'turn_off_stove': (101, 102, 103), 'open_stand_mixer_head': (101, 102, 103), 'coffee_setup_mug': (101, 103, 104), 'prepare_coffee': (102, 103, 104), 'kettle_boiling': (101, 102, 103), 'heat_kebab_sandwich': (103, 105, 106), 'pick_place_counter_to_cabinet': (101, 102, 107), 'categorize_condiments': (102, 103, 105), 'weigh_ingredients': (101, 102, 103), 'arrange_tea': (104, 105, 106)})
+# 11-21 (user): the per-task 'pilot seed' lists are gone; every fixture task accepts every development seed 101-125.
+# The reset still checks the fixture class (fixture_contract.validate_reset); known start collisions stay in fixture-product-seeds.json.
+PILOT_SEEDS = MappingProxyType({t: tuple(range(101, 126)) for t in ('open_cabinet', 'close_blender_lid', 'open_drawer', 'turn_on_microwave', 'turn_off_stove', 'open_stand_mixer_head', 'coffee_setup_mug', 'prepare_coffee', 'kettle_boiling', 'heat_kebab_sandwich', 'pick_place_counter_to_cabinet', 'categorize_condiments', 'weigh_ingredients', 'arrange_tea')})
 PILOT_TASKS = tuple(PILOT_SEEDS)
 NEIGHBOURHOOD_M = .01
 PRESS_PATTERNS = frozenset(p for patterns in PART_PATTERNS.values() for p in patterns

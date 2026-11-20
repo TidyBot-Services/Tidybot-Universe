@@ -93,7 +93,7 @@ def test_agent_mode_creates_preset_task_at_seed_101(served, task):
     # The preset the New run form offers: this task, fixture rules, first seed 101 enabled.
     assert profile['seeds'][0] == 101 and profile['seed'] == 101 and profile['enabled']
     assert [(r['seed'], r['enabled']) for r in profile['seed_options']][0] == (101, True)
-    assert profile['seeds'] == ([101, 102, 107] if task == 'pick_place_counter_to_cabinet' else [101, 102, 103])
+    assert profile['seeds'] == list(range(101, 126))
     status, raw = call(s, 'POST', '/api/dev-v2/experiments', dict(selection=selection, start=False))
     assert status in (200, 201), raw
     result = json.loads(raw)
@@ -123,7 +123,7 @@ def test_validation_is_unchanged_for_other_fixture_seeds_and_modes(served, task)
     s = served
     profile, selection = launch_selection(s, task)
     # The form locks the seed, but the server still checks every request on its own.
-    status, raw = call(s, 'POST', '/api/dev-v2/experiments', dict(selection=dict(selection, seeds=[104]), start=False))
+    status, raw = call(s, 'POST', '/api/dev-v2/experiments', dict(selection=dict(selection, seeds=[126]), start=False))
     assert status >= 400 and 'seed' in raw and not s.created
     status, raw = call(s, 'POST', '/api/dev-v2/experiments', dict(selection=dict(selection, mode='experiment'), start=False))
     assert status >= 400 and 'interactive only' in raw and not s.created
