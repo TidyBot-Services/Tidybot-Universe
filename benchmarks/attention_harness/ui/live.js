@@ -417,7 +417,8 @@
       first_success:session.first_success||null,best_scene:session.best_scene||null,
       agent_solved:agent&&(versions.some(v=>v.native_success===true)||session.reason==='native_success'),
       // Ran to the boundary with every execution failed: "completed" alone says nothing about the task outcome.
-      all_attempts_failed:session.state==='completed'&&(()=>{const e=(session.jobs||[]).filter(j=>j.kind==='execute');return e.length>0&&e.every(j=>j.receipt?.execution_status==='failed');})()};
+      // 11-20: a run that succeeded (reason native_success, or a recorded first success) is not "all attempts failed" even when the listed jobs say failed.
+      all_attempts_failed:session.state==='completed'&&session.reason!=='native_success'&&!session.first_success&&(()=>{const e=(session.jobs||[]).filter(j=>j.kind==='execute');return e.length>0&&e.every(j=>j.receipt?.execution_status==='failed');})()};
   }
   function allNavigationRecords(){
     const nativeIds=new Set(devSessions.map(s=>`run:attention-${s.session_id}`));
