@@ -5973,8 +5973,18 @@
   }
   // Width the b1 flow row has on screen (0 = not measured / not that layout); re-render when it changes.
   let attnFitWidth=0;
-  new ResizeObserver(()=>{const box=view.querySelector('[data-b1] .op-attn-scroll');const w=box?Math.floor(box.clientWidth-16):0;
-    if(Math.abs(w-attnFitWidth)>12){attnFitWidth=w;lastRendered='';refresh();}}).observe(view);
+  // 11-21 (user): a quick drag of a panel edge left the flow at its old width — the redraw went through refresh(),
+  // which waits behind a slow in-flight poll. Redraw just the flow, from the snapshot on screen, once the width settles.
+  let attnFitTimer=0;
+  const attnRefit=()=>{const box=view.querySelector('[data-b1] .op-attn-scroll');const w=box?Math.floor(box.clientWidth-16):0;
+    if(Math.abs(w-attnFitWidth)<=12)return;attnFitWidth=w;
+    const panel=view.querySelector('[data-attention-efficiency]'),snap=currentSnapshot;
+    if(!panel||!snap?.agent){lastRendered='';refresh();return;}
+    const scroll=panel.querySelector('.op-attn-scroll')?.scrollLeft||0;
+    panel.outerHTML=attentionEfficiency(snap);
+    const strip=view.querySelector('[data-attention-efficiency] .op-attn-scroll');if(strip)strip.scrollLeft=scroll;
+    bindAttentionEfficiency(snap);};
+  new ResizeObserver(()=>{clearTimeout(attnFitTimer);attnFitTimer=setTimeout(attnRefit,60);}).observe(view);
   function layoutAgentGaps(snapshot,model) {
     const n=model.attempts.length,margin=48,helps=new Map(),gaps=[];
     model.requests.forEach(r=>helps.set(r.after+1,(helps.get(r.after+1)||0)+1));
