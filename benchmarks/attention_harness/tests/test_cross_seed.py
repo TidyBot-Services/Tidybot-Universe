@@ -262,3 +262,60 @@ def test_best_scene_is_reported_after_every_confirmation_while_the_run_goes_on(w
     result, ledger, recorded = run_drive(ws, ['pass', 'fail', 'fail', 'fail'], successes=(1, 2))
     assert run_drive.bests[0] == dict(version_id='v0001', passed_of=2, total=3)           # 1 own + 1 extra
     assert run_drive.bests[-1]['passed_of'] == 2 and len(run_drive.bests) == 2             # one per confirmation
+
+
+# ---- 11-20: replays of the other scenes (operator page) ----
+def make_scene_cell(tmp_path):
+    import json as _json
+    cell = {'artifact_dir': str(tmp_path)}
+    base = tmp_path/'agent/private'
+    runs = []
+    for seed, outcome in ((105, 'pass'), (122, 'fail')):
+        episode = base/'cross-seed/v0003'/str(seed)/'openarm365-dev-abc123'
+        episode.mkdir(parents=True)
+        (episode/'advisor_replay.mp4').write_bytes(b'video-%d' % seed)
+        (episode/'camera_recording.json').write_text(_json.dumps({'video_saved': True, 'replay_timing': {'basis': 'relative'}}))
+        (episode/'camera_views.json').write_text(_json.dumps({'views': {}}))
+        runs.append({'seed': seed, 'outcome': outcome, 'reason': None if outcome == 'pass' else 'a robot step was rejected, at step 5 (move_delta)',
+                     'seconds': 12.4, 'status': 'completed', 'trace': [{'operation': 'move_delta', 'source': 'robot', 'status': 'completed', 'timestamp': 1.0, 'timestamp_basis': 'relative'}]})
+    (base/'cross-seed/v0003.json').write_text(_json.dumps({'runs': runs}))
+    return cell
+
+
+def test_scenes_of_lists_each_other_scene_with_its_seed_and_replay(tmp_path):
+    from benchmarks.attention_harness import dev_agent_ui_projection as p
+    rows = p.scenes_of(make_scene_cell(tmp_path))['v0003']
+    assert [(r['execution_id'], r['seed'], r['passed'], r['label']) for r in rows] == [('x0003-1', 105, True, 'Other scene 1'), ('x0003-2', 122, False, 'Other scene 2')]
+    assert rows[1]['reason'].endswith('(move_delta)') and rows[0]['video'].startswith('agent-view/replays/x0003-1/')
+
+
+def test_scene_replay_has_the_try_shape_and_serves_the_video_by_digest(tmp_path):
+    from benchmarks.attention_harness import dev_agent_ui_projection as p
+    cell = make_scene_cell(tmp_path)
+    data = p.scene_replay(cell, 'x0003-2')
+    assert set(data) == {'recording', 'views', 'replays', 'sdk_events', 'error'} and len(data['sdk_events']) == 1 and 'move_delta' in data['error']
+    assert p.scene_replay(cell, 'x0003-1')['error'] is None
+    digest = data['replays']['advisor_replay.mp4']['sha256']
+    path, mime = p.evidence(cell, f'replays/x0003-2/{digest}/advisor_replay.mp4')
+    assert mime == 'video/mp4' and path.read_bytes() == b'video-122'
+    assert p.evidence(cell, 'compat/x0003-2/replay.json')[1] == 'application/json'
+
+
+def test_scene_ids_cannot_leave_their_folder_or_name_a_missing_run(tmp_path):
+    import pytest
+    from benchmarks.attention_harness import dev_agent_ui_projection as p
+    cell = make_scene_cell(tmp_path)
+    for name in ('compat/x0003-3/replay.json', 'compat/x0009-1/replay.json', 'replays/x0003-1/' + '0' * 64 + '/advisor_replay.mp4',
+                 'replays/x0003-1/../../e000001/aaaa', 'compat/x0003-0/replay.json'):
+        with pytest.raises(FileNotFoundError):
+            p.evidence(cell, name)
+
+
+def test_trim_links_of_an_extra_scene_carry_its_own_id(tmp_path, monkeypatch):
+    from benchmarks.attention_harness import dev_agent_ui_projection as p, replay_trim
+    cell = make_scene_cell(tmp_path)
+    value = dict(schema=replay_trim.SCHEMA, params=dict(gap_s=1, hold_s=1), original_duration_seconds=9.0, trimmed_duration_seconds=4.0, skipped_seconds=5.0,
+                 breaks=[], frames=[dict(trace=0.0, trim=0.0, orig=0.0)], videos={'overview': dict(sha256='a' * 64)})
+    monkeypatch.setattr(replay_trim, 'load_verified', lambda folder: value)
+    trim = p.trim_for(cell, 'x0003-2')
+    assert trim['videos']['overview']['uri'] == f"agent-view/replays/x0003-2/{'a' * 64}/trim/overview.mp4"

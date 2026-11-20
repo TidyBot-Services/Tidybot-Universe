@@ -284,7 +284,7 @@ def load_verified(exec_dir):
     except (OSError,ValueError,KeyError,TypeError,IndexError,OverflowError):return None
 
 
-def public_trim(exec_dir):
+def public_trim(exec_dir, eid=None):
     value=load_verified(exec_dir)
     if value is None:return None
     def rounded(item):
@@ -293,7 +293,7 @@ def public_trim(exec_dir):
         if isinstance(item,dict):return {k:rounded(v) for k,v in item.items()}
         return item
     # The execution's parent is its eid; use the projection's virtual media root.
-    eid=Path(exec_dir).parent.name
+    eid=eid or Path(exec_dir).parent.name      # an extra-scene run passes its own id (xVVVV-K); its folder is named by seed
     from .dev_agent_ui_projection import ROOT
     return rounded(dict(schema=SCHEMA,params={k:value['params'][k] for k in ('gap_s','hold_s')},
         **{k:value[k] for k in ('original_duration_seconds','trimmed_duration_seconds','skipped_seconds','breaks')},

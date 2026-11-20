@@ -151,6 +151,14 @@ def make_run_one(*, sim_python, runner_factory=None, sim_token=None, cancelled=l
         with hold:
             public = executor.execute(source, directory, deadline=time.monotonic() + seconds)
         result = executor.result or {}
+        episode = getattr(executor, 'episode', None)
+        if episode:                                    # short replay for the operator page; a failure only goes to the log
+            import logging
+            try:
+                from . import replay_trim
+                replay_trim.build_safe(episode, logging.getLogger(__name__).warning)
+            except Exception as exc:
+                logging.getLogger(__name__).warning('replay_trim failed: %s', exc)
         row = dict(status=public['status'], trace=public.get('trace', []), seconds=time.monotonic() - started)
         if public['status'] in ENV_STATUSES or result.get('infrastructure_failure'):
             return dict(row, outcome='env_error', error=str(result.get('error') or public['status']))

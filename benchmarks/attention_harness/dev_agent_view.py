@@ -325,7 +325,8 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
             tries=clean(story_tries(private)),executing=None if stopped else story_active(private),
             forced_fallback=clean(soft(public,'events/forced-fallback.json')),
             ask_required=[r for r in records if r.get('error')=='ask_required'])
-    from .dev_agent_ui_projection import compat, error_groups
+    from .dev_agent_ui_projection import compat, error_groups, scenes_of
+    if selection.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2':result['agent']['scenes']=clean(scenes_of(cell))
     result['agent']['failure_errors'], result['agent']['details'] = error_groups(errors, records)
     from .dev_agent_ledger import attention_summary
     result['agent']['attention'] = attention_summary(jobs)

@@ -32,11 +32,33 @@ def public(cell, name, default=None):
         return default
 
 
+EXTRA_ID = r'x(\d{4})-([1-9])'
+
+
+def episode_root(cell, eid):
+    """The folder that holds one execution's episode: a Dev execution (eN) or one extra-scene run of a version (xVVVV-K,
+    K = its place among that version's cross-seed runs). The seed is read from the private record, never from the id."""
+    base = Path(cell['artifact_dir'])/'agent/private'
+    if re.fullmatch(r'e\d+', eid):
+        return base/'executions'/eid
+    match = re.fullmatch(EXTRA_ID, eid)
+    if not match:
+        raise FileNotFoundError('Not agent recording evidence')
+    try:
+        record = json.loads(read_beneath(base, f'cross-seed/v{match[1]}.json', 64*1024*1024))
+        seed = record['runs'][int(match[2])-1]['seed']
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        raise FileNotFoundError('Agent recording unavailable') from None
+    if type(seed) is not int:
+        raise FileNotFoundError('Agent recording unavailable')
+    return base/'cross-seed'/f'v{match[1]}'/str(seed)
+
+
 def episode_file(cell, eid, name):
     """Enumerated display media only; never follow an archive-supplied host path."""
-    if not re.fullmatch(r'e\d+', eid) or not re.fullmatch(VIDEO+r'|camera_recording\.json|camera_views\.json', name):
+    if not re.fullmatch(VIDEO+r'|camera_recording\.json|camera_views\.json', name):
         raise FileNotFoundError('Not agent recording evidence')
-    root = Path(cell['artifact_dir'])/'agent/private/executions'/eid
+    root = episode_root(cell, eid)
     episodes = [p for p in root.glob('openarm365-dev-*') if p.is_dir() and not p.is_symlink()]
     if len(episodes) != 1:
         raise FileNotFoundError('Agent recording unavailable')
@@ -51,9 +73,9 @@ _DIGESTS = {}
 
 def episode_path(cell, eid, name):
     """Enumerated display media as a verified local Path (range-capable transport)."""
-    if not re.fullmatch(r'e\d+', eid) or not re.fullmatch(VIDEO+'|'+TRIM_VIDEO, name):
+    if not re.fullmatch(VIDEO+'|'+TRIM_VIDEO, name):
         raise FileNotFoundError('Not agent recording evidence')
-    root = Path(cell['artifact_dir'])/'agent/private/executions'/eid
+    root = episode_root(cell, eid)
     if any(p.is_symlink() for p in (root,*root.parents)):
         raise FileNotFoundError('Agent recording unavailable')
     root = root.resolve()
@@ -78,7 +100,7 @@ def trim_for(cell, eid):
     from .replay_trim import public_trim
     try:
         path = episode_path(cell, eid, 'advisor_replay.mp4')
-        return public_trim(path.parent)
+        return public_trim(path.parent, eid)
     except (OSError,ValueError):
         return None
 
@@ -541,6 +563,47 @@ def try_replay(cell, eid):
                 sdk_events=public(cell, f'executions/{eid}/trace.json', []), error=outcome.get('error'))
 
 
+def scene_record(cell, vid_number):
+    base = Path(cell['artifact_dir'])/'agent/private'
+    try:
+        return json.loads(read_beneath(base, f'cross-seed/v{vid_number}.json', 64*1024*1024))
+    except (OSError, ValueError):
+        return None
+
+
+def scene_replay(cell, xid):
+    """The replay panel's data for one extra-scene run of a version: same shape as a try's, trace from the private record."""
+    from .dev_agent_view import clean
+    match = re.fullmatch(EXTRA_ID, xid)
+    record = scene_record(cell, match[1]) if match else None
+    if not record or int(match[2]) > len(record['runs']):
+        raise FileNotFoundError('Scene run unavailable')
+    run = record['runs'][int(match[2])-1]
+    rec, views, videos = recording(cell, xid)
+    trim = trim_for(cell, xid)
+    if trim is not None:rec = dict(rec, trim=trim)
+    return dict(recording=dict(rec, video_saved='advisor_replay.mp4' in videos), views=views.get('views', {}), replays=videos,
+                sdk_events=clean(run.get('trace') or []), error=None if run['outcome'] == 'pass' else (run.get('reason') or run.get('status')))
+
+
+def scenes_of(cell):
+    """Per version, the extra-scene runs for the operator: label, seed, result and the replay link. Seeds are shown to people, never to Dev."""
+    out = {}
+    folder = Path(cell['artifact_dir'])/'agent/private/cross-seed'
+    for path in sorted(folder.glob('v[0-9][0-9][0-9][0-9].json')):
+        record = scene_record(cell, path.stem[1:])
+        if not record:continue
+        rows = []
+        for index, run in enumerate(record.get('runs', []), 1):
+            xid = f'x{path.stem[1:]}-{index}'
+            _, _, videos = recording(cell, xid)
+            video = videos.get('advisor_replay.mp4')
+            rows.append(dict(execution_id=xid, number=index, label=f'Other scene {index}', seed=run.get('seed'), passed=run['outcome'] == 'pass',
+                             reason=run.get('reason'), seconds=round(run.get('seconds') or 0), video=video and video['uri']))
+        out[path.stem] = rows
+    return out
+
+
 def public_config(cell):
     from .dev_agent_view import clean
     root = Path(cell['artifact_dir'])/'agent/private/public'
@@ -552,7 +615,7 @@ def public_config(cell):
 
 def evidence(cell, name):
     """Resolve only a formal version's virtual files or digest-addressed replay."""
-    match = re.fullmatch(r'replays/(e\d+)/([a-f0-9]{64})/('+VIDEO+'|'+TRIM_VIDEO+r')', name)
+    match = re.fullmatch(r'replays/(e\d+|x\d{4}-[1-9])/([a-f0-9]{64})/('+VIDEO+'|'+TRIM_VIDEO+r')', name)
     if match:
         eid, digest, filename = match.groups()
         path = episode_path(cell, eid, filename)
@@ -565,6 +628,9 @@ def evidence(cell, name):
             raise FileNotFoundError('Agent recording digest mismatch')
         # A Path lets the server answer Range requests (206) like one-call files/.
         return path, 'video/mp4'
+    match = re.fullmatch(r'compat/(x\d{4}-[1-9])/replay\.json', name)
+    if match:
+        return json.loads(wire(scene_replay(cell, match[1]))), 'application/json'
     match = re.fullmatch(r'compat/(e\d+)/replay\.json', name)
     if match:
         return json.loads(wire(try_replay(cell, match[1]))), 'application/json'

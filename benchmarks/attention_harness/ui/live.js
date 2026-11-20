@@ -650,6 +650,7 @@
     if(recordIsActive(r))return `<span class="ab-tr-out" data-o="live">● Running</span>`;
     if(r.reason==='operator_paused'&&tone!=='success')return `<span class="ab-tr-out" data-o="idle">Paused</span>`;
     if(tone==='success'){const v=(r.versions||[]).findIndex(v=>v.native_success===true);return `<span class="ab-tr-out" data-o="ok">Solved${v>=0&&r.attempts_limit?` ${v+1}/${r.attempts_limit}`:''}</span>`;}
+    const first=solvedWord(r);if(first)return `<span class="ab-tr-out" data-o="ok">${esc(first.replace(/ · best (\d+\/\d+) scenes/,' · $1 scenes'))}</span>`;
     const word=recordStatus(r);
     return `<span class="ab-tr-out" data-o="${tone==='failed'?'no':'idle'}">${esc(/^paused/i.test(word)?'Paused':tone==='failed'?'Not solved':tone==='waiting'?'Stopped':/^(planned|not_started|ready)$/i.test(word)?'Not started':word)}</span>`;
   }
@@ -4317,11 +4318,12 @@
     const place = a => happened.get(a.try_number?`t${a.try_number}`:`a${a.index}`) ?? a.index;
     const attempts = [...snapshot.attempts,...(snapshot.try_attempts||[])].sort((a, b) => place(a) - place(b));
     const latest = attempts.at(-1);
+    const selectable = [...attempts, ...(snapshot.scene_attempts||[])];
     const liveTry = Boolean(snapshot.agent && snapshot.station.camera_url);
     const key = `attention.history:${run.run_id}`;
     const explicitView = stored(key);
     let selected = explicitView || 'live';
-    if (selected !== 'live' && !attempts.some(a => a.attempt_id === selected)) selected = 'live';
+    if (selected !== 'live' && !selectable.some(a => a.attempt_id === selected)) selected = 'live';
     // 11-10 run page: an ended run opens on the attempt that decided it, not on the starting scene.
     if (!DEBUG_VIEW && selected === 'live' && isTerminal(snapshot)) {
       const real = attempts.filter(a => !a.try_number);
@@ -4333,7 +4335,7 @@
     const phase = snapshot.dev_v2?.lifecycle?.phase;
     const holding = Boolean(snapshot.agent && !isTerminal(snapshot) && phase && phase !== 'sdk' && selected === 'live');
     const currentReplay = !holding && !liveTry && run.suite === 'robocasa365' && selected === 'live' && (latest?.ended_at != null || latest?.execution_complete) && latestRecorded && (!snapshot.station.camera_attempt_id || snapshot.station.camera_attempt_id === latest.attempt_id);
-    const attempt = attempts.find(a => a.attempt_id === selected) || (currentReplay || (!holding && !liveTry && !DEBUG_VIEW && explicitView !== 'live' && (latest?.ended_at != null || latest?.execution_complete)) ? latest : null);
+    const attempt = selectable.find(a => a.attempt_id === selected) || (currentReplay || (!holding && !liveTry && !DEBUG_VIEW && explicitView !== 'live' && (latest?.ended_at != null || latest?.execution_complete)) ? latest : null);
     const trace = currentReplay ? latestRecorded : Object.values(snapshot.traces).find(t => t.attempt_id === attempt?.attempt_id);
     const media = (trace?.evidence || []).filter(e => e.media_url);
     const allVideos=media.filter(e=>e.mime_type?.startsWith('video/'));
@@ -4937,6 +4939,8 @@
   function operatorPageTitle(snapshot,name) {
     const terminalTitle={condition_invalid:'⚠ Condition invalid',needs_review:'⚠ Needs review',cancelled:'○ Cancelled',stopped:'○ Stopped',not_started:'○ Not started',
       failed:'✕ Failed',timed_out:'✕ Timed out',budget_exhausted:'✕ Budget reached'}[snapshot.run.status];
+    // 11-20: a first native success on its own scene counts the run as solved, whatever ended it
+    if(terminalTitle&&(snapshot.rawCell?.first_success||snapshot.dev_v2?.first_success)&&['failed','timed_out','budget_exhausted'].includes(snapshot.run.status))return `✓ Solved · ${name} · Attention Bench`;
     if(terminalTitle)return `${terminalTitle} · ${name} · Attention Bench`;
     const pauseTitle={paused:'⏸ Paused',pausing:'● Pausing'}[snapshot.dev_v2?.run_controls?.state];
     if(pauseTitle)return `${pauseTitle} · ${name} · Attention Bench`;
@@ -5345,7 +5349,7 @@
     // 11-18 (user: the two text lines above the picture were ugly; "Watch Try N's recording" removed): one small label on the picture
     const replayNote=currentReplay && selected==='live' && attempt
       ? `<span class="op-start-tag" data-current-replay-note>${(run.status==='running'||Lobby.isActive({lobby:snapshot.lobby})) ? 'Starting scene · the next attempt begins here' : 'Starting scene of the last attempt'}</span>` : '';
-    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active)}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media">${currentReplay?(startingStill.replace('data-starting-scene>',`data-starting-scene>${replayNote}`)||replayNote):attempt?(videoHTML || noVideo):live}${attempt?.try_number?'':snapshot.agent&&attempt?agentEvalStrip(version,attempt.attempt_id):''}</div><aside class="ab-viewer-trace"><div class="op-trace-head" data-bare="${Boolean(attempt&&!currentReplay&&videos.length)}">${attempt&&!currentReplay&&videos.length?'':`<h4>${heading}</h4>`}${trimBar}</div>${attempt&&!currentReplay&&videos.length?'':`<p class="op-hint">${attempt?'Steps are listed in the order they happened.':active?'New steps appear here as the robot works.':'Steps from the latest attempt.'}</p>`}<div class="ab-history-events" ${!attempt?'data-op-follow':''}>${plan}${operatorEvents(shownTrace,attempt&&!currentReplay&&videos.length>0) || operatorStepsEmpty(snapshot,attempt)}</div></aside></div>${attempt&&!snapshot.agent?(DEBUG_VIEW?operatorAIReview(version?.evaluator_review,version?.version,true):operatorEvalReview(version?.evaluator_review,attempt.attempt_id)):''}</section>`;
+    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active)}${operatorSceneStrip(snapshot,attempt,currentReplay)}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media">${currentReplay?(startingStill.replace('data-starting-scene>',`data-starting-scene>${replayNote}`)||replayNote):attempt?(videoHTML || noVideo):live}${attempt?.try_number?'':snapshot.agent&&attempt?agentEvalStrip(version,attempt.attempt_id):''}</div><aside class="ab-viewer-trace"><div class="op-trace-head" data-bare="${Boolean(attempt&&!currentReplay&&videos.length)}">${attempt&&!currentReplay&&videos.length?'':`<h4>${heading}</h4>`}${trimBar}</div>${attempt&&!currentReplay&&videos.length?'':`<p class="op-hint">${attempt?'Steps are listed in the order they happened.':active?'New steps appear here as the robot works.':'Steps from the latest attempt.'}</p>`}<div class="ab-history-events" ${!attempt?'data-op-follow':''}>${plan}${operatorEvents(shownTrace,attempt&&!currentReplay&&videos.length>0) || operatorStepsEmpty(snapshot,attempt)}</div></aside></div>${attempt&&!snapshot.agent?(DEBUG_VIEW?operatorAIReview(version?.evaluator_review,version?.version,true):operatorEvalReview(version?.evaluator_review,attempt.attempt_id)):''}</section>`;
   }
 
   // 11-12 user: "No recorded actions yet" read as if the robot had done nothing while a try was running.
@@ -5356,11 +5360,21 @@
       ? `<p class="op-steps-empty" data-tone="running"><b>Try ${running} is running</b><span>Its steps appear here when it finishes.</span></p>`
       : `<p class="op-steps-empty"><b>No steps yet</b><span>${attempt?'This try did not record any robot actions.':'Steps appear here once a try finishes.'}</span></p>`;
   }
-  function attemptName(a) {return a.try_number?`Try ${a.try_number}`:`Attempt ${a.index+1}`;}
+  function attemptName(a) {return a.scene_label||(a.try_number?`Try ${a.try_number}`:`Attempt ${a.index+1}`);}
   // 11-10 run page (design C2): one pill per attempt. The left half plays the attempt; the right half
   // lists the trial runs that led up to it. Tries without a saved recording are listed but cannot play.
+  // 11-20 (user): the other scenes an attempt was tried on have their own replays, one click from the attempt. Seeds are shown to people.
+  function operatorSceneStrip(snapshot,attempt,currentReplay) {
+    if(currentReplay||!attempt)return '';
+    const baseId=attempt.scene_of||attempt.attempt_id,scenes=(snapshot.scene_attempts||[]).filter(s=>s.scene_of===baseId);
+    if(!scenes.length)return '';
+    const mark=ok=>ok?'✓':'✕';
+    const button=(id,text,ok,on)=>`<button type="button" class="op-scene" data-history-select="${esc(id)}" data-tone="${ok?'ok':'fail'}" aria-pressed="${on}">${text} ${mark(ok)}</button>`;
+    const shown=attempt.scene_of?attempt:null;
+    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,'This scene',true,!shown)}${scenes.map(s=>button(s.attempt_id,`${esc(s.scene_label)} · seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}${shown&&shown.reason?`<span class="op-scene-why">Failed: ${esc(shown.reason)}</span>`:''}</div>`;
+  }
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
-    const shown=currentReplay?null:attempt?.attempt_id;
+    const shown=currentReplay?null:(attempt?.scene_of||attempt?.attempt_id);
     const solved=a=>snapshot.eval?.native_outcomes?.[a.attempt_id]?.native_success===true||a.status==='succeeded';
     const mark=a=>solved(a)?'✓':a.status==='running'?'●':neverStarted(snapshot)?'⚠':'✕';
     const tone=a=>solved(a)?'ok':a.status==='running'?'run':'fail';
@@ -7570,6 +7584,7 @@
     Object.assign(snapshot.station,cell.agent.executing?{camera_url:agentCell+'/live/frame',camera_preview_url:agentCell+'/live/frame',camera_state_url:agentCell+'/live',camera_views:Object.fromEntries([['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Left wrist'],['right_wrist','Right wrist']].map(row=>liveView(...row))),camera_monitor_v2:true,camera_monitor_terminal:false,camera_monitor_identity:`${cell.key}:${cell.agent.executing}`}
       :{camera_url:null,camera_preview_url:null,camera_state_url:null,camera_views:null,camera_monitor_v2:false});
     await addAgentTries(snapshot,cell,session);
+    await addAgentScenes(snapshot,cell,session);
     for(const version of snapshot.dev_session.versions){
       const trace=Object.values(snapshot.traces).find(t=>t.attempt_id===`attempt:${cell.key}:${version.version-1}`);
       if(trace)trace.events=agentReplayEvents(trace.events,version);
@@ -7612,6 +7627,31 @@
         failure:raw.error?{stage:'execution',error_type:'ExecutionError',message:typeof raw.error==='string'?raw.error:raw.error.message||JSON.stringify(raw.error)}:null};
       if(trimUsable(raw.recording?.trim,views))attachTrim(snapshot.traces[traceId],raw.recording.trim,session);
       snapshot.try_attempts.push({attempt_id:attemptId,index:t.number-1,try_number:t.number,try_label:tryLabel(t),dev_version:0,status:t.ok?'succeeded':'failed',started_at:null,ended_at:null,execution_complete:true});
+    }
+  }
+  // Extra-scene runs of a submitted attempt: replays for people, one per other scene, joined to their attempt by scene_of.
+  const agentSceneReplays=new Map(),agentSceneFetches=new Map();
+  async function addAgentScenes(snapshot,cell,session) {
+    snapshot.scene_attempts=[];
+    const rows=Object.entries(cell.agent.scenes||{}).flatMap(([vid,list])=>list.map(s=>({...s,version:Number(vid.slice(1))}))).filter(s=>s.video);
+    await Promise.all(rows.filter(s=>tryReplayDue(agentSceneReplays.get(s.video),agentSceneFetches.get(s.video),Date.now())).map(async s=>{
+      const now=Date.now(),fetched=agentSceneFetches.get(s.video)||{first:now};fetched.last=now;agentSceneFetches.set(s.video,fetched);
+      const response=await fetch(`${snapshot.agent.files_base}compat/${s.execution_id}/replay.json`,{cache:'no-store'}).catch(()=>null);
+      if(response?.ok)agentSceneReplays.set(s.video,await response.json());
+    }));
+    for(const s of rows) {
+      const raw=agentSceneReplays.get(s.video);if(!raw)continue;
+      const attemptId=`scene:${cell.key}:${s.execution_id}`,traceId=`${session.session_id}:${s.execution_id}`;
+      const saved=Object.entries(raw.views||{}).filter(([key,row])=>row?.status==='saved'&&raw.replays?.[row.video]);
+      const order=['external','side','top','left_wrist','right_wrist'];saved.sort((a,b)=>order.indexOf(a[0])-order.indexOf(b[0]));
+      const views=saved.length?Object.fromEntries(saved.map(([key,row])=>[key,{name:row.label||key,width:row.width,height:row.height}])):null;
+      const evidence=saved.map(([key,row])=>({kind:key==='external'?'advisor_replay':`advisor_replay_${key}`,mime_type:'video/mp4',media_url:devFile(session,raw.replays[row.video].uri),evidence_id:raw.replays[row.video].sha256}));
+      const events=(raw.sdk_events||[]).map((event,index)=>({...event,event_id:`${traceId}:${index}`,sequence:index,event_type:'sdk.call',operation:[event.source,event.operation].filter(Boolean).join('.')}));
+      snapshot.traces[traceId]={trace_id:traceId,execution_id:s.execution_id,attempt_id:attemptId,events,recording:views?{...raw.recording,views}:raw.recording,evidence,
+        failure:raw.error?{stage:'execution',error_type:'ExecutionError',message:typeof raw.error==='string'?raw.error:raw.error.message||JSON.stringify(raw.error)}:null};
+      if(trimUsable(raw.recording?.trim,views))attachTrim(snapshot.traces[traceId],raw.recording.trim,session);
+      snapshot.scene_attempts.push({attempt_id:attemptId,index:s.version-1,dev_version:s.version,scene_of:`attempt:${cell.key}:${s.version-1}`,scene_label:s.label,seed:s.seed,reason:s.reason,
+        status:s.passed?'succeeded':'failed',started_at:null,ended_at:null,execution_complete:true});
     }
   }
   function devV2State(cellState, experimentState) {
