@@ -65,6 +65,8 @@ def plain_reason(row):
     attempts = attempts_used(row)
     if reason == 'eval_passed':
         return 'Solved: the reviewer confirmed the task was done.'
+    if reason == 'native_success' and state == 'completed':
+        return 'Solved: the simulator confirmed the task was done.'
     if 'unreachable' in reason or ('TimeoutError' in reason and 'parcc' in reason):
         return 'The PARCC model service could not be reached.'
     if 'provider interrupted' in reason:
@@ -89,8 +91,12 @@ def shown_state(row):
     return row['experiment_state'] if row.get('experiment_state') in ENDED and row.get('state') in {'planned', 'running'} else row.get('state')
 
 
+# 11-20: an Agent run ends with native_success (the simulator's own check, and the extra-scene rule when it applies).
+SOLVED_REASONS = ('eval_passed', 'native_success')
+
+
 def solved(row):
-    return row.get('state') == 'completed' and row.get('reason') == 'eval_passed'
+    return row.get('state') == 'completed' and row.get('reason') in SOLVED_REASONS
 
 
 def today_summary(rows, now):

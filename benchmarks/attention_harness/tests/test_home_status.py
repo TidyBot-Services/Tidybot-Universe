@@ -132,3 +132,12 @@ def test_an_agent_run_gives_the_cover_its_scene(tmp_path):
     frame = tmp_path/'devexp-a/artifacts/devexp-a/cells/c/agent/private/executions/e000001/openarm365-dev-x/camera_initial.png'
     frame.parent.mkdir(parents=True);frame.write_bytes(b'png')
     assert home.scene_image({'experiment_id': 'devexp-a', 'key': 'c'}, tmp_path) == frame.resolve()
+
+
+def test_native_success_agent_run_counts_as_solved():
+    # 11-20: the left list said "Not solved" for every Agent run that ended on the simulator's own success check.
+    done = {'state': 'completed', 'reason': 'native_success', 'versions': [1, 2, 3]}
+    assert home.solved(done) and home.plain_reason(done).startswith('Solved')
+    assert not home.solved(dict(done, state='cancelled')) and not home.solved(dict(done, reason='budget_exhausted'))
+    now = 1_700_000_000
+    assert home.today_summary([dict(done, created_at=now - 60)], now)['solved'] == 1
