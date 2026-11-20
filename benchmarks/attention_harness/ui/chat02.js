@@ -51,11 +51,11 @@
     return ask + `<div class="c2-msg you"><div class="c2-bubble adv"><div class="c2-meta">AI advisor · ${clock(h.at)} · ${esc(why)} · <b>0 s of your attention</b></div>${h.content ? long(h.content) : '<p class="c2-dim">Answered, but no text was recorded.</p>'}</div><div class="c2-av adv">AI</div></div>`;
   }
 
-  function attempt(m, a, ids) {
+  function attempt(m, a, ids, scenes) {
     const dur = a.end && a.start ? span(a.end - a.start) : '';
     const tag = a.partial ? `<span class="c2-tag mid">${esc(a.headline)}</span>` : a.solved ? '<span class="c2-tag good">solved</span>' : `<span class="c2-tag bad">${esc(a.headline || 'not solved')}</span>`;
     return `<div class="c2-msg" data-feed-attempt="${a.n}"><div class="c2-av">R</div><div class="c2-card"><div class="c2-head"><div class="c2-meta"><b>Attempt ${a.n}</b> · ${clock(a.start)}–${clock(a.end)}${dur ? ' · ' + dur : ''}</div>${tag}${watch('data-c2-attempt', a.notRun ? null : ids.get(a.n))}</div>
-      ${a.sentence ? `<p>${esc(a.sentence)}</p>` : ''}${a.cross ? `<p class="c2-cross">${esc(a.cross)}</p>` : ''}${a.next && !a.solved ? `<p class="c2-next"><b>Checker suggests</b> ${esc(a.next)}</p>` : ''}</div></div>`;
+      ${a.sentence ? `<p>${esc(a.sentence)}</p>` : ''}${a.cross ? `<p class="c2-cross">${esc(a.cross)}</p>` : ''}${scenes.length ? `<p class="c2-scenes">${[['This scene', true, scenes[0].of]].concat(scenes.map(x => [`${x.label} · seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok ? 'ok' : 'fail'}">${esc(text)} ${ok ? '✓' : '✕'}</button>`).join('')}</p>` : ''}${a.next && !a.solved ? `<p class="c2-next"><b>Checker suggests</b> ${esc(a.next)}</p>` : ''}</div></div>`;
   }
 
   // Memory: what the system handed the robot and what the robot itself said about it.
@@ -107,7 +107,7 @@
     m.attempts.forEach(a => {
       html += stretch(a.practice, `Before Attempt ${a.n}`);
       if (memory.has(a.version)) html += memoryMsg(memory.get(a.version), a.n);
-      html += attempt(m, a, ids);
+      html += attempt(m, a, ids, (opts.sceneIds && opts.sceneIds.get(a.version)) || []);
       m.helps.filter(h => h.executionId === a.executionId && !claimed.has(h)).forEach(h => { claimed.add(h); html += exchange(m, h, helpNo.get(h)); });
     });
     const st = m.status;

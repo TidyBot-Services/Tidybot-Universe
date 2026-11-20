@@ -1183,3 +1183,7 @@ html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-
 html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene[data-tone="fail"]{color:var(--sh-badink)}
 html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene[aria-pressed="true"]{background:var(--sh-ink);color:var(--sh-card);border-color:var(--sh-ink)}
 html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene-why{flex-basis:100%;color:var(--sh-badink)}
+.c2-scenes{display:flex;flex-wrap:wrap;gap:4px 6px;margin:6px 0 0}
+.c2-scene{height:24px;padding:0 9px;border:1px solid var(--sh-line);border-radius:999px;background:var(--sh-card);color:var(--sh-ink);font:500 11.5px/1 "DM Sans",system-ui,sans-serif;cursor:pointer}
+.c2-scene[data-tone="fail"]{color:var(--sh-badink)}
+.c2-scene:hover{border-color:var(--sh-ink)}

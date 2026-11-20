@@ -5371,7 +5371,7 @@
     const mark=ok=>ok?'✓':'✕';
     const button=(id,text,ok,on)=>`<button type="button" class="op-scene" data-history-select="${esc(id)}" data-tone="${ok?'ok':'fail'}" aria-pressed="${on}">${text} ${mark(ok)}</button>`;
     const shown=attempt.scene_of?attempt:null;
-    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,'This scene',true,!shown)}${scenes.map(s=>button(s.attempt_id,`${esc(s.scene_label)} · seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}${shown&&shown.reason?`<span class="op-scene-why">Failed: ${esc(shown.reason)}</span>`:''}</div>`;
+    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,'This scene',true,!shown)}${scenes.map(s=>button(s.attempt_id,`${esc(s.scene_label)} · seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}</div>`;
   }
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
     const shown=currentReplay?null:(attempt?.scene_of||attempt?.attempt_id);
@@ -6196,7 +6196,9 @@
     // Memory goes into the conversation (11-18 user): one sentence per note before the attempt that got it.
     const memory=(snapshot.agent.memory_use||[]).filter(v=>(v.notes||[]).length||(v.errors||[]).length);
     const memoryFailures=(snapshot.agent.errors||[]).filter(e=>e.source==='Memory analysis').map(e=>typeof e.error==='object'?JSON.stringify(e.error):String(e.error));
-    let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures});
+    const sceneIds=new Map();
+    for(const sc of snapshot.scene_attempts||[]){if(!sceneIds.has(sc.dev_version))sceneIds.set(sc.dev_version,[]);sceneIds.get(sc.dev_version).push({id:sc.attempt_id,of:sc.scene_of,label:sc.scene_label,seed:sc.seed,ok:sc.status==='succeeded'});}
+    let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds});
     if(m.wait&&!m.wait.demo)html=html.replace(/<div class="c2-count" data-c2-deadline="([^"]*)"><\/div>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';
@@ -6471,6 +6473,9 @@
     if(help){const n=(help.getAttribute('aria-label')||'').match(/Help #(\d+)/)?.[1];if(n&&chatScrollTo(`[data-feed-help="${n}"]`)){e.preventDefault();e.stopPropagation();}return;}
     const att=t.closest?.('[data-attn-attempt]');
     if(att&&t.closest('.op-attn-scroll')){const rid=currentSnapshot?.run?.run_id,aid=attemptIdOf(att.dataset.attnAttempt);if(rid&&aid)chatMarkAttempt(aid);if(playAttempt(aid)){e.preventDefault();e.stopPropagation();}showInConversation(`[data-feed-attempt="${att.dataset.attnAttempt}"]`);return;}
+    const sceneButton=t.closest?.('[data-c2-scene]');
+    if(sceneButton){e.preventDefault();e.stopPropagation();const id=sceneButton.dataset.c2Scene,base=sceneButton.dataset.of;chatMarkAttempt(base);playAttempt(base);
+      let left=40;const go=()=>{const b=id===base?null:[...view.querySelectorAll('.op-scene[data-history-select]')].find(x=>x.dataset.historySelect===id);if(b){b.click();return;}if(id!==base&&left-->0)setTimeout(go,50);};go();return;}
     const tryButton=t.closest?.('[data-c2-try]');
     if(tryButton){e.preventDefault();chatMarkTry(tryButton.dataset.c2Try);playTry(tryButton.dataset.c2Try);return;}
     const row=t.closest?.('.c2-row');
