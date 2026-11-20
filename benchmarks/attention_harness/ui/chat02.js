@@ -88,7 +88,7 @@
     const ids = opts.attemptIds || new Map(), recs = opts.tryRecordings || new Map();
     const claimed = new Set(), helpNo = new Map(m.helps.map((h, i) => [h, i + 1]));
     // 11-20 (user): a run that checks other scenes says how it is accepted, once, at the top of the conversation.
-    const rule = opts.crossSeed ? `<div class="c2-sys c2-rule" data-c2-rule>How a run is accepted: once an attempt succeeds on its own scene, the same code is run on ${esc(opts.crossSeed.extra)} other scenes. ${opts.crossSeed.required >= opts.crossSeed.extra + 1 ? `All ${esc(opts.crossSeed.extra + 1)} scenes must pass.` : `${esc(opts.crossSeed.required)} of ${esc(opts.crossSeed.extra + 1)} scenes must pass.`}</div>` : '';
+    const rule = opts.crossSeed ? `<div class="c2-sys c2-rule" data-c2-rule><i class="c2-rule-i" aria-hidden="true">i</i><span><b>How a run is accepted</b> · once an attempt succeeds on its own scene, the same code is run on ${esc(opts.crossSeed.extra)} other scenes. ${opts.crossSeed.required >= opts.crossSeed.extra + 1 ? `All ${esc(opts.crossSeed.extra + 1)} scenes must pass.` : `${esc(opts.crossSeed.required)} of ${esc(opts.crossSeed.extra + 1)} scenes must pass.`}</span></div>` : '';
     let html = rule;
     const helpsAfterTry = (tries) => {
       // A help asked right after one of these tries sits after that stretch.

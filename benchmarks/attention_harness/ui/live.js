@@ -5371,7 +5371,7 @@
     const mark=ok=>ok?'✓':'✕';
     const button=(id,text,ok,on)=>`<button type="button" class="op-scene" data-history-select="${esc(id)}" data-tone="${ok?'ok':'fail'}" aria-pressed="${on}">${text} ${mark(ok)}</button>`;
     const shown=attempt.scene_of?attempt:null;
-    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,'This scene',true,!shown)}${scenes.map(s=>button(s.attempt_id,`${esc(s.scene_label)} · seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}</div>`;
+    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,'This scene',true,!shown)}${scenes.map(s=>button(s.attempt_id,`${esc(s.scene_label)} · seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
   }
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
     const shown=currentReplay?null:(attempt?.scene_of||attempt?.attempt_id);
