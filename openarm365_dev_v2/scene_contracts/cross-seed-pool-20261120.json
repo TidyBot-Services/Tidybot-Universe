@@ -1,7 +1,7 @@
 {
  "scene_contract": {
   "file": "cross-seed-contract-20261120.json",
-  "sha256": "152d276a3e27bf7a5dcd9120d65a23b0a35fb1758805628f3abe6aced847d59d"
+  "sha256": "7f738d638c1c48fbfa98c7145ab05cf6121fe880861ba46d8a1a4cd31c055386"
  },
  "schema": "attentionbench.cross-seed-pool.v1",
  "screen": {

@@ -54,7 +54,10 @@ def seed_entry(contract,task,seed):
  try:return contract['tasks'][task]['seeds'][str(seed)]
  except KeyError:raise ValueError(f'scene contract has no reference for {task} seed {seed}') from None
 def accepted_fingerprints(ref,task,seed)->list[tuple[str,str]]:
- accepted=[('reference',seed_entry(load_contract(ref),task,seed)['normalized_sha256'])]
+ entry=seed_entry(load_contract(ref),task,seed)
+ accepted=[('reference',entry['normalized_sha256'])]
+ # 11-20: a contract may list other hosts' fingerprints for a seed (1-ULP differences between machines), each with an id.
+ accepted+=[(v['id'],v['normalized_sha256']) for v in entry.get('host_variants',[])]
  if ref!=registered_contract_ref() or ref['sha256']!=REGISTERED_SHA256:return accepted
  data=REGISTERED_HOST_VARIANTS.read_bytes()
  if hashlib.sha256(data).hexdigest()!=REGISTERED_HOST_VARIANTS_SHA256:raise ValueError('registered host variants digest drift')

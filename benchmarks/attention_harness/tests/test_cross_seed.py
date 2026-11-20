@@ -242,3 +242,15 @@ def test_best_scene_reads_the_rows():
             dict(version=4, version_id='v0004', native_success=True, cross_seed=dict(passed=1))]
     assert cs.best_scene(rows) == dict(version_id='v0003', passed_of=2, total=3)
     assert cs.best_scene([dict(version=1, version_id='v0001', native_success=False)]) is None
+
+
+def test_pool_contract_accepts_the_other_hosts_fingerprint_for_seeds_that_differ():
+    from openarm365_dev_v2 import scene_contract as sc
+    pool, _ = cs.load_pool()
+    ref = cs.contract_ref(pool)                                   # digest-pinned by the pool file
+    sink = 'pick_place_counter_to_sink'
+    for seed in pool['tasks'][sink]['seeds']:
+        ids = [v for v, _ in sc.accepted_fingerprints(ref, sink, seed)]
+        assert ids[0] == 'reference' and (ids == ['reference', 'qifei-20261120']) is (seed in (102, 114))
+    entry = sc.seed_entry(sc.load_contract(ref), sink, 102)
+    assert entry['host_variants'][0]['normalized_sha256'] != entry['normalized_sha256']
