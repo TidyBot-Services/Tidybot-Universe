@@ -701,7 +701,6 @@ html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run{position:relat
 html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run:hover{background:var(--sh-chip)!important}
 html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run[data-viewing="true"]{background:color-mix(in srgb,var(--sh-fill) 10%,transparent)!important}
 html body #attentionbench-clear .ab-sidebar nav button.ab-tr-main{flex:1;min-width:0;display:flex!important;align-items:center;gap:7px;height:auto!important;margin:0!important;padding:6px 6px!important;border:0!important;background:transparent!important;box-shadow:none!important;text-align:left;cursor:pointer;color:var(--sh-ink)!important;font:500 12.5px "DM Sans",system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important}
-.ab-tr-pin{color:var(--sh-fill);font-size:11px}
 .ab-tr-pol{flex:none;font:600 11px "DM Sans",system-ui,sans-serif;padding:2px 7px;border-radius:6px;background:var(--sh-chip);color:var(--sh-mut)}
 .ab-tr-pol[data-pol="reactive"]{background:#ece9fb;color:#4b3fa8}
 .ab-tr-pol[data-pol="self"]{background:#e0f3ee;color:#0f6e56}
@@ -718,8 +717,6 @@ html body #attentionbench-clear .ab-sidebar nav button.ab-tr-main{flex:1;min-wid
 .ab-tr-out[data-o="live"]{color:var(--sh-runink)}
 .ab-tr-out[data-o="wait"]{color:var(--sh-warnink)}
 .ab-tr-out[data-o="idle"]{color:var(--sh-mut);font-weight:500}
-html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run .ab-record-more{flex:none;margin:0;opacity:0;transition:opacity var(--sh-t1)}
-html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run:hover .ab-record-more,html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run .ab-record-more[open]{opacity:1}
 html body #attentionbench-clear .ab-sidebar nav button.ab-tr-more{display:block;height:auto!important;margin:2px 0 0!important;padding:4px 6px!important;border:0!important;background:transparent!important;box-shadow:none!important;color:var(--sh-mut)!important;font:500 12px "DM Sans",system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important;cursor:pointer}
 html body #attentionbench-clear .ab-sidebar nav button.ab-tr-more:hover{color:var(--sh-ink)!important}
 html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run::before,html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run::after{display:none!important;content:none!important}

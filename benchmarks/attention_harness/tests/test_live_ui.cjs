@@ -3290,15 +3290,14 @@ for(const width of [1280,390])test(`SIDEBAR-BADGES: read-only strategy and attem
   assert.ok(fits,'every badge stays inside its record card');
   await evidence(page,`SIDEBAR-BADGES-${width}`);
 });
-for(const width of [1280,390])test(`SIDEBAR-01: navigation, grouped identity, pins, search and remembered collapse at ${width}px`,async t=>{
+for(const width of [1280,390])test(`SIDEBAR-01: navigation, grouped identity, search and remembered collapse at ${width}px`,async t=>{
   const {page,state}=await fixture(t,{styled:true,fullDocument:true,viewport:{width,height:900},beforeNavigate:controlFixture});
   await page.locator('[data-sidebar-toggle]').click();
   if(!await page.locator('[data-sidebar]').isVisible())await page.locator('[data-sidebar-toggle]').click();
   assert.match(await page.locator('[data-sidebar]').innerText(),/Tasks & runs[\s\S]*Policy controller/);
   assert.equal(await page.locator('[data-sidebar] #ab-live-run').count(),1);
   assert.match(await page.locator('[data-run-entry=old]').innerText(),/OpenArm.*Left.*Mobile/);
-  await page.locator('[data-pin-run=old]').click();
-  assert.equal(await page.locator('[data-pin-run=old]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('[data-pin-run]').count(),0);
   await page.locator('[data-run-search]').fill('no such run');
   assert.equal(await page.locator('[data-run-entry=old]').count(),0);
   await page.locator('[data-run-search]').fill('');
