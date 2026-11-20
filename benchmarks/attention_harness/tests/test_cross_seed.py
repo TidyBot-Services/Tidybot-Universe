@@ -171,3 +171,20 @@ def test_new_run_freezes_the_threshold(tmp_path):
     cfgs = {f'{TASK}:101': dict(seed=101, global_random_seed=101)}
     path = write_pool(tmp_path, list(range(101, 111)))
     assert m.build_block(cfgs, TASK, 101, 'k', pool_path=path)['required'] == m.REQUIRED == 1
+
+
+def test_task_json_names_the_extra_scenes_only_for_runs_that_have_them(tmp_path):
+    import json
+    from benchmarks.attention_harness.dev_agent_workspace import Workspace
+    from benchmarks.attention_harness.tests.test_dev_agent_d2 import CONFIG
+    with_block, without = dict(cross_seed=block()), {}
+    assert cs.scenes_for(with_block) == cs.SCENES_TEXT and cs.scenes_for(without) is None
+    assert cs.scenes_for(with_block, validation=True) is None            # validation runs never run extras
+    for name, manifest in (('with', with_block), ('without', without)):
+        ws = Workspace(tmp_path / name).prepare({'task_prompt': 'Move safely.'}, CONFIG, scenes=cs.scenes_for(manifest))
+        task = json.loads((ws.canonical / 'task.json').read_text())
+        assert task['task_prompt'] == 'Move safely.'
+        assert (task.get('scenes') == cs.SCENES_TEXT) is (name == 'with') and ('scenes' in task) is (name == 'with')
+        assert 'seed' not in json.dumps(task).lower().replace('scenes', '')
+    from benchmarks.attention_harness.dev_agent_diagnostics import safe_text
+    assert safe_text(cs.SCENES_TEXT) and '2 other scenes' in cs.SCENES_TEXT

@@ -220,7 +220,7 @@ class Workspace:
                 share(self.canonical, name, self.ws); continue
             self._restore(self.ws, name, read_beneath(self.canonical, name, max(SOURCE_LIMIT, (self.canonical / name).stat().st_size)))
 
-    def prepare(self, task, config, success_condition=None, budget=None, wall_unlimited=False):
+    def prepare(self, task, config, success_condition=None, budget=None, wall_unlimited=False, scenes=None):
         from curobo_v2.fixture_interaction import config_enabled
         if config_enabled(config):self.fixture_config=config
         from .dev_tasks import dev_sdk, dev_sdk_prompt
@@ -242,7 +242,11 @@ class Workspace:
         prompt += ' In agent mode print(..., file=stderr) writes the separate authored stderr stream.'
         prompt = prompt.replace('Repair runtime errors before the next full attempt.',
                                 'Recoverable rejections do not alone fail a completed execution.')
-        self.publish('task.json', public_observation(task))
+        task_json = public_observation(task)
+        # 11-20 (user): a run that is checked on extra scenes says so up front. A fixed sentence the harness owns,
+        # so it skips the observation filter, which would withhold any text with punctuation.
+        if scenes is not None:task_json['scenes'] = scenes
+        self.publish('task.json', task_json)
         prompt += (' Shape notes: the observe probe returns "observation" with the same flat'
             ' robot0_* keys as sensors.get_observation(), and "perception" as a sibling key.'
             ' Successful motion calls (move_delta, move_joints, gripper open/close) return'

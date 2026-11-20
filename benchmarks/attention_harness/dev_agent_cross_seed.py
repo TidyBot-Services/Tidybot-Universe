@@ -16,11 +16,20 @@ REQUIRED = 1
 POOL_SEEDS = range(101, 126)          # development seeds only; held-out 1001+ never enter a pool
 POOL_FILE = Path(__file__).resolve().parents[2] / 'openarm365_dev_v2/scene_contracts/cross-seed-pool-20261120.json'
 POOL_SCHEMA = 'attentionbench.cross-seed-pool.v1'
+# Written into task.json of runs that really run extra scenes (11-20, user).
+SCENES_TEXT = ('This task is checked on this scene and on 2 other scenes with different objects and positions that you cannot see. '
+               'Your code must work on all of them: do not hard-code coordinates or joint angles; '
+               'locate the target (object, handle or button) with the sensors each time.')
 ENV_STATUSES = frozenset({'condition_invalid', 'cancelled'})
 EXTRA_SECONDS = 1920.
 
 SAFE_REASON = {'timeout': 'the run ran out of time', 'failed': 'the policy or the robot stopped with an error',
                'completed': 'the task was not completed', 'cancelled': 'the run was cancelled'}
+
+
+def scenes_for(manifest, validation=False):
+    """The task.json sentence, only for runs that really run extra scenes (a frozen block)."""
+    return SCENES_TEXT if manifest.get('cross_seed') and not validation else None
 
 
 def load_pool(path=POOL_FILE):

@@ -12,6 +12,7 @@ from .dev_agent_quota import QuotaMonitor, probe_weekly_quota, quota_stop_reason
 from .dev_agent_replay import freeze_origin
 from .dev_agent_session import CodexAgentSession
 from .dev_agent_workspace import Workspace, atomic_write, encode
+from .dev_agent_cross_seed import scenes_for
 
 CONTINUE_MESSAGE='Eval judged this version as passed, but the run has not ended; continue.'
 # The only causes allowed to end a run early (r5, 10-29). Everything that
@@ -491,7 +492,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         if not (workspace.canonical/'task.json').exists():
             workspace.prepare(dict(task_id=cell['task_id'],task_prompt=config['task_prompt']),
                 dict(config,agent_policy_id=cell['policy_id']) if config.get('agent_policy_version')=='agent-policy-v2' else config,success_condition=dev_condition,
-                budget=manifest.get('agent_limits'),wall_unlimited=sim_lock is not None)
+                budget=manifest.get('agent_limits'),wall_unlimited=sim_lock is not None,scenes=scenes_for(manifest,validation))
             atomic_write(workspace.ws,'work/main.py',manifest['initial_sources'][cell['task_id']]['source'].encode())
         if manifest.get('fork'):
             from .dev_fork import publish_history
