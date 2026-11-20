@@ -1,0 +1,26 @@
+// 11-20: a native success on the run's own scene is only "Solved" when the 2 extra scenes also passed.
+const test = require('node:test'), assert = require('node:assert/strict');
+const model = require('../ui/lite_model.js');
+function run(cross, native = true) {
+  const v = {version: 1, version_id: 'v0001', execution_id: 'e000001', native_success: native, agree: true, ...(cross ? {cross_seed: cross} : {})};
+  return model.build({view: {experiment_id: 'x', key: 'k', state: 'running', dev_v2_compat: {versions: [v]}, agent: {tries: [{number: 1, execution_id: 'e000001', submitted: true}], timeline: []}}, exp: {selection: {}}, now: 1e9}).attempts[0];
+}
+test('no cross-seed record: unchanged', () => {
+  const a = run(null);
+  assert.equal(a.solved, true); assert.equal(a.cross, '');
+});
+test('3 of 3 is solved and says so', () => {
+  const a = run({state: 'solved', extra: 2, passed: 2, failed: 0});
+  assert.equal(a.solved, true); assert.match(a.cross, /2 of 2 passed/);
+});
+test('1 of 2 is not solved: solved here 2/3, no green', () => {
+  const a = run({state: 'failed', extra: 2, passed: 1, failed: 1, failures: ['a robot step was rejected, at step 2 (move_to_pose)']});
+  assert.equal(a.solved, false); assert.equal(a.headline, 'solved here · 2/3'); assert.match(a.cross, /1 of 2 passed/);
+});
+test('unverified is solved but says it could not be checked', () => {
+  const a = run({state: 'unverified', extra: 2, passed: 0, failed: 0});
+  assert.equal(a.solved, true); assert.match(a.cross, /not verified/);
+});
+test('the line never carries a seed number', () => {
+  assert.doesNotMatch(run({state: 'failed', extra: 2, passed: 0, failed: 2}).cross, /10\d|seed/i);
+});
