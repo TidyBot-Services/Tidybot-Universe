@@ -5889,6 +5889,15 @@
     // 11-18 (user: the video is the main part): Agent flows are drawn 50 px shorter — a lower Help arc and one label line
     // under each attempt ("Attempt 1 · out of reach"); circles, dots and text keep their size.
     if(snapshot.agent){model.baseline-=28;model.requests.forEach(r=>{r.top-=16;});}
+    // 11-21 (user: many helps stacked up took a lot of height): helps in the same gap fold into one label
+    // ("Help #1–#3 · 383.4 s ▾"); a click lists them. The flow loses the extra rows the stack needed.
+    const helpGroups=new Map();
+    if(snapshot.agent){
+      const by=new Map();model.requests.forEach(r=>by.set(r.after,[...(by.get(r.after)||[]),r]));
+      by.forEach(list=>{if(list.length>1)list.forEach(r=>helpGroups.set(r.id,list));});
+      const delta=helpGroups.size?Math.max(0,...model.requests.map(r=>r.stack||0))*28:0;
+      if(delta){model.baseline-=delta;model.height-=delta;model.requests.forEach(r=>{r.top=r.top-delta+(helpGroups.has(r.id)?(r.stack||0)*28:0);});}
+    }
     const agentSelected=snapshot.agent?stored(`attention.history:${runId}`):null;
     const state=g.solved?'solved':g.terminal?'unsolved':'running';
     const filter=['all','human','paid','rate'].includes(stored(`attention.efficiency.filter:${runId}`))?stored(`attention.efficiency.filter:${runId}`):'all';
@@ -5931,6 +5940,23 @@
     // only the lowest label draws the stem and arrow, so no line crosses another label.
     const lowestAt=new Map();model.requests.forEach(r=>{const px=snapshot.agent?helpTry(r):null;if(px!=null)lowestAt.set(px,Math.max(lowestAt.get(px)??-Infinity,r.top));});
     const marks=model.requests.map(r=>{
+      const group=helpGroups.get(r.id);
+      if(group){
+        if(group[0]!==r)return '';
+        const tipY=baseline-11,apex=r.top;
+        const pxs=[...new Set(group.map(q=>helpTry(q)).filter(v=>v!=null))];
+        const cxMid=pxs.length?(Math.min(...pxs)+Math.max(...pxs))/2:r.x;
+        const paid=group.filter(q=>q.help.delivered||q.help.charged===true),secs=paid.reduce((t,q)=>t+(Number(q.seconds)||0),0);
+        const sel=group.find(q=>selected?.id===q.id);
+        const nums=group.map(q=>q.number);
+        const label=sel?`Help #${sel.number}`:`Help #${Math.min(...nums)}–#${Math.max(...nums)}`;
+        const selPaid=sel&&(sel.help.delivered||sel.help.charged===true);const shown=`${label}${sel?(selPaid?` · ${Number(sel.seconds).toFixed(1)} s`:''):paid.length?` · ${secs.toFixed(1)} s`:''} ▾`,pill=Math.max(80,shown.length*6.6+22);
+        const person=group.some(q=>q.responder==='human');
+        const rows=group.map(q=>{const n=helpTryNumber(snapshot,q);return {id:String(q.id),number:q.number,after:n,cost:(q.help.delivered||q.help.charged===true)?`${Number(q.seconds).toFixed(1)} s`:'not delivered',who:q.state==='rejected'?'Refused':q.responder==='human'?'Person replied':q.responder==='human_assisted'?'Assisted reply':'Automatic advisor'};});
+        const tip=`${group.length} help requests · click to list them`;
+        const stems=pxs.map(px=>`<path class="op-attn-arc op-attn-pointer" d="M ${Math.max(cxMid-pill/2+10,Math.min(cxMid+pill/2-10,px))} ${apex+11} L ${px} ${tipY}"/><path class="op-attn-pointer-head" d="M ${px-4.5} ${tipY-6} L ${px} ${tipY} L ${px+4.5} ${tipY-6}"/>`).join('');
+        return `<g class="op-attn-help op-attn-help-point op-attn-help-group ${person?'person':'automatic'}${sel?' selected':''}" role="button" tabindex="0" data-help-group='${esc(JSON.stringify(rows))}' aria-haspopup="listbox" aria-label="${esc(tip)}"><title>${esc(tip)}</title>${stems}<rect class="op-attn-help-label" x="${cxMid-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${cxMid}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text></g>`;
+      }
       const x0=r.after<0?(snapshot.agent?(model.startX??model.left-160):x(-1))+6:x(r.after)+R, x1=r.after+1>=model.attempts.length?(model.ended?endX-58:x(model.attempts.length)-14):x(r.after+1)-R;
       const y0=baseline-5, apex=r.top, cx=2*r.x-(x0+x1)/2, cy=2*apex-y0;
       const tag=`${r.kind==='demo'?'Example #':'Help #'}${r.number}`;
@@ -6510,6 +6536,10 @@
     const playTry=n=>{const id=recordingOfTry(n);if(!id||!openTryRecording(id))return false;chatPlaySoon();return true;};
     const chip=t.closest?.('[data-try-chip]');
     if(chip){e.preventDefault();e.stopPropagation();openTryChip(chip);return;}
+    const hg=t.closest?.('[data-help-group]');
+    if(hg){e.preventDefault();e.stopPropagation();openHelpGroup(hg);return;}
+    const hrow=t.closest?.('.op-help-row[data-help-id]');
+    if(hrow){e.preventDefault();e.stopPropagation();view.querySelector('.op-try-pop')?.remove();pickHelp(hrow.dataset.helpId,hrow.dataset.helpNumber);return;}
     const mark=t.closest?.('.op-try-link');
     if(mark){view.querySelector('.op-try-pop')?.remove();e.preventDefault();e.stopPropagation();chatMarkTry(mark.dataset.tryNumber);playTry(mark.dataset.tryNumber);showInConversation(`[data-feed-try-${mark.dataset.tryNumber}]`);return;}
     const help=t.closest?.('[data-attn-help]');
@@ -7343,6 +7373,27 @@
     return (activity.trials||[]).map(t=>`<span class="op-agent-chip"><i class="op-agent-trial ${t.color==='red'?'red':'grey'}" aria-hidden="true"></i>1 trial run · ${esc(t.cause)}</span>`).join('');
   }
   // Tries since the last submitted attempt belong to no version yet, so they wait before the next attempt.
+  function pickHelp(id,number){
+    const snap=currentSnapshot,runId=snap?.run?.run_id;if(!runId)return;
+    stored(`attention.efficiency.help:${runId}`,id);stored(`attention.flow-attempt:${runId}`,null);stored(`attention.flow-try:${runId}`,null);
+    const panel=view.querySelector('[data-attention-efficiency]');
+    if(panel){const scroll=panel.querySelector('.op-attn-scroll')?.scrollLeft||0;panel.outerHTML=attentionEfficiency(snap);const strip=view.querySelector('[data-attention-efficiency] .op-attn-scroll');if(strip)strip.scrollLeft=scroll;bindAttentionEfficiency(snap);}
+    if(number)chatScrollTo(`[data-feed-help="${number}"]`);
+  }
+  function openHelpGroup(group){
+    const old=view.querySelector('.op-try-pop');const same=old&&old.dataset.for===group.dataset.helpGroup;old?.remove();if(same)return;
+    let rows=[];try{rows=JSON.parse(group.dataset.helpGroup);}catch(_){return;}
+    const picked=stored(`attention.efficiency.help:${currentSnapshot?.run?.run_id}`);
+    const pop=document.createElement('div');pop.className='op-try-pop op-help-pop';pop.dataset.for=group.dataset.helpGroup;pop.setAttribute('role','listbox');pop.setAttribute('aria-label','Help requests');
+    pop.innerHTML='<div class="op-try-pop-head">Help requests</div>'+rows.map(r=>`<button type="button" role="option" class="op-try-row op-help-row" data-help-id="${esc(r.id)}" data-help-number="${esc(r.number)}" aria-selected="${r.id===picked}"><span class="op-try-ico" aria-hidden="true">?</span><b>Help #${esc(r.number)}</b><span>${r.after!=null?`after Try ${esc(r.after)} · `:''}${esc(r.cost)} · ${esc(r.who)}</span></button>`).join('');
+    view.append(pop);
+    const cr=group.querySelector('rect')?.getBoundingClientRect()||group.getBoundingClientRect(),room=innerHeight-cr.bottom-14;
+    pop.style.left=`${Math.max(8,Math.min(cr.left+cr.width/2-150,innerWidth-308))}px`;pop.style.top=`${cr.bottom+6}px`;pop.style.maxHeight=`${Math.max(160,Math.min(320,room))}px`;
+    const away=e=>{if(e.type==='scroll'&&e.target!==document&&!e.target?.contains?.(group))return;pop.remove();removeEventListener('scroll',away,true);removeEventListener('resize',away);};
+    addEventListener('scroll',away,true);addEventListener('resize',away);
+    const close=e=>{if(e.type==='keydown'&&e.key!=='Escape')return;if(e.type==='pointerdown'&&(pop.contains(e.target)||group.contains(e.target)))return;pop.remove();document.removeEventListener('pointerdown',close,true);document.removeEventListener('keydown',close);};
+    document.addEventListener('pointerdown',close,true);document.addEventListener('keydown',close);
+  }
   function openTryChip(chip){
     const old=view.querySelector('.op-try-pop');const same=old&&old.dataset.for===chip.dataset.tryChip;old?.remove();if(same)return;
     const panel=chip.closest('[data-attention-efficiency]');if(!panel)return;

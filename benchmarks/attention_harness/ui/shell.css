@@ -1249,3 +1249,9 @@ html body #attentionbench-clear .ab-history-events .op-stage-h[data-kind="reach"
 html body #attentionbench-clear .ab-history-events .op-stage-h[data-kind="lift"]>span{background:var(--st-move-bg);color:color-mix(in srgb,var(--st-move) 55%,var(--sh-ink))}
 html body #attentionbench-clear .ab-history-events .op-stage-h[data-kind="grip"]>span{background:var(--st-grip-bg);color:color-mix(in srgb,var(--st-grip) 55%,var(--sh-ink))}
 html body #attentionbench-clear .ab-history-events .op-stage-h[data-stopped="true"]>span{background:var(--sh-badbg);color:var(--sh-badink)}
+
+/* 11-21: several helps in one gap fold into one label */
+.op-attn-help-group{cursor:pointer;outline:none}
+.op-attn-help-group:focus,.op-attn-help-group:focus-visible{outline:none}
+html body #attentionbench-clear .op-help-pop .op-help-row .op-try-ico{color:var(--sh-acc);font-weight:700}
+html body #attentionbench-clear .op-help-pop .op-help-row{grid-template-columns:16px 62px 1fr}
