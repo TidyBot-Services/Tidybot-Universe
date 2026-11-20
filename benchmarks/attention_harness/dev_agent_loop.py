@@ -84,7 +84,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
           version_record=lambda row:None, progress=lambda row:None, external_deadline=None, quota_interval=60,
           memory=None, exporter=None, before_step=lambda kind:True,
           agent_policy_version='agent-policy-v1', validation=False, advisor_client_constructed=False, sim_token=None,
-          prespawn=False, cross_seed=None, first_success=lambda rec:None):
+          prespawn=False, cross_seed=None, first_success=lambda rec:None, scene_best=lambda best:None):
     """Injectable offline seam; production always supplies a preflighted session."""
     if agent_policy_version not in ('agent-policy-v1','agent-policy-v2'):
         raise ValueError('unsupported agent policy version')
@@ -199,6 +199,11 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                 success=False;value['message']=feedback(cross)
                 workspace.publish('versions/'+vid+'/continue.json',dict(message=value['message']))
         atomic_write(workspace.private,'versions/'+vid+'.json',encode(row))
+        if cross is not None:
+            # The best k of 3 so far, so the page can say "Solved · best k/3 scenes" while the run goes on.
+            from .dev_agent_cross_seed import best_scene
+            best=best_scene(json.loads(p.read_bytes()) for p in (workspace.private/'versions').glob('v*.json'))
+            if best:scene_best(best)
         if exporter:exporter.capture(response,row,executor)
         else:version_record(row)
         if success:
@@ -578,7 +583,8 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,
-            prespawn=prespawn,cross_seed=cross_seed,first_success=lambda rec:store.update_cell(key,first_success=rec))
+            prespawn=prespawn,cross_seed=cross_seed,first_success=lambda rec:store.update_cell(key,first_success=rec),
+            scene_best=lambda best:store.update_cell(key,best_scene=best))
         store.update_cell(key,**{k:v for k,v in result.items() if k!='resources'},agent_resources=result['resources'],owner=None)
         print(end_line(key,result),file=sys.stderr,flush=True)
         return result

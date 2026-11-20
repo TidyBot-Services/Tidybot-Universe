@@ -200,10 +200,12 @@ def run_drive(ws, outcomes_by_call, successes, required=3):
         return r if out == 'pass' else dict(r, outcome='fail', trace=scripted({config['seed']: 'fail'})(config, source, directory)['trace'])
     confirm = cs.Confirm(block(required=required), ws.private / 'cross-seed', run, ledger=ledger)
     recorded = []
+    bests = []
     session = fake_session(ws, ["tool('submit')", "Path('work/main.py').write_text(Path('work/main.py').read_text()+'\\n# v2')\ntool('submit')",
                                 "Path('work/main.py').write_text(Path('work/main.py').read_text()+'\\n# v3')\ntool('submit')"])
     result = drive(ws, session, ledger, executor=Executor(successes), prober=FakeProber(), cross_seed=confirm,
-                   first_success=recorded.append)
+                   first_success=recorded.append, scene_best=bests.append)
+    run_drive.bests = bests
     return result, ledger, recorded
 
 
@@ -254,3 +256,9 @@ def test_pool_contract_accepts_the_other_hosts_fingerprint_for_seeds_that_differ
         assert ids[0] == 'reference' and (ids == ['reference', 'qifei-20261120']) is (seed in (102, 114))
     entry = sc.seed_entry(sc.load_contract(ref), sink, 102)
     assert entry['host_variants'][0]['normalized_sha256'] != entry['normalized_sha256']
+
+
+def test_best_scene_is_reported_after_every_confirmation_while_the_run_goes_on(ws):
+    result, ledger, recorded = run_drive(ws, ['pass', 'fail', 'fail', 'fail'], successes=(1, 2))
+    assert run_drive.bests[0] == dict(version_id='v0001', passed_of=2, total=3)           # 1 own + 1 extra
+    assert run_drive.bests[-1]['passed_of'] == 2 and len(run_drive.bests) == 2             # one per confirmation

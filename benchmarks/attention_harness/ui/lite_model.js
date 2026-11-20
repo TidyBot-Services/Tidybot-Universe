@@ -87,6 +87,11 @@
     const state = exp && exp.state || view.state, reason = exp && exp.reason || view.reason;
     const kind = kindOf(state, reason), ended = ['solved', 'stopped', 'error', 'unsolved'].includes(kind);
     if (wait && !ended) return {kind: 'needs_you', label: 'Needs you', ended: false};
+    // 11-20: once the run has a first native success it counts as solved, whatever ended it.
+    if (view.first_success && !wait) {
+      const b = view.best_scene;
+      return {kind, label: b && b.passed_of < b.total ? `Solved · best ${b.passed_of}/${b.total} scenes` : 'Solved', ended};
+    }
     return {kind, label: kind === 'error' ? (REASONS[reason] || ['Stopped on error'])[0] : KIND_LABEL[kind], ended};
   }
 

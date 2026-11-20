@@ -35,3 +35,10 @@ test('test phase: solved with failed extras shows the count and the threshold, s
   assert.equal(a.solved, true); assert.equal(a.headline, 'solved'); assert.equal(a.partial, false);
   assert.match(a.cross, /0 of 2 passed \(needs 1 of 3\)/);
 });
+test('run status says solved with the best k/3 once a first success exists, whatever ended the run', () => {
+  const status = (fs, best, state, reason) => model.build({view: {experiment_id: 'x', key: 'k', state, reason, first_success: fs, best_scene: best, dev_v2_compat: {versions: []}, agent: {tries: [], timeline: []}}, exp: {selection: {}, state, reason}, now: 1e9}).status;
+  const s = status({version_id: 'v0005'}, {passed_of: 2, total: 3, version_id: 'v0009'}, 'failed', 'budget_exhausted');
+  assert.equal(s.label, 'Solved · best 2/3 scenes'); assert.equal(s.ended, true);
+  assert.equal(status({version_id: 'v0005'}, null, 'running', null).label, 'Solved');
+  assert.notEqual(status(null, null, 'failed', 'budget_exhausted').label, 'Solved');
+});
