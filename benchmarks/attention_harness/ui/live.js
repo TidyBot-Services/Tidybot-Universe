@@ -5353,7 +5353,9 @@
   // lists the trial runs that led up to it. Tries without a saved recording are listed but cannot play.
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
     const shown=currentReplay?null:attempt?.attempt_id;
-    const solved=a=>snapshot.eval?.native_outcomes?.[a.attempt_id]?.native_success===true||a.status==='succeeded';
+    // 11-20: solved here but not on the 2 extra scenes is not solved (amber, not green).
+    const crossFailed=a=>(snapshot.agent?.versions||[]).find(v=>v.version===(a.index??-2)+1)?.cross_seed?.state==='failed';
+    const solved=a=>!crossFailed(a)&&(snapshot.eval?.native_outcomes?.[a.attempt_id]?.native_success===true||a.status==='succeeded');
     const mark=a=>solved(a)?'✓':a.status==='running'?'●':neverStarted(snapshot)?'⚠':'✕';
     const tone=a=>solved(a)?'ok':a.status==='running'?'run':'fail';
     const real=attempts.filter(a=>!a.try_number).sort((a,b)=>a.index-b.index);
@@ -5394,6 +5396,12 @@
       if(labels.length<2||labels.length!==indices.length)return [stage];
       return labels.map((label,i)=>({...stage,stages:[indices[i]],label}));
     });
+  }
+  // 11-20: the caption under an attempt circle. Solved here but not on the 2 extra scenes says so (the story text says "solved").
+  function flowShort(snapshot,n) {
+    const v=(snapshot.dev_session?.versions||[]).find(x=>x.version===n);
+    const c=v?.cross_seed||v?.agent?.cross_seed;
+    return c?.state==='failed'?`solved here · ${1+c.passed}/${1+c.extra}`:(v?.story?.short||'');
   }
   function agentStoryReason(version,fallback='') {
     // attempt_story falls back to "not solved" / "awaiting evaluation", which only repeat the outcome (10-30).
@@ -5747,7 +5755,9 @@
   // Attention is the time between a help request and a person's reply, plus the logical credit each reply costs.
   function attentionLedger(snapshot) {
     const attempts=[...snapshot.attempts].sort((a,b)=>a.index-b.index);
-    const succeeded=a=>{const n=snapshot.eval?.native_outcomes?.[a.attempt_id];return n?.evaluated===true?n.native_success===true:a.status==='succeeded';};
+    // 11-20: a native success that failed the 2 extra scenes is not a solved attempt.
+    const crossFailed=a=>(snapshot.agent?.versions||[]).find(v=>v.version===a.index+1)?.cross_seed?.state==='failed';
+    const succeeded=a=>{if(crossFailed(a))return false;const n=snapshot.eval?.native_outcomes?.[a.attempt_id];return n?.evaluated===true?n.native_success===true:a.status==='succeeded';};
     const solved=attempts.find(succeeded)||null;
     const rows=[], control=snapshot.attention_control, dev=snapshot.dev_session;
     if (snapshot.agent) {
@@ -5917,7 +5927,7 @@
       }
       return `<g class="op-attn-help ${r.responder==='human'?'person':'automatic'}${r.dashed?' dashed':''}${snapshot.agent&&!r.help.delivered?' op-agent-refused':''}${!attentionFilterMatches(r,filter)?' dim':''}${selected?.id===r.id?' selected':''}" role="button" tabindex="0" data-attn-help="${esc(r.id)}" aria-label="${esc(tip)}"><title>${esc(tip)}</title><path class="op-attn-arc" d="M ${x0} ${y0} Q ${cx} ${cy} ${x1} ${y0}"/><rect class="op-attn-help-label" x="${r.x-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${r.x}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text>${snapshot.agent?'':`<rect class="op-attn-cost" x="${r.x-13}" y="${baseline+costBottom-bar}" width="26" height="${bar}" rx="4"/><text class="op-attn-cost-label" x="${r.x}" y="${baseline+costBottom+16}" text-anchor="middle">${esc(cost)}</text>`}</g>`;
     }).join('');
-    const circles=model.attempts.map(a=>`<g class="op-attn-attempt ${a.state}${snapshot.agent&&stored(`attention.flow-attempt:${runId}`)===a.id&&!selected&&!stored(`attention.try:${runId}`)&&!stored(`attention.flow-try:${runId}`)?' selected':''}" data-attn-attempt="${a.index+1}"${a.id?` data-attn-watch="${esc(a.id)}" role="button" tabindex="0" aria-label="Watch Attempt ${a.index+1}"`:''}>${a.id?`<title>Watch Attempt ${a.index+1}</title>`:''}<circle cx="${x(a.index)}" cy="${baseline}" r="${R}"/><text x="${x(a.index)}" y="${baseline+7}" text-anchor="middle">${a.state==='solved'?'✓':a.state==='failed'?'✕':a.state==='running'?'●':''}</text>${snapshot.agent?`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+42}" text-anchor="middle">Attempt ${a.index+1}<tspan class="op-agent-reason ${a.state}">${esc(snapshot.dev_session.versions.find(v=>v.version===a.index+1)?.story?.short||'')?' · '+esc(snapshot.dev_session.versions.find(v=>v.version===a.index+1)?.story?.short||''):''}</tspan></text>`:`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+44}" text-anchor="middle">Attempt ${a.index+1}</text>`}</g>`).join('');
+    const circles=model.attempts.map(a=>`<g class="op-attn-attempt ${a.state}${snapshot.agent&&stored(`attention.flow-attempt:${runId}`)===a.id&&!selected&&!stored(`attention.try:${runId}`)&&!stored(`attention.flow-try:${runId}`)?' selected':''}" data-attn-attempt="${a.index+1}"${a.id?` data-attn-watch="${esc(a.id)}" role="button" tabindex="0" aria-label="Watch Attempt ${a.index+1}"`:''}>${a.id?`<title>Watch Attempt ${a.index+1}</title>`:''}<circle cx="${x(a.index)}" cy="${baseline}" r="${R}"/><text x="${x(a.index)}" y="${baseline+7}" text-anchor="middle">${a.state==='solved'?'✓':a.state==='failed'?'✕':a.state==='running'?'●':''}</text>${snapshot.agent?`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+42}" text-anchor="middle">Attempt ${a.index+1}<tspan class="op-agent-reason ${a.state}">${esc(flowShort(snapshot,a.index+1))?' · '+esc(flowShort(snapshot,a.index+1)):''}</tspan></text>`:`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+44}" text-anchor="middle">Attempt ${a.index+1}</text>`}</g>`).join('');
     // 11-18 (b1 test): with no help request there is nothing above the circles or in the cost row, so the drawing is cropped to the circles and their names.
     const cropped=!model.requests.length&&model.attempts.length>0,vy=cropped?Math.max(0,baseline-R-10):0,vh=cropped?baseline+(snapshot.agent?52:54)-vy:height;
     const strip=model.attempts.length?`<div class="op-attn-scroll" tabindex="0" aria-label="Attempts and help requests; scroll for more"><svg viewBox="0 ${vy} ${model.width} ${vh}" style="--nw:${model.width}px;${snapshot.agent?`width:${model.width}px;height:${vh}px;min-width:${model.width}px`:`width:100%;min-width:${model.natural}px;max-width:${model.width}px`}" preserveAspectRatio="xMinYMin meet" role="group" aria-label="Attempts and help requests in order">${start}${lines}${endMark}${extra}${marks}${activity}${circles}</svg></div>`:'<p class="op-attn-empty">Attempts will appear here when the run starts.</p>';

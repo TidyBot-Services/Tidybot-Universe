@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const model = require('../ui/lite_model.js');
 function run(cross, native = true) {
-  const v = {version: 1, version_id: 'v0001', execution_id: 'e000001', native_success: native, agree: true, ...(cross ? {cross_seed: cross} : {})};
+  const v = {version: 1, version_id: 'v0001', execution_id: 'e000001', native_success: native, agree: true, ...(cross ? {agent: {cross_seed: cross}} : {})};   // the compat row nests it under agent
   return model.build({view: {experiment_id: 'x', key: 'k', state: 'running', dev_v2_compat: {versions: [v]}, agent: {tries: [{number: 1, execution_id: 'e000001', submitted: true}], timeline: []}}, exp: {selection: {}}, now: 1e9}).attempts[0];
 }
 test('no cross-seed record: unchanged', () => {
@@ -23,4 +23,9 @@ test('unverified is solved but says it could not be checked', () => {
 });
 test('the line never carries a seed number', () => {
   assert.doesNotMatch(run({state: 'failed', extra: 2, passed: 0, failed: 2}).cross, /10\d|seed/i);
+});
+test('the row itself may carry it too', () => {
+  const v = {version: 1, version_id: 'v0001', execution_id: 'e000001', native_success: true, agree: true, cross_seed: {state: 'failed', extra: 2, passed: 0, failed: 2}};
+  const a = model.build({view: {experiment_id: 'x', key: 'k', state: 'running', dev_v2_compat: {versions: [v]}, agent: {tries: [{number: 1, execution_id: 'e000001', submitted: true}], timeline: []}}, exp: {selection: {}}, now: 1e9}).attempts[0];
+  assert.equal(a.solved, false); assert.equal(a.headline, 'solved here · 1/3');
 });

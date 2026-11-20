@@ -71,7 +71,8 @@
   }
   // 11-20: a native success on the run's own scene is only "solved" once the same code also passed 2 other scenes.
   function crossOf(ver) {
-    const c = ver && ver.cross_seed;
+    // The run view carries it on the row itself, and the compat copy under row.agent.
+    const c = ver && (ver.cross_seed || (ver.agent && ver.agent.cross_seed));
     if (!c) return {here: ver && ver.native_success === true, line: '', headline: ''};
     const here = ver.native_success === true && c.state !== 'failed';
     const line = c.state === 'failed' ? `Also tried on ${c.extra} other scenes: ${c.passed} of ${c.extra} passed.`
