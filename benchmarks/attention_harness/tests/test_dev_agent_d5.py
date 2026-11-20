@@ -19,12 +19,14 @@ from openarm365_dev_v2.agent_probe import probe,state_fingerprint,validate
 from openarm365_dev.base_motion import BasePathRejected,required_pair_distance
 from curobo_v2.execution_settings import R4_20261027
 
+from openarm365_dev_v2.tests.fakes import vision_observation
+
 OFFSET=dict(dx=0,dy=.09,dyaw=.1)
 
 class Executor:
     def execute(self,*a,**kw):
         return dict(status='completed',stdout='Trying the safe offset\n',stderr='Rejected approach; retrying\n',
-                    trace=[],diagnostics=[dict(joint_margin_limit_rad=.02)],final_observation={})
+                    trace=[],diagnostics=[dict(joint_margin_limit_rad=.02)],initial_observation=vision_observation(),final_observation=vision_observation())
     def cancel(self):pass
 
 

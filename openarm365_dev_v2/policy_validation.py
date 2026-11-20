@@ -24,7 +24,7 @@ class Validator(LegacyValidator):
             raise GeneratedPolicyError('only RoboCasa365 SDK imports allowed')
 
     def visit_Call(self, node):
-        if isinstance(node.func, ast.Attribute) and node.func.attr in {'get_by_class', 'get_closest'}:
+        if isinstance(node.func, ast.Attribute) and node.func.attr in {'get_by_class', 'get_closest', 'get_masks', 'get_mask_for', 'get_combined_mask'}:
             # These pure result helpers do not grant additional RPC operations.
             self.generic_visit(node)
         else:

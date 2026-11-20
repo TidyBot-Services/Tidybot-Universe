@@ -2,7 +2,9 @@
 
 Run: MUJOCO_GL=egl /usr/bin/python3 -m unittest openarm365_dev_v2.tests.test_oracle_perception -v
 """
+import ast
 import dataclasses
+import inspect
 import json
 import os
 os.environ.setdefault('MUJOCO_GL', 'egl')
@@ -124,28 +126,101 @@ class OracleTests(unittest.TestCase):
         ids = np.full((480, 640), -1)
         ids[20:24, 10:20] = gid
         with patch.object(self.provider, '_render', return_value=(rgb, ids)):
-            result = self.backend.segment_camera_3d('apple', mask_format='rle')
+            result = self.backend.segment_camera_3d('apple', mask_format='raw')
             det = result.detections[0]
             self.assertEqual(det.bbox, [10, 20, 20, 24])
-            counts = det.mask['counts']; reconstructed = np.repeat(np.arange(len(counts)) % 2, counts).reshape((480, 640), order='F')
-            np.testing.assert_array_equal(reconstructed, ids == gid)
+            self.assertEqual(det.mask.dtype, np.float32)
+            np.testing.assert_array_equal(det.mask, ids == gid)
+            self.assertEqual(det.area, 40.)
+            self.assertTrue(det.has_mask)
             ids[20, 10] = -1
             self.assertEqual(self.backend.segment_camera_3d('apple').detections, [])
 
     def test_2d_and_3d_field_contract_and_helpers(self):
         result = self.backend.segment_camera_3d('apple')
         det = result.detections[0]
-        self.assertEqual([f.name for f in dataclasses.fields(Detection3D)],
-                         ['class_name', 'confidence', 'bbox', 'mask', 'position_3d', 'depth_meters'])
-        self.assertEqual([f.name for f in dataclasses.fields(Detection)], ['class_name', 'confidence', 'bbox', 'mask'])
         self.assertEqual(result.get_by_class('apple'), [det])
         self.assertIsNone(result.get_closest('mug'))
         self.assertIs(result.get_closest(), det)
         two = self.backend.segment_camera('apple')
-        self.assertEqual(two.to_dict(), {'detections': [{k: v for k, v in dataclasses.asdict(det).items()
-                                                       if k not in ('position_3d', 'depth_meters')}]})
-        # The upstream file could not be fetched in this restricted session:
-        # this is a test against the task's specified field contract, not upstream parity proof.
+        self.assertEqual(two.image_shape, (480, 640, 3))
+        self.assertEqual(two.classes, ['apple'])
+        self.assertEqual(two.total_masks, 0)
+        self.assertEqual(two.detections[0].bbox, det.bbox)
+        self.assertEqual(two.detections[0].area, det.area)
+        self.assertIsNone(two.detections[0].mask)
+        self.assertTrue(det.has_mask)
+        self.assertEqual(result.total_masks, 1)
+
+    def test_reference_sdk_parity_by_ast_without_importing_network_code(self):
+        # Execute only the four dataclass definitions, never YoloAPI initialization
+        # or any top-level reference code (which includes networking and os).
+        from dataclasses import dataclass, field
+        from typing import Dict, List, Optional
+        from tidybot_sdk import yolo as sdk
+        reference_path = Path(__file__).resolve().parents[2] / '.codex-ref/agent_server_robot_sdk_yolo.py'
+        tree = ast.parse(reference_path.read_text())
+        names = ('Detection', 'Detection3D', 'SegmentationResult', 'SegmentationResult3D')
+        definitions = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name in names]
+        namespace = dict(dataclass=dataclass, field=field, np=np, Dict=Dict, List=List, Optional=Optional)
+        exec(compile(ast.Module(body=definitions, type_ignores=[]), str(reference_path), 'exec'), namespace)
+        def signature(function):
+            return [(p.name, p.kind, p.default) for p in inspect.signature(function).parameters.values()]
+        def defaults(cls):
+            return [(f.name, f.default, f.default_factory) for f in dataclasses.fields(cls)]
+        for name in names:
+            actual, expected = getattr(sdk, name), namespace[name]
+            self.assertEqual(defaults(actual), defaults(expected), name)
+            self.assertEqual(signature(actual), signature(expected), name)
+            expected_methods = {k for k, v in vars(expected).items() if callable(v) or isinstance(v, property)}
+            actual_methods = {k for k, v in vars(actual).items() if callable(v) or isinstance(v, property)}
+            self.assertEqual(actual_methods - {'to_dict'}, expected_methods, name)
+            for method in expected_methods - {'__init__', '__repr__', '__eq__'}:
+                a, e = getattr(actual, method), getattr(expected, method)
+                if isinstance(a, property): a, e = a.fget, e.fget
+                self.assertEqual(signature(a), signature(e), (name, method))
+        api = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'YoloAPI')
+        for name in ('segment_camera', 'segment_camera_3d'):
+            method = next(n for n in api.body if isinstance(n, ast.FunctionDef) and n.name == name)
+            # Signatures/defaults only; discard the remote implementation entirely.
+            method.body = [ast.Pass()]
+            ast.fix_missing_locations(method)
+            exec(compile(ast.Module(body=[method], type_ignores=[]), str(reference_path), 'exec'), namespace)
+            for cls in (sdk.Yolo, OraclePerception):
+                self.assertEqual(signature(getattr(cls, name)), signature(namespace[name]), (cls, name))
+
+    def test_intrinsics_projection_mask_formats_and_helpers(self):
+        focal = 480 / (2 * np.tan(np.deg2rad(50) / 2))
+        result = self.backend.segment_camera_3d('apple')
+        self.assertEqual(result.intrinsics, dict(fx=focal, fy=focal, ppx=320., ppy=240., width=640, height=480, depth_scale=1.0))
+        det = result.get_closest()
+        x, y, z = det.position_3d
+        self.assertEqual(det.pixel_center, [int(focal*x/z+320), int(focal*y/z+240)])
+        np.testing.assert_array_equal(result.get_mask_for('apple'), det.mask)
+        self.assertIsNone(result.get_mask_for('mug'))
+        self.assertEqual(len(result.get_masks()), 1)
+        np.testing.assert_array_equal(result.get_combined_mask(), det.mask.astype(np.uint8))
+        self.assertEqual(det.area, float(det.mask.sum()))
+        for three_d in (False, True):
+            segment = self.backend.segment_camera_3d if three_d else self.backend.segment_camera
+            for mask_format in ('npz', 'raw', 'none'):
+                r = segment('apple', mask_format=mask_format, save_visualization=False)
+                d = r.detections[0]
+                self.assertEqual(d.has_mask, mask_format != 'none')
+                self.assertEqual(r.total_masks, int(d.has_mask))
+                if d.has_mask:
+                    self.assertEqual((d.mask.shape, d.mask.dtype), ((480, 640), np.dtype('float32')))
+                    if not three_d: self.assertEqual(d.mask_shape, [480, 640])
+                else:
+                    self.assertEqual(r.get_masks(), [])
+                    self.assertIsNone(r.get_combined_mask())
+            for removed in ('polygon', 'rle'):
+                with self.assertRaises(ValueError): segment('apple', mask_format=removed)
+        # Reference helper skips invalid depth rather than selecting NaN.
+        invalid = dataclasses.replace(det, depth_meters=float('nan'))
+        r = dataclasses.replace(result, detections=[invalid, det])
+        self.assertIs(r.get_closest(), det)
+        self.assertIsNone(dataclasses.replace(result, detections=[invalid]).get_closest())
 
     def test_annotation_and_per_call_provenance(self):
         self.backend.segment_camera_3d('apple')

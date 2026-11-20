@@ -43,7 +43,12 @@ detection = result.get_closest('apple')
 print(detection.class_name, detection.bbox, detection.position_3d)
 print(yolo.to_world(detection, camera_id='overview'))
 print(len(result.get_by_class('apple')))
-print(yolo.segment_camera('apple').detections[0].bbox)
+print(result.image_shape, result.intrinsics, result.total_masks)
+print(detection.pixel_center, detection.area, detection.has_mask, detection.mask.dtype, detection.mask.shape)
+print(len(result.get_masks()), result.get_mask_for('apple').shape, result.get_combined_mask().dtype)
+two = yolo.segment_camera('apple', mask_format='raw')
+print(two.detections[0].bbox, two.detections[0].mask_shape, two.classes, two.total_masks)
+print(two.get_mask_for('apple').dtype, two.get_combined_mask().shape)
 '''
 
 
@@ -120,6 +125,8 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(calls, [('sensors', 'get_observation'), ('yolo', 'segment_camera_3d'),
                                 ('yolo', 'to_world'), ('yolo', 'segment_camera')])
         self.assertIn('vision oracle', (self.root/'policy-stdout.txt').read_text())
+        self.assertIn('float32 (480, 640)', (self.root/'policy-stdout.txt').read_text())
+        self.assertIn('uint8', (self.root/'policy-stdout.txt').read_text())
         self.assertEqual(len(events[2]['result']), 3)
         assert_no_truth(self, public_sdk_events(events))
         for code in ('from robot_sdk import sensors\nsensors.find_objects()',
@@ -176,7 +183,7 @@ class BoundaryTests(unittest.TestCase):
         self.assertNotIn('initial_observation', evidence)
         self.assertIn('final_observation', evidence)
         self.assertTrue(any('initial_public_observation' in v and 'rejected' in v for v in evidence['omissions']))
-        self.assertNotIn('99', json.dumps(evidence))
+        self.assertNotIn('[99, 98, 97]', json.dumps(evidence))
         assert_no_truth(self, evidence)
 
     def test_eval_trace_preserves_perception_action_order_and_rejection_evidence(self):

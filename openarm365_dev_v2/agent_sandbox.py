@@ -26,12 +26,22 @@ def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_ch
     worker = Path(__file__).with_name('agent_policy_worker.py')
     stderr_path = Path(stderr_path); stdout_path = stderr_path.with_name('policy-stdout.txt')
     stderr_path.parent.mkdir(parents=True, exist_ok=True)
+    # NumPy is the real SDK's mask type. Mount only its trusted package and
+    # binary libraries read-only; never expose the surrounding site-packages.
+    import numpy as np
+    numpy_root = Path(np.__file__).resolve().parent.parent
+    dependency_dir = str(numpy_root) if unsafe_test_transport else '/worker/sdk-deps'
     prefix = [] if unsafe_test_transport else _bwrap_prefix(worker)
+    if not unsafe_test_transport:
+        prefix += ['--dir', dependency_dir, '--ro-bind', str(numpy_root / 'numpy'), dependency_dir + '/numpy']
+        libraries = numpy_root / 'numpy.libs'
+        if libraries.is_dir():
+            prefix += ['--ro-bind', str(libraries), dependency_dir + '/numpy.libs']
     protocol_read, protocol_write = os.pipe()
     command = (['/usr/bin/python3', '-I', str(worker)] if unsafe_test_transport else
                # bwrap 0.6.1 has no --preserve-fds; it passes inherited (pass_fds) fds through.
                prefix + ['/usr/bin/python3', '-I', '/worker/worker.py'])
-    command += [str(memory_limit_mb), str(protocol_write)]
+    command += [str(memory_limit_mb), str(protocol_write), dependency_dir]
     started = time.monotonic(); calls = 0; status = 'failed'; error = None
     try:
         with stdout_path.open('wb') as out, stderr_path.open('wb') as err:

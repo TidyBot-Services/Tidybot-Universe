@@ -28,6 +28,8 @@ from benchmarks.attention_harness.tests.test_dev_agent_d1 import request, settle
 from benchmarks.attention_harness.tests.test_memory_allmodes import Gateway
 from benchmarks.attention_harness.tests.c21_fixtures import base, r4_deployment, offline_dev_identity
 
+from openarm365_dev_v2.tests.fakes import vision_observation
+
 SETTINGS = dict(store_id='synthetic', namespace='test-only', base_url='http://127.0.0.1:1')
 
 
@@ -48,7 +50,7 @@ def fixture(tmp_path, monkeypatch):
             artifact_dir=str(root), memory_authority=SETTINGS, mode='interactive'))))
     monkeypatch.setattr(store, 'start_cell_clock', lambda key: None)
     context = dict(task_id='fake', benchmark='AttentionBench', suite='robocasa365', robot='fake',
-                   controller='fake', perception_mode='sim_gt', namespace='test-only', seed=102)
+                   controller='fake', perception_mode='vision', perception_provider='oracle', namespace='test-only', seed=102)
     gateway = Gateway.__new__(Gateway)
     gateway.context, gateway.rows, gateway.levels, gateway.grants = context, [], [], {}
     gateway.store_id = lambda: SETTINGS['store_id']
@@ -158,12 +160,13 @@ class Executor:
             status='completed', arguments=dict(args=[0, 0, .1], kwargs={}))])
         trace_ref = immutable(self.episode / 'trace.json', trace)
         for label in ('initial', 'final'):
-            immutable(self.episode / f'{label}_public_observation.json', dict(robot={'robot0_x': [0.]}, perception=dict(values={})))
+            immutable(self.episode / f'{label}_public_observation.json', vision_observation())
         immutable(self.episode / 'scene-condition.json', dict(matched=True))
         self.execution_usage = dict(sdk_calls=1, control_steps=2, wall_seconds=.5)
         self.result = dict(schema_version='attentionbench.formal-runner-result.v1', status='completed',
             artifact_dir=str(self.episode), artifacts=dict(trace=trace_ref))
-        return dict(status='completed', stdout='', trace=[], diagnostics=[])
+        return dict(status='completed', stdout='', trace=[], diagnostics=[],
+                    initial_observation=vision_observation(), final_observation=vision_observation())
     def cancel(self): pass
 
 
@@ -418,8 +421,9 @@ def test_export_projection_import_and_validation_gate(fixture, monkeypatch, hist
     assert json.loads((f.root / 'v1/version.json').read_bytes()) == f.store.cell('cell')['versions'][0] == row
     assert f.ledger.snapshot()['used']['moving_executions'] == 1
     projected = json.loads((f.root / 'v1/public-feedback.json').read_bytes())
-    expected = dev_v2_loop.public_feedback(json.loads((ex.episode / 'trace.json').read_bytes()), base_yaw_visible=history and not validation)
-    expected.update({label + '_observation': dict(robot={'robot0_x': [0.]}, objects={}) for label in ('initial', 'final')})
+    from openarm365_dev_v2.perception_boundary import public_feedback, public_observation
+    expected = public_feedback(json.loads((ex.episode / 'trace.json').read_bytes()), base_yaw_visible=history and not validation)
+    expected.update({label + '_observation': public_observation(vision_observation()) for label in ('initial', 'final')})
     assert projected == expected
     assert row['valid'] is True and row['config_sha256'] == exporter.config_ref['sha256']
     monkeypatch.setattr(shared, 'sdk_identity', lambda *a: {})
@@ -449,7 +453,7 @@ def test_uniform_probe_and_motion_shapes(monkeypatch):
     from openarm365_dev.owner import build_sdk as one_call
     env, executor, planner, *_ = owner(monkeypatch)
     observation = {'robot0_left_joint_pos': [0.] * 7, 'robot0_base_pos': [0.] * 3}
-    perception = dict(values={'cup_pos': [1., 2., 3.]})
+    perception = dict(source='vision', provider='oracle', values={})
     value = probe(env, executor, planner, lambda: dict(robot=observation, perception=perception), dict(op='observe', payload={}))
     assert value['observation'] == observation and value['perception'] == perception
     assert 'robot' not in value['observation']

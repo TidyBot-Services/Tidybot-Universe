@@ -26,19 +26,49 @@ def vision_record(value):
         raise ValueError('public observation requires a Dev optical camera')
     result = value['result']
     three_d = value.get('operation', 'segment_camera_3d') != 'segment_camera'
-    fields = ('class_name', 'confidence', 'bbox', 'mask') + (('position_3d', 'depth_meters') if three_d else ())
+    fields = ('class_name', 'confidence', 'bbox', 'area', 'has_mask', 'mask') + (
+        ('position_3d', 'depth_meters', 'pixel_center') if three_d else ('mask_shape',))
     rows = []
     for row in result['detections']:
         if set(row) != set(fields) or not isinstance(row['class_name'], str) or not row['class_name'].strip() or ROLE.fullmatch(normalize(row['class_name'])):
             raise ValueError('invalid public detection schema')
-        for key, size in ([('bbox', 4), ('position_3d', 3)] if three_d else [('bbox', 4)]):
+        for key, size in ([('bbox', 4), ('position_3d', 3), ('pixel_center', 2)] if three_d else [('bbox', 4)]):
             if not isinstance(row[key], list) or len(row[key]) != size or any(
                 type(v) not in (int, float) or not math.isfinite(v) for v in row[key]):
                 raise ValueError('finite detection vector required')
         if type(row['confidence']) not in (int, float) or row['confidence'] != 1.0 or three_d and (row['depth_meters'] != row['position_3d'][2] or row['depth_meters'] <= 0):
             raise ValueError('invalid oracle confidence/depth')
-        # Public logs do not need potentially huge masks; call results retain them.
-        rows.append({k: row[k] for k in fields if k != 'mask'} | {'mask': None})
+        if type(row['area']) not in (int, float) or not math.isfinite(row['area']) or not 40 <= row['area'] <= 640 * 480:
+            raise ValueError('invalid visible mask area')
+        if type(row['has_mask']) is not bool or row['has_mask'] != (row['mask'] is not None):
+            raise ValueError('invalid mask availability')
+        # Public logs omit masks; full SDK calls retain decoded arrays over RPC.
+        projected = {k: row[k] for k in fields} | {'mask': None, 'has_mask': False}
+        if not three_d: projected['mask_shape'] = None
+        rows.append(projected)
+    result_fields = {'detections', 'image_shape', 'inference_time', 'total_masks',
+                     'intrinsics' if three_d else 'classes'}
+    if set(result) != result_fields or result['image_shape'] != [480, 640, 3]:
+        raise ValueError('invalid public segmentation result schema')
+    if type(result['inference_time']) not in (int, float) or not math.isfinite(result['inference_time']) or result['inference_time'] < 0:
+        raise ValueError('invalid inference time')
+    if type(result['total_masks']) is not int or result['total_masks'] != sum(r['has_mask'] for r in result['detections']):
+        raise ValueError('invalid total_masks')
+    metadata = dict(image_shape=[480, 640, 3], inference_time=result['inference_time'], total_masks=0)
+    if three_d:
+        intrinsics = result['intrinsics']
+        if not isinstance(intrinsics, dict) or set(intrinsics) != {'fx', 'fy', 'ppx', 'ppy', 'width', 'height', 'depth_scale'} or any(
+                type(v) not in (int, float) or not math.isfinite(v) for v in intrinsics.values()):
+            raise ValueError('invalid camera intrinsics')
+        if intrinsics['fx'] <= 0 or intrinsics['fy'] <= 0 or (intrinsics['width'], intrinsics['height']) != (640, 480):
+            raise ValueError('invalid camera intrinsics')
+        metadata['intrinsics'] = dict(intrinsics)
+    else:
+        if not isinstance(result['classes'], list) or any(not isinstance(c, str) for c in result['classes']):
+            raise ValueError('invalid queried classes')
+        # Queries may contain private internal role names. Public evidence only
+        # needs the visible semantic classes, never an unmatched inventory.
+        metadata['classes'] = list(dict.fromkeys(r['class_name'] for r in rows))
     annotation = value.get('annotated_frame', {})
     file = annotation.get('file', '')
     if not re.fullmatch(r'perception/\d{6}-(?:overview|left_wrist|right_wrist)\.jpg', file):
@@ -46,7 +76,7 @@ def vision_record(value):
     digest = annotation.get('sha256', '')
     if not re.fullmatch(r'[a-f0-9]{64}', digest): raise ValueError('invalid annotation digest')
     return dict(source='vision', provider='oracle', frame='camera_optical', camera_id=value['camera_id'],
-                operation='segment_camera_3d' if three_d else 'segment_camera', result={'detections': rows}, annotated_frame={'file': file, 'sha256': digest})
+                operation='segment_camera_3d' if three_d else 'segment_camera', result=dict(detections=rows, **metadata), annotated_frame={'file': file, 'sha256': digest})
 
 
 def public_observation(obs):

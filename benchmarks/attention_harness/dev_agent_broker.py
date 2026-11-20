@@ -451,9 +451,15 @@ class Broker:
             ('stderr.txt', feedback(result.get('stderr', '')).encode()),
             ('trace.json', feedback(public_sdk_events(result.get('trace', [])))),
             ('state_log.json', feedback([public_state(r) for r in result.get('state_log', [])])),
-            ('final_observation.json', vision_observation(result['final_observation'])),
-            ('initial_observation.json', vision_observation(result['initial_observation'])),
             ('diagnostics/planner.json', [project_planner_result(d) for d in result.get('diagnostics', [])])))
+        # Failed launches can have no camera snapshot. Preserve that absence as
+        # missing evidence; a supplied snapshot must still pass the strict gate.
+        for label in ('initial', 'final'):
+            key = label + '_observation'
+            if key in result:
+                public[key + '.json'] = vision_observation(result[key])
+            elif result.get('status') != 'execution_error':
+                raise ValueError('public camera observation unavailable')
         for name, value in public.items():
             artifacts[name] = self.workspace.publish(base + name, value)
         frames=[];export_deadline=self.budget.deadline
@@ -472,8 +478,8 @@ class Broker:
         sizes.update({'frames.json': len(encode(frames)), 'result.json': len(encode(outcome))})
         artifacts['summary.json'] = self.workspace.publish(base + 'summary.json', build_summary(
             eid, outcome=outcome, trace=public['trace.json'], stdout=public['stdout.txt'].decode(),
-            stderr=public['stderr.txt'].decode(), initial_observation=public['initial_observation.json'],
-            final_observation=public['final_observation.json'], files=sizes,
+            stderr=public['stderr.txt'].decode(), initial_observation=public.get('initial_observation.json'),
+            final_observation=public.get('final_observation.json'), files=sizes,
             full_failure=self.agent_policy_version=='agent-policy-v2'))
         self._history('executions', dict(execution_id=eid, outcome=outcome, artifacts=artifacts))
         return dict(outcome=outcome, artifacts=artifacts)

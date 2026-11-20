@@ -272,7 +272,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     if any('test_fixture' in config for config in configs.values()):raise ValueError('product run creation rejects test_fixture')
     records={t:task_record(t) if fixture else get_task(t) for t in tasks}
     sources={t:{'source':Path(records[t].initial_policy).read_text(),'sha256':sha(records[t].initial_policy)} for t in tasks}
-    demos={t:original['demos'][t] for t in tasks} if validation_origin is not None else {t:DemoProvider().freeze(t,**(dict(task_record=records[t],config=configs[f'{t}:{seeds[0]}']) if fixture else {})) for t in tasks}
+    demos={t:original['demos'][t] for t in tasks} if validation_origin is not None else {t:DemoProvider().freeze(t,task_record=records[t],config=configs[f'{t}:{seeds[0]}']) for t in tasks}
     # All base conditions live once, outside the policy specifications.
     budget=budget if v3 else dict(task_cell_budget(budget_tier),help_credits=help_budget,help_count=help_budget,advisor_calls=min(2,help_budget))
     if legacy_configuration is not None:budget=dict(legacy_configuration['cell_budget'])

@@ -104,6 +104,25 @@ class IdentityTests(unittest.TestCase):
             with self.assertRaises(Exception): validate_generated_policy(code)
         validate_generated_policy('from robot_sdk import yolo\nr=yolo.segment_camera_3d("apple")\nd=r.get_closest("apple")\nyolo.to_world(d,"overview")')
 
+    def test_bootstrap_validator_gates_exact_vision_surface(self):
+        from openarm365_dev.policy_validation import validate_generated_policy as bootstrap
+        source = ('from robot_sdk import yolo\n'
+                  'r=yolo.segment_camera_3d("apple")\n'
+                  'r.get_masks()\nr.get_mask_for("apple")\nr.get_combined_mask()\n')
+        config = dict(perception_mode='vision', perception_provider='oracle')
+        bootstrap(source, config=config)
+        for other in (None, {}, dict(perception_mode='sim_gt', perception_provider='oracle'),
+                      dict(perception_mode='vision', perception_provider='other')):
+            with self.assertRaises(Exception): bootstrap(source, config=other)
+        for forbidden in ('segment_image', 'health_check', 'find_objects', '_camera'):
+            with self.assertRaises(Exception):
+                bootstrap('from robot_sdk import yolo\nyolo.' + forbidden + '()', config=config)
+        for forbidden_source in ('from robot_sdk import sensors\nsensors.find_objects()',
+                                 'from robot_sdk import camera',
+                                 'from robot_sdk.yolo import Detection',
+                                 'from robot_sdk import yolo as detector'):
+            with self.assertRaises(Exception): bootstrap(forbidden_source, config=config)
+
     def test_v2_owner_authorizes_exact_yolo_operations_and_rejects_find_objects(self):
         from openarm365_dev_v2.owner import NativeOwnerV2
         from openarm365_dev.owner import NativeOwner

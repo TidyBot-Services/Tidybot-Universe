@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import re
+import time
 from pathlib import Path
 from types import MappingProxyType
 
@@ -155,11 +156,21 @@ class OraclePerception:
         rotation = np.asarray(d.cam_xmat[cid]).reshape(3, 3) @ np.diag([1., -1., -1.])
         return np.asarray(d.cam_xpos[cid]).copy(), rotation
 
-    def _segment(self, text_prompt, camera_id, confidence, mask_format, three_d):
+    def _intrinsics(self, camera_id):
+        _, name = camera_name(camera_id)
+        model = self.env.sim.model
+        cid = _id(model, 'camera', name)
+        if cid < 0: raise ValueError('camera unavailable')
+        focal = HEIGHT / (2 * math.tan(math.radians(float(model.cam_fovy[cid])) / 2))
+        return dict(fx=focal, fy=focal, ppx=WIDTH / 2, ppy=HEIGHT / 2, width=WIDTH, height=HEIGHT, depth_scale=1.0)
+
+    def _segment(self, text_prompt, camera_id, confidence, save_visualization, mask_format, three_d):
+        started = time.perf_counter()
         if not isinstance(text_prompt, str) or len(text_prompt) > 4096: raise ValueError('invalid text_prompt')
         if type(confidence) not in (int, float) or not math.isfinite(confidence) or not 0 <= confidence <= 1:
             raise ValueError('confidence must be in [0, 1]')
-        if mask_format not in ('none', 'polygon', 'rle'): raise ValueError('unsupported mask_format')
+        if mask_format not in ('npz', 'raw', 'none'): raise ValueError('unsupported mask_format')
+        if type(save_visualization) is not bool: raise ValueError('save_visualization must be a bool')
         camera_id, name = camera_name(camera_id)
         before = state_fingerprint(self.env, self.executor)
         try:
@@ -167,6 +178,7 @@ class OraclePerception:
             if rgb.shape != (HEIGHT, WIDTH, 3) or ids.shape != (HEIGHT, WIDTH):
                 raise ValueError('oracle requires 640x480 RGB and segmentation')
             origin, rotation = self._camera(camera_id)
+            intrinsics = self._intrinsics(camera_id)
             detections = []
             for label, geoms, centre in self._targets():
                 pixels = np.isin(ids, geoms)
@@ -176,11 +188,21 @@ class OraclePerception:
                 y, x = np.where(pixels)
                 bbox = [int(x.min()), int(y.min()), int(x.max()) + 1, int(y.max()) + 1]
                 mask = self._mask(pixels, mask_format)
-                fields = dict(class_name=label, confidence=1.0, bbox=bbox, mask=mask)
-                detections.append(Detection3D(**fields, position_3d=point.tolist(), depth_meters=float(point[2]))
-                                  if three_d else Detection(**fields))
-            result = SegmentationResult3D(detections) if three_d else SegmentationResult(detections)
-            self._record(rgb, result, camera_id, text_prompt, three_d)
+                fields = dict(class_name=label, confidence=1.0, bbox=bbox, area=float(pixels.sum()),
+                              has_mask=mask is not None, mask=mask)
+                # Oracle difference: use the actual body/part centre, rather
+                # than sampling depth at the bbox centre as hardware does.
+                pixel_center = [int(intrinsics['fx'] * point[0] / point[2] + intrinsics['ppx']),
+                                int(intrinsics['fy'] * point[1] / point[2] + intrinsics['ppy'])]
+                detections.append(Detection3D(**fields, position_3d=point.tolist(), depth_meters=float(point[2]),
+                                              pixel_center=pixel_center) if three_d else
+                                  Detection(**fields, mask_shape=list(mask.shape) if mask is not None else None))
+            metadata = dict(detections=detections, image_shape=rgb.shape,
+                            inference_time=time.perf_counter() - started,
+                            total_masks=sum(d.mask is not None for d in detections))
+            result = (SegmentationResult3D(**metadata, intrinsics=intrinsics) if three_d else
+                      SegmentationResult(**metadata, classes=[p.strip() for p in text_prompt.split(',') if p.strip()]))
+            self._record(rgb, result, camera_id, text_prompt, three_d, save_visualization)
             result.source, result.provider = self.source, self.provider
             result.camera_id = camera_id
             result.annotated_frame = dict(self.last_record['annotated_frame'])
@@ -191,18 +213,10 @@ class OraclePerception:
     @staticmethod
     def _mask(pixels, mask_format):
         if mask_format == 'none': return None
-        if mask_format == 'rle':
-            # Uncompressed COCO RLE, column-major, starting with a zero run.
-            flat = pixels.ravel(order='F').astype(np.int8)
-            edges = np.flatnonzero(np.diff(np.r_[0, flat, 0]))
-            counts = np.diff(np.r_[0, edges, len(flat)]).tolist()
-            return {'size': [HEIGHT, WIDTH], 'counts': counts}
-        # Exact pixel boundaries, including holes; no box-shaped mask approximation.
-        import cv2
-        contours, _ = cv2.findContours(pixels.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-        return [c.reshape(-1, 2).tolist() for c in contours]
+        # Both real formats decode to the same (H, W) float32 SDK array.
+        return pixels.astype(np.float32)
 
-    def _record(self, rgb, result, camera_id, prompt, three_d):
+    def _record(self, rgb, result, camera_id, prompt, three_d, save_visualization):
         from PIL import Image, ImageDraw
         folder = self.evidence / 'perception'; folder.mkdir(exist_ok=True)
         self.calls += 1
@@ -215,15 +229,20 @@ class OraclePerception:
         digest = hashlib.sha256((self.evidence / file).read_bytes()).hexdigest()
         self.last_record = dict(source=self.source, provider=self.provider, frame=self.frame,
             camera_id=camera_id, text_prompt=prompt, operation='segment_camera_3d' if three_d else 'segment_camera',
-            result=result.to_dict(), annotated_frame={'file': file, 'sha256': digest})
+            result=result.to_dict(), save_visualization=save_visualization, annotated_frame={'file': file, 'sha256': digest})
         with (folder / 'calls.jsonl').open('a') as stream:
             stream.write(json.dumps(self.last_record, allow_nan=False) + '\n')
 
-    def segment_camera_3d(self, text_prompt, camera_id=None, confidence=0.3, mask_format='none'):
-        return self._segment(text_prompt, camera_id, confidence, mask_format, True)
+    def segment_camera_3d(self, text_prompt, camera_id=None, confidence=0.3,
+                          save_visualization=True, depth_region_size=5, mask_format="npz"):
+        # Accepted for API compatibility. The oracle centre needs no depth sampling.
+        if type(depth_region_size) is not int or depth_region_size <= 0:
+            raise ValueError('depth_region_size must be a positive integer')
+        return self._segment(text_prompt, camera_id, confidence, save_visualization, mask_format, True)
 
-    def segment_camera(self, text_prompt, camera_id=None, confidence=0.3, mask_format='none'):
-        return self._segment(text_prompt, camera_id, confidence, mask_format, False)
+    def segment_camera(self, text_prompt, camera_id=None, confidence=0.3,
+                       save_visualization=True, mask_format="none"):
+        return self._segment(text_prompt, camera_id, confidence, save_visualization, mask_format, False)
 
     def to_world(self, detection, camera_id):
         before = state_fingerprint(self.env, self.executor)
@@ -240,5 +259,5 @@ class OraclePerception:
     def snapshot(self):
         """Public overview log: all semantic classes, still visibility-gated."""
         labels = sorted({label for label, _, _ in self._targets()})
-        self.segment_camera_3d(', '.join(labels), 'overview')
+        self.segment_camera_3d(', '.join(labels), 'overview', mask_format='none')
         return dict(self.last_record)

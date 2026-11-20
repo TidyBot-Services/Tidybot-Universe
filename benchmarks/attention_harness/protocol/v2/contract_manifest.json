@@ -1,11 +1,13 @@
 {
-  "schema_version": "attentionbench.perception-contract-freeze.v2",
-  "scope": "mode selection, track separation, and shared find_objects output; no task policy or success evidence is frozen",
-  "files": {
-    "benchmarks/attention_harness/protocol/v2/perception.json": "3fb9b51158569fed014d11bea7453abd5be495f1cd1310bc546d3b50810a26ce",
-    "tidybot_sdk/perception.py": "2e95c6638b3e90163779e295eeb982af41a422892d6cf6e1f94ccda4fd57a05e"
-  },
-  "v1_freeze_digest_sha256": "e6fc381706cbaa158b58541000b29f0db6f0e0ee51693467a9be52aef62bdb91",
-  "task_policy_frozen": false,
-  "formal_score_ready": false
+ "schema_version": "attentionbench.perception-contract-freeze.v2",
+ "scope": "vision/oracle mode selection, track separation, shared real-robot YOLO schema and visibility boundary; no task policy or success evidence is frozen",
+ "files": {
+  "benchmarks/attention_harness/protocol/v2/perception.json": "3f27b8612f56f887d1d9a7eec57c12ba1572fce3b832644ff58962535b3c656d",
+  "tidybot_sdk/perception.py": "6f5ea3d2ed9e38a17158cc2dc64a2cc4597381a76879151b482f2bd0ea6ed184",
+  "tidybot_sdk/yolo.py": "9812994eb2901d220b8acd43134251d49662f30ccb8931f14925bb8d281ddbdb",
+  "openarm365_dev_v2/oracle_perception.py": "b895a89ae84425c112718cb3bb355d0a04754d66548f66f73317be7048ace226"
+ },
+ "v1_freeze_digest_sha256": "e6fc381706cbaa158b58541000b29f0db6f0e0ee51693467a9be52aef62bdb91",
+ "task_policy_frozen": false,
+ "formal_score_ready": false
 }

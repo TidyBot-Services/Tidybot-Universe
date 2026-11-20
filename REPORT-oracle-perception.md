@@ -87,3 +87,116 @@ No policy or SDK call was dispatched in that test. Fake-service subprocess trans
 - Run containment on a host that permits the existing bubblewrap namespace setup.
 - Perform the deferred real end-to-end run. Confirm robosuite segmentation conventions, fixture/part class coverage, both wrist mappings, dynamic wrist extrinsics, visibility after base motion, annotation recording, and the complete feedback/Eval/Memory flow. Compare effort with earlier GT conditions separately.
 - Adapt or regenerate old solved policies that relied on role names or fixture joint/open-state getters. Those inputs are intentionally unavailable; native scoring and safety remain the acceptance authority.
+
+## Round 2
+
+Round 2 closes the bootstrap and SDK-parity gaps described above. The supplied reference is now available locally; the Round 1 statements about unavailable upstream source are historical. No commit was attempted in this round. The source changes remain for Claude to review and commit.
+
+### Regression clusters: causes and fixes
+
+| Cluster | Cause | Fix |
+|---|---|---|
+| Bootstrap / fixture creation / formal-policy validation | The V1 validator rejected `from robot_sdk import yolo`; non-fixture demo freezing also omitted the execution config. | `openarm365_dev/policy_validation.py` selects the exact YOLO operation surface only for `vision` plus provider `oracle`, removes `sensors.find_objects` for that surface, and checks imports against the selected surface. Legacy configs retain their existing surface. `dev_experiment.py` passes each demo its task record and config; Dev `DemoProvider.freeze` uses the V2 validator. No arbitrary imports, aliases, private attributes, forbidden calls, source-size limits, or runtime operation checks were opened. |
+| `ask_help` missing `requested`, missing workspace frames, unregistered executions | Old fake executors supplied missing/empty/GT observations. The strict projection rejected them before execution evidence could be registered, leaving help ineligible. | Shared offline fixtures now supply valid empty `vision`/`oracle` overview snapshots. The help state machine and its eligibility rules were not changed. |
+| Actual executor-error registration | A launch/motion exception legitimately has no snapshots, but both the broker projection and its summary indexed them unconditionally. | `dev_agent_broker.py` permits absent snapshots only for `execution_error`; summary inputs use explicit absence. Ordinary execution results still require snapshots, and any supplied snapshot must pass the strict projection. Runtime-error evidence and accounting now register before help. No poses or substitute detections are fabricated. |
+| Formal runner tests | Their SDK builder mock did not accept the new `config` keyword; fake owner observations and Memory assertions still used the GT contract. | Updated the controlled mocks and assertions. Formal entry locks, request/config digests, source limits, frozen SDK/deadline budgets, cleanup, safety evidence and native success checks remain in force. |
+| Perception protocol check | V2's manifest still hashed the pre-extension SDK and described role-based `find_objects` / primary `sim_gt`. | Updated the V2 contract to the visibility-gated vision/oracle API and distinct oracle/deployment score namespaces. Its manifest verifies exact current hashes for the protocol, mode-bound backend, SDK types and oracle implementation. The V1 freeze file/digest and historical smoke evidence remain unchanged; `formal_score_ready` remains false. |
+| Interrupted-Eval unit test | It materialized a real configured dev-local snapshot outside the worktree instead of using an offline fixture. | Bound this test to the existing synthetic `offline_dev_identity` fixture, keeping the interrupted-claim and reservation assertions unchanged. |
+
+### Real-SDK parity
+
+Reference: `.codex-ref/agent_server_robot_sdk_yolo.py`, SHA-256 `f9a99924ea8993538c263514509ba6c161465a75075bef9e2f6d7ec217867fc0`.
+
+`test_reference_sdk_parity_by_ast_without_importing_network_code` parses that reference and executes only its four dataclass definitions. It compares ordered fields, dataclass defaults/factories, constructor parameters/defaults, method/property names and helper signatures. It extracts only the signatures of the two reference camera methods, discards their bodies, and compares parameter order/kinds/defaults against both `Yolo` and `OraclePerception`. It does not import or instantiate the remote service implementation, fetch source, or make network calls. This test requires the supplied local reference file.
+
+| Surface | Round 2 contract / verification |
+|---|---|
+| `Detection` | Exact ordered fields: `class_name, confidence, bbox, area, has_mask, mask, mask_shape`; exact defaults. |
+| `Detection3D` | Exact ordered fields: `class_name, confidence, bbox, position_3d, depth_meters, pixel_center, area, has_mask, mask`; exact defaults. Independent dataclass, as upstream. |
+| `SegmentationResult` | Exact fields: `detections, image_shape, inference_time, classes, total_masks`; reference helpers `get_by_class`, `class_names`, `get_masks`, `get_mask_for`, `get_combined_mask`. |
+| `SegmentationResult3D` | Exact fields: `detections, image_shape, inference_time, intrinsics, total_masks`; the same applicable helpers plus `get_closest`. Closest selection skips NaN depth, matching upstream. |
+| `segment_camera` | `(text_prompt, camera_id=None, confidence=0.3, save_visualization=True, mask_format="none")`. |
+| `segment_camera_3d` | `(text_prompt, camera_id=None, confidence=0.3, save_visualization=True, depth_region_size=5, mask_format="npz")`. |
+| Masks | Only `npz`, `raw`, `none`; polygon/RLE removed and rejected. Both nonempty formats return decoded `(480, 640)` NumPy float32 arrays, just as the real SDK does after decoding. Mask helpers return arrays; the combined binary mask is uint8. |
+| Mask transport | Compact base64 NPZ is an internal JSON transport, not a new policy mask format. The worker reconstructs NumPy float32 arrays with pickle disabled and carries all result metadata. Only the trusted NumPy package and its wheel libraries are added as read-only mounts; existing namespace/network isolation, CPU/address-space/output limits and SDK metering remain enabled. |
+| Intrinsics | Oracle emits the six keys requested by the Round 2 task: `fx, fy, cx, cy, width, height`; `fx = fy = 480 / (2*tan(fovy/2))`, `cx=320`, `cy=240`. Synthetic-camera tests verify the values and centre projection. The reference passes through the hardware server's intrinsics and its depth helper consumes `ppx`/`ppy`; the oracle's `cx`/`cy` names follow the explicit task contract. |
+| Geometry | Oracle keeps the visibility-supported body/part centre in optical metres. `pixel_center` is its integer camera projection, `depth_meters` is optical z, and `area` is the segmented pixel count. The real SDK estimates position from depth, using mask weighting when available and bbox-centre sampling as fallback. This is the intentional oracle difference. |
+| Additions / audit behavior | `to_world` remains an addition; hardware extrinsics still raise the documented unimplemented contract. `to_dict` and call-envelope provenance/annotation fields are transport additions, not dataclass fields. `depth_region_size` is accepted but not used to estimate an oracle centre. `save_visualization` is accepted and recorded; the mandatory per-call audit JPEG is retained even when false, per the original task's evidence requirement. |
+
+`perception_boundary.py` now checks the extended detection/result schema, finite intrinsics, dimensions, mask counts and minimum visible area. Public evidence strips mask arrays and resets `has_mask`/`total_masks` consistently, preserving geometry and other metadata. Public 2D `classes` contains visible semantic classes rather than an unmatched query inventory. Live SDK replies retain masks and the reference helpers. Overview snapshots explicitly request `mask_format="none"` to avoid generating unused masks.
+
+### Tests changed, test by test
+
+| File / test or fixture | Change and reason |
+|---|---|
+| `test_oracle_perception.py::test_pixel_threshold_and_mask_come_from_segmentation` | Replaced removed RLE reconstruction with exact raw float32 array equality; asserts the 40-pixel area and mask availability. The 39-pixel rejection remains. |
+| `test_oracle_perception.py::test_2d_and_3d_field_contract_and_helpers` | Replaced the incomplete Round 1 field expectation with full result metadata, 2D defaults, mask presence/counts and shared bbox/area checks. Exact field/default parity is now independently checked against the reference. |
+| `test_oracle_perception.py::test_reference_sdk_parity_by_ast_without_importing_network_code` (new) | Independent local-reference structure/signature/default checks described above. |
+| `test_oracle_perception.py::test_intrinsics_projection_mask_formats_and_helpers` (new) | Checks fovy-derived intrinsics, projected centre, area, all three mask formats on both APIs, float32/uint8 helper behavior, removed-format rejection and NaN-depth filtering. |
+| `test_oracle_boundaries.py::test_entry3_sandbox_sdk_helpers_and_world_vector_survive_rpc` | Extended its real subprocess policy to inspect 2D/3D metadata, float32 masks and uint8 combined masks after RPC; still exactly four metered calls and the same world-vector/forbidden-surface checks. The shared policy also exercises these helpers in the fake runner and negative-control paths. |
+| `test_oracle_boundaries.py::test_entry6_eval_rejects_legacy_ground_truth_without_fallback` | Replaced substring `99` with the exact injected coordinate-vector sentinel `[99, 98, 97]`: valid projected pixel centres and digests can contain the digits `99`. Legacy-schema rejection and the recursive forbidden-key scan remain. |
+| `test_oracle_identity.py::test_bootstrap_validator_gates_exact_vision_surface` (new) | Checks V1/bootstrap acceptance only with the vision/oracle config, pure mask helpers, and rejection of other configs, extra SDK operations, GT sensor access, submodule imports and aliases. |
+| `test_perception_protocol_v2.py::test_v2_tracks_are_disjoint_and_v1_freeze_is_referenced` | Expects vision/oracle, YOLO, supported mask formats and no current sim_gt targets. Still verifies track separation, immutable selection, no fallback, the unchanged V1 digest and every current V2 source hash. The historical partial-GT-smoke test is unchanged. |
+| `openarm365_dev_v2/tests/test_formal_runner.py::fake_native` | Fake owner now supplies a proper vision snapshot; SDK builder mock accepts `config`. This restores all formal budget, lock, context and cleanup tests without changing their acceptance criteria. |
+| `test_formal_runner.py::test_runner_hands_the_public_attention_input_to_the_policy` | Expects `vision` and provider `oracle` alongside the unchanged public Attention/demo checks. |
+| `test_formal_runner.py::test_memory_scope_is_bound_to_the_openarm365_robot_and_controller` | Expects vision/oracle Memory identity; same robot/controller/suite/task and Dev/formal scope equality checks remain. |
+| `test_v2_evaluator.py::evidence_dir` and `test_evidence_explicit_whitelist_no_private_reads` | Fake initial/final observations now use the vision schema; the whitelist test explicitly asserts both survive projection. Private-file read traps and contamination checks remain. |
+| `test_v2_evaluator.py::test_interrupted_eval_claim_requires_review` | Uses the existing offline identity/deployment fixtures, keeping all interrupted-job and no-artifact assertions. |
+| `test_dev_agent_d5.py::Executor` | Supplies proper initial/final vision observations; no test-body assertions changed. This fixture is also used by the requested workspace regression module. |
+| `test_dev_agent_d7.py::fixture` / `Executor` | Uses vision/oracle Memory context and initial/final snapshots in both its private fake episode and returned execution value. The episode remains separate from writable workspace copies. |
+| `test_dev_agent_d7.py::test_export_projection_import_and_validation_gate` (all four cases) | Expects the new checked vision observation/feedback projection instead of `perception.values`-derived `objects`. Accounting, immutable replay, public-history and Memory import gates remain. |
+| `test_dev_agent_d7.py::test_uniform_probe_and_motion_shapes` | Removes the fabricated `cup_pos` probe payload; keeps the proprioceptive SDK shape and unchanged V1 owner-source comparison. |
+| `test_dev_agent_policy_v2_flow.py::Executor` | Adds valid initial/final vision snapshots. Its policy/help/crash-recovery tests and all eight supplied baseline-failure test bodies are unchanged. |
+| `openarm365_dev_v2/tests/fakes.py::vision_observation` (new helper) | Central empty overview snapshot with complete metadata, without hidden scene values; reused by the above controlled tests. |
+
+The generic legacy `test_perception_v2.py` mode-bound backend tests were retained: they protect the existing SDK's mode/source and hardware-GT prohibitions. They do not enable a GT entry point in the vision/oracle Dev or formal path.
+
+### Final validation
+
+Key implementation locations: `openarm365_dev/policy_validation.py:15`, `benchmarks/attention_harness/dev_help.py:52`, `dev_experiment.py:275`, `dev_agent_broker.py:444`, `tidybot_sdk/yolo.py:29` and `:259`, `openarm365_dev_v2/oracle_perception.py:159` and `:236`, `agent_policy_worker.py:47`, `agent_sandbox.py:15`, `perception_boundary.py:22`, and `worker.py:45`.
+
+(a) The three oracle modules, with final source:
+
+```bash
+MUJOCO_GL=egl PYTHONDONTWRITEBYTECODE=1 \
+/home/truares/.cache/tidybot-attention/venv/bin/python -m pytest -q --tb=short -p no:cacheprovider \
+  openarm365_dev_v2/tests/test_oracle_perception.py \
+  openarm365_dev_v2/tests/test_oracle_boundaries.py \
+  openarm365_dev_v2/tests/test_oracle_identity.py
+```
+
+**31 passed, 1 skipped in 2.03 s** (32 collected). The only skip is the existing real-bubblewrap test: this host refuses its network-namespace setup with `NETLINK_ROUTE socket: Operation not permitted`. The ordinary subprocess RPC test does exercise the complete new mask/metadata/helpers path, using only the tiny synthetic MJCF scene and a fake owner. Production containment was not disabled.
+
+(b) The exact requested regression set, with final source:
+
+```bash
+MUJOCO_GL=egl PYTHONDONTWRITEBYTECODE=1 \
+/home/truares/.cache/tidybot-attention/venv/bin/python -m pytest -q --tb=short -p no:cacheprovider \
+  $(cat .codex-ref/test_files.txt) \
+  benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py
+```
+
+**223 passed, 8 failed in 146.06 s** (231 collected). The eight failure node IDs were compared as a set against `.codex-ref/main_baseline_failures.txt`: exact match, **zero new failures and zero missing baseline failures**. No baseline test was skipped, marked xfail, or weakened. The remaining failures are:
+
+- `test_v1_public_bytes_and_legacy_decide_golden` for `autonomous`, `demo_first`, `reactive_help`, `retry_k_then_ask`, `budget_matched_random_escalation`, `trace_aware_hint_only`, and `full_trace_aware_attention_planner` (seven existing golden mismatches).
+- `test_memory_query_failure_clears_previous_grant` (the existing missing private Memory generation directory).
+
+Final logs are `/tmp/oracle-round2-oracle.log` and `/tmp/oracle-round2-final-regression.log`.
+
+Additional focused coverage for the changed demo provider and export/probe fixtures:
+
+```bash
+MUJOCO_GL=egl PYTHONDONTWRITEBYTECODE=1 \
+/home/truares/.cache/tidybot-attention/venv/bin/python -m pytest -q --tb=short -p no:cacheprovider \
+  benchmarks/attention_harness/tests/test_dev_agent_d7.py::test_export_projection_import_and_validation_gate \
+  benchmarks/attention_harness/tests/test_dev_agent_d7.py::test_uniform_probe_and_motion_shapes \
+  openarm365_dev_v2/tests/test_help.py
+```
+
+**25 passed in 1.10 s**. The repaired executor-error and D7 formal/practice-export cases were also checked independently: **2 passed**; both pass in the complete regression result above. `git diff --check` passed; all **21 changed Python files** parsed with `ast.parse`; all **four V2 protocol source digests** match their manifest.
+
+### Remaining verification and hard-rule compliance
+
+No real simulation, RoboCasa kitchen, `daily_dev_v2`, simulation lease or `sim.lock` was started/acquired. Tests used synthetic data and temporary test directories only; no existing experiment/run directory was accessed. Main, `wt-cross-seed`, the cross-seed cache, and services on ports 8769/8878/8920 were untouched. No staging, commit attempt, branch switch, merge or push occurred. Pre-existing untracked phase/task/reference files were left unchanged.
+
+The local SDK structure/default/mask parity gap is resolved. The remaining deferred checks are actual bubblewrap execution on a host permitting its namespaces, and Claude's later real end-to-end run after the live experiment: real kitchen segmentation/fixture coverage, wrist-camera mapping/extrinsics under motion, and the complete recording/Dev/Eval/Memory lifecycle. No real-task success is claimed here.

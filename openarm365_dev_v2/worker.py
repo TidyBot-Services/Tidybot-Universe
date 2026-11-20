@@ -46,7 +46,7 @@ def public_snapshot(env, executor, episode, yolo):
     value = observe(env, executor, episode)
     # Log what an overview camera detects at this moment, not the entire scene.
     labels = sorted({label for label, _, _ in yolo._provider._targets()})
-    yolo.segment_camera_3d(', '.join(labels), 'overview')
+    yolo.segment_camera_3d(', '.join(labels), 'overview', mask_format='none')
     from .perception_boundary import vision_record
     value['perception'] = vision_record(yolo.last_perception_record)
     return value
