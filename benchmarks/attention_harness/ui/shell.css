@@ -1232,3 +1232,4 @@ html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pa
 .c2-msg:has(>.c2-card.c2-trylog) .c2-av{transform:scale(.78);opacity:.55}
 .c2-card.c2-attempt .c2-head{flex-wrap:wrap;row-gap:4px}
 .c2-card.c2-attempt .c2-head .c2-meta{flex:1 0 100%;white-space:normal;overflow:visible}
+.op-try-pop .op-try-row .op-try-help{margin-left:4px;padding:1px 6px;border-radius:8px;background:var(--sh-badbg);color:var(--sh-acc);font:600 10.5px "DM Sans",system-ui,sans-serif;font-style:normal;white-space:nowrap}

@@ -5923,10 +5923,8 @@
     // 11-20 (user: "help needs to point to the timeline, not across timeline points"): an Agent help is asked after one
     // try, so it is drawn as a pointer to that try's dot instead of an arc over the whole gap.
     const helpTry=r=>{
-      const tries=snapshot.agent?.tries||[],h=r.help||{};
-      const t=(h.after_execution_id&&tries.find(t=>t.execution_id===h.after_execution_id))
-        ||(h.content&&tries.find(t=>t.help?.content&&t.help.content===h.content));
-      return t&&model.tryX?.has(t.number)?model.tryX.get(t.number):null;
+      const n=helpTryNumber(snapshot,r);
+      return n!=null&&model.tryX?.has(n)?model.tryX.get(n):null;
     };
     const maxHumanSeconds=Math.max(1,...model.requests.filter(r=>r.responder==='human'||snapshot.agent&&(r.help.delivered||r.help.charged===true)).map(r=>r.seconds));
     // 11-21 (user: stems ran through the labels below them): helps that point at the same spot stack their labels;
@@ -5941,7 +5939,9 @@
       const who=snapshot.agent&&r.state==='rejected'?'Refused · not delivered':r.responder==='human'?'Person replied':r.responder==='human_assisted'?'Assisted reply':'Automatic advisor';
       const tip=`${tag} · ${kind[r.kind]||label(r.kind)} · ${who} · ${cost} · ${effect[r.effect][0].replace(/^[^A-Za-z]+/,'')}`;
       // 11-18 (user): Agent runs show the human time inside the Help label ("Help #1 · 420.1 s"), no bar below.
-      const shown=snapshot.agent&&(r.help.delivered||r.help.charged===true)?`${tag} · ${cost}`:tag, pill=Math.max(66,shown.length*6.6+18);
+      // 11-21 (user): a help that points at a "N tries" chip names its try, since the chip hides the circles
+      const onChip=snapshot.agent&&model.chipTries?.has(helpTryNumber(snapshot,r))?` · after Try ${helpTryNumber(snapshot,r)}`:'';
+      const shown=snapshot.agent&&(r.help.delivered||r.help.charged===true)?`${tag}${onChip} · ${cost}`:`${tag}${onChip}`, pill=Math.max(66,shown.length*6.6+18);
       const px=snapshot.agent?helpTry(r):null;
       if(px!=null){
         // Label straight above the try (stacked helps keep their heights), a stem down to the dot, and a small arrowhead.
@@ -7349,7 +7349,7 @@
     let rows=[];try{rows=JSON.parse(chip.dataset.tryChip);}catch(_){return;}
     const picked=stored(`attention.flow-try:${currentSnapshot?.run?.run_id}`)||stored(`attention.try:${currentSnapshot?.run?.run_id}`);
     const pop=document.createElement('div');pop.className='op-try-pop';pop.dataset.for=chip.dataset.tryChip;pop.setAttribute('role','listbox');pop.setAttribute('aria-label',`Tries ${chip.dataset.tryBefore||''}`);
-    pop.innerHTML=`<div class="op-try-pop-head">Tries ${esc(chip.dataset.tryBefore||'')}</div>`+rows.map(r=>`<button type="button" role="option" class="${Number.isFinite(r.n)?'op-try-link ':''}op-try-row${r.red?' red':''}" ${Number.isFinite(r.n)?`data-try-number="${esc(r.n)}"`:'disabled'} aria-selected="${String(r.n)===picked}"><span class="op-try-ico" aria-hidden="true">${r.red?'⊗':'○'}</span><b>${Number.isFinite(r.n)?`Try ${esc(r.n)}`:'Try'}</b><span>${esc(r.red?(r.cause||'Stopped by a safety limit'):'Ran through')}</span></button>`).join('');
+    pop.innerHTML=`<div class="op-try-pop-head">Tries ${esc(chip.dataset.tryBefore||'')}</div>`+rows.map(r=>`<button type="button" role="option" class="${Number.isFinite(r.n)?'op-try-link ':''}op-try-row${r.red?' red':''}" ${Number.isFinite(r.n)?`data-try-number="${esc(r.n)}"`:'disabled'} aria-selected="${String(r.n)===picked}"><span class="op-try-ico" aria-hidden="true">${r.red?'⊗':'○'}</span><b>${Number.isFinite(r.n)?`Try ${esc(r.n)}`:'Try'}</b><span>${esc(r.red?(r.cause||'Stopped by a safety limit'):'Ran through')}${(r.help||[]).length?` <i class="op-try-help">${r.help.map(n=>`Help #${esc(n)}`).join(' · ')}</i>`:''}</span></button>`).join('');
     view.append(pop);  // fixed to the window: the flow panel clips anything that hangs below it
     const cr=chip.getBoundingClientRect(),room=innerHeight-cr.bottom-14;
     pop.style.left=`${Math.max(8,Math.min(cr.left+cr.width/2-150,innerWidth-308))}px`;pop.style.top=`${cr.bottom+6}px`;pop.style.maxHeight=`${Math.max(160,Math.min(320,room))}px`;
@@ -7359,6 +7359,12 @@
     const close=e=>{if(e.type==='keydown'&&e.key!=='Escape')return;if(e.type==='pointerdown'&&(pop.contains(e.target)||chip.contains(e.target)))return;pop.remove();document.removeEventListener('pointerdown',close,true);document.removeEventListener('keydown',close);};
     document.addEventListener('pointerdown',close,true);document.addEventListener('keydown',close);
     pop.querySelector('[aria-selected="true"],button:not([disabled])')?.focus({preventScroll:true});
+  }
+  function helpTryNumber(snapshot,r){
+    const tries=snapshot.agent?.tries||[],h=r?.help||{};
+    const t=(h.after_execution_id&&tries.find(t=>t.execution_id===h.after_execution_id))
+      ||(h.content&&tries.find(t=>t.help?.content&&t.help.content===h.content));
+    return t?t.number:null;
   }
   function looseTries(snapshot) {
     const tries=snapshot.agent?.tries||[],last=tries.findLastIndex(t=>t.submitted);
@@ -7392,7 +7398,8 @@
       // clicking it lists them, and a row plays that try (same as clicking a circle).
       if(trials.length>4){
         const rows=trials.map((t,i)=>{const tr=group.length===trials.length?group[i]:null;return {n:tr?.number??null,red:t.color==='red',cause:t.cause||''};});
-        rows.forEach(r=>{if(Number.isFinite(r.n))(model.tryX||(model.tryX=new Map())).set(r.n,mid);});
+        const helpsAt=new Map();(model.requests||[]).forEach(q=>{const k=helpTryNumber(snapshot,q);if(k!=null)helpsAt.set(k,[...(helpsAt.get(k)||[]),q.number]);});
+        rows.forEach(r=>{if(Number.isFinite(r.n)){(model.tryX||(model.tryX=new Map())).set(r.n,mid);(model.chipTries||(model.chipTries=new Set())).add(r.n);r.help=helpsAt.get(r.n)||[];}});
         const stopped=rows.filter(r=>r.red).length,pickedN=stored(`attention.flow-try:${snapshot.run.run_id}`)||stored(`attention.try:${snapshot.run.run_id}`);
         const picked=rows.find(r=>String(r.n)===pickedN);
         const label=picked?`Try ${picked.n}`:`${trials.length} tries`,w=Math.max(70,label.length*6.6+(stopped?26:16)),cy=model.baseline;
