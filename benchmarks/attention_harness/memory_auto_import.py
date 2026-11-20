@@ -23,6 +23,7 @@ from .memory_provisional import SCHEMA, memory_id as provisional_id
 from .memory_titles import note_title, unique_title
 
 ENV = 'ATTENTION_MEMORY_AUTO_IMPORT_KEYS'
+RUNNING = 'memory-auto-import.running.json'  # identity of a launched importer; see launch_after_run
 KEY_NAMES = ('ATTENTION_MEMORY_API_KEY', 'ATTENTION_MEMORY_IMPORTER_KEY')
 ACTOR = 'memory-auto-import'
 RECEIPT, REFUSED = 'planner_memory_provisional_receipt', 'planner_memory_provisional_refused'
@@ -389,7 +390,7 @@ def main(argv=None):
         return 2
 
 
-def launch_after_run(experiment_dir, *, environ=None, popen=subprocess.Popen):
+def _launch_after_run(experiment_dir, *, environ=None, popen=subprocess.Popen):
     """Opt-in hook for a finished daily run. Never waits and never raises."""
     environ = os.environ if environ is None else environ
     try:
@@ -423,6 +424,26 @@ def launch_after_run(experiment_dir, *, environ=None, popen=subprocess.Popen):
                      env={**environ, 'PYTHONDONTWRITEBYTECODE': '1'})
     except Exception:
         return None
+
+
+def launch_after_run(experiment_dir, *, environ=None, popen=subprocess.Popen):
+    """Opt-in hook for a finished daily run. Never waits and never raises.
+
+    11-21: when an importer starts, its process identity is left in RUNNING beside the
+    ledger, written before this worker exits. Run-end compaction (frame_cleanup._main,
+    which waits for this worker to exit) then waits for the importer, so it cannot
+    compress files between the importer's restore() and the Memory service hashing them."""
+    proc = _launch_after_run(experiment_dir, environ=environ, popen=popen)
+    pid = getattr(proc, 'pid', None)
+    if isinstance(pid, int):
+        try:
+            from .frame_cleanup import _process_identity, atomic
+            identity = _process_identity(pid)
+            if identity:
+                atomic(Path(experiment_dir) / RUNNING, identity)
+        except Exception:
+            pass
+    return proc
 
 
 if __name__ == '__main__':

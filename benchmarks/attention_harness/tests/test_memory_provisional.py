@@ -5,6 +5,7 @@ model, simulator or live service is used.
 """
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -526,3 +527,15 @@ def test_hook_is_off_without_env_and_launches_detached_with_it(tmp_path):
     assert kw['start_new_session'] is True and (directory / 'memory-auto-import.log').exists()
     plain_store, _, _, _, _ = make(tmp_path / 'plain', 'reactive_help')
     assert importer.launch_after_run(plain_store.path.parent, environ={importer.ENV: str(keys)}, popen=popen) is None
+    # 11-21: a real launched importer leaves its identity for run-end compaction to wait on.
+    from benchmarks.attention_harness.frame_cleanup import _process_identity
+    child = []
+    def real(argv, **kw):
+        child.append(subprocess.Popen(['sleep', '30'])); return child[0]
+    (directory / importer.RUNNING).unlink(missing_ok=True)
+    try:
+        assert importer.launch_after_run(directory, environ={importer.ENV: str(keys)}, popen=real) is child[0]
+        assert json.loads((directory / importer.RUNNING).read_text()) == _process_identity(child[0].pid)
+    finally:
+        child[0].kill(); child[0].wait()
+    assert not (plain_store.path.parent / importer.RUNNING).exists()

@@ -730,6 +730,29 @@ def _notice_error(root, exc):
     except Exception: pass
 
 
+IMPORT_WAIT_S = 6*3600  # env ATTENTIONBENCH_COMPACT_IMPORT_WAIT_S
+
+
+def _wait_for_importer(root, *, poll=2.0):
+    """11-21: wait for this run's detached Memory auto-importer (memory_auto_import.RUNNING
+    beside the ledger, in root or an ancestor). The importer restores raw files and the
+    Memory service then hashes them; compacting in between would make that import fail.
+    True when no importer is alive; False after the timeout (compaction is skipped)."""
+    markers = [p/'memory-auto-import.running.json' for p in (root, *root.parents)[:6]]
+    limit = time.time()+float(os.environ.get('ATTENTIONBENCH_COMPACT_IMPORT_WAIT_S', IMPORT_WAIT_S))
+    for marker in markers:
+        if not marker.is_file(): continue
+        try: owner = json.loads(marker.read_bytes())
+        except (OSError, ValueError): continue
+        if not isinstance(owner, dict) or 'pid' not in owner: continue
+        while _process_identity(owner['pid']) == owner:
+            if time.time() >= limit:
+                print('run compaction skipped: Memory auto-import still running', file=sys.stderr, flush=True)
+                return False
+            time.sleep(poll)
+    return True
+
+
 def _main():
     root = Path(sys.argv[1]); parent = int(sys.argv[2])
     identity = _process_identity(parent) if parent else None
@@ -742,6 +765,8 @@ def _main():
             enabled = os.environ.get('ATTENTIONBENCH_RUN_COMPACT') == '1'
             if enabled: atomic(pending, dict(status='in_progress'))
             apply(root)
+            if enabled and not _wait_for_importer(root):
+                return  # pending stays in_progress; the next startup sweep retries
             if enabled:
                 from .run_storage import compact
                 result = compact(root)
