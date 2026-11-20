@@ -41,8 +41,14 @@ def verify_lock(ref,*,expected_source_root=None):
     if sha(path)!=ref['sha256']:raise ValueError('Dev identity lock changed')
     lock=json.loads(path.read_bytes())
     expected_root=Path(expected_source_root) if expected_source_root is not None else ROOT
+    if lock.get('perception_mode') != 'vision' or lock.get('perception_provider') != 'oracle':
+        raise ValueError('Dev lock requires vision/oracle perception')
     if lock['source_root']!=str(expected_root):raise ValueError('source root mismatch')
     if lock.get('schema')!='attentionbench.dev-identity-lock.v2':raise ValueError('invalid Dev lock schema')
+    if str(expected_root/'tidybot_sdk') not in lock.get('source_sets', {}):
+        raise ValueError('YOLO SDK source set missing from identity lock')
+    if str(expected_root/'openarm365_dev_v2/perception_synonyms.json') not in lock.get('files', {}):
+        raise ValueError('perception synonyms missing from identity lock')
     for folder,expected in lock.get('source_sets',{}).items():
         actual=sorted(str(p.absolute()) for p in Path(folder).rglob('*.py') if '__pycache__' not in p.parts)
         if actual!=expected:raise ValueError('source file set drift: '+folder)
@@ -87,7 +93,7 @@ def make_lock(path, *, execution_settings=None, planner_source=None):
     planner_sha=LOCK_SHA if pin is None else pin['sha256']
     # Explicit files; never hash runtime artifacts or the generated lock itself.
     files=[]
-    for folder in ['openarm365_dev_v2','openarm365_dev','openarm365','curobo_v2']:
+    for folder in ['openarm365_dev_v2','openarm365_dev','openarm365','curobo_v2','tidybot_sdk']:
         files.extend(p for p in (ROOT/folder).rglob('*.py') if '__pycache__' not in p.parts)
     files.extend(p for p in (ROOT/'benchmarks/attention_harness').glob('dev*.py'))
     files.append(ROOT/'benchmarks/attention_harness/memory_agent_validation.py')
@@ -101,6 +107,7 @@ def make_lock(path, *, execution_settings=None, planner_source=None):
             from .fixture_contract import resource_paths
             files.extend(resource_paths())
             files.extend(ROOT/'openarm365_dev_v2/prompts'/(tid+'.json') for tid in PILOT_TASKS if tid not in ('open_cabinet','pick_place_counter_to_cabinet'))
+    files.append(ROOT/'openarm365_dev_v2/perception_synonyms.json')
     files.append(ROOT/'benchmarks/attention_harness/v2_evaluator.py')
     files.append(ROOT/'benchmarks/attention_harness/daily_dev_v2.py')
     for name in ['core/policies.py','core/assessment.py','core/models.py','core/trace.py','core/dev_store.py','formal_runner_boundary.py','policy_input.py','parcc_client.py','dev_attention.py','ui_server.py','ui/live.js','ui/index.html','ui_history.py','ui_observability.py','ui_media.py','robocasa_native/policy_sandbox.py','robocasa365/recording.py','robocasa365/human_camera.py']:
@@ -111,7 +118,7 @@ def make_lock(path, *, execution_settings=None, planner_source=None):
     for folder in [ROBocasa/'robocasa',ROBOSUITE/'robosuite']:
         files.extend(p for p in folder.rglob('*.py') if '__pycache__' not in p.parts)
     models=model_sources();files.extend(Path(p) for p in models)
-    value={'model_sources':models,'schema':'attentionbench.dev-identity-lock.v2','source_root':str(ROOT),'source_sets':{str(ROOT/f):sorted(str(p.absolute()) for p in (ROOT/f).rglob('*.py') if '__pycache__' not in p.parts) for f in ['openarm365_dev_v2','openarm365_dev','openarm365','curobo_v2']},'files':{str(p.absolute()):sha(p) for p in sorted(set(files))},'planner_lock':{'path':str(planner_path),'sha256':planner_sha},'sim_python':str(SIM_PYTHON),'sim_source_root':str(ROBocasa),'task_source_root':str(ROBOSUITE),'asset_manifest':str(ASSETS),'formal_eligible':False}
+    value={'model_sources':models,'schema':'attentionbench.dev-identity-lock.v2','source_root':str(ROOT),'source_sets':{str(ROOT/f):sorted(str(p.absolute()) for p in (ROOT/f).rglob('*.py') if '__pycache__' not in p.parts) for f in ['openarm365_dev_v2','openarm365_dev','openarm365','curobo_v2','tidybot_sdk']},'files':{str(p.absolute()):sha(p) for p in sorted(set(files))},'planner_lock':{'path':str(planner_path),'sha256':planner_sha},'sim_python':str(SIM_PYTHON),'sim_source_root':str(ROBocasa),'task_source_root':str(ROBOSUITE),'asset_manifest':str(ASSETS),'formal_eligible':False,'perception_mode':'vision','perception_provider':'oracle'}
     if execution_settings is not None:
         from curobo_v2.execution_settings import receipt_fields
         labels = receipt_fields(execution_settings)
@@ -222,7 +229,9 @@ def _make_dev_config(task_id,seed,lock,layout_id=11,style_id=34,*,expected_sourc
     c=copy.deepcopy(EXPECTED)
     c.update(schema_version=SCHEMA,task_id=t.task_id,official_env=t.official_env,task_prompt=t.task_prompt,
        seed=seed,robot=t.robot,execution_arm=t.execution_arm,controller='BASIC',
-       camera_names=['robot0_agentview_left','gripper0_right_eye_in_hand'],horizon=limits['control_steps'],
+       perception_mode='vision',perception_provider='oracle',
+       camera_names=['robot0_agentview_left','gripper0_right_eye_in_hand','gripper0_left_eye_in_hand'],
+       camera_width=640,camera_height=480,horizon=limits['control_steps'],
        sdk_call_limit=limits['sdk_calls'],attempt_wall_seconds=limits['attempt_seconds'],whole_case_wall_seconds=1800 if budget_boundary in ('formal',) or budget_tier=='legacy' else case_wall_seconds(),
        asset_manifest_sha256=sha(ASSETS),object_set_id='robocasa365:pretrain:'+sha(ASSETS),
        base_mode='commanded_motion',runner_boundary='dev_loop',execution_controller_input='absolute',

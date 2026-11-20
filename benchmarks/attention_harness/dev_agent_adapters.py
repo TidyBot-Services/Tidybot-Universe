@@ -197,7 +197,8 @@ class Executor:
             control_steps=receipt.get('control_steps'),wall_seconds=receipt.get('elapsed_seconds'))
         public['state_log']=[]
         physics=episode/'native-physics.jsonl' if episode else None
-        if physics and physics.is_file():public['state_log']=[public_observation(json.loads(line)) for line in physics.read_text().splitlines()]
+        from openarm365_dev_v2.perception_boundary import public_state
+        if physics and physics.is_file():public['state_log']=[public_observation(public_state(json.loads(line))) for line in physics.read_text().splitlines()]
         from .dev_agent_recording import recording_frames
         public['frames']=recording_frames(episode,self.config['control_freq']) if episode and ((episode/'recording_frames').is_dir() or (episode/'advisor_replay.mp4').is_file()) else []
         return public
@@ -270,7 +271,7 @@ class FakeProber:
         result=dict(state_basis='reset_scene',physics_steps=0)
         if payload.get('held_object') or payload.get('attachment'):return dict(result,unsupported_scope='held_object')
         if op=='observe':return dict(result,observation={'robot0_left_joint_pos':[0.]*7})
-        if op=='find_objects':return dict(result,objects=[dict(name='cup',position=[.1,.2,.3],frame='world')])
+        if op=='segment_camera_3d':return dict(result,perception=dict(source='vision',provider='oracle',frame='camera_optical',camera_id=payload.get('camera_id','overview'),result={'detections':[]}))
         return dict(result,planning_accepted=op!='ik_check',rejected=op=='ik_check',
                     diagnostics=project_planner_result({'reason':'official_ik_non_success'} if op=='ik_check' else {}))
     def close(self):pass

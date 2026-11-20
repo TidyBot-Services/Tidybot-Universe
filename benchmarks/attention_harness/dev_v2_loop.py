@@ -2,7 +2,7 @@
 from benchmarks.attention_harness.workspace_paths import get
 import difflib,json,math,os,re,threading,time,inspect,subprocess,sys,signal
 from pathlib import Path
-from .dev_loop import immutable as write_immutable,sha,public_feedback,numbers,process_identity,validation_diagnostic
+from .dev_loop import immutable as write_immutable,sha,numbers,process_identity,validation_diagnostic
 from .dev_help import public_screen,decide,AdvisorProvider,DemoProvider,HumanProvider,policy_parameters,HELP_PRICING
 from .dev_tasks import get_task
 from .core.dev_store import DevConflict,DevBudgetExhausted
@@ -14,7 +14,8 @@ from .dev_feedback_projection import input_bound as dev_input_bound, project_mes
 from .formal_runner_boundary import FormalRunRequest,run_with_formal_boundary
 from openarm365_dev_v2.dev_config import ROOT,SIM_PYTHON,ROBocasa,ROBOSUITE,ASSETS
 from openarm365_dev_v2.runner import OpenArm365DevRunnerV2
-from openarm365_dev.policy_validation import validate_generated_policy
+from openarm365_dev_v2.policy_validation import validate_generated_policy
+from openarm365_dev_v2.perception_boundary import public_feedback
 
 def immutable(path,value):
     path=Path(path)
@@ -278,6 +279,7 @@ def model_messages(config,previous,feedback,attention,remaining,trace_visible=Tr
     public_screen(previous);public_screen(feedback);public_screen(attention)
     # Explicit public task + SDK packet; resource paths and evaluator excluded.
     t=get_task(config['task_id']);public_cfg={k:config[k] for k in ['task_id','official_env','task_prompt','seed','robot','execution_arm','controller','layout_id','style_id','scene_id','horizon','sdk_call_limit','attempt_wall_seconds','perception_mode']}
+    if 'perception_provider' in config:public_cfg['perception_provider']=config['perception_provider']
     f=dict(feedback)
     legacy=f.pop('human_proxy_review',None)
     older=f.pop('evaluator_review',None)
@@ -287,7 +289,7 @@ def model_messages(config,previous,feedback,attention,remaining,trace_visible=Tr
     if not trace_visible:f.pop('action_trace',None)
     packet={'locked_task':public_cfg,'previous_complete_source':previous,'public_feedback':f,'attention_control':attention,'remaining_budget':remaining}
     if success_condition:
-        from .dev_agent_success import eval_view
+        from openarm365_dev_v2.perception_boundary import public_success_condition as eval_view
         packet['success_condition']=eval_view(success_condition)
     if source_size_limit_bytes:packet['source_size_limit_bytes']=source_size_limit_bytes
     from .dev_version_history import enabled,bounded
@@ -519,7 +521,8 @@ def execute(store,key,version,record,config,owner,directory,runner_factory,clien
             path=episode_root/(label+'_public_observation.json')
             if path.exists():
                 obs=json.loads(path.read_bytes());public_screen(obs)
-                projected[label+'_observation']={'robot':{k:numbers(v) for k,v in obs['robot'].items()},'objects':{k:numbers(v) for k,v in obs['perception']['values'].items()}}
+                from openarm365_dev_v2.perception_boundary import public_observation
+                projected[label+'_observation']=public_observation(obs)
         public_screen(projected);feedback=immutable(directory/'public-feedback.json',projected)
         receipt=json.loads(checked(result['artifacts']['sandbox_receipt']).read_bytes())
         actual={'executions':1,'sdk_calls':receipt['sdk_call_budget']['dispatched'],'control_steps':receipt['control_steps'],'execution_seconds':receipt['elapsed_seconds']}
@@ -594,7 +597,7 @@ def eval_answer(store,key,version,config,owner,artifact,client,*,allow_unavailab
     bundle=json.loads(checked(execution['receipt']['bundle']).read_bytes())
     evidence=build_eval_evidence(bundle['artifact_dir'],config)
     if success_condition:
-        from .dev_agent_success import eval_view
+        from openarm365_dev_v2.perception_boundary import public_success_condition as eval_view
         evidence['success_condition']=eval_view(success_condition)
     bound=len(json.dumps({k:v for k,v in evidence.items() if k!='frames'},ensure_ascii=False).encode())+len(evidence['frames'])*eva.FRAME_TOKEN_BOUND+4096
     seconds=120
@@ -813,7 +816,7 @@ def run_cell(store,exp,m,key,through_version,owner,*,client=None,runner_factory=
     config=m['configs'][f"{cell['task_id']}:{cell['seed']}"];source=m['initial_sources'][cell['task_id']]['source']
     condition=m.get('success_conditions',{}).get(f"{cell['task_id']}:{cell['seed']}") if config.get('execution_settings',{}).get('profile')=='r5-fixture-20261031' else None
     if condition:
-        from .dev_agent_success import eval_view
+        from openarm365_dev_v2.perception_boundary import public_success_condition as eval_view
         immutable(root/'docs/success_condition.json',eval_view(condition))
     created=cell.get('created_at') or time.time()
     store.update_cell(key,state='running',owner=owner,created_at=created,artifact_dir=str(root),initial_source=source)

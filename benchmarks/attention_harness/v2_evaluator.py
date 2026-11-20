@@ -11,7 +11,8 @@ import time
 from pathlib import Path
 
 from .dev_help import public_screen
-from .dev_loop import immutable, numbers, public_feedback
+from .dev_loop import immutable, numbers
+from openarm365_dev_v2.perception_boundary import public_feedback, public_observation
 from .parcc_client import ParccClient
 
 EXTRA_VIEWS = ('side', 'top', 'left_wrist', 'right_wrist')  # recorded by openarm365_dev_v2.extra_views
@@ -175,11 +176,7 @@ def build_eval_evidence(execution_dir, config):
                 key = 'public_feedback'
             elif name.endswith('_public_observation.json'):
                 obs = json.loads(path.read_bytes())
-                value = {'robot': {k: numbers(v) for k, v in obs['robot'].items()},
-                         'objects': {k: numbers(v) for k, v in obs['perception']['values'].items()}}
-                if config.get('execution_settings',{}).get('profile')=='r5-fixture-20261031' and 'fixtures' in obs:
-                    from .dev_agent_diagnostics import public_observation
-                    value['fixtures']=public_observation(obs['fixtures'])
+                value = public_observation(obs)
                 key = name.replace('_public_observation.json', '_observation')
             else:
                 value = path.read_text(errors='replace')

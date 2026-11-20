@@ -52,7 +52,7 @@ def validate(op, payload, *, config=None):
         if not isinstance(value, list) or len(value) != n or any(type(v) not in (int,float) or not math.isfinite(v) for v in value):
             raise ValueError('finite_vector_required')
     from curobo_v2.fixture_interaction import config_enabled
-    if op not in ('observe', 'find_objects', 'ik_check', 'plan_dry_run') and not (op=='find_fixtures' and config_enabled(config)): raise ValueError('unsupported_probe')
+    if op not in ('observe', 'segment_camera_3d', 'ik_check', 'plan_dry_run') and not (op=='find_fixtures' and config_enabled(config)): raise ValueError('unsupported_probe')
     if op=='find_fixtures' and payload:raise ValueError('find_fixtures takes no arguments')
     if 'base_offset' in payload:
         offset=payload['base_offset']
@@ -66,8 +66,12 @@ def validate(op, payload, *, config=None):
         names = {f'openarm_{side}_joint{i}' for side in ('left','right') for i in range(1,8)}
         if set(joints) - names: raise ValueError('unknown_joint')
         vector(list(joints.values()), len(joints))
-    if op == 'find_objects' and 'names' in payload:
-        if not isinstance(payload['names'],list) or any(not isinstance(n,str) or len(n)>128 for n in payload['names']): raise ValueError('invalid_names')
+    if op == 'segment_camera_3d':
+        from .oracle_perception import camera_name
+        if set(payload) - {'text_prompt', 'camera_id'} or not isinstance(payload.get('text_prompt'), str):
+            raise ValueError('text_prompt_required')
+        if len(payload['text_prompt']) > 4096: raise ValueError('invalid_text_prompt')
+        camera_name(payload.get('camera_id'))
     if op == 'ik_check':
         target = payload.get('target', {})
         if not isinstance(target,dict) or set(target) != {'side','position','quaternion_xyzw'} or target['side'] not in ('left','right'): raise ValueError('invalid_target')
@@ -121,18 +125,17 @@ def probe(env, executor, planner, observe, request):
             or payload.get('held_object') or payload.get('attachment')):
         return dict(base,unsupported_scope='held_object')
     before = state_fingerprint(env,executor)
-    if op=='find_fixtures':
-        from curobo_v2.fixture_interaction import find_fixtures
-        result=dict(base,fixtures=find_fixtures(env,settings))
-        if state_fingerprint(env,executor)!=before:raise RuntimeError('probe_mutated_scene')
-        return result
-    if op=='observe':
-        value=observe()
-        return dict(base,observation=value['robot'],perception=value['perception'])
-    if op=='find_objects':
-        values=observe()['perception']['values'];names=payload.get('names')
-        return dict(base,objects=[dict(name=k[:-4],position=v,frame='world') for k,v in values.items()
-                                  if k.endswith('_pos') and (names is None or k[:-4] in names)])
+    if op in ('observe', 'segment_camera_3d', 'find_fixtures'):
+        try:
+            if op == 'observe':
+                value = observe()
+                return dict(base, observation=value['robot'], perception=value['perception'])
+            from .worker import perception_call, visible_fixtures
+            value = (visible_fixtures(executor.perception) if op == 'find_fixtures' else
+                     perception_call(executor.perception, 'segment_camera_3d', kwargs=payload))
+            return dict(base, perception=value)
+        finally:
+            if state_fingerprint(env, executor) != before: raise RuntimeError('probe_mutated_scene')
     data=env.sim.data
     saved={n:getattr(data,n).copy() for n in ('qpos','qvel','ctrl','act','mocap_pos','mocap_quat','qacc_warmstart') if hasattr(data,n)}
     try:

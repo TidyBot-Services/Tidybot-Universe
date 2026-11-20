@@ -20,7 +20,7 @@ SCENE_VERIFICATION='fixture_contract_only'
 
 def exclusion(task,seed):return next((r for r in EXCLUSIONS if (r['task_id'],r['seed'])==(task,seed)),None)
 def seeds(task):return tuple(s for s in PILOT_SEEDS[task] if exclusion(task,s) is None)
-def task_record(task):return replace(FIXTURE_TASKS[task],seeds=seeds(task),initial_policy=str(ROOT/'openarm365_dev_v2/policies/fixture_observe.py'))
+def task_record(task):return replace(FIXTURE_TASKS[task],seeds=seeds(task),initial_policy=str(ROOT/'openarm365_dev_v2/policies/vision_observe.py'))
 def validate(task,seed):
     if task not in FIXTURE_TASKS:raise ValueError('R5 requires a screened fixture task')
     blocked=exclusion(task,seed)

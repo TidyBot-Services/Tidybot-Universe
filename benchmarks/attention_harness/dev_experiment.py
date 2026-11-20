@@ -384,12 +384,13 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
             from .dev_agent_policy_freeze import freeze
             freeze(manifest)
         # Creation-only freeze of the Eval-only container rule (option A); old manifests have none.
-        from .dev_agent_success import EVAL_RULE,for_configs
+        from .dev_agent_success import for_configs
+        from openarm365_dev_v2.perception_boundary import VISION_SUCCESS_RULE as EVAL_RULE
         conditions=for_configs(configs) if not fixture else {}
         if conditions:manifest.update(success_conditions=conditions,eval_success_rule=EVAL_RULE,success_condition_dev_visible=True)
     if fixture:
         from .dev_agent_success import for_configs
-        from .dev_fixture_success import EVAL_RULE
+        from openarm365_dev_v2.perception_boundary import VISION_SUCCESS_RULE as EVAL_RULE
         manifest.update(success_conditions=for_configs(configs),eval_success_rule=EVAL_RULE,success_condition_dev_visible=True)
     from .execution_profile import manifest_metadata
     metadata=manifest_metadata(manifest)

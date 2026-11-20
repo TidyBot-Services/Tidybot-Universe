@@ -9,9 +9,15 @@ from .contracts import (
 )
 from .facade import Arm, Gripper, Sensors, TidyBotSDK
 from .module_backend import ModuleRobotBackend, PerceptionModuleRobotBackend
+from .yolo import Detection, Detection3D, SegmentationResult, SegmentationResult3D, Yolo
 
 __all__ = [
     "ActionResult",
+    "Detection",
+    "Detection3D",
+    "SegmentationResult",
+    "SegmentationResult3D",
+    "Yolo",
     "Arm",
     "CapabilityNotAvailableError",
     "Gripper",

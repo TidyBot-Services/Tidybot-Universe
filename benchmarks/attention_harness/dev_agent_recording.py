@@ -14,7 +14,7 @@ import tempfile
 from PIL import Image
 from .dev_agent_workspace import read_beneath
 
-VIEWS = ('overview', 'side', 'top', 'left_wrist', 'right_wrist')
+VIEWS = ('overview', 'left_wrist', 'right_wrist')
 
 
 def recording_frames(episode, control_freq):

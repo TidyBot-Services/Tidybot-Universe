@@ -43,7 +43,7 @@ class OpenArm365FormalSuiteRunner(OpenArm365DevRunnerV2):
         from benchmarks.attention_harness.robocasa365.formal_runner import public_demo_steps
         attention = public_attention_input(request.attention_input)
         write(episode / 'policy_context.json', {
-            'attention_input': attention, 'perception_mode': 'sim_gt',
+            'attention_input': attention, 'perception_mode': 'vision', 'perception_provider': 'oracle',
             'source': 'official RoboCasa365 public SDK only', 'robot': c['robot'],
             'controller': c['controller'], 'task_id': c['task_id']})
         context = super().policy_context(request, c, ready, validation_public, episode)

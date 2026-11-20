@@ -288,12 +288,11 @@ class Workspace:
                 self.publish('docs/'+module, Path(__file__).with_name(module).read_bytes())
         if not (config.get('agent_policy_version')=='agent-policy-v2' and config.get('agent_policy_id')=='trace_aware_hint_only'):
             tools += MEMORY_CITATION_RULE
-        if config_enabled(config):tools+='\nfind_fixtures: {}. Reset-scene task fixture states and interaction parts in WORLD coordinates; no physics steps.\n'
+        if config_enabled(config):tools+='\nfind_fixtures: {}. Compatibility probe for visible overview fixture/part detections in the camera optical frame; no joint/door state.\n'
         if success_condition:
-            # The public rule only (region + rule), never a verdict (10-29 step 6).
-            from .dev_agent_success import DEV_RULE, eval_view
-            if success_condition.get('schema')=='attentionbench.success-condition.fixture.v1':
-                from .dev_fixture_success import DEV_RULE
+            # Public semantic requirements, without fixed fixture coordinates.
+            from openarm365_dev_v2.perception_boundary import (
+                VISION_SUCCESS_RULE as DEV_RULE, public_success_condition as eval_view)
             self.publish('docs/success_condition.json', eval_view(success_condition))
             self.publish('docs/tools.md', (tools+DEV_RULE).encode())
         else:
@@ -321,7 +320,13 @@ observe: public robot observation from the registered reset scene. The observati
 has the same flat robot0_* keys as sensors.get_observation(); perception is a sibling key.
 Successful SDK motion calls return {ok:true,rejected:false}; refusals return
 {ok:false,rejected:true,reason,diagnostics}.
-find_objects [--names JSON]: public object positions (world metres), reset scene.
+segment_camera_3d --text-prompt TEXT [--camera-id overview|left_wrist|right_wrist]:
+visible object/fixture detections at reset, 640x480 pixels; position_3d is camera OPTICAL
+metres (x right, y down, z forward). Use semantic classes, comma separated.
+In policies call yolo.segment_camera_3d; use yolo.to_world(detection, camera_id) before
+WORLD motion. If empty, try another camera, move the base safely during an execution,
+or ask for help. Use yolo.segment_camera for 2D boxes/masks. Only these three cameras
+are available. Results carry source vision and provider oracle in the call record.
 ik_check --target JSON [--start-joints JSON] [--base-offset JSON]: target {side, position, quaternion_xyzw};
 plan_dry_run --action JSON [--start-joints JSON] [--base-offset JSON]: one {group, operation, args, kwargs}.
 Both planning probes use reset obstacles; start_joints maps named arm joints to radians.
@@ -348,7 +353,7 @@ Held objects/attachments report unsupported_scope: held_object. No physics is st
 A planning acceptance is not a guarantee of dynamic execution success.
 Exact accepted payloads (the CLI builds these; extra keys are rejected):
   observe: {}
-  find_objects: {} or {"names": ["obj", ...]}
+  segment_camera_3d: {"text_prompt": "apple, sink", optional "camera_id": "overview"|"left_wrist"|"right_wrist"}
   ik_check: {"target": {"side": "left"|"right", "position": [x,y,z] (world m),
              "quaternion_xyzw": [x,y,z,w] (unit)}, optional "start_joints", "base_offset"}
   plan_dry_run: {"action": {"group": "left_arm"|"right_arm", "operation": "move_delta",

@@ -15,7 +15,8 @@ import types
 
 
 OPERATIONS = {
-    "sensors": {"get_observation", "find_objects"},
+    "sensors": {"get_observation"},
+    "yolo": {"segment_camera_3d", "segment_camera", "to_world"},
     "left_arm": {"move_delta"},
     "right_arm": {"move_delta"},
     "left_gripper": {"open", "close"},
@@ -32,6 +33,34 @@ def send(value):
     PROTOCOL.flush()
 
 
+class DetectionValue:
+    def __init__(self, value):
+        for key, item in value.items(): setattr(self, key, item)
+
+    def to_dict(self):
+        return dict(vars(self))
+
+
+class SegmentationValue:
+    def __init__(self, envelope):
+        for key in ('source', 'provider', 'camera_id', 'annotated_frame'):
+            setattr(self, key, envelope[key])
+        self.detections = [DetectionValue(row) for row in envelope['result']['detections']]
+
+    def get_by_class(self, class_name):
+        return [d for d in self.detections if d.class_name == class_name]
+
+    @property
+    def class_names(self):
+        return list(dict.fromkeys(d.class_name for d in self.detections))
+
+
+class SegmentationValue3D(SegmentationValue):
+    def get_closest(self, class_name=None):
+        rows = self.detections if class_name is None else self.get_by_class(class_name)
+        return min(rows, key=lambda d: d.depth_meters) if rows else None
+
+
 class Proxy:
     def __init__(self, group, operations=None):
         self.group = group
@@ -45,6 +74,9 @@ class Proxy:
             if operation=='move_to':
                 def wire(v):return repr(v) if type(v) is float and not math.isfinite(v) else v
                 args=tuple(wire(v) for v in args);kwargs={k:wire(v) for k,v in kwargs.items()}
+            if self.group == 'yolo' and operation == 'to_world':
+                args = tuple(v.to_dict() if isinstance(v, DetectionValue) else v for v in args)
+                kwargs = {k: v.to_dict() if isinstance(v, DetectionValue) else v for k, v in kwargs.items()}
             send(
                 {
                     "kind": "call",
@@ -57,7 +89,10 @@ class Proxy:
             response = json.loads(sys.stdin.readline())
             if response.get("ok") is not True:
                 raise RuntimeError(str(response.get("error", "SDK RPC failed")))
-            return response.get("value")
+            value = response.get("value")
+            if self.group == 'yolo' and operation.startswith('segment_camera'):
+                return SegmentationValue3D(value) if operation == 'segment_camera_3d' else SegmentationValue(value)
+            return value
 
         return call
 
@@ -77,6 +112,10 @@ def main():
     resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
     resource.setrlimit(resource.RLIMIT_FSIZE, (16 * 1024 * 1024, 16 * 1024 * 1024))
     request = json.loads(sys.stdin.readline())
+    file_limit_bytes = request.get('file_limit_bytes', 16 * 1024 * 1024)
+    if type(file_limit_bytes) is not int or file_limit_bytes not in (1024 * 1024, 16 * 1024 * 1024):
+        raise ValueError('policy file size limit')
+    resource.setrlimit(resource.RLIMIT_FSIZE, (file_limit_bytes, file_limit_bytes))
     code = request["code"]
     context = request["context"]
     allowed = {**OPERATIONS}

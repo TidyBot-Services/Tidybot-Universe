@@ -16,7 +16,7 @@ from .dev_loop import immutable, sha
 from .memory_layers import (OTHER_UNVALIDATED_CAP as NOT_TRUSTED_HERE_CAP, LEVELS,
                             FAMILY_CAP, layer_of, order)
 
-SCOPE = ('benchmark', 'suite', 'task_id', 'robot', 'controller', 'perception_mode',
+SCOPE = ('benchmark', 'suite', 'task_id', 'robot', 'controller', 'perception_mode', 'perception_provider',
          'scene_id', 'object_set_id', 'camera_config_id', 'task_variant_id',
          'sdk_sha256', 'namespace')
 
@@ -84,7 +84,8 @@ def context(config, namespace, *, contract_catalog=None):
                  camera_config_id='robocasa365:'+hashlib.sha256(encoded(camera).encode()).hexdigest(),
                  task_variant_id=config['official_env']+':layout'+str(config['layout_id'])+':style'+str(config['style_id'])+':'+config['base_mode'],
                  sdk_sha256=hashlib.sha256(encoded(identity).encode()).hexdigest())
-    if set(value) != set(SCOPE) or any(not isinstance(v, str) or not v for v in value.values()):
+    expected_scope = set(SCOPE) if config.get('perception_provider') else set(SCOPE) - {'perception_provider'}
+    if set(value) != expected_scope or any(not isinstance(v, str) or not v for v in value.values()):
         raise ValueError('complete task/robot/SDK/scene Memory scope required')
     if type(config.get('seed')) is not int:
         raise ValueError('Memory context requires integer config seed')
@@ -146,7 +147,7 @@ def sdk_identity(config):
     if sha(ref['path'])!=ref['sha256']:raise DevConflict('Memory SDK lock drift')
     lock=json.loads(Path(ref['path']).read_bytes());root=Path(lock['source_root'])
     sdk_files={str(Path(name).relative_to(root)):expected for name,expected in lock['files'].items()
-               if Path(name).is_relative_to(root) and any(part in Path(name).parts for part in ('openarm365','openarm365_dev','openarm365_dev_v2','curobo_v2'))
+               if Path(name).is_relative_to(root) and any(part in Path(name).parts for part in ('openarm365','openarm365_dev','openarm365_dev_v2','curobo_v2','tidybot_sdk'))
                and '/tests/' not in name}
     if not sdk_files:raise ValueError('Memory requires frozen SDK implementation identity')
     from openarm365_dev_v2.source_policy import dev_tier,source_file
@@ -182,7 +183,7 @@ class Note:
         self.layer = layer_of(self)
 
 
-TASK_SCOPE = ('benchmark', 'suite', 'task_id', 'robot', 'controller', 'perception_mode', 'namespace')
+TASK_SCOPE = ('benchmark', 'suite', 'task_id', 'robot', 'controller', 'perception_mode', 'perception_provider', 'namespace')
 SCENE_SCOPE = ('scene_id', 'object_set_id', 'camera_config_id', 'task_variant_id')
 
 

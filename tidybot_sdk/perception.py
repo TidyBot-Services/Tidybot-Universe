@@ -25,6 +25,16 @@ class ObjectProvider(Protocol):
     ) -> list[dict[str, Any]]: ...
 
 
+class YoloProvider(Protocol):
+    source: str
+    provider: str
+    last_record: dict[str, Any]
+
+    def segment_camera_3d(self, text_prompt, camera_id=None, confidence=0.3, **kwargs): ...
+    def segment_camera(self, text_prompt, camera_id=None, confidence=0.3, **kwargs): ...
+    def to_world(self, detection, camera_id): ...
+
+
 class ModeBoundPerceptionBackend:
     """Add one immutable perception provider to an existing action backend.
 
@@ -39,7 +49,7 @@ class ModeBoundPerceptionBackend:
         *,
         mode: PerceptionMode | str,
         target: str,
-        provider: ObjectProvider,
+        provider: ObjectProvider | YoloProvider,
     ) -> None:
         self._mode = PerceptionMode(mode)
         if target not in {"robocasa_sim", "robosuite_sim", "real_robot"}:
@@ -125,3 +135,57 @@ class ModeBoundPerceptionBackend:
                 }
             )
         return output
+
+    def _segment(self, operation, *args, **kwargs):
+        """YOLO extension: keep optical schema separate from control-frame objects.
+
+        The same immutable mode/source check applies to both interfaces. A YOLO
+        provider cannot silently fall back to sim_gt or relabel a world pose.
+        """
+        from .yolo import SegmentationResult, SegmentationResult3D
+        result = getattr(self._provider, operation)(*args, **kwargs)
+        expected = SegmentationResult3D if operation == 'segment_camera_3d' else SegmentationResult
+        if not isinstance(result, expected): raise TypeError('invalid YOLO result schema')
+        record = self._provider.last_record
+        if record.get('source') != self._mode.value:
+            raise ValueError('perception source does not match the selected mode')
+        if record.get('frame') != 'camera_optical':
+            raise ValueError('YOLO position is not in the camera optical frame')
+        if self._target == 'real_robot' and record.get('provider') == 'oracle':
+            raise ValueError('oracle perception is simulator-only')
+        for det in result.detections:
+            if not isinstance(det.class_name, str) or not det.class_name:
+                raise ValueError('detection needs a nonempty class_name')
+            def finite_vector(value, size):
+                return isinstance(value, (list, tuple)) and len(value) == size and all(
+                    type(v) in (int, float) and math.isfinite(v) for v in value)
+            if not finite_vector(det.bbox, 4): raise ValueError('finite pixel bbox required')
+            if type(det.confidence) not in (int, float) or not math.isfinite(det.confidence) or not 0 <= det.confidence <= 1:
+                raise ValueError('perception confidence must be in [0, 1]')
+            if operation == 'segment_camera_3d':
+                if not finite_vector(det.position_3d, 3) or det.position_3d[2] <= 0:
+                    raise ValueError('finite forward optical position required')
+                if type(det.depth_meters) not in (int, float) or det.depth_meters != det.position_3d[2]:
+                    raise ValueError('depth_meters must equal optical z')
+        return result
+
+    @property
+    def perception_provider(self):
+        return self._provider.provider
+
+    @property
+    def last_perception_record(self):
+        return self._provider.last_record
+
+    def segment_camera_3d(self, *args, **kwargs):
+        return self._segment('segment_camera_3d', *args, **kwargs)
+
+    def segment_camera(self, *args, **kwargs):
+        return self._segment('segment_camera', *args, **kwargs)
+
+    def to_world(self, detection, camera_id):
+        if self._provider.source != self._mode.value:
+            raise ValueError('perception source does not match the selected mode')
+        if self._target == 'real_robot' and self._provider.provider == 'oracle':
+            raise ValueError('oracle perception is simulator-only')
+        return self._provider.to_world(detection, camera_id)

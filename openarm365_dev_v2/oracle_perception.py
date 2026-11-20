@@ -1,0 +1,244 @@
+"""Visibility-gated, deterministic YOLO provider. No physics or model edits.
+
+Only this trusted provider reads object/fixture centres. They leave the owner
+only as camera-optical detections supported by >=40 visible segmentation pixels.
+"""
+import hashlib
+import json
+import math
+import re
+from pathlib import Path
+from types import MappingProxyType
+
+import numpy as np
+
+from tidybot_sdk.yolo import Detection, Detection3D, SegmentationResult, SegmentationResult3D
+from .agent_probe import state_fingerprint
+
+WIDTH, HEIGHT, MIN_PIXELS = 640, 480, 40
+CAMERAS = MappingProxyType({
+    'overview': 'robot0_agentview_left',
+    # Same physical/logical left/right swap as extra_views / camera_views.json.
+    'left_wrist': 'gripper0_right_eye_in_hand',
+    'right_wrist': 'gripper0_left_eye_in_hand',
+})
+ROLE = re.compile(r'^(?:obj\d*|distr(?:actor)?(?:_.*)?|container)$')
+
+
+def normalize(text):
+    words = re.sub(r'\s+', ' ', text.lower().strip()).split()
+    words = [word for word in words if word not in {'a', 'an', 'the'}]
+    if words:
+        word = words[-1]
+        if word.endswith('ies') and len(word) > 4: word = word[:-3] + 'y'
+        elif word.endswith(('boxes', 'dishes', 'glasses')): word = word[:-2]
+        elif word.endswith('s') and not word.endswith(('ss', 'us')): word = word[:-1]
+        words[-1] = word
+    return ' '.join(words)
+
+
+SYNONYMS = tuple(frozenset(normalize(w) for w in group) for group in
+                 json.loads(Path(__file__).with_name('perception_synonyms.json').read_text()))
+
+
+def matches(prompt, class_name):
+    name = normalize(class_name)
+    return any(term == name or any(term in group and name in group for group in SYNONYMS)
+               for term in (normalize(p) for p in prompt.split(',')) if term)
+
+
+def camera_name(camera_id):
+    camera_id = 'overview' if camera_id is None else camera_id
+    if camera_id not in CAMERAS: raise ValueError('camera_id must be overview, left_wrist or right_wrist')
+    return camera_id, CAMERAS[camera_id]
+
+
+def _id(model, kind, name):
+    method = getattr(model, kind + '_name2id', None)
+    if method is not None: return int(method(name))
+    import mujoco
+    return int(mujoco.mj_name2id(model, getattr(mujoco.mjtObj, 'mjOBJ_' + kind.upper()), name))
+
+
+def _name(model, kind, index):
+    method = getattr(model, kind + '_id2name', None)
+    if method is not None: return method(index) or ''
+    import mujoco
+    return mujoco.mj_id2name(model, getattr(mujoco.mjtObj, 'mjOBJ_' + kind.upper()), index) or ''
+
+
+def _data(data, name):
+    aliases = {'body_xpos': 'xpos'}
+    return getattr(data, name, None) if hasattr(data, name) else getattr(data, aliases.get(name, name))
+
+
+def _descendant(model, body, root):
+    while body != root and body > 0: body = int(model.body_parentid[body])
+    return body == root
+
+
+def _fixture_class(fixture):
+    # Use type information only, never instance/task reference names.
+    types = {'HingeCabinet': 'cabinet', 'SingleCabinet': 'cabinet', 'Cabinet': 'cabinet',
+             'Drawer': 'drawer', 'Sink': 'sink', 'Microwave': 'microwave', 'Stove': 'stove',
+             'Fridge': 'fridge', 'Oven': 'oven', 'Dishwasher': 'dishwasher', 'Counter': 'counter',
+             'CoffeeMachine': 'coffee machine', 'ToasterOven': 'toaster oven', 'Toaster': 'toaster',
+             'ElectricKettle': 'kettle', 'Blender': 'blender', 'StandMixer': 'stand mixer'}
+    return next((types[c.__name__] for c in type(fixture).__mro__ if c.__name__ in types), None)
+
+
+class OraclePerception:
+    source = 'vision'
+    provider = 'oracle'
+    frame = 'camera_optical'
+
+    def __init__(self, env, executor, evidence):
+        self.env, self.executor = env, executor
+        self.evidence = Path(evidence)
+        self.calls = 0
+        self.last_record = None
+
+    def _targets(self, *, objects=True, fixtures=True):
+        m, d = self.env.sim.model, self.env.sim.data
+        targets = []
+        for name, bid in sorted(getattr(self.env, 'obj_body_id', {}).items()) if objects else []:
+            label = self.env.get_obj_lang(name)
+            if not isinstance(label, str) or not label.strip() or ROLE.fullmatch(normalize(label)): continue
+            label = label.strip()
+            geoms = [g for g in range(m.ngeom) if _descendant(m, int(m.geom_bodyid[g]), int(bid))]
+            targets.append((label, geoms, _data(d, 'body_xpos')[bid].copy()))
+        if not fixtures: return targets
+        fixtures = {}
+        for value in [*getattr(self.env, 'fixtures', {}).values(), *vars(self.env).values(),
+                      *getattr(self.env, 'fixture_refs', {}).values()]:
+            if isinstance(value, (tuple, list)): value = value[0] if value else None
+            if _fixture_class(value) and hasattr(value, 'root_body'):
+                fixtures.setdefault(value.root_body, value)
+        for root_name, f in sorted(fixtures.items()):
+            root = _id(m, 'body', root_name)
+            if root < 0: raise ValueError('fixture root missing')
+            label = _fixture_class(f)
+            groups = {}
+            for gid in range(m.ngeom):
+                bid = int(m.geom_bodyid[gid])
+                if not _descendant(m, bid, root): continue
+                name = _name(m, 'geom', gid)
+                suffix = name.removeprefix(f.name + '_')
+                part = next((p for p in ('handle', 'button', 'knob', 'spout', 'door') if p in suffix), None)
+                if part:
+                    # Multiple render/collision geoms of one part form one mask.
+                    key = (part, bid, re.sub(r'(?:_g?\d+|_main|_visual|_collision)+$', '', suffix))
+                else: key = ('fixture', root, '')
+                groups.setdefault(key, []).append(gid)
+            for (part, bid, _), geoms in sorted(groups.items()):
+                centre = (_data(d, 'body_xpos')[root] if part == 'fixture'
+                          else np.mean(d.geom_xpos[geoms], axis=0))
+                targets.append((label if part == 'fixture' else label + ' ' + part, geoms, centre.copy()))
+        return targets
+
+    def _render(self, name):
+        sim = self.env.sim
+        # robosuite's segmentation channels are (object type, object id), and
+        # its read_pixels rows are bottom-up just like its RGB frames.
+        rgb = sim.render(WIDTH, HEIGHT, camera_name=name, depth=False)
+        seg = sim.render(WIDTH, HEIGHT, camera_name=name, depth=False, segmentation=True)
+        import mujoco
+        ids = np.where(seg[..., 0] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 1], -1)
+        return np.asarray(rgb)[::-1].copy(), ids[::-1].copy()
+
+    def _camera(self, camera_id):
+        _, name = camera_name(camera_id)
+        m, d = self.env.sim.model, self.env.sim.data
+        cid = _id(m, 'camera', name)
+        if cid < 0: raise ValueError('camera unavailable')
+        # MuJoCo camera: x right, y up, -z forward. Optical: x right, y down, z forward.
+        rotation = np.asarray(d.cam_xmat[cid]).reshape(3, 3) @ np.diag([1., -1., -1.])
+        return np.asarray(d.cam_xpos[cid]).copy(), rotation
+
+    def _segment(self, text_prompt, camera_id, confidence, mask_format, three_d):
+        if not isinstance(text_prompt, str) or len(text_prompt) > 4096: raise ValueError('invalid text_prompt')
+        if type(confidence) not in (int, float) or not math.isfinite(confidence) or not 0 <= confidence <= 1:
+            raise ValueError('confidence must be in [0, 1]')
+        if mask_format not in ('none', 'polygon', 'rle'): raise ValueError('unsupported mask_format')
+        camera_id, name = camera_name(camera_id)
+        before = state_fingerprint(self.env, self.executor)
+        try:
+            rgb, ids = self._render(name)
+            if rgb.shape != (HEIGHT, WIDTH, 3) or ids.shape != (HEIGHT, WIDTH):
+                raise ValueError('oracle requires 640x480 RGB and segmentation')
+            origin, rotation = self._camera(camera_id)
+            detections = []
+            for label, geoms, centre in self._targets():
+                pixels = np.isin(ids, geoms)
+                if int(pixels.sum()) < MIN_PIXELS or not matches(text_prompt, label): continue
+                point = rotation.T @ (centre - origin)
+                if point[2] <= 0: continue
+                y, x = np.where(pixels)
+                bbox = [int(x.min()), int(y.min()), int(x.max()) + 1, int(y.max()) + 1]
+                mask = self._mask(pixels, mask_format)
+                fields = dict(class_name=label, confidence=1.0, bbox=bbox, mask=mask)
+                detections.append(Detection3D(**fields, position_3d=point.tolist(), depth_meters=float(point[2]))
+                                  if three_d else Detection(**fields))
+            result = SegmentationResult3D(detections) if three_d else SegmentationResult(detections)
+            self._record(rgb, result, camera_id, text_prompt, three_d)
+            result.source, result.provider = self.source, self.provider
+            result.camera_id = camera_id
+            result.annotated_frame = dict(self.last_record['annotated_frame'])
+            return result
+        finally:
+            if state_fingerprint(self.env, self.executor) != before: raise RuntimeError('perception_mutated_scene')
+
+    @staticmethod
+    def _mask(pixels, mask_format):
+        if mask_format == 'none': return None
+        if mask_format == 'rle':
+            # Uncompressed COCO RLE, column-major, starting with a zero run.
+            flat = pixels.ravel(order='F').astype(np.int8)
+            edges = np.flatnonzero(np.diff(np.r_[0, flat, 0]))
+            counts = np.diff(np.r_[0, edges, len(flat)]).tolist()
+            return {'size': [HEIGHT, WIDTH], 'counts': counts}
+        # Exact pixel boundaries, including holes; no box-shaped mask approximation.
+        import cv2
+        contours, _ = cv2.findContours(pixels.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        return [c.reshape(-1, 2).tolist() for c in contours]
+
+    def _record(self, rgb, result, camera_id, prompt, three_d):
+        from PIL import Image, ImageDraw
+        folder = self.evidence / 'perception'; folder.mkdir(exist_ok=True)
+        self.calls += 1
+        file = f'perception/{self.calls:06d}-{camera_id}.jpg'
+        picture = Image.fromarray(rgb.astype(np.uint8)); draw = ImageDraw.Draw(picture)
+        for det in result.detections:
+            draw.rectangle(det.bbox, outline='lime', width=2)
+            draw.text((det.bbox[0], max(0, det.bbox[1] - 12)), det.class_name, fill='lime')
+        picture.save(self.evidence / file, 'JPEG', quality=88)
+        digest = hashlib.sha256((self.evidence / file).read_bytes()).hexdigest()
+        self.last_record = dict(source=self.source, provider=self.provider, frame=self.frame,
+            camera_id=camera_id, text_prompt=prompt, operation='segment_camera_3d' if three_d else 'segment_camera',
+            result=result.to_dict(), annotated_frame={'file': file, 'sha256': digest})
+        with (folder / 'calls.jsonl').open('a') as stream:
+            stream.write(json.dumps(self.last_record, allow_nan=False) + '\n')
+
+    def segment_camera_3d(self, text_prompt, camera_id=None, confidence=0.3, mask_format='none'):
+        return self._segment(text_prompt, camera_id, confidence, mask_format, True)
+
+    def segment_camera(self, text_prompt, camera_id=None, confidence=0.3, mask_format='none'):
+        return self._segment(text_prompt, camera_id, confidence, mask_format, False)
+
+    def to_world(self, detection, camera_id):
+        before = state_fingerprint(self.env, self.executor)
+        try:
+            point = detection.position_3d if isinstance(detection, Detection3D) else detection['position_3d']
+            if not isinstance(point, (list, tuple)) or len(point) != 3 or any(
+                    type(v) not in (int, float) or not math.isfinite(v) for v in point):
+                raise ValueError('finite optical position_3d required')
+            origin, rotation = self._camera(camera_id)
+            return (origin + rotation @ np.asarray(point)).tolist()
+        finally:
+            if state_fingerprint(self.env, self.executor) != before: raise RuntimeError('perception_mutated_scene')
+
+    def snapshot(self):
+        """Public overview log: all semantic classes, still visibility-gated."""
+        labels = sorted({label for label, _, _ in self._targets()})
+        self.segment_camera_3d(', '.join(labels), 'overview')
+        return dict(self.last_record)
