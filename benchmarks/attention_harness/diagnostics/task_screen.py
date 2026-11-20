@@ -96,7 +96,71 @@ def start_clearance(env, robot_config):
                 start_clearance_pair=audit['start_minimum_clearance_pair'])
 
 
-def screen_one(task, seed, out, robot_config):
+def keypoints(env, task):
+    """Goal points the IK stage must reach (world frame). Groups: 'all' = every point must be reachable,
+    'any:<id>' = at least one of them. exclude = collision geom ids removed from the planner world for that point
+    (the touched part or the grasped object, as the runtime exempts them)."""
+    import json as _json
+    import re
+    import numpy as np
+    from curobo_v2.fixture_interaction import PROFILE, find_fixtures, task_fixtures
+    from openarm365_dev_v2 import dev_config
+    from openarm365_dev_v2.fixture_contract import checked, resource_name
+    from .object_proxy_measure import geom_ids_under, geom_vertices
+    settings = dev_config.new_execution_settings(planner_source=dict(kind='dev-local', source_root=str(dev_config.ROOT)),
+                                                 rules_profile=PROFILE)
+    spec = _json.loads(checked(resource_name('scene_contracts', task)).read_bytes())['tasks'][task]
+    points = []
+    for fx in find_fixtures(env, settings):
+        if fx['task_reference'] != spec['reference']:
+            continue
+        required = spec.get('required_part')
+        if required:
+            required = required.format(selected_knob=(fx.get('task_controls') or {}).get('selected_knob', ''))
+        for part in fx['interaction_parts']:
+            suffix = part['name'][len(fx['name']) + 1:]
+            if required and required not in suffix:
+                continue
+            points.append(dict(kind='fixture_part', name=part['name'], point_world=part['center'],
+                               exclude_geoms=[part['geom_id']], group='any:parts'))
+    model, data = env.sim.model, env.sim.data
+    for cfg in env.object_cfgs:
+        name = cfg.get('name')
+        # Task targets are named obj / obj2 (distractors are distr*, containers and the like); the graspable flag is unreliable.
+        if not str(name).startswith('obj') or name not in env.obj_body_id:
+            continue
+        gids = geom_ids_under(model, env.obj_body_id[name])
+        if not gids:
+            continue
+        pts = np.concatenate([geom_vertices(model, data, g) for g in gids])
+        points.append(dict(kind='object', name=name, point_world=pts.mean(axis=0).tolist(),
+                           exclude_geoms=[int(g) for g in gids], group='all'))
+    return points
+
+
+def build_fixture(env, task, seed, robot_config):
+    """Same record shape as scene_screen's reset fixture (world snapshot, q0, locks) plus the task's goal points."""
+    import yaml
+    from openarm365_dev.world import snapshot
+    from openarm365_dev_v2.environment import mount_pose
+    binding = yaml.safe_load(Path(robot_config).read_text())['service']['native_chassis']
+    world = snapshot(env, chassis_binding=binding)
+    names = [f'openarm_{side}_joint{i}' for side in ('left', 'right') for i in range(1, 8)]
+    model, data = env.sim.model, env.sim.data
+
+    def joint(name):
+        matched = [n for n in model.joint_names if n.endswith(name)]
+        if len(matched) != 1:
+            raise ValueError(f'Ambiguous or missing native joint: {name}')
+        return float(data.qpos[model.get_joint_qpos_addr(matched[0])])
+    lock_names = [f'openarm_{side}_finger_joint1' for side in ('left', 'right')]
+    lock_names += [f'openarm_right_joint{i}' for i in range(1, 8)]
+    return {'seed': seed, 'task': task, 'world': world, 'joint_names': names, 'q0': [joint(n) for n in names],
+            'locked_joints': {n: joint(n) for n in lock_names}, 'mount_pose_world': mount_pose(env).tolist(),
+            'keypoints': keypoints(env, task), 'physics_steps': 0}
+
+
+def screen_one(task, seed, out, robot_config, fixture_dir=None):
     import os
     from curobo_v2.fixture_interaction import PROFILE
     from benchmarks.attention_harness.dev_tasks import get_task, EXPLICIT_TASKS, FIXTURE_TASKS
@@ -125,6 +189,11 @@ def screen_one(task, seed, out, robot_config):
         row['too_wide'] = sorted(n for n, v in w.items() if v > MAX_GRIP_WIDTH_M)
         row['fixture_class'], row['fixture_class_ok'] = fixture_class_check(env, task) if fixture else (None, None)
         row.update(start_clearance(env, robot_config))
+        if fixture_dir is not None:
+            fixture = build_fixture(env, task, seed, robot_config)
+            Path(fixture_dir).mkdir(parents=True, exist_ok=True)
+            (Path(fixture_dir)/f'{task}-{seed}.json').write_text(json.dumps(fixture))
+            row['keypoints'] = [(k['kind'], k['name'], k['group']) for k in fixture['keypoints']]
         minimum = START_MIN_M['fixture' if fixture else 'sink']
         row['start_min_required_m'] = minimum
         row['start_clearance_ok'] = row['start_clearance_lower_bound_m'] >= minimum and row['start_audit_status'] == 'clear'
@@ -155,6 +224,8 @@ def main(argv=None):
     p.add_argument('--out', required=True, type=Path)
     p.add_argument('--robot-config', type=Path)
     p.add_argument('--dry-run', action='store_true')
+    p.add_argument('--fixture-dir', type=Path, help='also write IK fixtures (world, q0, goal points) here')
+    p.add_argument('--seeds-from', type=Path, help='only seeds whose reset verdict is pass in this earlier reset-*.json folder')
     p.add_argument('--rejudge', action='store_true', help='recompute verdicts of stored rows (no reset) and rewrite reset.md')
     args = p.parse_args(argv)
     tasks = args.tasks.split(',') if args.tasks else all_tasks()
@@ -181,10 +252,14 @@ def main(argv=None):
     for task in tasks:
         path = args.out/f'reset-{task}.json'
         done = {r['seed']: r for r in json.loads(path.read_text())['rows']} if path.exists() else {}
-        for seed in args.seeds:
+        seeds = args.seeds
+        if args.seeds_from:
+            prior = {r['seed']: r['verdict'] for r in json.loads((args.seeds_from/f'reset-{task}.json').read_text())['rows']}
+            seeds = tuple(x for x in seeds if prior.get(x) == 'pass')
+        for seed in seeds:
             if seed in done and not done[seed].get('error'):
                 continue
-            row = screen_one(task, seed, args.out/'work', args.robot_config)
+            row = screen_one(task, seed, args.out/'work', args.robot_config, args.fixture_dir)
             done[seed] = row
             print(json.dumps(dict(task=task, seed=seed, verdict=row['verdict'], error=row.get('error')), ensure_ascii=False), flush=True)
             tmp = path.with_name(path.name + '.tmp')
