@@ -2651,7 +2651,9 @@
     else if(v>limits.versions)errors.versions=`Largest allowed: ${limits.versions} versions. A bigger budget needs separate approval.`;
     if(!Number.isInteger(w)||w<AGENT_MIN_WALL)errors.wall='Shortest allowed: 20 minutes (1200 seconds).';
     else if(w>limits.wall)errors.wall=`Longest allowed: ${hoursText(limits.wall)} (${limits.wall} seconds). A longer run needs separate approval.`;
-    const valid=!Object.keys(errors).length,reduced=valid&&(v<limits.versions||w<limits.wall);
+    // Remote: limits.versions is the largest allowed, limits.defaultVersions what a run gets when nothing is changed.
+    const base=limits.defaultVersions??limits.versions;
+    const valid=!Object.keys(errors).length,reduced=valid&&(v!==base||w<limits.wall);
     return {errors,valid,reduced,limits:reduced?{versions:v,wall_seconds:w}:null};
   }
   function agentLaunchSelection(selection,values={}) {
@@ -3495,7 +3497,7 @@
             <label class="ab-reviewer-toggle"><input name="eval_agent_enabled" type="checkbox" checked disabled><span class="ab-switch" aria-hidden="true"></span><span><strong>Review every attempt automatically</strong><small>Eval reviews formal submissions only and returns a verdict, evidence and suggestions. Native success ends the run. Each review can take up to 15 minutes. It uses the Eval model chosen in 03.</small></span></label>
           </section>
           <section class="ab-launch-section" data-run-config-section="limits"><div class="ab-run-section-head"><h4><span class="op-number">05</span>Limits</h4><small>Bound versions, elapsed time and robot work.</small></div><div class="ab-launch-grid">
-            <label class="ab-launch-field"><span data-iterations-label>Versions per task</span><em class="ab-chip" data-reduced-chip="versions" hidden>Reduced budget</em><small class="ab-range" data-agent-range>${limits.versionsRange}</small><input name="max_attempts" type="number" min="1" max="${limits.versions}" value="${limits.versions}" required><small class="ab-limit-error" data-limit-error="versions" hidden role="alert"></small></label>
+            <label class="ab-launch-field"><span data-iterations-label>Versions per task</span><em class="ab-chip" data-reduced-chip="versions" hidden>Reduced budget</em><small class="ab-range" data-agent-range>${limits.versionsRange}</small><input name="max_attempts" type="number" min="1" max="${limits.versions}" value="${limits.defaultVersions??limits.versions}" required><small class="ab-limit-error" data-limit-error="versions" hidden role="alert"></small></label>
             <label class="ab-launch-field"${limits.noTimeLimit?' data-no-time-limit':''}>Whole run time <small class="ab-field-meta" data-wall-description>6 hours · stored in seconds</small><em class="ab-chip" data-reduced-chip="wall" hidden>Reduced budget</em><small class="ab-range" data-agent-range>${limits.wallRange}</small>${limits.noTimeLimit?'<output data-no-time-limit-box>No time limit</output>':''}<span class="ab-launch-unit"${limits.noTimeLimit?' hidden':''}><input name="wall_seconds" type="number" min="1200" max="${limits.wall}" value="${limits.wall}" ${limits.wall===AGENT_MIN_WALL||limits.noTimeLimit?'readonly':''} required><span>seconds</span></span><small class="ab-limit-error" data-limit-error="wall" hidden role="alert"></small></label>
             <label class="ab-launch-field ab-limits-set ab-limit-info">Robot time per attempt <small class="ab-field-meta">· Set by task</small><output data-robot-time>32 min</output><input name="attempt_wall_seconds" type="number" readonly hidden></label>
             <label class="ab-launch-field ab-limit-info">Robot steps (SDK calls) <small class="ab-field-meta">· Set by task</small><output data-readonly-sdk-calls></output><input name="sdk_calls" type="number" readonly hidden></label>
@@ -3656,19 +3658,20 @@
         fork?.lock();
       }
       // 05: lowered limits get a Reduced budget mark; anything above the envelope is blocked here and by the server.
-      let budget=agentBudgetCheck(limits.versions,limits.wall,limits);
+      let budget=agentBudgetCheck(limits.defaultVersions??limits.versions,limits.wall,limits);
       function drawBudget() {
         budget=agentBudgetCheck(form.max_attempts.value,form.wall_seconds.value,limits);
         const versions=Number(form.max_attempts.value),wall=Number(form.wall_seconds.value);
-        form.querySelector('[data-reduced-chip="versions"]').hidden=!(budget.reduced&&versions<limits.versions);
-        form.querySelector('[data-reduced-chip="wall"]').hidden=!(budget.reduced&&wall<limits.wall);
+        const lowered=budget.valid&&(versions<(limits.defaultVersions??limits.versions)||wall<limits.wall);
+        form.querySelector('[data-reduced-chip="versions"]').hidden=!(lowered&&versions<(limits.defaultVersions??limits.versions));
+        form.querySelector('[data-reduced-chip="wall"]').hidden=!(lowered&&wall<limits.wall);
         form.querySelectorAll('[data-limit-error]').forEach(node=>{
           const text=budget.errors[node.dataset.limitError]||'';
           node.textContent=text;node.hidden=!text;node.closest('label').classList.toggle('ab-limit-bad',!!text);
         });
-        form.querySelector('[data-reduced-note]').hidden=!budget.reduced;
-        if(budget.reduced)form.querySelector('[data-reduced-text]').textContent=`${versions} of ${limits.versions} versions · ${wall/3600} of ${hoursText(limits.wall)}.`;
-        form.querySelector('[data-official-budget]').hidden=!(budget.valid&&!budget.reduced)||!limits.note;
+        form.querySelector('[data-reduced-note]').hidden=!lowered;
+        if(lowered)form.querySelector('[data-reduced-text]').textContent=`${versions} of ${limits.defaultVersions??limits.versions} versions · ${wall/3600} of ${hoursText(limits.wall)}.`;
+        form.querySelector('[data-official-budget]').hidden=!(budget.valid&&!lowered)||!limits.note;
       }
       function updateSummary() {
         const profile=selectedProfile(),preview=form.querySelector('[data-launch-preview]');
@@ -3692,7 +3695,7 @@
         }
         syncPolicyCards(form);
         // Every task starts from the official budget; later edits (a lowered budget) are the user's and stay until the task changes.
-        form.max_attempts.value=limits.versions;form.wall_seconds.value=limits.wall;form.help_count.value=limits.help;
+        form.max_attempts.value=limits.defaultVersions??limits.versions;form.wall_seconds.value=limits.wall;form.help_count.value=limits.help;
         syncSeedOptions();
         // Remote defaults to seed 101: every Remote task has a real run solved on it, while 102 failed its scene contract on the qifei host (11-08).
         const firstSeed=root.dataset.remote==='1'?'101':'102';

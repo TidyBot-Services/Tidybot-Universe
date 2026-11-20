@@ -12,7 +12,8 @@ NOMINAL_WALL_SECONDS = 21600
 
 @dataclass(frozen=True)
 class Limits:
-    versions: int = 3
+    versions: int = 3          # what a run gets when it asks for nothing
+    max_versions: int = 20     # the most a run may ask for (11-21, user)
     # No longer a limit: Remote runs have no time limit (2026-11-08). Kept so older gateway.json files still load.
     wall_seconds: int = 3600
     help_requests: int = 5
@@ -35,8 +36,8 @@ class Limits:
 
     def __post_init__(self):
         # Agent runs accept 1-20 versions and 20 minutes to 6 hours (the Remote wall field is nominal); a limit outside that could never be honoured.
-        if not 1 <= self.versions <= 20 or not 1200 <= self.wall_seconds <= 21600 or self.wall_seconds % 60:
-            raise ValueError('versions must be 1-20 and wall_seconds whole minutes from 1200 to 21600')
+        if not 1 <= self.versions <= self.max_versions <= 20 or not 1200 <= self.wall_seconds <= 21600 or self.wall_seconds % 60:
+            raise ValueError('versions must be 1-max_versions (at most 20) and wall_seconds whole minutes from 1200 to 21600')
         if not 30 <= self.human_reply_seconds <= 600:raise ValueError('human_reply_seconds must be 30-600')
         if not 1 <= self.help_requests <= 10 or self.runs_per_day < 1 or self.active_runs < 1:
             raise ValueError('help_requests, runs_per_day and active_runs must be positive')
@@ -46,8 +47,8 @@ class Limits:
 
     def public(self):
         """What New run shows; the same shape as the main UI's own limits. There is no time limit, so the wall field is fixed."""
-        return dict(versions=self.versions, wall=NOMINAL_WALL_SECONDS, help=self.help_requests, maxHelp=self.help_requests, noTimeLimit=True,
-                    versionsRange=f'1–{self.versions} · Remote limit', wallRange='No time limit · stops after 2 hours without progress',
+        return dict(versions=self.max_versions, defaultVersions=self.versions, wall=NOMINAL_WALL_SECONDS, help=self.help_requests, maxHelp=self.help_requests, noTimeLimit=True,
+                    versionsRange=f'1–{self.max_versions} · default {self.versions} · Remote limit', wallRange='No time limit · stops after 2 hours without progress',
                     # 11-09 (user): no note under 05. Its fields already show the limits and the 2-hour stop, and 07 Queue explains the shared robot.
                     note='')
 

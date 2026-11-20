@@ -61,11 +61,12 @@ def test_two_people_never_share_a_request_key():
     assert rebuilt()['request_key'] == rebuilt()['request_key']
 
 
-def test_limits_default_to_the_ceiling_and_cannot_be_raised():
+def test_limits_default_to_the_default_and_cannot_pass_the_maximum():
     # No time limit on Remote: the wall field is the nominal value whatever is asked, and asking for more is not refused.
     assert rebuilt(body(agent_limits=None))['agent_limits'] == dict(versions=3, wall_seconds=21600)
     assert rebuilt(body(agent_limits=dict(versions=2, wall_seconds=7200)))['agent_limits'] == dict(versions=2, wall_seconds=21600)
-    for change, code in ((dict(agent_limits=dict(versions=4, wall_seconds=3600)), 'invalid_versions'),
+    assert rebuilt(body(agent_limits=dict(versions=4, wall_seconds=3600)))['agent_limits'] == dict(versions=4, wall_seconds=21600)   # above the default, up to the maximum
+    for change, code in ((dict(agent_limits=dict(versions=21, wall_seconds=3600)), 'invalid_versions'),
                          (dict(agent_limits=dict(versions=True, wall_seconds=3600)), 'invalid_versions'), (dict(help_budget=6), 'invalid_help_requests'), (dict(seeds=['1']), 'invalid_seed')):
         with pytest.raises(policy.Refused) as refused:rebuilt(body(**change))
         assert refused.value.code == code
@@ -115,7 +116,7 @@ def test_answers_lose_host_details_but_keep_the_pages_own_links():
 def test_options_offer_only_agent_runs():
     value = policy.filter_options(OPTIONS, LIMITS)
     assert set(value) == {'dev_v2', 'hosted'} and 'authorization' not in value['dev_v2'] and 'memory' not in value['dev_v2']
-    assert value['hosted']['limits']['versions'] == 3 and value['dev_v2']['goal_key'] == 'set-by-host'
+    assert value['hosted']['limits']['versions'] == 20 and value['hosted']['limits']['defaultVersions'] == 3 and value['dev_v2']['goal_key'] == 'set-by-host'
     assert 'uri' not in value['dev_v2']['tasks'][0]
 
 
@@ -275,3 +276,11 @@ def test_extra_scene_confirmation_takes_only_two_extra_scenes():
     assert 'cross_seed' not in made() and made(cross_seed={'extra': 2})['cross_seed'] == {'extra': 2}
     for bad in ({'extra': 3}, {'extra': 0}, None, True, {'extra': 2, 'pool': 'x'}, 2):
         with pytest.raises(policy.Refused):made(cross_seed=bad)
+
+
+def test_a_run_gets_the_default_versions_and_may_ask_for_up_to_the_maximum():
+    low, high = Limits(versions=5), Limits(versions=5, max_versions=20)
+    assert high.public()['versions'] == 20 and high.public()['defaultVersions'] == 5
+    with pytest.raises(ValueError):Limits(versions=6, max_versions=5)
+    with pytest.raises(ValueError):Limits(max_versions=21)
+    assert low.max_versions == 20 and low.versions == 5

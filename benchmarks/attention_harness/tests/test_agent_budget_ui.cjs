@@ -52,9 +52,9 @@ test('Run again restores a reduced budget',()=>{
 });
 
 test('05 starts at the official budget, only lowers, and a repaint leaves the edit alone',()=>{
-  assert.match(source,/name="max_attempts" type="number" min="1" max="\$\{limits\.versions\}" value="\$\{limits\.versions\}" required/);
+  assert.match(source,/name="max_attempts" type="number" min="1" max="\$\{limits\.versions\}" value="\$\{limits\.defaultVersions\?\?limits\.versions\}" required/);
   assert.match(source,/name="wall_seconds" type="number" min="1200" max="\$\{limits\.wall\}" value="\$\{limits\.wall\}"/);
-  assert.match(source,/form\.max_attempts\.value=limits\.versions;form\.wall_seconds\.value=limits\.wall;/);
+  assert.match(source,/form\.max_attempts\.value=limits\.defaultVersions\?\?limits\.versions;form\.wall_seconds\.value=limits\.wall;/);
   assert.match(source,/AGENT_LIMITS=\{versions:AGENT_DEFAULT_VERSIONS,wall:AGENT_DEFAULT_WALL,/);
   const fragment=source.slice(source.indexOf('      function syncAgentOptions()'),source.indexOf('      function updatePreview()'));
   const form={max_attempts:{value:'2'},wall_seconds:{value:'7200'},quota_stop_percent:{value:'90'},model_source:{value:'codex'}};
@@ -102,4 +102,13 @@ test('the 03 summary describes whoever pays: no quota stop next to an own key, n
   }
   assert.match(api.agentReasonText('all',lab),/own key; the lab quota does not apply/);
   assert.match(api.agentReasonText('different',lab),/Agent models below/);
+});
+
+test('a host with a default below its maximum: the default is not reduced, a larger request is sent, a smaller one is reduced',()=>{
+  const host={versions:20,defaultVersions:5,wall:21600,help:5,maxHelp:5};
+  const same=api.agentBudgetCheck(5,21600,host);
+  assert.equal(same.valid,true);assert.equal(same.reduced,false);assert.equal(same.limits,null);
+  assert.deepEqual({...api.agentBudgetCheck(20,21600,host).limits},{versions:20,wall_seconds:21600});
+  assert.deepEqual({...api.agentBudgetCheck(3,21600,host).limits},{versions:3,wall_seconds:21600});
+  assert.equal(api.agentBudgetCheck(21,21600,host).valid,false);
 });

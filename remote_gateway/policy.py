@@ -106,7 +106,7 @@ def _card(row, *, nickname, mine, position, eta, limits, now=0, start_error=None
     shown = 'queued' if position else 'paused' if state == 'paused' else 'waiting_human' if wait else 'running' if running(row) else 'cancelled' if state == 'cancelled' else 'created' if state in IDLE_STATES else 'finished'
     return dict(run_id=row['experiment_id'], experiment_id=row['experiment_id'], nickname=nickname, person=person or nickname, task_key=row.get('task_id'), task_title=row.get('task_id'),
                 state=shown, result=None if shown != 'finished' else 'solved' if solved else 'failed', mine=mine, real=True, started_at=row.get('created_at'), ended_at=None,
-                attempt=dict(current=len(versions), limit=limits.versions), queue_position=position, eta_start_seconds=eta, help_waiting_seconds=max(0, wait['seconds'] - (wait['deadline_at'] - now)) if wait else None,
+                attempt=dict(current=len(versions), limit=((row.get('selection') or {}).get('agent_limits') or {}).get('versions', limits.versions)), queue_position=position, eta_start_seconds=eta, help_waiting_seconds=max(0, wait['seconds'] - (wait['deadline_at'] - now)) if wait else None,
                 waiting=dict(question=wait.get('question')) if wait else None, recording=None, start_error=start_error if shown == 'created' else None,
                 robot=dict(state='paused') if shown == 'paused' else robot_state(row) if running(row) else None)
 
@@ -225,7 +225,7 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
                   dev_model=roles['dev']['model'], eval_model=roles['eval']['model'], advisor_model=roles['advisor']['model'],
                   agent_provider=dict(roles=roles),
                   # No time limit on Remote: the wall field is recorded at its nominal value whatever the page sends.
-                  agent_limits=dict(versions=_integer(wanted.get('versions', limits.versions), 1, limits.versions, 'versions'), wall_seconds=NOMINAL_WALL_SECONDS))
+                  agent_limits=dict(versions=_integer(wanted.get('versions', limits.versions), 1, limits.max_versions, 'versions'), wall_seconds=NOMINAL_WALL_SECONDS))
     # 11-20 (user): who answers help — the AI advisor at once, the person first (then the AI after the wait), or the person only.
     help_mode = selection.get('help_mode', 'human_first' if selection['mode'] == 'interactive' else 'ai')
     if help_mode not in ('ai', 'human_first', 'human_only'):raise Refused('invalid_body', 'Choose who answers help: AI, you first, or only you.', 400)
