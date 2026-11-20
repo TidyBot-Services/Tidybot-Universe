@@ -6,6 +6,11 @@ FIELDS={'dev_mode','dev_model','dev_reasoning_effort','eval_model','quota_stop_p
 # The Agent envelope. A run may lower versions and run time (cheaper tests); it can never raise them.
 DEFAULT_VERSIONS=10
 DEFAULT_WALL_SECONDS=21600
+# 11-20 test instances only: ATTENTIONBENCH_AGENT_MAX_VERSIONS raises the ceiling a run may ask for (default: the official 10).
+# Unset in every production service, so the envelope there is unchanged.
+import os as _os
+MAX_VERSIONS=max(DEFAULT_VERSIONS,int(_os.environ.get('ATTENTIONBENCH_AGENT_MAX_VERSIONS') or DEFAULT_VERSIONS))
+MAX_WALL_SECONDS=DEFAULT_WALL_SECONDS*-(-MAX_VERSIONS//DEFAULT_VERSIONS)
 MIN_WALL_SECONDS=1200
 MODELS={'gpt-6.1-sol','gpt-6-astra','gpt-6-sol'}
 DEFAULT_MODEL='gpt-6.1-sol'
@@ -99,7 +104,7 @@ def agent_limits(value):
     if not isinstance(value,dict) or set(value)!={'versions','wall_seconds'}:raise ValueError('invalid_agent_limits')
     versions,wall=value['versions'],value['wall_seconds']
     if type(versions) is not int or type(wall) is not int:raise ValueError('invalid_agent_limits')
-    if versions>DEFAULT_VERSIONS or wall>DEFAULT_WALL_SECONDS:raise ValueError('agent_limits_exceed_envelope')
+    if versions>MAX_VERSIONS or wall>MAX_WALL_SECONDS:raise ValueError('agent_limits_exceed_envelope')
     if versions<1 or wall<MIN_WALL_SECONDS:raise ValueError('agent_limits_below_minimum')
     if (versions,wall)==(DEFAULT_VERSIONS,DEFAULT_WALL_SECONDS):return None
     return dict(versions=versions,wall_seconds=wall)

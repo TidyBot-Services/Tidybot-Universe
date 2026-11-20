@@ -8,7 +8,7 @@ import time
 import traceback
 from .dev_agent_broker import Broker, FakeEvaluator
 from .dev_agent_ledger import AgentLedger, LedgerBudget
-from .dev_agent_quota import QuotaMonitor, probe_weekly_quota, quota_stop_reason
+from .dev_agent_quota import QuotaMonitor, RUN_CAP_POINTS, probe_weekly_quota, quota_stop_reason
 from .dev_agent_replay import freeze_origin
 from .dev_agent_session import CodexAgentSession
 from .dev_agent_workspace import Workspace, atomic_write, encode
@@ -57,7 +57,7 @@ def bootstrap(workspace, ledger, policy):
         # Reduced budget: the hashed prompt is untouched, only the numbers shown to Dev change at run time.
         was=('10 formal versions, 40 moving executions, 300 read-only probes','21600 active wall seconds')
         if any(text not in prompt for text in was):raise ValueError('prompt_budget_text_missing')
-        prompt=prompt.replace(was[0],f"{ledger.limits['formal_versions']} formal versions, 40 moving executions, 300 read-only probes").replace(was[1],f'{ledger.wall_seconds} active wall seconds')
+        prompt=prompt.replace(was[0],f"{ledger.limits['formal_versions']} formal versions, {ledger.limits['moving_executions']} moving executions, {ledger.limits['read_only_probes']} read-only probes").replace(was[1],f'{ledger.wall_seconds} active wall seconds')
     if getattr(ledger,'wall_unlimited',False):
         sentence='The run has %d active wall seconds.'%ledger.wall_seconds
         if sentence not in prompt:raise ValueError('prompt_budget_text_missing')
@@ -527,7 +527,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         if identity_path.exists() and json.loads(identity_path.read_bytes())!=identity:raise IsolationUnavailable('runtime_identity_changed')
         atomic_write(workspace.private,'codex-identity.json',encode(identity))
         ledger.settle(setup_id,dict(status='prepared'));setup_id=None
-        quota=QuotaMonitor(workspace.private,ledger,stop_percent=manifest['quota_stop_percent'],probe=probe_weekly_quota)
+        quota=QuotaMonitor(workspace.private,ledger,stop_percent=manifest['quota_stop_percent'],probe=probe_weekly_quota,run_cap_points=RUN_CAP_POINTS*max(1,ledger.limits['formal_versions']/10))
         providers=providers_for_run(manifest,allow_private_hosts=allow_private_hosts,public_gateway_mode=public_gateway_mode)
         if all(providers[r] is not None for r in ('dev','eval','advisor')):quota=None
         provider_options={'provider':providers['dev']} if 'agent_provider' in manifest else {}
@@ -579,7 +579,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
             cross_seed=Confirm(manifest['cross_seed'],workspace.private/'cross-seed',
                 make_run_one(sim_python=SIM_PYTHON,runner_factory=runner_factory,sim_token=sim_token,cancelled=lambda:control()=='cancel'),ledger=ledger)
         result=drive(workspace,session,ledger,executor=Executor(config,sim_python=SIM_PYTHON,runner_factory=runner_factory,**execution_options),
-            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,run_seconds=None if sim_lock is not None else 21600),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,policy=cell['policy_id'],
+            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,run_seconds=None if sim_lock is not None else ledger.wall_seconds),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,policy=cell['policy_id'],
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,

@@ -30,6 +30,8 @@ class AgentLedger:
             from .dev_agent_config import agent_limits
             if validation or agent_limits(budget) is None:raise ValueError('invalid_agent_limits')
             self.limits.update(formal_versions=budget['versions'], eval_runs=budget['versions'])
+            if budget['versions']>10:             # a raised ceiling (test instances): executions and probes keep the official per-version ratio
+                self.limits.update(moving_executions=LIMITS['moving_executions']*budget['versions']//10, read_only_probes=LIMITS['read_only_probes']*budget['versions']//10)
             wall_seconds=budget['wall_seconds']
         if validation:
             from .memory_agent_validation import ARM_BUDGET

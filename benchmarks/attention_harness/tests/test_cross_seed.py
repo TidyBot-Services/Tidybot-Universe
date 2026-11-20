@@ -319,3 +319,16 @@ def test_trim_links_of_an_extra_scene_carry_its_own_id(tmp_path, monkeypatch):
     monkeypatch.setattr(replay_trim, 'load_verified', lambda folder: value)
     trim = p.trim_for(cell, 'x0003-2')
     assert trim['videos']['overview']['uri'] == f"agent-view/replays/x0003-2/{'a' * 64}/trim/overview.mp4"
+
+
+def test_raised_ceiling_is_test_only_and_scales_executions_and_probes(tmp_path, monkeypatch):
+    import pytest
+    from benchmarks.attention_harness import dev_agent_config as config
+    from benchmarks.attention_harness.dev_agent_ledger import AgentLedger
+    budget = dict(versions=20, wall_seconds=43200)
+    with pytest.raises(ValueError, match='agent_limits_exceed_envelope'):        # production envelope: 10 versions, 21600 s
+        config.agent_limits(budget)
+    monkeypatch.setattr(config, 'MAX_VERSIONS', 20)
+    monkeypatch.setattr(config, 'MAX_WALL_SECONDS', 43200)
+    ledger = AgentLedger(tmp_path / 'r.db', 'c', help_limit=1, budget=budget)
+    assert (ledger.limits['formal_versions'], ledger.limits['eval_runs'], ledger.limits['moving_executions'], ledger.limits['read_only_probes'], ledger.wall_seconds) == (20, 20, 80, 600, 43200)
