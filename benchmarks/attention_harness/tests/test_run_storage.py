@@ -666,3 +666,41 @@ def test_memory_import_pins_compressed_probe_planner_bytes(tmp_path, monkeypatch
     catalog = json.loads(Path(result['uri']).read_bytes())
     assert catalog['files'][str(path.relative_to(f.native.root))] == digest
     assert path.read_bytes() == raw
+
+
+def test_run_end_compaction_waits_for_memory_auto_importer(run, monkeypatch):
+    # 11-21: the importer restores raw files and the Memory service then hashes them;
+    # run-end compaction must not run in between. Marker sits beside the ledger.
+    monkeypatch.setenv('ATTENTIONBENCH_RUN_COMPACT', '1')
+    monkeypatch.delenv('ATTENTIONBENCH_MEMORY_STORES', raising=False)
+    monkeypatch.setattr(storage, '_backend', lambda:('cli',None))
+    monkeypatch.setattr(frames.sys,'argv',['frame_cleanup',str(run.root),'0'])
+    importer = subprocess.Popen(['sleep', '60'])
+    try:
+        marker = run.root.parents[1]/'memory-auto-import.running.json'
+        write(marker, frames._process_identity(importer.pid))
+        monkeypatch.setenv('ATTENTIONBENCH_COMPACT_IMPORT_WAIT_S', '0.3')
+        frames._main()
+        assert not (run.root/'run-compact.json').exists()
+        assert json.loads((run.root/'run-compact-pending.json').read_bytes())['status']=='in_progress'
+        assert run.public.read_bytes()==run.state
+        monkeypatch.setenv('ATTENTIONBENCH_COMPACT_IMPORT_WAIT_S', '30')
+        waited = []
+        def sleep(s):
+            waited.append(s); importer.kill(); importer.wait()
+        monkeypatch.setattr(frames.time, 'sleep', sleep)
+        frames._main()
+        assert waited
+    finally:
+        importer.kill(); importer.wait()
+    assert json.loads((run.root/'run-compact.json').read_bytes())['status']=='complete'
+    assert not (run.root/'run-compact-pending.json').exists()
+    assert storage.read_bytes(run.public)==run.state
+
+
+def test_wait_for_importer_ignores_stale_or_malformed_markers(run):
+    marker = run.root/'memory-auto-import.running.json'
+    write(marker, dict(pid=os.getpid(), start_ticks='0', boot_id='other'))
+    assert frames._wait_for_importer(run.root, poll=0)
+    marker.write_text('not json')
+    assert frames._wait_for_importer(run.root, poll=0)
