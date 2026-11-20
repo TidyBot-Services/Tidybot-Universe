@@ -589,6 +589,7 @@ def scene_replay(cell, xid):
 def scenes_of(cell):
     """Per version, the extra-scene runs for the operator: label, seed, result and the replay link. Seeds are shown to people, never to Dev."""
     out = {}
+    if not cell.get('artifact_dir'):return out          # a planned cell has no folder yet
     folder = Path(cell['artifact_dir'])/'agent/private/cross-seed'
     for path in sorted(folder.glob('v[0-9][0-9][0-9][0-9].json')):
         record = scene_record(cell, path.stem[1:])

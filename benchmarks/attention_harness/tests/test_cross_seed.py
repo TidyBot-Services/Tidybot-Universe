@@ -332,3 +332,8 @@ def test_raised_ceiling_is_test_only_and_scales_executions_and_probes(tmp_path, 
     monkeypatch.setattr(config, 'MAX_WALL_SECONDS', 43200)
     ledger = AgentLedger(tmp_path / 'r.db', 'c', help_limit=1, budget=budget)
     assert (ledger.limits['formal_versions'], ledger.limits['eval_runs'], ledger.limits['moving_executions'], ledger.limits['read_only_probes'], ledger.wall_seconds) == (20, 20, 80, 600, 43200)
+
+
+def test_scenes_of_a_planned_cell_without_a_folder_is_empty():
+    from benchmarks.attention_harness.dev_agent_ui_projection import scenes_of
+    assert scenes_of({'key': 'k'}) == {}
