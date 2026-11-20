@@ -29,3 +29,8 @@ test('the row itself may carry it too', () => {
   const a = model.build({view: {experiment_id: 'x', key: 'k', state: 'running', dev_v2_compat: {versions: [v]}, agent: {tries: [{number: 1, execution_id: 'e000001', submitted: true}], timeline: []}}, exp: {selection: {}}, now: 1e9}).attempts[0];
   assert.equal(a.solved, false); assert.equal(a.headline, 'solved here · 1/3');
 });
+test('test phase: solved with failed extras shows the count and the threshold, stays solved', () => {
+  const a = run({state: 'solved', extra: 2, passed: 0, failed: 2, required: 1});
+  assert.equal(a.solved, true); assert.equal(a.headline, 'solved');
+  assert.match(a.cross, /0 of 2 passed \(test phase: 1 of 3 is enough\)/);
+});

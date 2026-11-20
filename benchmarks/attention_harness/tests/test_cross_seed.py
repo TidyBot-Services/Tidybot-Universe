@@ -18,8 +18,8 @@ def write_pool(tmp_path, seeds, task=TASK):
     return path
 
 
-def block(seeds=(104, 105, 106, 107)):
-    return dict(extra=2, pool_sha256='x', candidates=list(seeds), configs={str(s): dict(seed=s) for s in seeds})
+def block(seeds=(104, 105, 106, 107), required=3):
+    return dict(extra=2, required=required, pool_sha256='x', candidates=list(seeds), configs={str(s): dict(seed=s) for s in seeds})
 
 
 def scripted(outcomes):
@@ -105,7 +105,7 @@ def test_drive_runs_extras_before_ending_and_continues_on_failure(ws, tmp_path):
     def run(config, source, directory):
         out = next(seq)
         return dict(base(config, source, directory), **({} if out == 'pass' else dict(outcome='fail', trace=base.calls and scripted({config['seed']: 'fail'})(config, source, directory)['trace'])))
-    confirm = cs.Confirm(block(), ws.private / 'cross-seed', run, ledger=ledger)
+    confirm = cs.Confirm(block(), ws.private / 'cross-seed', run, ledger=ledger)   # 3/3 rule
     session = fake_session(ws, ["tool('submit')", "Path('work/main.py').write_text(Path('work/main.py').read_text()+'\\n# v2')\ntool('submit')"])
     result = drive(ws, session, ledger, executor=Executor((1, 2)), prober=FakeProber(), cross_seed=confirm)
     row1 = json.loads((ws.private / 'versions/v0001.json').read_text())
@@ -145,3 +145,29 @@ def test_new_agent_v2_run_freezes_candidates_and_default_is_on(tmp_path, offline
     assert 'cross_seed' not in off
     with pytest.raises(ValueError, match='cross_seed must be'):
         exp.create(DevV2Store(tmp_path / 'db3'), tmp_path / 'runs3', dict(selection, cross_seed={'extra': 5}))
+
+
+def test_test_phase_threshold_one_solves_but_still_records_and_tells_dev_nothing(tmp_path):
+    result = cs.Confirm(block(required=1), tmp_path, scripted({104: 'fail', 105: 'fail', 106: 'pass', 107: 'pass'})).confirm('v0001', b'c')
+    assert result['state'] == 'solved' and result['failed'] == 2 and result['passed'] == 0 and result['required'] == 1
+    assert len(result['runs']) == 2                                   # the extras still ran, for information
+    assert cs.public_summary(result)['required'] == 1 and 'failures' not in cs.public_summary(result)
+
+
+def test_threshold_two_needs_one_extra_pass(tmp_path):
+    two = lambda out: cs.Confirm(block(required=2), tmp_path, scripted(out)).confirm('v0001', b'c')
+    assert two({104: 'fail', 105: 'pass', 106: 'x', 107: 'x'})['state'] == 'solved'
+    assert two({104: 'fail', 105: 'fail', 106: 'x', 107: 'x'})['state'] == 'failed'
+
+
+def test_runs_frozen_before_the_threshold_keep_three_of_three(tmp_path):
+    old = block(); del old['required']
+    assert cs.Confirm(old, tmp_path, scripted({104: 'pass', 105: 'fail', 106: 'x', 107: 'x'})).confirm('v0001', b'c')['state'] == 'failed'
+
+
+def test_new_run_freezes_the_threshold(tmp_path):
+    from benchmarks.attention_harness import dev_agent_cross_seed as m
+    pool, _ = m.load_pool(write_pool(tmp_path, list(range(101, 111))))
+    cfgs = {f'{TASK}:101': dict(seed=101, global_random_seed=101)}
+    path = write_pool(tmp_path, list(range(101, 111)))
+    assert m.build_block(cfgs, TASK, 101, 'k', pool_path=path)['required'] == m.REQUIRED == 1

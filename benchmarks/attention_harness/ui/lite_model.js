@@ -75,8 +75,9 @@
     const c = ver && (ver.cross_seed || (ver.agent && ver.agent.cross_seed));
     if (!c) return {here: ver && ver.native_success === true, line: '', headline: ''};
     const here = ver.native_success === true && c.state !== 'failed';
+    const need = c.required && c.required < c.extra + 1 ? ` (test phase: ${c.required} of ${c.extra + 1} is enough)` : '';
     const line = c.state === 'failed' ? `Also tried on ${c.extra} other scenes: ${c.passed} of ${c.extra} passed.`
-      : c.state === 'unverified' ? 'Multi-scene check could not run on the other scenes (not verified).' : `Also tried on ${c.extra} other scenes: ${c.passed} of ${c.extra} passed.`;
+      : c.state === 'unverified' ? 'Multi-scene check could not run on the other scenes (not verified).' : `Also tried on ${c.extra} other scenes: ${c.passed} of ${c.extra} passed${need}.`;
     return {here, line, headline: c.state === 'failed' ? `solved here · ${1 + c.passed}/${1 + c.extra}` : ''};
   }
   const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Trying'};

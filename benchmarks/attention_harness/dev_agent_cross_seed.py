@@ -10,6 +10,9 @@ import time
 
 EXTRA = 2
 REDRAWS = 2
+# Passes needed out of 1 + EXTRA scenes (the run's own scene counts). 11-20 test phase (user): 1, the extras are information only.
+# Frozen into each run's cross_seed block at creation; the final rule is 3.
+REQUIRED = 1
 POOL_SEEDS = range(101, 126)          # development seeds only; held-out 1001+ never enter a pool
 POOL_FILE = Path(__file__).resolve().parents[2] / 'openarm365_dev_v2/scene_contracts/cross-seed-pool-20261120.json'
 POOL_SCHEMA = 'attentionbench.cross-seed-pool.v1'
@@ -100,15 +103,23 @@ class Confirm:
             if self.ledger:
                 self.ledger.side_end()
         failed = sum(r['outcome'] == 'fail' for r in results)
-        state = ('failed' if failed else 'solved' if len(results) == EXTRA else 'unverified')
-        return dict(state=state, version_id=vid, runs=results, env_errors=errors, redraws=redraws, extra=EXTRA,
-                    passed=sum(r['outcome'] == 'pass' for r in results), failed=failed,
+        passed = sum(r['outcome'] == 'pass' for r in results)
+        required = self.block.get('required', EXTRA + 1)           # runs frozen before the threshold existed keep the 3/3 rule
+        if 1 + passed >= required:
+            # Enough passes. With a full-pass rule an extra that could not run leaves it unverified; below it the extras are information.
+            state = 'unverified' if (required > EXTRA and not failed and len(results) < EXTRA) else 'solved'
+        elif failed:
+            state = 'failed'
+        else:
+            state = 'unverified'
+        return dict(state=state, version_id=vid, runs=results, env_errors=errors, redraws=redraws, extra=EXTRA, required=required,
+                    passed=passed, failed=failed,
                     seconds=self.clock() - started, pool_sha256=self.block.get('pool_sha256'))
 
 
 def public_summary(result):
     """What goes to versions/<vid>/cross_seed.json (Dev-visible): counts only, and the failure texts."""
-    base = dict(state=result['state'], extra=result['extra'], failed=result['failed'], passed=result['passed'])
+    base = dict(state=result['state'], extra=result['extra'], failed=result['failed'], passed=result['passed'], required=result.get('required', result['extra'] + 1))
     if result['state'] == 'failed':
         base['failures'] = [r['reason'] for r in result['runs'] if r['outcome'] == 'fail']
     return base
@@ -178,4 +189,4 @@ def build_block(configs, task, dev_seed, request_key, *, pool_path=None):
                 return None
             c['scene_contract'] = ref
         out[str(seed)] = c
-    return dict(extra=EXTRA, redraws=REDRAWS, pool_sha256=digest, candidates=candidates, configs=out)
+    return dict(extra=EXTRA, redraws=REDRAWS, required=REQUIRED, pool_sha256=digest, candidates=candidates, configs=out)
