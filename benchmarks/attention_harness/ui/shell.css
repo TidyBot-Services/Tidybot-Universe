@@ -1233,10 +1233,19 @@ html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pa
 .c2-card.c2-attempt .c2-head{flex-wrap:wrap;row-gap:4px}
 .c2-card.c2-attempt .c2-head .c2-meta{flex:1 0 100%;white-space:normal;overflow:visible}
 .op-try-pop .op-try-row .op-try-help{margin-left:4px;padding:1px 6px;border-radius:8px;background:var(--sh-badbg);color:var(--sh-acc);font:600 10.5px "DM Sans",system-ui,sans-serif;font-style:normal;white-space:nowrap}
-/* 11-21 (user: too many colours in the step list): colour only what matters. Steps and stages are a quiet grey;
-   red marks where the robot stopped; the playing step keeps the theme highlight (rules above with more weight). */
-html body #attentionbench-clear .ab-history-events .op-rail-dot[data-kind]{background:color-mix(in srgb,var(--sh-mut) 62%,var(--sh-card))}
+/* 11-21 (user: too many colours, then all-grey too plain): calm, low-saturation hues by kind — none of them the
+   red/green that mean fail/pass elsewhere. Red only where the robot stopped; the playing step keeps the theme highlight. */
+#attentionbench-clear{--st-move:#6f86a3;--st-grip:#b8955a;--st-find:#8f86c4;--st-act:#a3a39b;--st-move-bg:#e9eef4;--st-grip-bg:#f5eee2;--st-find-bg:#eeecf7;--st-act-bg:#efefea}
+#attentionbench-clear[data-theme="dark"]{--st-move:#8ea3bd;--st-grip:#c9a76c;--st-find:#a49bd6;--st-act:#8b8b84;--st-move-bg:#25303c;--st-grip-bg:#3a3122;--st-find-bg:#2d2a40;--st-act-bg:#2c2c29}
+html body #attentionbench-clear .ab-history-events .op-rail-dot[data-kind]{background:var(--st-act)}
+html body #attentionbench-clear .ab-history-events .op-rail-dot[data-kind="move"]{background:var(--st-move)}
+html body #attentionbench-clear .ab-history-events .op-rail-dot[data-kind="grip"]{background:var(--st-grip)}
+html body #attentionbench-clear .ab-history-events .op-rail-dot[data-kind="find"]{background:var(--st-find)}
 html body #attentionbench-clear .ab-history-events .op-rail-dot[data-s="fail"]{background:#c2372f}
 html body #attentionbench-clear .ab-history-events .op-rail-dot[data-s="run"]{background:var(--sh-fill)}
-html body #attentionbench-clear .ab-history-events .op-stage-h[data-kind]>span{background:var(--sh-chip);color:var(--sh-mut)}
+html body #attentionbench-clear .ab-history-events .op-stage-h[data-kind]>span{background:var(--st-act-bg);color:color-mix(in srgb,var(--st-act) 55%,var(--sh-ink))}
+html body #attentionbench-clear .ab-history-events .op-stage-h[data-kind="find"]>span{background:var(--st-find-bg);color:color-mix(in srgb,var(--st-find) 55%,var(--sh-ink))}
+html body #attentionbench-clear .ab-history-events .op-stage-h[data-kind="reach"]>span{background:var(--st-move-bg);color:color-mix(in srgb,var(--st-move) 55%,var(--sh-ink))}
+html body #attentionbench-clear .ab-history-events .op-stage-h[data-kind="lift"]>span{background:var(--st-move-bg);color:color-mix(in srgb,var(--st-move) 55%,var(--sh-ink))}
+html body #attentionbench-clear .ab-history-events .op-stage-h[data-kind="grip"]>span{background:var(--st-grip-bg);color:color-mix(in srgb,var(--st-grip) 55%,var(--sh-ink))}
 html body #attentionbench-clear .ab-history-events .op-stage-h[data-stopped="true"]>span{background:var(--sh-badbg);color:var(--sh-badink)}
