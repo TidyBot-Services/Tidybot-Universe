@@ -1216,3 +1216,17 @@ html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pa
 html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pane])::-webkit-scrollbar{width:8px}
 html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pane])::-webkit-scrollbar-track{background:transparent}
 html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pane])::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--sh-mut) 40%,transparent);border-radius:8px;border:2px solid transparent;background-clip:content-box}
+/* 11-21 (user): tell an attempt from the tries at a glance. An attempt = a solid card with a thick outcome bar on the
+   left (red not solved · green solved · amber solved here only) and a bigger "ATTEMPT n"; a group of tries = a light
+   log entry (no fill, thin dashed edge, smaller grey text). */
+.c2-card.c2-attempt{position:relative;padding-left:18px;border-color:color-mix(in srgb,var(--sh-line) 70%,var(--sh-mut));box-shadow:0 1px 2px #0000000d,0 6px 16px -12px #0003;overflow:hidden}
+.c2-card.c2-attempt::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--sh-badink)}
+.c2-card.c2-attempt[data-outcome="good"]::before{background:var(--sh-okink)}
+.c2-card.c2-attempt[data-outcome="mid"]::before{background:var(--sh-warnink)}
+.c2-card.c2-attempt .c2-att-label{font:800 12px/1 "DM Sans",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--sh-ink)}
+.c2-card.slim.c2-trylog{background:transparent;border:1px dashed color-mix(in srgb,var(--sh-line) 60%,var(--sh-mut));box-shadow:none;padding:7px 12px;font-size:12.5px;color:var(--sh-mut)}
+.c2-card.slim.c2-trylog .c2-meta{color:var(--sh-mut)}
+.c2-card.slim.c2-trylog .c2-why{color:color-mix(in srgb,var(--sh-ink) 72%,var(--sh-mut))}
+.c2-msg:has(>.c2-card.c2-trylog) .c2-av{transform:scale(.78);opacity:.55}
+.c2-card.c2-attempt .c2-head{flex-wrap:wrap;row-gap:4px}
+.c2-card.c2-attempt .c2-head .c2-meta{flex:1 0 100%;white-space:normal;overflow:visible}

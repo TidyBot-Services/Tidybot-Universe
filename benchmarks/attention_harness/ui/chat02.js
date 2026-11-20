@@ -35,7 +35,7 @@
       const nums = r.items.map(t => `<button type="button" class="c2-try ${t.ok ? 'ok' : 'no'}" data-c2-try="${t.number}" title="Try ${t.number}${recordings.has(t.number) ? ' · click to watch' : ''}">${t.number}</button>`).join('');
       return `<li class="c2-row ${r.ok ? 'ok' : 'no'}" ${r.items.map(t => `data-feed-try-${t.number}`).join(' ')}>${MARK[r.ok ? 'ok' : 'no']}<span class="c2-why">${esc(r.ok ? 'Ran through (not a task check)' : r.why)}${r.items.length > 1 ? ` <small>×${r.items.length}</small>` : ''}</span><span class="c2-nums">${nums}</span></li>`;
     }).join('');
-    return `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim"><div class="c2-meta">${esc(label)} · <b>${tries.length} ${tries.length === 1 ? 'try' : 'tries'}</b>${stopped ? ` · ${stopped} stopped` : ''}</div><ul class="c2-rows">${body}</ul></div></div>`;
+    return `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim c2-trylog"><div class="c2-meta">${esc(label)} · <b>${tries.length} ${tries.length === 1 ? 'try' : 'tries'}</b>${stopped ? ` · ${stopped} stopped` : ''}</div><ul class="c2-rows">${body}</ul></div></div>`;
   }
 
   function exchange(m, h, n) {
@@ -54,7 +54,7 @@
   function attempt(m, a, ids, scenes, ownSeed) {
     const dur = a.end && a.start ? span(a.end - a.start) : '';
     const tag = a.partial ? `<span class="c2-tag mid">${esc(a.headline)}</span>` : a.solved ? '<span class="c2-tag good">solved</span>' : `<span class="c2-tag bad">${esc(a.headline || 'not solved')}</span>`;
-    return `<div class="c2-msg" data-feed-attempt="${a.n}"><div class="c2-av">R</div><div class="c2-card"><div class="c2-head"><div class="c2-meta"><b>Attempt ${a.n}</b> · ${clock(a.start)}–${clock(a.end)}${dur ? ' · ' + dur : ''}</div>${tag}${watch('data-c2-attempt', a.notRun ? null : ids.get(a.n))}</div>
+    return `<div class="c2-msg" data-feed-attempt="${a.n}"><div class="c2-av">R</div><div class="c2-card c2-attempt" data-outcome="${a.partial ? 'mid' : a.solved ? 'good' : 'bad'}"><div class="c2-head"><div class="c2-meta"><b class="c2-att-label">Attempt ${a.n}</b> · ${clock(a.start)}–${clock(a.end)}${dur ? ' · ' + dur : ''}</div>${tag}${watch('data-c2-attempt', a.notRun ? null : ids.get(a.n))}</div>
       ${a.sentence ? `<p>${esc(a.sentence)}</p>` : ''}${a.cross ? `<p class="c2-cross">${esc(a.cross)}</p>` : ''}${scenes.length ? `<p class="c2-scenes">${[[`seed ${ownSeed}`, true, scenes[0].of]].concat(scenes.map(x => [`seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok ? 'ok' : 'fail'}">${esc(text)} ${ok ? '✓' : '✕'}</button>`).join('')}</p>` : ''}${a.next && !a.solved ? `<p class="c2-next"><b>Checker suggests</b> ${esc(a.next)}</p>` : ''}</div></div>`;
   }
 

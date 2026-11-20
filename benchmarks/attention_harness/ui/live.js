@@ -6322,7 +6322,10 @@
     const r=sidebar.getBoundingClientRect(),t=strip.getBoundingClientRect();
     root.style.setProperty('--lc-left',`${r.left}px`);root.style.setProperty('--lc-top',`${t.bottom+6}px`);root.style.setProperty('--lc-w',`${r.width}px`);
   }
-  if(typeof ResizeObserver==='function')new ResizeObserver(()=>placeLeft()).observe(sidebar);
+  if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(()=>placeLeft());ro.observe(sidebar);ro.observe(root);
+    new MutationObserver(()=>{const st=sidebar.querySelector(':scope>.lc-strip');if(st&&!st.dataset.placed){st.dataset.placed='1';ro.observe(st);}}).observe(sidebar,{childList:true});}
+  // the strip moves when the page scrolls or a banner above it appears; the conversation is fixed, so follow it
+  globalThis.addEventListener?.('scroll',()=>placeLeft(),{passive:true});
   sidebarToggle.addEventListener('click',e=>{if(!root.classList.contains('c2-left'))return;e.stopImmediatePropagation();e.preventDefault();
     if(leftTab==='runs')leftTab=leftBack;else{leftBack=leftTab;leftTab='runs';}applyLeft();},true);
   sidebar.addEventListener('click',e=>{if(root.classList.contains('c2-left')&&leftTab==='runs'&&e.target.closest?.('[data-dev-session],[data-view-run]')){leftTab='chat';requestAnimationFrame(applyLeft);}},true);
