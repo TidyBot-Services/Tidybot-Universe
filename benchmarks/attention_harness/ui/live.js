@@ -7385,7 +7385,7 @@
     let rows=[];try{rows=JSON.parse(group.dataset.helpGroup);}catch(_){return;}
     const picked=stored(`attention.efficiency.help:${currentSnapshot?.run?.run_id}`);
     const pop=document.createElement('div');pop.className='op-try-pop op-help-pop';pop.dataset.for=group.dataset.helpGroup;pop.setAttribute('role','listbox');pop.setAttribute('aria-label','Help requests');
-    pop.innerHTML='<div class="op-try-pop-head">Help requests</div>'+rows.map(r=>`<button type="button" role="option" class="op-try-row op-help-row" data-help-id="${esc(r.id)}" data-help-number="${esc(r.number)}" aria-selected="${r.id===picked}"><span class="op-try-ico" aria-hidden="true">?</span><b>Help #${esc(r.number)}</b><span>${r.after!=null?`after Try ${esc(r.after)} · `:''}${esc(r.cost)} · ${esc(r.who)}</span></button>`).join('');
+    pop.innerHTML='<div class="op-try-pop-head">Help requests</div>'+rows.map(r=>`<button type="button" role="option" class="op-help-row" data-who="${r.who==='Person replied'?'person':'auto'}" data-help-id="${esc(r.id)}" data-help-number="${esc(r.number)}" aria-selected="${r.id===picked}"><i aria-hidden="true"></i><b>Help #${esc(r.number)}</b><em>${esc(r.cost)}</em><small>${r.after!=null?`after Try ${esc(r.after)} · `:''}${esc(r.who)}</small></button>`).join('');
     view.append(pop);
     const cr=group.querySelector('rect')?.getBoundingClientRect()||group.getBoundingClientRect(),room=innerHeight-cr.bottom-14;
     pop.style.left=`${Math.max(8,Math.min(cr.left+cr.width/2-150,innerWidth-308))}px`;pop.style.top=`${cr.bottom+6}px`;pop.style.maxHeight=`${Math.max(160,Math.min(320,room))}px`;
