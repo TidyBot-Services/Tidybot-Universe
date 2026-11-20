@@ -720,6 +720,19 @@ html body #attentionbench-clear .ab-sidebar nav button.ab-tr-main{flex:1;min-wid
 .ab-tr-out[data-o="idle"]{color:var(--sh-mut);font-weight:500}
 html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run .ab-record-more{flex:none;margin:0;opacity:0;transition:opacity var(--sh-t1)}
 html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run:hover .ab-record-more,html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run .ab-record-more[open]{opacity:1}
+/* 11-21: run-row ⋯ menu = small dropdown anchored under the ⋯ button; the ⋯ stays in place so a second click closes it */
+html body #attentionbench-clear .ab-sidebar nav article:is(.ab-tr-run,.ab-fcard) .ab-record-more[open]{width:auto;flex-basis:auto;padding:0}
+html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run .ab-record-more[open]{position:static}
+html body #attentionbench-clear .ab-sidebar nav article:is(.ab-tr-run,.ab-fcard) .ab-record-more>summary,html body #attentionbench-clear .ab-sidebar nav article:is(.ab-tr-run,.ab-fcard) .ab-record-more[open]>summary{position:static;top:auto;right:auto}
+html body #attentionbench-clear .ab-sidebar nav article:is(.ab-tr-run,.ab-fcard) .ab-record-more[open]>summary{opacity:1;background:var(--sh-chip)!important;color:var(--sh-ink)!important}
+html body #attentionbench-clear .ab-sidebar nav article:is(.ab-tr-run,.ab-fcard):has(.ab-record-more[open]){z-index:30}
+html body #attentionbench-clear .ab-sidebar nav article:is(.ab-tr-run,.ab-fcard) .ab-record-menu{position:absolute;top:calc(100% + 4px);right:0;left:auto;z-index:30;display:grid;gap:2px;width:max-content;min-width:180px;max-width:240px;margin:0;padding:5px;border:1px solid var(--sh-line);border-radius:10px;background:var(--sh-card);box-shadow:var(--sh-shadow),0 12px 28px -14px #0006;animation:ab-menu-in .12s var(--sh-ease,ease-out)}
+html body #attentionbench-clear .ab-sidebar nav article:is(.ab-tr-run,.ab-fcard) .ab-record-menu button{display:flex;align-items:center;gap:8px;width:100%;height:auto!important;min-height:0!important;margin:0!important;padding:7px 9px!important;border:0!important;border-radius:6px;background:transparent!important;box-shadow:none!important;color:var(--sh-ink)!important;font:500 13px "DM Sans",system-ui,sans-serif!important;text-align:left;cursor:pointer}
+html body #attentionbench-clear .ab-sidebar nav article:is(.ab-tr-run,.ab-fcard) .ab-record-menu button::before{content:"☆";width:14px;color:var(--sh-mut);font-size:13px;line-height:1;text-align:center}
+html body #attentionbench-clear .ab-sidebar nav article:is(.ab-tr-run,.ab-fcard) .ab-record-menu button[aria-pressed="true"]::before{content:"★";color:var(--sh-acc)}
+html body #attentionbench-clear .ab-sidebar nav article:is(.ab-tr-run,.ab-fcard) .ab-record-menu button:hover{background:var(--sh-chip)!important}
+html body #attentionbench-clear .ab-sidebar nav article:is(.ab-tr-run,.ab-fcard) .ab-record-menu small{display:block;margin:3px 0 0;padding:7px 9px 4px;border-top:1px solid var(--sh-line);color:var(--sh-mut);font:400 11.5px/1.45 "DM Sans",system-ui,sans-serif;white-space:normal}
+@keyframes ab-menu-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 html body #attentionbench-clear .ab-sidebar nav button.ab-tr-more{display:block;height:auto!important;margin:2px 0 0!important;padding:4px 6px!important;border:0!important;background:transparent!important;box-shadow:none!important;color:var(--sh-mut)!important;font:500 12px "DM Sans",system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important;cursor:pointer}
 html body #attentionbench-clear .ab-sidebar nav button.ab-tr-more:hover{color:var(--sh-ink)!important}
 html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run::before,html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run::after{display:none!important;content:none!important}

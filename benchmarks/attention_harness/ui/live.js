@@ -794,7 +794,9 @@
     sidebar.querySelector('#ab-live-run')?.addEventListener('change',e=>navigateRecord(e.target.value));
     sidebar.querySelectorAll('[data-copy-record-id]').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(b.dataset.copyRecordId);sidebarMessage='Full ID copied';}catch(_){sidebarMessage='Copy unavailable; select the full ID in the menu.';}renderSidebar();}));
     sidebar.querySelectorAll('[data-view-run]').forEach(b=>{b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('click',()=>navigateRun(b.dataset.viewRun));});
-    sidebar.querySelectorAll('[data-pin-run]').forEach(b=>b.addEventListener('click',()=>{pins.has(b.dataset.pinRun)?pins.delete(b.dataset.pinRun):pins.add(b.dataset.pinRun);preference('attention.pinned-runs',JSON.stringify([...pins]));renderSidebar();}));
+    sidebar.querySelectorAll('details[data-record-more]').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)sidebar.querySelectorAll('details[data-record-more][open]').forEach(o=>{if(o!==d)o.open=false;});}));
+    if(!sidebar.dataset.recordMoreBound){sidebar.dataset.recordMoreBound='1';const closeMenus=t=>sidebar.querySelectorAll('details[data-record-more][open]').forEach(d=>{if(!t||!d.contains(t))d.open=false;});globalThis.document?.addEventListener('pointerdown',e=>closeMenus(e.target),true);globalThis.document?.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenus(null);});}
+    sidebar.querySelectorAll('[data-pin-run]').forEach(b=>b.addEventListener('click',()=>{const d=b.closest('details');if(d)d.open=false;pins.has(b.dataset.pinRun)?pins.delete(b.dataset.pinRun):pins.add(b.dataset.pinRun);preference('attention.pinned-runs',JSON.stringify([...pins]));renderSidebar();}));
     sidebar.querySelectorAll('[data-run-rename]').forEach(f=>f.addEventListener('submit',async e=>{e.preventDefault();await sidebarWrite(`/api/runs/${encodeURIComponent(f.dataset.runRename)}/display-name`,{display_name:f.elements.namedItem('display_name').value});}));
     sidebar.querySelectorAll('[data-attention-policy]').forEach(b=>b.addEventListener('click',async()=>{
       if(currentSnapshot?.dev_v2){
