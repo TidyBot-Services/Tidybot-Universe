@@ -5818,7 +5818,7 @@
     const credits=snapshot.resources?.help_count||snapshot.resources?.assistance||null;
     const judged=rows.filter(r=>r.effect==='fixed'||r.effect==='still_failed');
     const maximum=snapshot.agent?.limits?.formal_versions??snapshot.dev_session?.budget?.executions??snapshot.task_plan?.max_attempts??attempts.length;
-    return {rows,attempts,solved,attemptsRun:attempts.length,maximum,humanSeconds,humanRows,assistedRows:rows.filter(r=>r.responder==='human_assisted'&&r.state==='answered').length,requests:rows.length,
+    return {rows,attempts,solved,passedIds:new Set(attempts.filter(succeeded).map(a=>a.attempt_id)),attemptsRun:attempts.length,maximum,humanSeconds,humanRows,assistedRows:rows.filter(r=>r.responder==='human_assisted'&&r.state==='answered').length,requests:rows.length,
       credits:credits&&credits.used!=null?credits:{used:rows.length,limit:null},hits:rows.filter(r=>r.effect==='fixed').length,judged:judged.length,
       anyHuman:rows.some(r=>r.responder==='human'),terminal:isTerminal(snapshot)||(dev&&['stopped','budget_exhausted','failed','needs_review','completed','cancelled'].includes(dev.state))};
   }
@@ -5835,8 +5835,10 @@
     const count=ended?reached:Math.max(reached,ledger.maximum?Math.min(ledger.maximum,upcoming):upcoming);
     const attempts=Array.from({length:count},(_,index)=>{
       const attempt=ledger.attempts.find(a=>a.index===index);
-      const solved=attempt&&(ledger.solved?.attempt_id===attempt.attempt_id);
-      return {index,id:attempt?.attempt_id||null,state:!attempt?'future':solved?'solved':attempt.status==='running'?'running':'failed'};
+      const first=!!attempt&&ledger.solved?.attempt_id===attempt.attempt_id;
+      // 11-22 (user): every attempt that passed its own scene counts, not only the run's first success.
+      const solved=first||(!!attempt&&!!ledger.passedIds?.has(attempt.attempt_id));
+      return {index,id:attempt?.attempt_id||null,first,state:!attempt?'future':solved?'solved':attempt.status==='running'?'running':'failed'};
     });
     const grouped=new Map();
     let requests=ledger.rows.map((row,index)=>{
@@ -5934,53 +5936,97 @@
     const activity=snapshot.agent?agentActivityMarks(snapshot,model):'';
     // 11-20 (user: "help needs to point to the timeline, not across timeline points"): an Agent help is asked after one
     // try, so it is drawn as a pointer to that try's dot instead of an arc over the whole gap.
-    const helpTry=r=>{
+    // 11-22 (user: "help 不是应该是一个箭头指向下面的 try 吗"): every Agent help is a pointer, never an arc. It points at the
+    // try dot (or the "N tries" chip that hides it); a help asked right after an attempt's own execution points at that
+    // Attempt circle, stopping at its top edge; with no matching try, at the attempt it came after (or Start).
+    const helpTarget=r=>{
+      if(!snapshot.agent)return null;
       const n=helpTryNumber(snapshot,r);
-      return n!=null&&model.tryX?.has(n)?model.tryX.get(n):null;
+      if(n!=null&&model.tryX?.has(n))return {x:model.tryX.get(n),tipY:baseline-11};
+      const t=n!=null?(snapshot.agent?.tries||[]).find(q=>q.number===n):null;
+      const index=t?.submitted&&Number.isFinite(Number(t.attempt))?Number(t.attempt)-1:r.after;
+      if(index>=0&&index<model.attempts.length)return {x:x(index),tipY:baseline-R-1};
+      return {x:model.startX??model.left-160,tipY:baseline-7};
     };
+    const helpTry=r=>helpTarget(r)?.x??null;
     const maxHumanSeconds=Math.max(1,...model.requests.filter(r=>r.responder==='human'||snapshot.agent&&(r.help.delivered||r.help.charged===true)).map(r=>r.seconds));
     // 11-21 (user: stems ran through the labels below them): helps that point at the same spot stack their labels;
     // only the lowest label draws the stem and arrow, so no line crosses another label.
     const lowestAt=new Map();model.requests.forEach(r=>{const px=snapshot.agent?helpTry(r):null;if(px!=null)lowestAt.set(px,Math.max(lowestAt.get(px)??-Infinity,r.top));});
+    const groupLabel=(group,sel)=>{
+      const paid=group.filter(q=>q.help.delivered||q.help.charged===true),secs=paid.reduce((t,q)=>t+(Number(q.seconds)||0),0);
+      const nums=group.map(q=>q.number);
+      const label=sel?`Help #${sel.number}`:`Help #${Math.min(...nums)}–#${Math.max(...nums)}`;
+      const selPaid=sel&&(sel.help.delivered||sel.help.charged===true);const shown=`${label}${sel?(selPaid?` · ${Number(sel.seconds).toFixed(1)} s`:''):paid.length?` · ${secs.toFixed(1)} s`:''} ▾`;
+      return {shown,pill:Math.max(80,shown.length*6.6+22),paid,secs};
+    };
+    const singleLabel=r=>{
+      const tag=`${r.kind==='demo'?'Example #':'Help #'}${r.number}`;
+      const cost=snapshot.agent?((r.help.delivered||r.help.charged===true)?`${r.seconds.toFixed(1)} s`:'not delivered'):r.responder==='human'?attentionTime(r.seconds).replace(/s$/,' s'):'1 credit';
+      // 11-18 (user): Agent runs show the human time inside the Help label ("Help #1 · 420.1 s"), no bar below.
+      // 11-21 (user): a help that points at a "N tries" chip names its try, since the chip hides the circles
+      const onChip=snapshot.agent&&model.chipTries?.has(helpTryNumber(snapshot,r))?` · after Try ${helpTryNumber(snapshot,r)}`:'';
+      const shown=snapshot.agent&&(r.help.delivered||r.help.charged===true)?`${tag}${onChip} · ${cost}`:`${tag}${onChip}`;
+      return {tag,cost,shown,pill:Math.max(66,shown.length*6.6+18)};
+    };
+    // 11-22: a label sits over what it points at; labels on the same row that would overlap move apart (half each),
+    // and the stem leans from inside the label down to its target.
+    const labelX=new Map();
+    if(snapshot.agent){
+      const rowsAt=new Map();
+      model.requests.forEach(r=>{
+        const group=helpGroups.get(r.id);if(group&&group[0]!==r)return;
+        const pxs=(group||[r]).map(helpTry).filter(v=>v!=null);if(!pxs.length)return;
+        const w=group?groupLabel(group,group.find(q=>selected?.id===q.id)).pill:singleLabel(r).pill;
+        rowsAt.set(r.top,[...(rowsAt.get(r.top)||[]),{id:r.id,w,x:(Math.min(...pxs)+Math.max(...pxs))/2}]);
+      });
+      rowsAt.forEach(list=>{
+        list.sort((a,b)=>a.x-b.x);
+        for(let pass=0;pass<12;pass++){let moved=false;for(let k=1;k<list.length;k++){const a=list[k-1],b=list[k],gap=a.x+a.w/2+8+b.w/2-b.x;if(gap>0.5){a.x-=gap/2;b.x+=gap/2;moved=true;}}if(!moved)break;}
+        list.forEach(i=>labelX.set(i.id,i.x));
+      });
+    }
     const marks=model.requests.map(r=>{
       const group=helpGroups.get(r.id);
       if(group){
         if(group[0]!==r)return '';
-        const tipY=baseline-11,apex=r.top;
-        const pxs=[...new Set(group.map(q=>helpTry(q)).filter(v=>v!=null))];
-        const cxMid=pxs.length?(Math.min(...pxs)+Math.max(...pxs))/2:r.x;
-        const paid=group.filter(q=>q.help.delivered||q.help.charged===true),secs=paid.reduce((t,q)=>t+(Number(q.seconds)||0),0);
+        const apex=r.top,tips=new Map(group.map(q=>helpTarget(q)).filter(Boolean).map(t=>[t.x,t.tipY]));
+        const pxs=[...tips.keys()];
+        const cxMid=labelX.get(r.id)??(pxs.length?(Math.min(...pxs)+Math.max(...pxs))/2:r.x);
         const sel=group.find(q=>selected?.id===q.id);
-        const nums=group.map(q=>q.number);
-        const label=sel?`Help #${sel.number}`:`Help #${Math.min(...nums)}–#${Math.max(...nums)}`;
-        const selPaid=sel&&(sel.help.delivered||sel.help.charged===true);const shown=`${label}${sel?(selPaid?` · ${Number(sel.seconds).toFixed(1)} s`:''):paid.length?` · ${secs.toFixed(1)} s`:''} ▾`,pill=Math.max(80,shown.length*6.6+22);
+        const {shown,pill}=groupLabel(group,sel);
         const person=group.some(q=>q.responder==='human');
         const rows=group.map(q=>{const n=helpTryNumber(snapshot,q);return {id:String(q.id),number:q.number,after:n,cost:(q.help.delivered||q.help.charged===true)?`${Number(q.seconds).toFixed(1)} s`:'not delivered',who:q.state==='rejected'?'Refused':q.responder==='human'?'Person replied':q.responder==='human_assisted'?'Assisted reply':'Automatic advisor'};});
         const tip=`${group.length} help requests · click to list them`;
-        const stems=pxs.map(px=>`<path class="op-attn-arc op-attn-pointer" d="M ${Math.max(cxMid-pill/2+10,Math.min(cxMid+pill/2-10,px))} ${apex+11} L ${px} ${tipY}"/><path class="op-attn-pointer-head" d="M ${px-4.5} ${tipY-6} L ${px} ${tipY} L ${px+4.5} ${tipY-6}"/>`).join('');
+        const stems=pxs.map(px=>{const tipY=tips.get(px);return `<path class="op-attn-arc op-attn-pointer" d="M ${Math.max(cxMid-pill/2+10,Math.min(cxMid+pill/2-10,px))} ${apex+11} L ${px} ${tipY}"/><path class="op-attn-pointer-head" d="M ${px-4.5} ${tipY-6} L ${px} ${tipY} L ${px+4.5} ${tipY-6}"/>`;}).join('');
         return `<g class="op-attn-help op-attn-help-point op-attn-help-group ${person?'person':'automatic'}${sel?' selected':''}" role="button" tabindex="0" data-help-group='${esc(JSON.stringify(rows))}' aria-haspopup="listbox" aria-label="${esc(tip)}"><title>${esc(tip)}</title>${stems}<rect class="op-attn-help-label" x="${cxMid-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${cxMid}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text></g>`;
       }
       const x0=r.after<0?(snapshot.agent?(model.startX??model.left-160):x(-1))+6:x(r.after)+R, x1=r.after+1>=model.attempts.length?(model.ended?endX-58:x(model.attempts.length)-14):x(r.after+1)-R;
       const y0=baseline-5, apex=r.top, cx=2*r.x-(x0+x1)/2, cy=2*apex-y0;
-      const tag=`${r.kind==='demo'?'Example #':'Help #'}${r.number}`;
+      const {tag,cost,shown,pill}=singleLabel(r);
       const bar=r.responder==='human_assisted'?0:snapshot.agent?((r.help.delivered||r.help.charged===true)?Math.max(10,Math.round(48*r.seconds/maxHumanSeconds)):0):r.responder==='human'?Math.max(10,Math.round(48*r.seconds/maxHumanSeconds)):8;
-      const cost=snapshot.agent?((r.help.delivered||r.help.charged===true)?`${r.seconds.toFixed(1)} s`:'not delivered'):r.responder==='human'?attentionTime(r.seconds).replace(/s$/,' s'):'1 credit';
       const who=snapshot.agent&&r.state==='rejected'?'Refused · not delivered':r.responder==='human'?'Person replied':r.responder==='human_assisted'?'Assisted reply':'Automatic advisor';
       const tip=`${tag} · ${kind[r.kind]||label(r.kind)} · ${who} · ${cost} · ${effect[r.effect][0].replace(/^[^A-Za-z]+/,'')}`;
-      // 11-18 (user): Agent runs show the human time inside the Help label ("Help #1 · 420.1 s"), no bar below.
-      // 11-21 (user): a help that points at a "N tries" chip names its try, since the chip hides the circles
-      const onChip=snapshot.agent&&model.chipTries?.has(helpTryNumber(snapshot,r))?` · after Try ${helpTryNumber(snapshot,r)}`:'';
-      const shown=snapshot.agent&&(r.help.delivered||r.help.charged===true)?`${tag}${onChip} · ${cost}`:`${tag}${onChip}`, pill=Math.max(66,shown.length*6.6+18);
-      const px=snapshot.agent?helpTry(r):null;
+      const target=helpTarget(r),px=target?.x??null;
       if(px!=null){
         // Label straight above the try (stacked helps keep their heights), a stem down to the dot, and a small arrowhead.
-        const tipY=baseline-11,lx=px;
-        const shape=lowestAt.get(px)===r.top?`<path class="op-attn-arc op-attn-pointer" d="M ${lx} ${apex+11} L ${px} ${tipY}"/><path class="op-attn-pointer-head" d="M ${px-4.5} ${tipY-6} L ${px} ${tipY} L ${px+4.5} ${tipY-6}"/>`:'';
+        const tipY=target.tipY,lx=labelX.get(r.id)??px,sx=Math.max(lx-pill/2+10,Math.min(lx+pill/2-10,px));
+        const shape=lowestAt.get(px)===r.top?`<path class="op-attn-arc op-attn-pointer" d="M ${sx} ${apex+11} L ${px} ${tipY}"/><path class="op-attn-pointer-head" d="M ${px-4.5} ${tipY-6} L ${px} ${tipY} L ${px+4.5} ${tipY-6}"/>`:'';
         return `<g class="op-attn-help op-attn-help-point ${r.responder==='human'?'person':'automatic'}${r.dashed?' dashed':''}${!r.help.delivered?' op-agent-refused':''}${!attentionFilterMatches(r,filter)?' dim':''}${selected?.id===r.id?' selected':''}" role="button" tabindex="0" data-attn-help="${esc(r.id)}" aria-label="${esc(tip)}"><title>${esc(tip)}</title>${shape}<rect class="op-attn-help-label" x="${lx-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${lx}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text></g>`;
       }
       return `<g class="op-attn-help ${r.responder==='human'?'person':'automatic'}${r.dashed?' dashed':''}${snapshot.agent&&!r.help.delivered?' op-agent-refused':''}${!attentionFilterMatches(r,filter)?' dim':''}${selected?.id===r.id?' selected':''}" role="button" tabindex="0" data-attn-help="${esc(r.id)}" aria-label="${esc(tip)}"><title>${esc(tip)}</title><path class="op-attn-arc" d="M ${x0} ${y0} Q ${cx} ${cy} ${x1} ${y0}"/><rect class="op-attn-help-label" x="${r.x-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${r.x}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text>${snapshot.agent?'':`<rect class="op-attn-cost" x="${r.x-13}" y="${baseline+costBottom-bar}" width="26" height="${bar}" rx="4"/><text class="op-attn-cost-label" x="${r.x}" y="${baseline+costBottom+16}" text-anchor="middle">${esc(cost)}</text>`}</g>`;
     }).join('');
-    const circles=model.attempts.map(a=>`<g class="op-attn-attempt ${a.state}${snapshot.agent&&stored(`attention.flow-attempt:${runId}`)===a.id&&!selected&&!stored(`attention.try:${runId}`)&&!stored(`attention.flow-try:${runId}`)?' selected':''}" data-attn-attempt="${a.index+1}"${a.id?` data-attn-watch="${esc(a.id)}" role="button" tabindex="0" aria-label="Watch Attempt ${a.index+1}"`:''}>${a.id?`<title>Watch Attempt ${a.index+1}</title>`:''}<circle cx="${x(a.index)}" cy="${baseline}" r="${R}"/><text x="${x(a.index)}" y="${baseline+7}" text-anchor="middle">${a.state==='solved'?'✓':a.state==='failed'?'✕':a.state==='running'?'●':''}</text>${snapshot.agent?`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+42}" text-anchor="middle">Attempt ${a.index+1}<tspan class="op-agent-reason ${a.state}">${esc(flowShort(snapshot,a.index+1))?' · '+esc(flowShort(snapshot,a.index+1)):''}</tspan></text>`:`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+44}" text-anchor="middle">Attempt ${a.index+1}</text>`}</g>`).join('');
+    // 11-22 (user, option A "半绿"): own scene passed but an extra scene failed is a half-green node with k/3, the same for
+    // every such attempt; the run's first success only adds a small mark. 3/3 stays a green ✓, own scene failed a red ✕.
+    model.attempts.forEach(a=>{
+      if(a.state!=='solved'||!snapshot.agent)return;
+      const v=(snapshot.dev_session?.versions||[]).find(x=>x.version===a.index+1),c=v?.cross_seed||v?.agent?.cross_seed;
+      if(c?.state==='failed'){a.state='partial';a.passed=1+(Number(c.passed)||0);a.total=1+(Number(c.extra)||0);}
+    });
+    const attemptWord=a=>`Attempt ${a.index+1}${a.state==='partial'?` · passed ${a.passed} of ${a.total} scenes`:a.state==='solved'?' · solved':a.state==='failed'?' · not solved':''}${a.first&&a.state!=='future'?' · first time the run counted as solved':''}`;
+    const firstMark=a=>a.first&&a.state==='partial'?`<g class="op-attn-first" aria-hidden="true"><rect x="${x(a.index)+R*.72-7}" y="${baseline-R*.72-7}" width="14" height="14" rx="7"/><text class="op-attn-first-star" x="${x(a.index)+R*.72}" y="${baseline-R*.72+3.5}" text-anchor="middle">★</text></g>`:'';
+    const halfFill=a=>a.state==='partial'?`<path class="op-attn-half" d="M ${x(a.index)} ${baseline-R} A ${R} ${R} 0 0 0 ${x(a.index)} ${baseline+R} Z"/>`:'';
+    const circles=model.attempts.map(a=>`<g class="op-attn-attempt ${a.state}${snapshot.agent&&stored(`attention.flow-attempt:${runId}`)===a.id&&!selected&&!stored(`attention.try:${runId}`)&&!stored(`attention.flow-try:${runId}`)?' selected':''}" data-attn-attempt="${a.index+1}"${a.id?` data-attn-watch="${esc(a.id)}" role="button" tabindex="0" aria-label="Watch ${esc(attemptWord(a))}"`:''}>${a.id?`<title>Watch ${esc(attemptWord(a))}</title>`:''}<circle cx="${x(a.index)}" cy="${baseline}" r="${R}"/>${halfFill(a)}${firstMark(a)}<text x="${x(a.index)}" y="${baseline+7}" text-anchor="middle">${a.state==='solved'?'✓':a.state==='failed'?'✕':a.state==='running'?'●':''}</text>${snapshot.agent?`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+42}" text-anchor="middle">Attempt ${a.index+1}<tspan class="op-agent-reason ${a.state}">${esc(flowShort(snapshot,a.index+1))?' · '+esc(flowShort(snapshot,a.index+1)):''}</tspan></text>`:`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+44}" text-anchor="middle">Attempt ${a.index+1}</text>`}</g>`).join('');
     // 11-18 (b1 test): with no help request there is nothing above the circles or in the cost row, so the drawing is cropped to the circles and their names.
     const cropped=!model.requests.length&&model.attempts.length>0,vy=cropped?Math.max(0,baseline-R-10):0,vh=cropped?baseline+(snapshot.agent?52:54)-vy:height;
     const strip=model.attempts.length?`<div class="op-attn-scroll" tabindex="0" aria-label="Attempts and help requests; scroll for more"><svg viewBox="0 ${vy} ${model.width} ${vh}" style="--nw:${model.width}px;${snapshot.agent?`width:${model.width}px;height:${vh}px;min-width:${model.width}px`:`width:100%;min-width:${model.natural}px;max-width:${model.width}px`}" preserveAspectRatio="xMinYMin meet" role="group" aria-label="Attempts and help requests in order">${start}${lines}${endMark}${extra}${marks}${activity}${circles}</svg></div>`:'<p class="op-attn-empty">Attempts will appear here when the run starts.</p>';
