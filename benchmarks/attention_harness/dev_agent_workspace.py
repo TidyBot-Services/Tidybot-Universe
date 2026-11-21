@@ -24,7 +24,7 @@ COPY_ERRORS = (errno.EXDEV, errno.EPERM, errno.EMLINK, errno.EOPNOTSUPP)
 
 
 def shared_name(name):
-    return bool(re.fullmatch(r'executions/e\d+/(?:state_log\.json|frames/[^/]+\.(?:png|jpg))', name))
+    return bool(re.fullmatch(r'(?:executions/e\d+|versions/v\d+/scenes/scene-\d+)/(?:state_log\.json|frames/[^/]+\.(?:png|jpg))', name))
 
 
 def encode(value):

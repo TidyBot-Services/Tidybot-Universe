@@ -396,7 +396,10 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
             if criteria:manifest.update(native_criteria=criteria,eval_native_criteria_rule=NATIVE_RULE)
         # Creation-only freeze of the Eval-only container rule (option A); old manifests have none.
         from .dev_agent_success import EVAL_RULE,for_configs
-        conditions=for_configs(configs) if not fixture else {}
+        condition_configs=dict(configs)
+        if manifest.get('cross_seed',{}).get('visibility')=='full-v2':
+            condition_configs.update({f'{tasks[0]}:{seed}': config for seed,config in manifest['cross_seed']['configs'].items()})
+        conditions=for_configs(condition_configs) if not fixture else {}
         if conditions:manifest.update(success_conditions=conditions,eval_success_rule=EVAL_RULE,success_condition_dev_visible=True)
     if fixture:
         from .dev_agent_success import for_configs

@@ -441,18 +441,25 @@ class Broker:
                       source_sha256=r.get('source_sha256'),source_bytes=r.get('source_bytes')) for r in self.histories['versions']]
         self.workspace.publish('history/version_history.json',bounded(entries))
 
-    def _execution(self, eid, source, result):
-        base = 'executions/' + eid + '/'
+    def _execution(self, eid, source, result, *, base=None, history=True, scene=False):
+        base = base or 'executions/' + eid + '/'
+        if scene:
+            from .dev_agent_cross_seed import strip_seed
+        def visible(value):
+            value = feedback(value)
+            if scene:
+                value = strip_seed(value)
+            return value
         artifacts = {}
         public = dict((
-            ('policy.py', feedback(source.decode()).encode()),
-            ('stdout.txt', feedback(result.get('stdout', '')).encode()),
-            ('stderr.txt', feedback(result.get('stderr', '')).encode()),
-            ('trace.json', feedback(result.get('trace', []))),
-            ('state_log.json', feedback(result.get('state_log', []))),
-            ('final_observation.json', public_observation(result.get('final_observation', {}))),
-            ('initial_observation.json', public_observation(result.get('initial_observation', {}))),
-            ('diagnostics/planner.json', [project_planner_result(d) for d in result.get('diagnostics', [])])))
+            ('policy.py', visible(source.decode()).encode()),
+            ('stdout.txt', visible(result.get('stdout', '')).encode()),
+            ('stderr.txt', visible(result.get('stderr', '')).encode()),
+            ('trace.json', visible(result.get('trace', []))),
+            ('state_log.json', visible(result.get('state_log', []))),
+            ('final_observation.json', strip_seed(public_observation(result.get('final_observation', {}))) if scene else public_observation(result.get('final_observation', {}))),
+            ('initial_observation.json', strip_seed(public_observation(result.get('initial_observation', {}))) if scene else public_observation(result.get('initial_observation', {}))),
+            ('diagnostics/planner.json', visible([project_planner_result(d) for d in result.get('diagnostics', [])]))))
         for name, value in public.items():
             artifacts[name] = self.workspace.publish(base + name, value)
         frames=[];export_deadline=self.budget.deadline
@@ -463,6 +470,7 @@ class Broker:
             self.workspace.publish(base+entry['filename'],data);frames.append(entry)
         artifacts['frames.json']=self.workspace.publish(base+'frames.json',frames)
         outcome = public_outcome(result.get('status'), result.get('trace', []), error=result.get('error'))
+        if scene:outcome = strip_seed(outcome)
         artifacts['result.json'] = self.workspace.publish(base + 'result.json', outcome)
         # Try speed-up item 3: a few-KB first read built from the screened values above.
         from .dev_agent_exec_summary import build as build_summary
@@ -473,7 +481,7 @@ class Broker:
             stderr=public['stderr.txt'].decode(), initial_observation=public['initial_observation.json'],
             final_observation=public['final_observation.json'], files=sizes,
             full_failure=self.agent_policy_version=='agent-policy-v2'))
-        self._history('executions', dict(execution_id=eid, outcome=outcome, artifacts=artifacts))
+        if history:self._history('executions', dict(execution_id=eid, outcome=outcome, artifacts=artifacts))
         return dict(outcome=outcome, artifacts=artifacts)
 
     def _dispatch(self, rid, source, invalid):

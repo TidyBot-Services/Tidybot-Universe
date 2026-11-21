@@ -704,3 +704,33 @@ def test_wait_for_importer_ignores_stale_or_malformed_markers(run):
     assert frames._wait_for_importer(run.root, poll=0)
     marker.write_text('not json')
     assert frames._wait_for_importer(run.root, poll=0)
+def test_scene_compaction_allowlist_is_opt_in(monkeypatch):
+    from pathlib import Path
+    from benchmarks.attention_harness import run_storage
+    paths=[Path('agent/private/cross-seed/v0001/104/openarm365-dev-x/native-physics.jsonl'),
+           Path('agent/private/cross-seed/v0001/104/openarm365-dev-x/planner/v2_client.jsonl'),
+           Path('agent/ws/versions/v0001/scenes/scene-2/trace.json'),
+           Path('agent/private/public/versions/v0001/scenes/scene-2/diagnostics/planner.json'),
+           Path('agent/private/eval/v0001/scene-2/ws/state_log.json')]
+    monkeypatch.delenv('ATTENTIONBENCH_RUN_COMPACT_SCENES',raising=False)
+    assert not any(run_storage._allowed(path) for path in paths)
+    monkeypatch.setenv('ATTENTIONBENCH_RUN_COMPACT_SCENES','1')
+    assert all(run_storage._allowed(path) for path in paths)
+
+
+def test_compacted_scene_trace_remains_readable_to_diagnosis(run,monkeypatch):
+    from benchmarks.attention_harness.dev_agent_diagnose import build
+    name='versions/v0001/scenes/scene-2/trace.json'
+    trace=[dict(sequence=2,operation='move_delta',source='base',status='rejected',
+                result=dict(rejected=True,reason='base_path_rejected',detail='x'*1100000))]
+    run.ws.publish(name,trace)
+    run.ws.publish('versions/v0001/scenes/scene-2/result.json',dict(status='failed'))
+    monkeypatch.delenv('ATTENTIONBENCH_RUN_COMPACT_SCENES',raising=False)
+    assert not any(any(path.endswith(name) for path in action['paths']) for action in storage.plan(run.root)['actions'])
+    monkeypatch.setenv('ATTENTIONBENCH_RUN_COMPACT_SCENES','1')
+    assert any(any(path.endswith(name) for path in action['paths']) for action in storage.plan(run.root)['actions'])
+    storage.compact(run.root)
+    assert not (run.ws.canonical/name).exists()
+    assert json.loads(read_beneath(run.ws.canonical,name,2*1024*1024))==trace
+    diagnosis=build(run.ws.canonical,'versions/v0001/scenes/scene-2')
+    assert diagnosis['first_failure']['result']['reason']=='base_path_rejected'

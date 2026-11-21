@@ -295,7 +295,7 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
         memory_use.append(dict(version=number,**clean(audit)))
         for failure in audit.get('errors',[]):error('Memory analysis',dict(version=number,**failure))
     versions=[{k:v[k] for k in ('version','version_id','execution_id','valid','eval','eval_verdict','native_success','agree','agreement','cross_seed') if k in v} for v in version_rows]
-    result=clean({k:cell.get(k) for k in ('key','experiment_id','state','reason','error','task_id','seed','policy_id','mode','budget','used','versions','jobs','first_success','best_scene')})
+    result=clean({k:cell.get(k) for k in ('key','experiment_id','state','reason','error','task_id','seed','policy_id','mode','budget','used','versions','jobs','first_success','best_scene','pending_seed_drawn','tiers_unknown')})
     result.update(dev_mode='agent',versions=clean(versions),jobs=[],agent=dict(
         phase=phase,reason=clean(cell.get('reason')),fatal_cause=clean(cell.get('fatal_cause')),errors=errors,counts=used,held=held,limits=limits,
         remaining={k:limits[k]-used[k]-held[k] for k in limits},wall_seconds=wall,wall_limit=wall_limit,

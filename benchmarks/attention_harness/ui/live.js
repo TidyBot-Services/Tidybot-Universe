@@ -414,6 +414,7 @@
       policy_ids:session.policy_segments?.length?session.policy_segments:session.policy_id?[session.policy_id]:(session.attention_control?.segments||[]).map(s=>s.policy_id),
       attempts_used:agent?(()=>{const value=Number(counts?.formal_versions??versions.length)||0,high=Math.max(value,versionsSeen.get(session.session_id)||0);versionsSeen.set(session.session_id,high);return high;})():session.used?.executions,attempts_limit:agent?(session.agent?.limits?.formal_versions??session.agent_resources?.limits?.formal_versions??session.agent_versions_limit??10):session.budget?.executions,
       first_success:session.first_success||null,best_scene:session.best_scene||null,
+      pending_seed_drawn:!!session.pending_seed_drawn,tiers_unknown:!!session.tiers_unknown,
       agent_solved:agent&&(versions.some(v=>v.native_success===true)||session.reason==='native_success'),
       // Ran to the boundary with every execution failed: "completed" alone says nothing about the task outcome.
       // 11-20: a run that succeeded (reason native_success, or a recorded first success) is not "all attempts failed" even when the listed jobs say failed.
@@ -430,7 +431,8 @@
   function solvedWord(item){
     if(!item.first_success)return null;
     const b=item.best_scene;
-    return b&&b.passed_of<b.total?`Solved · best ${b.passed_of}/${b.total} scenes`:'Solved';
+    const label=b&&b.passed_of<b.total?`Solved · best ${b.passed_of}/${b.total} scenes`:'Solved';
+    return label+(item.pending_seed_drawn?' · 抽到了待定 seed':item.tiers_unknown?' · 档位未知':'');
   }
   function recordStatus(item){
     if(item.lobby)return window.Lobby.statusWord(item);
@@ -5372,7 +5374,9 @@
     const mark=ok=>ok?'✓':'✕';
     const button=(id,text,ok,on)=>`<button type="button" class="op-scene" data-history-select="${esc(id)}" data-tone="${ok?'ok':'fail'}" aria-pressed="${on}">${text} ${mark(ok)}</button>`;
     const shown=attempt.scene_of?attempt:null;
-    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,true,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
+    const detail=s=>s.eval?` · ${s.status==='succeeded'?'passed':'failed'}${s.failed_step?` at step ${esc(s.failed_step)} (${esc(s.operation||'unknown')})`:''}${s.reason?` · ${esc(s.reason)}`:''} · Eval: ${esc(s.eval)}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${esc(s.eval_reason)}`:''}`:'';
+    const tier=s=>s.tier==='feasible'?'可行':s.tier==='pending'?'待定':'档位未知';
+    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,true,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)} · ${tier(s)}${detail(s)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
   }
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
     const shown=currentReplay?null:(attempt?.scene_of||attempt?.attempt_id);
@@ -7714,7 +7718,9 @@
   }
   async function agentWorkspaceSnapshot(s,cell,experiment) {
     const compat=cell.dev_v2_compat;
-    const session={...s,agent:cell.agent,locked:{...s.locked,config:{...s.locked.config,eval_agent:{enabled:true}}}};
+    const session={...s,agent:cell.agent,first_success:cell.first_success||s.first_success,
+      best_scene:cell.best_scene||s.best_scene,pending_seed_drawn:!!cell.pending_seed_drawn,
+      tiers_unknown:!!cell.tiers_unknown,locked:{...s.locked,config:{...s.locked.config,eval_agent:{enabled:true}}}};
     const snapshot=await devV2WorkspaceSnapshot(session,compat,experiment);
     snapshot.agent=cell.agent;
     if(compat.memory_visibility==='validation_override')snapshot.memory_visibility=compat.memory_visibility;
@@ -7787,15 +7793,18 @@
   const agentSceneReplays=new Map(),agentSceneFetches=new Map();
   async function addAgentScenes(snapshot,cell,session) {
     snapshot.scene_attempts=[];
-    const rows=Object.entries(cell.agent.scenes||{}).flatMap(([vid,list])=>list.map(s=>({...s,version:Number(vid.slice(1))}))).filter(s=>s.video);
-    await Promise.all(rows.filter(s=>tryReplayDue(agentSceneReplays.get(s.video),agentSceneFetches.get(s.video),Date.now())).map(async s=>{
+    const rows=Object.entries(cell.agent.scenes||{}).flatMap(([vid,list])=>list.map(s=>({...s,version:Number(vid.slice(1))})));
+    await Promise.all(rows.filter(s=>s.video&&tryReplayDue(agentSceneReplays.get(s.video),agentSceneFetches.get(s.video),Date.now())).map(async s=>{
       const now=Date.now(),fetched=agentSceneFetches.get(s.video)||{first:now};fetched.last=now;agentSceneFetches.set(s.video,fetched);
       const response=await fetch(`${snapshot.agent.files_base}compat/${s.execution_id}/replay.json`,{cache:'no-store'}).catch(()=>null);
       if(response?.ok)agentSceneReplays.set(s.video,await response.json());
     }));
     for(const s of rows) {
-      const raw=agentSceneReplays.get(s.video);if(!raw)continue;
       const attemptId=`scene:${cell.key}:${s.execution_id}`,traceId=`${session.session_id}:${s.execution_id}`;
+      snapshot.scene_attempts.push({attempt_id:attemptId,index:s.version-1,dev_version:s.version,scene_of:`attempt:${cell.key}:${s.version-1}`,scene_label:s.label,seed:s.seed,tier:s.tier,reason:s.reason,
+        failed_step:s.failed_step,operation:s.operation,eval:s.eval,eval_reason:s.eval_reason,eval_rule:s.eval_rule,
+        status:s.passed?'succeeded':'failed',started_at:null,ended_at:null,execution_complete:true});
+      const raw=agentSceneReplays.get(s.video);if(!raw)continue;
       const saved=Object.entries(raw.views||{}).filter(([key,row])=>row?.status==='saved'&&raw.replays?.[row.video]);
       const order=['external','side','top','left_wrist','right_wrist'];saved.sort((a,b)=>order.indexOf(a[0])-order.indexOf(b[0]));
       const views=saved.length?Object.fromEntries(saved.map(([key,row])=>[key,{name:row.label||key,width:row.width,height:row.height}])):null;
@@ -7804,8 +7813,6 @@
       snapshot.traces[traceId]={trace_id:traceId,execution_id:s.execution_id,attempt_id:attemptId,events,recording:views?{...raw.recording,views}:raw.recording,evidence,
         failure:raw.error?{stage:'execution',error_type:'ExecutionError',message:typeof raw.error==='string'?raw.error:raw.error.message||JSON.stringify(raw.error)}:null};
       if(trimUsable(raw.recording?.trim,views))attachTrim(snapshot.traces[traceId],raw.recording.trim,session);
-      snapshot.scene_attempts.push({attempt_id:attemptId,index:s.version-1,dev_version:s.version,scene_of:`attempt:${cell.key}:${s.version-1}`,scene_label:s.label,seed:s.seed,reason:s.reason,
-        status:s.passed?'succeeded':'failed',started_at:null,ended_at:null,execution_complete:true});
     }
   }
   function devV2State(cellState, experimentState) {
@@ -7928,7 +7935,8 @@
     if(!experimentResponse.ok)throw new Error(`Dev v2 experiment HTTP ${experimentResponse.status}`);
     const experiment=await experimentResponse.json();if(selectedDev!==s.session_id)return;
     if(cell.dev_mode==='agent'){
-      const fingerprint=JSON.stringify([experiment.state,experiment.reason,{...cell.agent,wall_seconds:0},cell.dev_v2_compat.versions,cell.dev_v2_compat.jobs,Lobby.fingerprintOf(s.experiment_id)]);
+      const fingerprint=JSON.stringify([experiment.state,experiment.reason,{...cell.agent,wall_seconds:0},cell.dev_v2_compat.versions,cell.dev_v2_compat.jobs,
+        cell.pending_seed_drawn,cell.tiers_unknown,Lobby.fingerprintOf(s.experiment_id)]);
       if(lastRendered===fingerprint && currentSnapshot?.agent){
         currentSnapshot.agent=cell.agent;currentSnapshot.rawCell=cell;currentSnapshot.rawExperiment=experiment;
         return;

@@ -151,6 +151,27 @@ def test_retry_six_failures(tmp_path):
     finally:r.close()
 
 
+@pytest.mark.parametrize('policy,failures', [('reactive_help',1),('retry_k_then_ask',2)])
+def test_cross_scene_failure_counts_for_help_when_own_eval_passes(tmp_path,policy,failures):
+    r=Rig(tmp_path,policy)
+    class PassedEval:
+        def evaluate(self,execution,*,deadline):return dict(passed=True,reason='Own scene passed.',evidence=[],advice='No repair needed.')
+        def cancel(self):pass
+    r.broker.evaluator=PassedEval()
+    r.broker.on_version=lambda response,value:value.update(scenes_verdict='failed')
+    try:
+        for _ in range(failures):
+            response=r.submit()
+            assert response['result']['eval']['passed'] is True
+            assert response['result']['help']['decision']['action'] in ('continue','retry','pending_ask','request')
+        assert r.helper.state['cumulative_failed_versions']==failures
+        assert r.helper.state['retry_failures']==failures
+        assert r.helper.pending_ask and r.helper.pending_ask['origin_version_id']==f'v{failures:04d}'
+        evidence=json.loads((r.ws.ws/f'versions/v{failures:04d}/evidence.json').read_text())
+        assert evidence['eval_verdict']=='failed'
+    finally:r.close()
+
+
 def test_random_ten_failure_positions(tmp_path):
     r=Rig(tmp_path,'budget_matched_random_escalation');asked=[]
     try:

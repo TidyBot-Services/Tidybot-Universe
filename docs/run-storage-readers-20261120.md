@@ -122,3 +122,21 @@ in 29.38 s**. Both used the exact requested interpreter, PYTHONPATH and pytest
 options. `git diff --check` and AST parsing of all eight changed Python files
 also passed. Exact commands and development-run observations are recorded in the
 companion [implementation notes](run-storage-impl-notes-20261120.md#round-2).
+
+## Cross-seed scene additions (2026-11-22)
+
+The new scene patterns stay outside the compression allowlist unless
+`ATTENTIONBENCH_RUN_COMPACT_SCENES=1` is set. The reader audit for those patterns:
+
+| Reader | Scene input | Storage-aware path |
+|---|---|---|
+| `dev_agent_eval.build_workspace` | published scene trace, state log, frames, planner diagnostics and final observation | `dev_agent_workspace.read_beneath` (restores verified compressed aliases); `run_storage.read_bytes` for copied frames manifest |
+| `dev_agent_diagnose.build` | published scene trace, state log, planner diagnostics, stdout and stderr | `run_storage.read_text` for JSON and text; `run_storage.logical_paths` and `logical_size` for inventory |
+| `frame_cleanup.plan` | published scene frames manifest and private cross-seed mapping | `run_storage.logical_paths` and `read_bytes` |
+| `dev_agent_view`, `dev_agent_ui_projection` | published scene records and Eval summaries | `dev_agent_workspace.read_beneath` for public and private receipts; scenes in `private/cross-seed/vN.json` are not compressed |
+| `dev_agent_adapters.Executor` and planner recovery | private native and planner journals | existing `run_storage.read_text` and `exists` readers; live writers remain outside terminal compaction |
+
+The newly allowed files are private cross-seed episode native/planner journals,
+`agent/ws` and `agent/private/public` scene trace/state/frames/planner JSON, and
+scene Eval workspaces. Scene `eval.json`, `scenes.json`, source, observations,
+and private cross-seed receipts remain raw.

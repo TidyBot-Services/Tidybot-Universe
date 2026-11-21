@@ -3295,3 +3295,19 @@ D3与独立scene contract/validator真实原件仍外部阻塞；新源真实同
 
 D3/独立scene contract与validator、真人动作批准和真实动作、真实Memory候选→独立验证→trusted使用闭环仍未验收。此限定小修不完成整个三功能business-goal，不推进M或formal。固定包、before、精确patch/manifest/SHA、测试/失败日志及保全结果见 `outputs/full-planner-threefeatures-20261015/main-integration/reconciled-ui-fix/RESULT.md`。下一步仍依赖外部原件与另行明确授权的真实验收条件；历史启动命令不适用于旧实际付费epoch。
 <!-- /reconciled-ui-fix-20261015 -->
+
+<!-- cross-seed-visible-20261122 -->
+## Cross-seed full-v2 visible scenes（2026-11-22）：工程候选已实现，定向验收部分受基线与环境阻塞
+
+当前 `attentionbench/cross-seed-visible-20261122` worktree：新冻结块标记 `visibility=full-v2`；加跑公开完整 scene-2/3 执行证据与逐场景 Eval、诊断、`scenes.json` 和说明，失败计入 help policy，旧块走 v1 路径。帧清理纳入场景；新增压缩名单仅在 `ATTENTIONBENCH_RUN_COMPACT_SCENES=1` 启用。没有真实 run、8769/qifei、提交、部署或正式实验验收；M1–M6 与 `formal_eligible` 状态不变。
+
+fake e2e 与定向复测证据见 [`REPORT-codex-cross-seed-visible-20261122.md`](../../docs/REPORT-codex-cross-seed-visible-20261122.md)。整批指定 Python 测试 349 passed / 17 failed：9 项因旧 dev-local 路径只读，用进程内 `/tmp` 根复跑对应整文件 40 passed；7 项 v1 golden 对比旧 d1d50d1，而当前 HEAD 已有 `summary.json`，1 项 Memory clear 缺目录，均不由本补丁修改。后续由审核者核对基线失败与外部成功条件原件，再决定提交；Advisor 当前只读自己场景的 execution packet，加跑证据不会自动进入求助包。
+<!-- /cross-seed-visible-20261122 -->
+
+<!-- cross-seed-tiers-20261122 -->
+## Cross-seed 分档抽签（2026-11-22）：定向工程验收完成
+
+当前 `attentionbench/cross-seed-visible-20261122` worktree 在 full-v2 候选上增加按任务行的可行优先／待定回落抽签，冻结档位来源，私有场景档位与 cell 两个标记（`pending_seed_drawn`、`tiers_unknown`），本机与 lite 页显示标记及逐场景档位；Dev 工作区不暴露 seed 号或具体档位。无档位池保持旧抽签，旧冻结块仍可读。没有修改池文件、held-out、服务、正式实验或 M1–M6 状态。
+
+定向 Python `test_cross_seed.py` + `test_cross_seed_visible_e2e.py` + `test_frozen_policy.py` **46 passed / 40.17 s**；`node --test test_cross_seed_ui.cjs` **1 文件通过（12 内部子测试）**；JS 语法与 `git diff --check` 通过。参考池路径只读验证为 SHA `fd2d182b…`、14 任务，异于任务书的 `57b7749` 全待定描述；其中部分任务有可行 seed，counter_to_sink 全待定。任务/计划引用旧标准与旧池部署选择，现行标准为 cross-seed v2.3 / seed-screening v1.4；本轮未选择或切换部署池。完整文件、命令及限制见 [`REPORT-codex-cross-seed-visible-20261122.md`](../../docs/REPORT-codex-cross-seed-visible-20261122.md) 追加节。无提交、真实 run 或正式实验验收。
+<!-- /cross-seed-tiers-20261122 -->

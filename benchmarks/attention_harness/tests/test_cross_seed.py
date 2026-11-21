@@ -1,5 +1,7 @@
 """Cross-seed confirmation (11-20): draw, 3/3 rule, redraws, hidden details, and no budget charge."""
 import json
+import hashlib
+import random
 import re
 import pytest
 from benchmarks.attention_harness import dev_agent_cross_seed as cs
@@ -19,7 +21,7 @@ def write_pool(tmp_path, seeds, task=TASK):
 
 
 def block(seeds=(104, 105, 106, 107), required=3):
-    return dict(extra=2, required=required, pool_sha256='x', candidates=list(seeds), configs={str(s): dict(seed=s) for s in seeds})
+    return dict(extra=2, required=required, visibility='full-v2', pool_sha256='x', candidates=list(seeds), configs={str(s): dict(seed=s) for s in seeds})
 
 
 def scripted(outcomes):
@@ -54,6 +56,108 @@ def test_held_out_seed_cannot_enter_a_pool(tmp_path):
         cs.load_pool(write_pool(tmp_path, [101, 102, 1001]))
 
 
+def tier_pool(tmp_path, *, feasible, pending, seeds=None, **other):
+    row=dict(seeds=seeds if seeds is not None else feasible+pending, feasible=feasible, pending=pending,
+             infeasible=[], **other)
+    path=tmp_path/'pool.json'
+    path.write_text(json.dumps(dict(schema=cs.POOL_SCHEMA,screen={'standard':'standards/seed-screening.md v1.3',
+                  'base_path_checked':'straight route'},tasks={TASK:row})))
+    return path
+
+
+def test_tiered_draw_orders_feasible_before_pending_and_redraws(tmp_path):
+    path=tier_pool(tmp_path,feasible=[101,102,103,104],pending=[105,106,107,108],endpoint_ik_ok=[102,107])
+    pool,_=cs.load_pool(path)
+    candidates=cs.draw(pool,TASK,101,'k')
+    assert set(candidates[:3])=={102,103,104} and candidates[3] in {105,106,107,108}
+    assert candidates==cs.draw(pool,TASK,101,'k')
+    configs={f'{TASK}:101':dict(seed=101)}
+    frozen=cs.build_block(configs,TASK,101,'k',pool_path=path)
+    assert frozen['tier_source']=='pool' and frozen['endpoint_ik_ok']==[102,107]
+    assert frozen['tier_source_detail']=={'standard':'standards/seed-screening.md v1.3','base_path_checked':'straight route'}
+    assert [frozen['tiers'][str(s)] for s in candidates]==['feasible']*3+['pending']
+
+
+def test_tiered_fallback_and_pending_only_run_label(tmp_path):
+    path=tier_pool(tmp_path,feasible=[101,102],pending=[103,104,105,106])
+    pool,_=cs.load_pool(path)
+    candidates=cs.draw(pool,TASK,101,'k')
+    assert candidates[0]==102 and set(candidates[1:])<=set([103,104,105,106])
+    frozen=cs.build_block({f'{TASK}:101':dict(seed=101)},TASK,101,'k',pool_path=path)
+    run=scripted({s:'pass' for s in candidates})
+    result=cs.Confirm(frozen,tmp_path,run).confirm('v0001',b'code')
+    assert result['pending_seed_drawn'] and not result['tiers_unknown']
+    assert 'pending_seed_drawn' not in cs.public_summary(result)          # Dev-visible: no tier
+    assert not {'tiers','tier_source','tier_source_detail','endpoint_ik_ok'} & cs.public_summary(result).keys()
+    all_pending=tier_pool(tmp_path,feasible=[],pending=[101,102,103,104,105])
+    frozen=cs.build_block({f'{TASK}:101':dict(seed=101)},TASK,101,'pending',pool_path=all_pending)
+    result=cs.Confirm(frozen,tmp_path,scripted({s:'pass' for s in frozen['candidates']})).confirm('v0002',b'code')
+    assert result['pending_seed_drawn'] and [r['tier'] for r in result['runs']]==['pending','pending']
+
+
+def test_pending_environment_error_does_not_mark_drawn(tmp_path):
+    path=tier_pool(tmp_path,feasible=[],pending=[101,102,103,104,105])
+    frozen=cs.build_block({f'{TASK}:101':dict(seed=101)},TASK,101,'k',pool_path=path)
+    outcomes={s:'env' for s in frozen['candidates']}
+    result=cs.Confirm(frozen,tmp_path,scripted(outcomes)).confirm('v0001',b'code')
+    assert not result['pending_seed_drawn']
+
+
+def test_redraw_uses_remaining_feasible_before_pending(tmp_path):
+    path=tier_pool(tmp_path,feasible=[101,102,103,104,105],pending=[106,107])
+    frozen=cs.build_block({f'{TASK}:101':dict(seed=101)},TASK,101,'k',pool_path=path)
+    candidates=frozen['candidates']
+    assert all(frozen['tiers'][str(s)]=='feasible' for s in candidates)
+    outcomes={s:('env' if s==candidates[0] else 'pass') for s in candidates}
+    result=cs.Confirm(frozen,tmp_path,scripted(outcomes)).confirm('v0001',b'code')
+    assert [r['seed'] for r in result['runs']]==candidates[1:3]
+    assert not result['pending_seed_drawn']
+
+
+def test_untiered_draw_keeps_exact_old_shuffle_and_is_labelled(tmp_path):
+    seeds=list(range(101,111))
+    path=write_pool(tmp_path,seeds)
+    pool,_=cs.load_pool(path)
+    expected=[s for s in seeds if s!=101]
+    rng=random.Random(hashlib.sha256(f'cross-seed|k|{TASK}|101'.encode()).digest())
+    rng.shuffle(expected)
+    assert cs.draw(pool,TASK,101,'k')==expected[:4]
+    frozen=cs.build_block({f'{TASK}:101':dict(seed=101)},TASK,101,'k',pool_path=path)
+    assert frozen['tier_source']=='untiered' and set(frozen['tiers'].values())=={'unknown'}
+    result=cs.Confirm(frozen,tmp_path,scripted({s:'pass' for s in frozen['candidates']})).confirm('v0001',b'code')
+    assert result['tiers_unknown'] and not result['pending_seed_drawn']
+    assert 'tiers_unknown' not in cs.public_summary(result)
+
+
+def test_drive_persists_tier_flags_for_cell_projection(ws, tmp_path):
+    path=tier_pool(tmp_path,feasible=[],pending=[101,104,105,106,107])
+    frozen=cs.build_block({f'{TASK}:101':dict(seed=101)},TASK,101,'k',pool_path=path)
+    confirm=cs.Confirm(frozen,ws.private/'cross-seed',scripted({s:'pass' for s in frozen['candidates']}))
+    ledger=AgentLedger(ws.private/'experiment.sqlite','cell',budget=dict(versions=1,wall_seconds=1200))
+    marks=[]
+    result=drive(ws,fake_session(ws,["tool('submit')"]),ledger,executor=Executor((1,)),prober=FakeProber(),
+                 cross_seed=confirm,tier_marks=marks.append)
+    assert marks==[dict(pending_seed_drawn=True,tiers_unknown=False)]
+    assert result['pending_seed_drawn'] and not result['tiers_unknown']
+    assert 'tier' not in json.loads((ws.ws/'versions/v0001/scenes.json').read_text())['scenes'][1]
+    published=(ws.ws/'versions/v0001/cross_seed.json').read_text()
+    assert 'pending' not in published and 'tier' not in published and 'feasible' not in published
+
+
+@pytest.mark.parametrize('row',[
+    dict(seeds=[101,102],feasible=[101],pending=[],infeasible=[]),
+    dict(seeds=[101,102],feasible=[101,102],pending=[102],infeasible=[]),
+    dict(seeds=[101,102],feasible=[101],pending=[102],infeasible=[102]),
+    dict(seeds=[101,102],feasible=[101],pending=[1001],infeasible=[]),
+    dict(seeds=[101,102],feasible=[101],pending=[102],infeasible=[],unregistered=[102]),
+    dict(seeds=[101,102],feasible=[101],pending=[102],infeasible=[],endpoint_ik_ok=[103]),
+])
+def test_bad_tiers_raise(tmp_path,row):
+    path=tmp_path/'pool.json'
+    path.write_text(json.dumps(dict(schema=cs.POOL_SCHEMA,tasks={TASK:row})))
+    with pytest.raises(ValueError,match='cross_seed_pool_tiers: '+TASK):cs.load_pool(path)
+
+
 def test_three_of_three_solves_and_only_two_extra_runs_happen(tmp_path):
     run = scripted({104: 'pass', 105: 'pass', 106: 'fail', 107: 'fail'})
     result = cs.Confirm(block(), tmp_path, run).confirm('v0001', b'code')
@@ -61,18 +165,20 @@ def test_three_of_three_solves_and_only_two_extra_runs_happen(tmp_path):
     assert [c[1] for c in run.calls] == [b'code', b'code']              # the same policy bytes
 
 
-def test_a_failure_does_not_solve_and_feedback_hides_seed_and_numbers(tmp_path):
+def test_a_failure_does_not_solve_and_feedback_hides_seed_number(tmp_path):
     result = cs.Confirm(block(), tmp_path, scripted({104: 'pass', 105: 'fail', 106: 'pass', 107: 'pass'})).confirm('v0001', b'c')
     assert result['state'] == 'failed' and result['failed'] == 1
-    text = cs.feedback(result) + json.dumps(cs.public_summary(result))
-    assert 'at step 2 (move_to_pose)' in text and 'a robot step was rejected' in text
-    assert not re.search(r'10[0-9]|0\.42|1\.92|IK failed|seed|/', text.replace('1 of 2', '').replace('step 2', ''))
+    scenes=cs.scenes_document(result,dict(passed=True),'e000001')
+    text = cs.scene_message(scenes) + json.dumps(cs.public_summary(dict(result,scenes=scenes)))
+    assert 'step 2 (move_to_pose)' in text and 'IK failed' in text
+    assert not re.search(r'"seed"\s*:|10[4-7]', text)
 
 
 def test_environment_errors_redraw_twice_then_count_as_unverified(tmp_path):
     run = scripted({104: 'env', 105: 'env', 106: 'env', 107: 'pass'})
     result = cs.Confirm(block(), tmp_path, run).confirm('v0001', b'c')
     assert result['state'] == 'unverified' and result['redraws'] == 3 and len(run.calls) == 3
+    assert 'run is marked unverified' in cs.scene_message(cs.scenes_document(result,dict(passed=True),'e000001'))
     one = cs.Confirm(block(), tmp_path, scripted({104: 'env', 105: 'pass', 106: 'pass', 107: 'pass'})).confirm('v0002', b'c')
     assert one['state'] == 'solved' and [r['seed'] for r in one['runs']] == [105, 106]
 
@@ -111,11 +217,12 @@ def test_drive_runs_extras_before_ending_and_continues_on_failure(ws, tmp_path):
     row1 = json.loads((ws.private / 'versions/v0001.json').read_text())
     assert row1['native_success'] is True and row1['cross_seed']['state'] == 'failed'
     msg = json.loads((ws.ws / 'versions/v0001/continue.json').read_text())['message']
-    assert 'did not work on 1 of 2 other scenes' in msg and 'step 2' in msg and not re.search(r'10[4-7]', msg)
+    assert 'passed on 2 of 3 scenes' in msg and 'step 2' in msg and 'scene 1) only' in msg and not re.search(r'10[4-7]', msg)
     assert result['reason'] == 'native_success'                         # only the second version is 3/3
     row2 = json.loads((ws.private / 'versions/v0002.json').read_text())
     dev_visible = ''.join(p.read_text() for p in ws.ws.rglob('cross_seed.json'))
-    assert 'seed' not in dev_visible and not (ws.ws / 'cross-seed').exists()
+    assert not re.search(r'"seed"\s*:|10[4-7]|"tiers"\s*:|"tier_source"\s*:', dev_visible)
+    assert not (ws.ws / 'cross-seed').exists()
     full = json.loads((ws.private / 'cross-seed/v0001.json').read_text())
     assert [r['seed'] for r in full['runs']] == [104, 105]              # kept privately for the page
     assert row2['cross_seed']['state'] == 'solved'
@@ -126,15 +233,22 @@ def test_drive_runs_extras_before_ending_and_continues_on_failure(ws, tmp_path):
 def test_new_agent_v2_run_freezes_candidates_and_default_is_on(tmp_path, offline_dev_identity, monkeypatch):
     from benchmarks.attention_harness.dev_ledger import DevV2Store
     from benchmarks.attention_harness import dev_experiment as exp
+    from benchmarks.attention_harness import dev_agent_success as success
     from benchmarks.attention_harness.dev_agent_policy_freeze import validate
     from benchmarks.attention_harness.tests.test_dev_agent_configuration import SELECTION
     pool = write_pool(tmp_path, list(range(101, 111)), task=SELECTION['tasks'][0])
     monkeypatch.setattr(cs, 'POOL_FILE', pool)
+    original=success.for_configs;seen=[]
+    def freeze_conditions(configs):
+        seen.append(set(configs))
+        return original(configs)
+    monkeypatch.setattr(success,'for_configs',freeze_conditions)
     selection = dict(SELECTION, agent_policy_version='agent-policy-v2')
     manifest = exp.verify_manifest(exp.create(DevV2Store(tmp_path / 'db'), tmp_path / 'runs', selection))
     block = manifest['cross_seed']
     seed = manifest['cells'][0]['seed']
     assert len(block['candidates']) == 4 and seed not in block['candidates'] and set(map(int, block['configs'])) == set(block['candidates'])
+    assert {f"{manifest['cells'][0]['task_id']}:{s}" for s in block['candidates']} <= seen[0]
     for s, config in block['configs'].items():
         assert config['seed'] == int(s) == config['global_random_seed'] and config['task_id'] == manifest['cells'][0]['task_id']
     validate(manifest)
@@ -187,7 +301,7 @@ def test_task_json_names_the_extra_scenes_only_for_runs_that_have_them(tmp_path)
         assert (task.get('scenes') == cs.SCENES_TEXT) is (name == 'with') and ('scenes' in task) is (name == 'with')
         assert 'seed' not in json.dumps(task).lower().replace('scenes', '')
     from benchmarks.attention_harness.dev_agent_diagnostics import safe_text
-    assert safe_text(cs.SCENES_TEXT) and '2 other scenes' in cs.SCENES_TEXT
+    assert '2 other scenes' in cs.SCENES_TEXT and 'versions/<version_id>/scenes/' in cs.SCENES_TEXT
 
 
 def run_drive(ws, outcomes_by_call, successes, required=3):
@@ -215,7 +329,7 @@ def test_first_success_is_recorded_and_the_run_goes_on_with_feedback(ws):
     first = json.loads((ws.private / 'first-success.json').read_text())
     assert first['version_id'] == 'v0001' and 'attention' in first and first['at'] > 0
     msg = json.loads((ws.ws / 'versions/v0001/continue.json').read_text())['message']
-    assert 'did not work on 1 of 2 other scenes' in msg and not re.search(r'10[4-7]', msg)   # no leak
+    assert 'passed on 2 of 3 scenes' in msg and not re.search(r'10[4-7]', msg)   # no leak
     assert result['first_success']['version_id'] == 'v0001'
 
 
@@ -276,7 +390,7 @@ def make_scene_cell(tmp_path):
         (episode/'advisor_replay.mp4').write_bytes(b'video-%d' % seed)
         (episode/'camera_recording.json').write_text(_json.dumps({'video_saved': True, 'replay_timing': {'basis': 'relative'}}))
         (episode/'camera_views.json').write_text(_json.dumps({'views': {}}))
-        runs.append({'seed': seed, 'outcome': outcome, 'reason': None if outcome == 'pass' else 'a robot step was rejected, at step 5 (move_delta)',
+        runs.append({'seed': seed, 'tier': 'feasible' if seed == 105 else 'pending', 'outcome': outcome, 'reason': None if outcome == 'pass' else 'a robot step was rejected, at step 5 (move_delta)',
                      'seconds': 12.4, 'status': 'completed', 'trace': [{'operation': 'move_delta', 'source': 'robot', 'status': 'completed', 'timestamp': 1.0, 'timestamp_basis': 'relative'}]})
     (base/'cross-seed/v0003.json').write_text(_json.dumps({'runs': runs}))
     return cell
@@ -286,7 +400,21 @@ def test_scenes_of_lists_each_other_scene_with_its_seed_and_replay(tmp_path):
     from benchmarks.attention_harness import dev_agent_ui_projection as p
     rows = p.scenes_of(make_scene_cell(tmp_path))['v0003']
     assert [(r['execution_id'], r['seed'], r['passed'], r['label']) for r in rows] == [('x0003-1', 105, True, 'Other scene 1'), ('x0003-2', 122, False, 'Other scene 2')]
+    assert [r['tier'] for r in rows] == ['feasible', 'pending']
     assert rows[1]['reason'].endswith('(move_delta)') and rows[0]['video'].startswith('agent-view/replays/x0003-1/')
+
+
+def test_full_v2_scene_projection_includes_eval_and_failure_detail(tmp_path):
+    from benchmarks.attention_harness import dev_agent_ui_projection as p
+    cell=make_scene_cell(tmp_path)
+    path=tmp_path/'agent/private/cross-seed/v0003.json'
+    value=json.loads(path.read_text())
+    value['runs'][1].update(failed_step=3,operation='move_delta',reason=cs.REASON_TEXT['base_path_rejected'],
+                            eval='failed',eval_reason='Base route blocked.',eval_rule='none')
+    path.write_text(json.dumps(value))
+    scene=p.scenes_of(cell)['v0003'][1]
+    assert (scene['failed_step'],scene['operation'],scene['eval'],scene['eval_rule'])==(3,'move_delta','failed','none')
+    assert scene['eval_reason']=='Base route blocked.' and scene['reason']==cs.REASON_TEXT['base_path_rejected']
 
 
 def test_scene_replay_has_the_try_shape_and_serves_the_video_by_digest(tmp_path):
@@ -336,6 +464,55 @@ def test_raised_ceiling_is_test_only_and_scales_executions_and_probes(tmp_path, 
 def test_scenes_of_a_planned_cell_without_a_folder_is_empty():
     from benchmarks.attention_harness.dev_agent_ui_projection import scenes_of
     assert scenes_of({'key': 'k'}) == {}
+
+
+def test_reason_text_covers_executor_and_planner_rejection_literals():
+    root=cs.Path(__file__).resolve().parents[3]/'openarm365_dev_v2'
+    codes=set()
+    for name in ('agent_executor.py','agent_planner.py','agent_probe.py'):
+        source=(root/name).read_text()
+        codes.update(re.findall(r"(?:reject\(|reason\s*=\s*|reason\s*:\s*)['\"]([a-z][a-z0-9_]+)['\"]",source))
+    planner=cs.Path(__file__).resolve().parents[3]/'curobo_v2'
+    for name in ('service/curobo_service/planner_core.py','sweep.py','proxy_departure.py',
+                 'fixture_telemetry.py','service/curobo_service/geometry.py'):
+        source=(planner/name).read_text()
+        codes.update(re.findall(r"(?:last_failure\s*=\s*|reason\s*=\s*|reason['\"]\s*:\s*)['\"]([a-z][a-z0-9_]+)['\"]",source))
+    assert codes <= set(cs.REASON_TEXT),sorted(codes-set(cs.REASON_TEXT))
+    step,operation,code,sentence,detail=cs.failure_detail(
+        {'first_failure':{'index':0,'result':{'reason':'future_rejection'}}},
+        [dict(sequence=2,operation='move_delta',status='rejected',result=dict(rejected=True,reason='future_rejection'))],
+        'completed')
+    assert (step,operation,code)==(3,'move_delta','future_rejection')
+    assert sentence=='The robot step was rejected (code: future_rejection).'
+
+
+def test_existing_private_receipt_prevents_scene_rerun(ws):
+    from benchmarks.attention_harness.dev_agent_workspace import atomic_write,encode
+    receipt=dict(state='failed',version_id='v0001',runs=[dict(seed=104,outcome='fail',status='completed',
+        reason=cs.REASON_TEXT['base_path_rejected'],reason_code='base_path_rejected',failed_step=3,operation='move_delta',
+        eval='failed',eval_reason='Blocked.',eval_advice='Use another route.',eval_rule='none'),
+        dict(seed=105,outcome='pass',status='completed',eval='passed',eval_reason='Done.',eval_advice='',eval_rule='none')],
+        env_errors=[],redraws=0,extra=2,required=3,passed=1,failed=1,seconds=1)
+    atomic_write(ws.private,'cross-seed/v0001.json',encode(receipt))
+    calls=[]
+    confirm=cs.Confirm(block(),ws.private/'cross-seed',lambda *args:calls.append(args))
+    ledger=AgentLedger(ws.private/'experiment.sqlite','cell',budget=dict(versions=1,wall_seconds=1200))
+    session=fake_session(ws,["tool('submit')"])
+    drive(ws,session,ledger,executor=Executor((1,)),prober=FakeProber(),cross_seed=confirm)
+    assert calls==[]
+    assert json.loads((ws.ws/'versions/v0001/scenes.json').read_text())['scenes'][1]['reason_code']=='base_path_rejected'
+
+
+def test_legacy_cross_seed_block_keeps_v1_workspace_shape(ws):
+    old=block();old.pop('visibility')
+    run=scripted({104:'fail',105:'pass',106:'pass',107:'pass'})
+    ledger=AgentLedger(ws.private/'experiment.sqlite','cell',budget=dict(versions=1,wall_seconds=1200))
+    confirm=cs.Confirm(old,ws.private/'cross-seed',run,ledger=ledger)
+    session=fake_session(ws,["tool('submit')"])
+    drive(ws,session,ledger,executor=Executor((1,)),prober=FakeProber(),cross_seed=confirm)
+    assert (ws.ws/'versions/v0001/cross_seed.json').exists()
+    assert not (ws.ws/'versions/v0001/scenes.json').exists()
+    assert not (ws.ws/'versions/v0001/scenes').exists()
 
 
 def test_shipped_pool_file_is_valid_and_keeps_the_sink_pool():
