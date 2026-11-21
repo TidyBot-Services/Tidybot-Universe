@@ -84,7 +84,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
           version_record=lambda row:None, progress=lambda row:None, external_deadline=None, quota_interval=60,
           memory=None, exporter=None, before_step=lambda kind:True,
           agent_policy_version='agent-policy-v1', validation=False, advisor_client_constructed=False, sim_token=None,
-          prespawn=False, cross_seed=None, first_success=lambda rec:None, scene_best=lambda best:None):
+          prespawn=False, cross_seed=None, first_success=lambda rec:None, scene_best=lambda best:None,
+          eval_precision=lambda value:None):
     """Injectable offline seam; production always supplies a preflighted session."""
     if agent_policy_version not in ('agent-policy-v1','agent-policy-v2'):
         raise ValueError('unsupported agent policy version')
@@ -199,6 +200,12 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                 success=False;value['message']=feedback(cross)
                 workspace.publish('versions/'+vid+'/continue.json',dict(message=value['message']))
         atomic_write(workspace.private,'versions/'+vid+'.json',encode(row))
+        # Standard eval-vs-native-success v1: of Eval's passes, how many the simulator also scored (own seed).
+        from .dev_native_criteria import precision_for
+        try:
+            value_p=precision_for(workspace.private)
+            atomic_write(workspace.private,'eval-native-precision.json',encode(value_p));eval_precision(value_p)
+        except Exception:traceback.print_exc()
         if cross is not None:
             # The best k of 3 so far, so the page can say "Solved · best k/3 scenes" while the run goes on.
             from .dev_agent_cross_seed import best_scene
@@ -558,10 +565,13 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         helper=None if validation else Helper(workspace,ledger,policy=cell['policy_id'],parameters=manifest['policies'][cell['policy_id']],
             config=helper_config(config,manifest,cell,agent_policy_version),
             client=advisor,demo=manifest['demos'][cell['task_id']],quota=quota if providers['advisor'] is None else None,memory=memory,agent_policy_version=agent_policy_version)
+        from .dev_native_criteria import for_seed
+        criteria=for_seed(manifest,cell['task_id'],cell['seed'])
         evaluator=Evaluator(workspace,model=manifest['eval_model'],quota=quota if providers['eval'] is None else None,success_condition=condition,
             **({'provider':providers['eval']} if providers['eval'] else {}),
-            redact=dev_condition is None,
-            prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if condition else ''))
+            redact=dev_condition is None,native_criteria=criteria,
+            prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if condition else '')
+                +(manifest.get('eval_native_criteria_rule','') if criteria else ''))
         execution_options={}
         if validation:
             execution_options=dict(validation_arm=validation['arm_record'],agent_configuration=dict(
@@ -584,7 +594,8 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,
             prespawn=prespawn,cross_seed=cross_seed,first_success=lambda rec:store.update_cell(key,first_success=rec),
-            scene_best=lambda best:store.update_cell(key,best_scene=best))
+            scene_best=lambda best:store.update_cell(key,best_scene=best),
+            eval_precision=lambda value:store.update_cell(key,eval_native_precision=value))
         store.update_cell(key,**{k:v for k,v in result.items() if k!='resources'},agent_resources=result['resources'],owner=None)
         print(end_line(key,result),file=sys.stderr,flush=True)
         return result

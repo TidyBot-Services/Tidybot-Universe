@@ -67,7 +67,7 @@ def embedded_verdict(text):
     return found
 
 
-def build_workspace(workspace, execution, success_condition=None):
+def build_workspace(workspace, execution, success_condition=None, native_criteria=None):
     vid,eid = execution['version_id'],execution['execution_id']
     root = workspace.private/'eval'/vid
     ws = root/'ws'; ws.mkdir(parents=True,exist_ok=False)
@@ -90,17 +90,22 @@ def build_workspace(workspace, execution, success_condition=None):
         from .dev_agent_success import FILE,eval_view
         copy('executions/'+eid+'/final_observation.json','final_observation.json')
         atomic_write(ws,FILE,encode(eval_view(success_condition)))
+    if native_criteria:
+        # Eval-only (standard eval-vs-native-success v1): this seed's simulator success criteria; never in Dev's workspace.
+        from .dev_native_criteria import write
+        write(ws,native_criteria)
     return ws
 
 
 class Evaluator:
     def __init__(self, workspace, *, model='gpt-6-astra', prompt=EVAL_PROMPT, quota=None, command_factory=None,
-                 success_condition=None, redact=True, provider=None):
+                 success_condition=None, redact=True, provider=None, native_criteria=None):
         from .dev_agent_isolation import controller_command
         self.workspace,self.model,self.prompt,self.quota=workspace,model,prompt,quota
         self.provider=provider;self.bridge=None;self._bridge_lock=threading.RLock()
         if provider is not None:self.model=provider.model
         self.success_condition,self.redact=success_condition,redact
+        self.native_criteria=native_criteria
         self.command_factory=command_factory or controller_command
         self.preflight=command_factory is None
         self.process=None;self.reader=None;self.usage=None;self.cancelled=threading.Event()
@@ -110,7 +115,7 @@ class Evaluator:
         root=self.workspace.private/'eval'/vid
         error=None;answer=None;completed=False
         try:
-            ws=build_workspace(self.workspace,execution,self.success_condition)
+            ws=build_workspace(self.workspace,execution,self.success_condition,self.native_criteria)
             if self.preflight:
                 import socket
                 from .dev_agent_isolation import verify_runtime
