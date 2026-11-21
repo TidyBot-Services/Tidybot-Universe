@@ -381,7 +381,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
             if visibility:
                 for row in (manifest,*cells):row['memory_visibility']=visibility
         for config in configs.values():config['dev_mode']='agent'
-        if agent_v2 and not fixture and validation_origin is None and selection.get('cross_seed',{'extra':2}) is not None:
+        if agent_v2 and validation_origin is None and selection.get('cross_seed',{'extra':2}) is not None:
             # Default ON for new Agent v2 runs (11-20). The candidates are drawn now and frozen with the policy.
             from .dev_agent_cross_seed import build_block
             block=build_block(configs,tasks[0],seeds[0],key)
@@ -405,7 +405,10 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     if fixture:
         from .dev_agent_success import for_configs
         from openarm365_dev_v2.perception_boundary import VISION_SUCCESS_RULE as EVAL_RULE
-        manifest.update(success_conditions=for_configs(configs),eval_success_rule=EVAL_RULE,success_condition_dev_visible=True)
+        condition_configs=dict(configs)
+        if manifest.get('cross_seed',{}).get('visibility')=='full-v2':
+            condition_configs.update({f'{tasks[0]}:{seed}': config for seed,config in manifest['cross_seed']['configs'].items()})
+        manifest.update(success_conditions=for_configs(condition_configs),eval_success_rule=EVAL_RULE,success_condition_dev_visible=True)
     from .execution_profile import manifest_metadata
     metadata=manifest_metadata(manifest)
     # Absence encodes legacy on disk; display helpers supply its label.
