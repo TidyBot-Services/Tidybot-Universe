@@ -37,6 +37,10 @@ def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_ch
         libraries = numpy_root / 'numpy.libs'
         if libraries.is_dir():
             prefix += ['--ro-bind', str(libraries), dependency_dir + '/numpy.libs']
+        # 11-22: a distro NumPy (Debian/Ubuntu, e.g. qifei's python3-numpy) links libblas/liblapack, whose
+        # /lib/x86_64-linux-gnu/*.so.3 are symlinks through /etc/alternatives. Without it the C extension
+        # fails to load and every policy dies at `import numpy` before its first SDK call. Symlinks only.
+        prefix += ['--ro-bind-try', '/etc/alternatives', '/etc/alternatives']
     protocol_read, protocol_write = os.pipe()
     command = (['/usr/bin/python3', '-I', str(worker)] if unsafe_test_transport else
                # bwrap 0.6.1 has no --preserve-fds; it passes inherited (pass_fds) fds through.
