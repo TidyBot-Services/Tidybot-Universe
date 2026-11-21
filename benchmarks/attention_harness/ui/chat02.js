@@ -119,8 +119,9 @@
     m.helps.filter(h => !claimed.has(h)).forEach(h => { claimed.add(h); html += exchange(m, h, helpNo.get(h)); });
     // 11-18 ui改动 (as the trial page does): while the robot is running and not waiting for you, a spinner row says what it is doing.
     if (st.kind === 'running' && !m.wait) {
-      const doing = m.executing ? 'Running try ' + Number(String(m.executing).slice(1)) : 'Thinking and writing its next code';
-      html += `<div class="c2-working" role="status"><span class="c2-spin" aria-hidden="true"></span><b>Working</b><i class="c2-ell" aria-hidden="true"></i><span>${esc(doing)}</span></div>`;
+      // 11-21 (user): no text after Working while it writes code; only a running try is named.
+      const doing = m.executing ? 'Running try ' + Number(String(m.executing).slice(1)) : '';
+      html += `<div class="c2-working" role="status"><span class="c2-spin" aria-hidden="true"></span><b>Working</b><i class="c2-ell" aria-hidden="true"></i>${doing ? `<span>${esc(doing)}</span>` : ''}</div>`;
     }
     (opts.memoryFailures || []).forEach(text => { html += `<div class="c2-sys bad" role="alert">Memory analysis error: ${esc(text)}</div>`; });
     if (m.wait) {

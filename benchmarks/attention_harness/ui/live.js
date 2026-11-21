@@ -3485,7 +3485,6 @@
             <label class="ab-launch-field">Scene seed<select name="seed" aria-label="Scene seed"></select><small data-seed-note role="status"></small></label>
             <label class="ab-launch-field">Session type<select name="v2_mode"><option value="experiment">Frozen policy comparison</option><option value="interactive">Interactive · excluded from comparison</option></select></label>
             <label class="ab-launch-field">Robot <small class="ab-field-meta">· Set by task</small><output data-robot-summary>OpenArm365 · both arms</output><select name="robot_model" aria-label="Robot" required></select><select name="execution_arm" aria-label="Execution mode" required></select></label>
-            <label class="ab-launch-field" data-arm-motion-field>Arm motion<select name="arm_motion" aria-label="Arm motion"><option value="long">Long moves · smoother (up to 30 cm at once)</option><option value="short">Short steps · 5 cm at a time (as before)</option></select><small>Long moves let the arm cover a transfer in one motion and pause less between moves.</small></label>
             <label class="ab-launch-field">Name suffix (optional)<input name="name_suffix" aria-label="Name suffix" maxlength="80" placeholder="e.g. lower-grasp-v2"><small data-launch-name-preview aria-live="polite"></small></label>
           </div></section>
           <section class="ab-launch-section" data-run-config-section="help"><div class="ab-run-section-head"><h4><span class="op-number">02</span>Help and attention</h4><small>Each request uses one unit of human attention.</small></div><div class="ab-launch-grid">
@@ -3895,7 +3894,6 @@
         if(repeat.modelSource==='parcc')keys.labSource('parcc',{dev:repeat.devModel,eval:repeat.evalModel,advisor:repeat.advisorModel});
         else {pick('dev_model',repeat.devModel);pick('eval_model',repeat.evalModel);pick('advisor_model',repeat.advisorModel);}
         set('help_count',repeat.help);
-        if(form.arm_motion)set('arm_motion',repeat.armMotion);
         if(repeat.agentLimits){set('max_attempts',repeat.agentLimits.versions);set('wall_seconds',repeat.agentLimits.wall_seconds);}
         set('goal_id',repeat.goalId);set('name_suffix',repeat.nameSuffix);
         updatePreview();showQuota();
@@ -3963,8 +3961,8 @@
             if(!fork.ready())throw new Error('A check failed for this attempt; see Checks.');
             selection.fork=fork.request();
           }
-          // 11-12 (user): long arm moves are the default, here and on Remote; Short steps stays selectable.
-          if(form.arm_motion?.value==='long')selection.arm_motion='long';
+          // 11-21 (user): the Arm motion choice is gone; every new run uses long moves.
+          selection.arm_motion='long';
           const helpMode=form.querySelector('[name="help_mode"]:checked')?.value;
           if(helpMode&&selection.dev_mode==='agent')selection.help_mode=selection.mode==='interactive'?helpMode:'ai';
           const provider=keys.selection();if(provider)selection.agent_provider=provider;
