@@ -70,7 +70,7 @@
     return 'running';
   }
   // 11-20: a native success on the run's own scene is only "solved" once the same code also passed 2 other scenes.
-  function crossOf(ver) {
+  function crossOf(ver, operatorScenes = []) {
     // The run view carries it on the row itself, and the compat copy under row.agent.
     const c = ver && (ver.cross_seed || (ver.agent && ver.agent.cross_seed));
     const here = !!(ver && ver.native_success === true);
@@ -79,10 +79,14 @@
     const need = c.required && c.required < total ? ` (needs ${c.required} of ${total})` : '';
     const line = c.state === 'unverified' ? 'Multi-scene check could not run on the other scenes (not verified).'
       : `Also tried on ${c.extra} other scenes: ${c.passed} of ${c.extra} passed${need}.`;
-    const details = Array.isArray(c.scenes) ? c.scenes.filter(s=>s.scene>1).map(s=>
-      `Scene ${s.scene}: ${s.native}${s.failed_step?` at step ${s.failed_step} (${clean(s.operation)})`:''}${s.reason?` · ${clean(s.reason)}`:''} · Eval: ${s.eval||'unavailable'}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${clean(s.eval_reason)}`:''}`).join(' | ') : '';
+    const tierNote = c.pending_seed_drawn ? ' 抽到了待定 seed' : c.tiers_unknown ? ' 档位未知' : '';
+    const details = Array.isArray(c.scenes) ? c.scenes.filter(s=>s.scene>1).map(s=> {
+      const tier = operatorScenes.find(row=>row.number===s.scene-1)?.tier;
+      const tierText = tier==='feasible'?'可行':tier==='pending'?'待定':tier==='unknown'?'档位未知':'';
+      return `Scene ${s.scene}${tierText?` (${tierText})`:''}: ${s.native}${s.failed_step?` at step ${s.failed_step} (${clean(s.operation)})`:''}${s.reason?` · ${clean(s.reason)}`:''} · Eval: ${s.eval||'unavailable'}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${clean(s.eval_reason)}`:''}`;
+    }).join(' | ') : '';
     const partial = c.state === 'failed';
-    return {here, line: details ? `${line} ${details}` : line, headline: partial ? `${k}/${total}` : '', partial};
+    return {here, line: (details ? `${line} ${details}` : line) + tierNote, headline: partial ? `${k}/${total}` : '', partial};
   }
   const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Trying'};
   function statusOf(view, exp, agent, wait) {
@@ -92,7 +96,9 @@
     // 11-20: once the run has a first native success it counts as solved, whatever ended it.
     if (view.first_success && !wait) {
       const b = view.best_scene;
-      return {kind, label: b && b.passed_of < b.total ? `Solved · best ${b.passed_of}/${b.total} scenes` : 'Solved', ended};
+      const label = b && b.passed_of < b.total ? `Solved · best ${b.passed_of}/${b.total} scenes` : 'Solved';
+      const tierNote = view.pending_seed_drawn ? ' · 抽到了待定 seed' : view.tiers_unknown ? ' · 档位未知' : '';
+      return {kind, label: label + tierNote, ended};
     }
     return {kind, label: kind === 'error' ? (REASONS[reason] || ['Stopped on error'])[0] : KIND_LABEL[kind], ended};
   }
@@ -131,7 +137,7 @@
         const tUri = trim && trim.videos && trim.videos[TRIM_KEY[key] || key] && trim.videos[TRIM_KEY[key] || key].uri;
         return {key, label, url: fileUrl(base, tUri || r.uri), trimmed: Boolean(tUri)};
       }).filter(v => v && v.url);
-      const cross = crossOf(ver), solved = cross.here;
+      const cross = crossOf(ver, a.scenes?.[ver.version_id] || []), solved = cross.here;
       attempts.push({
         n: i + 1, version: ver.version || i + 1, executionId: sub.execution_id, start: prevEnd, end,
         solved, partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean((ver.story && ver.story.short) || 'not solved'),
@@ -160,7 +166,7 @@
         const sub = (ver.execution_id && tries.find(t => t.submitted && t.execution_id === ver.execution_id)) || {};
         const old = attempts.find(x => ver.execution_id && x.executionId === ver.execution_id);
         const end = formalAt(ver.version_id) ?? (old ? old.end : startAt);
-        const cross = crossOf(ver), solved = cross.here, story = ver.story || {};
+        const cross = crossOf(ver, a.scenes?.[ver.version_id] || []), solved = cross.here, story = ver.story || {};
         const row = {
           n: ver.version || i + 1, version: ver.version || i + 1, executionId: ver.execution_id || null, start: startAt, end, solved,
           partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),

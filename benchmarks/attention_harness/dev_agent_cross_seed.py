@@ -78,8 +78,34 @@ def load_pool(path=POOL_FILE):
     if pool.get('schema') != POOL_SCHEMA:
         raise ValueError('cross_seed_pool_schema')
     for task, row in pool['tasks'].items():
-        if any(type(s) is not int or s not in POOL_SEEDS for s in row['seeds']):
-            raise ValueError('cross_seed_pool_seed_outside_dev_range: ' + task)
+        if 'feasible' in row or 'pending' in row:
+            try:
+                seeds = set(row['seeds'])
+                feasible, pending = set(row['feasible']), set(row['pending'])
+                infeasible = set(row['infeasible'])
+                unregistered = set(row.get('unregistered', []))
+                endpoint_ik_ok = set(row.get('endpoint_ik_ok', []))
+                lists = (row['seeds'], row['feasible'], row['pending'], row['infeasible'],
+                         row.get('unregistered', []), row.get('endpoint_ik_ok', []))
+                valid = (all(isinstance(items, list) and all(type(s) is int and s in POOL_SEEDS for s in items) for items in lists)
+                         and len(seeds) == len(row['seeds']) and len(feasible) == len(row['feasible'])
+                         and len(pending) == len(row['pending']) and seeds == feasible | pending
+                         and not feasible & pending and not infeasible & seeds and not unregistered & seeds
+                         and endpoint_ik_ok <= seeds)
+            except (KeyError, TypeError, ValueError):
+                valid = False
+            if not valid:
+                raise ValueError('cross_seed_pool_tiers: ' + task)
+        else:
+            if any(type(s) is not int or s not in POOL_SEEDS for s in row['seeds']):
+                raise ValueError('cross_seed_pool_seed_outside_dev_range: ' + task)
+        if 'unregistered' in row and not ('feasible' in row or 'pending' in row):
+            try:
+                valid = isinstance(row['unregistered'], list) and not set(row['unregistered']) & set(row['seeds'])
+            except TypeError:
+                valid = False
+            if not valid:
+                raise ValueError('cross_seed_pool_tiers: ' + task)
     return pool, hashlib.sha256(data).hexdigest()
 
 
@@ -95,7 +121,15 @@ def draw(pool, task, dev_seed, request_key):
     if len(seeds) < EXTRA:
         return None
     rng = random.Random(hashlib.sha256(f'cross-seed|{request_key}|{task}|{dev_seed}'.encode()).digest())
-    rng.shuffle(seeds)
+    row = pool['tasks'].get(task, {})
+    if 'feasible' in row or 'pending' in row:
+        feasible = [s for s in row['feasible'] if s != dev_seed]
+        pending = [s for s in row['pending'] if s != dev_seed]
+        rng.shuffle(feasible)
+        rng.shuffle(pending)
+        seeds = feasible + pending
+    else:
+        rng.shuffle(seeds)
     return seeds[:EXTRA + REDRAWS]
 
 
@@ -188,6 +222,7 @@ class Confirm:
                 except Exception as exc:                    # simulator crash and the like: environment, not the code
                     row = dict(outcome='env_error', status='exception', trace=[], error=type(exc).__name__ + ': ' + str(exc))
                 row = dict(row, seed=seed)
+                row['tier'] = self.block.get('tiers', {}).get(str(seed), 'unknown')
                 if row['outcome'] == 'env_error':
                     errors.append(row)
                     redraws += 1
@@ -225,12 +260,15 @@ class Confirm:
             state = 'unverified'
         return dict(state=state, version_id=vid, runs=results, env_errors=errors, redraws=redraws, extra=EXTRA, required=required,
                     passed=passed, failed=failed,
+                    pending_seed_drawn=any(r.get('tier') == 'pending' for r in results),
+                    tiers_unknown=self.block.get('tier_source') == 'untiered',
                     seconds=self.clock() - started, pool_sha256=self.block.get('pool_sha256'))
 
 
 def public_summary(result):
     """Compatibility summary with the new per-scene rows."""
     base = dict(state=result['state'], extra=result['extra'], failed=result['failed'], passed=result['passed'], required=result.get('required', result['extra'] + 1))
+    # Tier marks (pending_seed_drawn, tiers_unknown) stay private: this summary is Dev-visible.
     if 'scenes' in result:base['scenes']=result['scenes']['scenes']
     if result['state'] == 'failed':
         base['failures'] = [r['reason'] for r in result['runs'] if r['outcome'] == 'fail']
@@ -309,7 +347,15 @@ def build_block(configs, task, dev_seed, request_key, *, pool_path=None):
                 return None
             c['scene_contract'] = ref
         out[str(seed)] = c
-    return dict(extra=EXTRA, redraws=REDRAWS, required=REQUIRED, visibility='full-v2', pool_sha256=digest, candidates=candidates, configs=out)
+    row = pool['tasks'][task]
+    tiered = 'feasible' in row or 'pending' in row
+    feasible = set(row['feasible']) if tiered else set()
+    return dict(extra=EXTRA, redraws=REDRAWS, required=REQUIRED, visibility='full-v2', pool_sha256=digest,
+                candidates=candidates, configs=out,
+                tiers={str(seed): ('feasible' if seed in feasible else 'pending' if tiered else 'unknown') for seed in candidates},
+                tier_source='pool' if tiered else 'untiered',
+                tier_source_detail={k: pool.get('screen', {}).get(k) for k in ('standard', 'base_path_checked')},
+                endpoint_ik_ok=row.get('endpoint_ik_ok', []))
 
 
 def first_success_record(vid, snapshot, now):

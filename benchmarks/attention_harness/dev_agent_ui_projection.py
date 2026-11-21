@@ -600,6 +600,7 @@ def scenes_of(cell):
             _, _, videos = recording(cell, xid)
             video = videos.get('advisor_replay.mp4')
             rows.append(dict(execution_id=xid, number=index, label=f'Other scene {index}', seed=run.get('seed'), passed=run['outcome'] == 'pass',
+                             tier=run.get('tier', 'unknown'),
                              reason=run.get('reason'), failed_step=run.get('failed_step'), operation=run.get('operation'),
                              eval=run.get('eval'),eval_reason=run.get('eval_reason'),eval_rule=run.get('eval_rule'),
                              seconds=round(run.get('seconds') or 0), video=video and video['uri']))

@@ -84,7 +84,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
           version_record=lambda row:None, progress=lambda row:None, external_deadline=None, quota_interval=60,
           memory=None, exporter=None, before_step=lambda kind:True,
           agent_policy_version='agent-policy-v1', validation=False, advisor_client_constructed=False, sim_token=None,
-          prespawn=False, cross_seed=None, scene_evaluator_factory=None, first_success=lambda rec:None, scene_best=lambda best:None):
+          prespawn=False, cross_seed=None, scene_evaluator_factory=None, first_success=lambda rec:None,
+          scene_best=lambda best:None, tier_marks=lambda marks:None):
     """Injectable offline seam; production always supplies a preflighted session."""
     if agent_policy_version not in ('agent-policy-v1','agent-policy-v2'):
         raise ValueError('unsupported agent policy version')
@@ -98,6 +99,11 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         state=json.loads(state_path.read_bytes());delivered=state['delivered'];idle=state['idle'];events=state['events']
     if memory_visible and memory is not None and hasattr(memory,'store'):
         memory_errors=list(memory.store.cell(memory.key).get('memory_errors',[]))
+    def cross_seed_marks():
+        receipts=(workspace.private/'cross-seed').glob('v[0-9][0-9][0-9][0-9].json')
+        rows=[json.loads(path.read_bytes()) for path in receipts]
+        return dict(pending_seed_drawn=any(row.get('pending_seed_drawn', False) for row in rows),
+                    tiers_unknown=any(row.get('tiers_unknown', False) for row in rows))
     def save():atomic_write(workspace.private,'loop.json',encode(dict(delivered=delivered,idle=idle,events=events)))
     def memory_error(number,exc,phase):
         # Advice failure is recoverable for ordinary runs, but never a valid
@@ -262,10 +268,12 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                 value['message']=f'Your code solved the task here but did not work on {len(failures)} of 2 other scenes, so the run goes on.\n'+ '\n'.join(
                     f"- Other scene {i}: {r['reason']}, at step {r.get('failed_step') or '?'} ({r.get('operation') or 'unknown'})." for i,r in enumerate(failures,1))
                 workspace.publish('versions/'+vid+'/continue.json',dict(message=value['message']))
-            row['cross_seed']=public_summary(cross)
+            # The page reads the tier marks from the private row; the Dev-visible summary never names a tier.
+            row['cross_seed']=dict(public_summary(cross),pending_seed_drawn=cross.get('pending_seed_drawn',False),tiers_unknown=cross.get('tiers_unknown',False))
             workspace.publish('versions/'+vid+'/cross_seed.json',public_summary(cross))
             if cross['state']=='failed':success=False
             if not receipt.exists():atomic_write(workspace.private,'cross-seed/'+vid+'.json',encode(cross))
+            tier_marks(cross_seed_marks())
         atomic_write(workspace.private,'versions/'+vid+'.json',encode(row))
         if cross is not None:
             # The best k of 3 so far, so the page can say "Solved · best k/3 scenes" while the run goes on.
@@ -458,6 +466,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             extra_fields['first_success']=json.loads(marker.read_bytes())
             best=best_scene(json.loads(p.read_bytes()) for p in (workspace.private/'versions').glob('v*.json'))
             if best:extra_fields['best_scene']=best
+            extra_fields.update(cross_seed_marks())
         result=dict(state='completed' if stop=='native_success' else 'planned' if stop=='operator_paused' else 'cancelled' if stop=='operator_cancel' else 'needs_review' if stop in ('fatal_error','quota_unavailable','quota_unreadable_after_probe') else 'failed',
                     reason=stop,resources=ledger.snapshot(),**extra_fields)
         if stop=='no_progress':result['stop_detail']=NO_PROGRESS_MESSAGE
@@ -660,7 +669,8 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,
             prespawn=prespawn,cross_seed=cross_seed,scene_evaluator_factory=scene_evaluator_factory,first_success=lambda rec:store.update_cell(key,first_success=rec),
-            scene_best=lambda best:store.update_cell(key,best_scene=best))
+            scene_best=lambda best:store.update_cell(key,best_scene=best),
+            tier_marks=lambda marks:store.update_cell(key,**marks))
         store.update_cell(key,**{k:v for k,v in result.items() if k!='resources'},agent_resources=result['resources'],owner=None)
         print(end_line(key,result),file=sys.stderr,flush=True)
         return result
