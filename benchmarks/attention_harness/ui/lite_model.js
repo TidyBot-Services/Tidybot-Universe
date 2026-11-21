@@ -80,7 +80,7 @@
     const line = c.state === 'unverified' ? 'Multi-scene check could not run on the other scenes (not verified).'
       : `Also tried on ${c.extra} other scenes: ${c.passed} of ${c.extra} passed${need}.`;
     const partial = c.state === 'failed';
-    return {here, line, headline: partial ? `solved here · ${k}/${total}` : '', partial};
+    return {here, line, headline: partial ? `${k}/${total}` : '', partial};
   }
   const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Trying'};
   function statusOf(view, exp, agent, wait) {

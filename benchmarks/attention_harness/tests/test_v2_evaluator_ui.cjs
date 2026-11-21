@@ -112,7 +112,7 @@ test('CAMERA UI wiring: live angles only while running, replays from the manifes
  assert.match(source,/const liveViews=terminal\?null:/);
  assert.match(source,/camera_views:liveViews/);
  assert.match(source,/for\(const \[key,name,width,height\] of|\['side','Side',960,540\]/);
- assert.match(source,/packet = \{bundle,trace,views:v2\?await readCameraViews\(s, bundle\.artifact_dir\):null\}/);
+ assert.match(source,/v2 \? readCameraViews\(s, bundle\.artifact_dir\) : null\]\);/);  // 11-22: read beside the trace, in parallel
  assert.match(source,/kind:'advisor_replay_'\+key,mime_type:'video\/mp4'/);
  assert.match(source,/const chosenView=\(currentReplay && !viewOptions \|\| viewOptions && \(!viewOptions\[wantedView\] \|\| currentReplay && !videoForView\(wantedView\) && !imageForView\(wantedView\)\)\) \? 'external' : wantedView;/);
  // the attempt tabs and the per-view video filter already exist and are reused unchanged

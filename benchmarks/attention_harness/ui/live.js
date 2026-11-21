@@ -5422,7 +5422,7 @@
   function flowShort(snapshot,n) {
     const v=(snapshot.dev_session?.versions||[]).find(x=>x.version===n);
     const c=v?.cross_seed||v?.agent?.cross_seed;
-    return c?.state==='failed'?`solved here · ${1+c.passed}/${1+c.extra}`:(v?.story?.short||'');
+    return c?.state==='failed'?`${1+c.passed}/${1+c.extra}`:(v?.story?.short||'');
   }
   function agentStoryReason(version,fallback='') {
     // attempt_story falls back to "not solved" / "awaiting evaluation", which only repeat the outcome (10-30).
@@ -7211,29 +7211,44 @@
     const cfg = s.locked.config, v2=s.channel==='dev_v2', nativeRun=v2?'run:'+s.key:'run:attention-'+s.session_id;
     const attempts = [], traces = {}, outcomes = {}, dags = {}, gaps = [];
     const executions = s.jobs.filter(j => j.kind === 'execute').sort((a,b) => a.version-b.version);
-    for (const job of executions) {
+    // 11-22 (user: "怎么这么慢"): evidence used to be read one attempt and one file after another (about 3 requests
+    // per attempt, each a full round trip through the tunnel), so a long run took 10-17 s before the page showed.
+    // Now every attempt is read at once (at most 6 in flight, to stay under Remote's per-person rate limit); inside an
+    // attempt, trace and camera views are read together. A read already in flight is shared, not sent twice.
+    const loadPacket = async job => {
       const version = s.versions.find(v => v.version === job.version);
       const attemptId = v2?`attempt:${s.key}:${job.version-1}`:`attempt:attention-${s.session_id}:${job.version-1}`;
       const configDigest=v2?version?.config_sha256:s.locked.config_sha256;
       const receipt = job.receipt || job.review_evidence;
-      let packet = null;
-      if (receipt?.bundle) {
-        const key = JSON.stringify([s.session_id,job.version,receipt.bundle.sha256,receipt.trace?.sha256,configDigest,version?.source.sha256]);
-        try {
-          packet = devEvidenceCache.get(key);
-          if (!packet) {
-            const bundle = await readDevEvidence(s, receipt.bundle);
-            const traceRef = receipt.trace || bundle.artifacts?.trace;
-            const trace = await readDevEvidence(s, traceRef);
-            const bound = value => value.run_id === nativeRun && value.attempt_id === attemptId && value.config_sha256 === configDigest && value.policy_sha256 === version?.source.sha256;
-            if (!bound(bundle) || !bound(trace) || bundle.dev_version !== job.version || bundle.formal_eligible !== false) throw new Error('Execution evidence identity mismatch');
-            const recording = bundle.recording;
-            if (recording && (recording.run_id !== nativeRun || recording.attempt_id !== attemptId)) throw new Error('Recording identity mismatch');
-            packet = {bundle,trace,views:v2?await readCameraViews(s, bundle.artifact_dir):null};
-            devEvidenceCache.set(key, packet);
-          }
-        } catch (error) { packet = null; gaps.push(`v${job.version}: ${error.message}`); }
+      if (!receipt?.bundle) return {packet:null};
+      const key = JSON.stringify([s.session_id,job.version,receipt.bundle.sha256,receipt.trace?.sha256,configDigest,version?.source.sha256]);
+      let pending = devEvidenceCache.get(key);
+      if (!pending) {
+        pending = (async () => {
+          const early = receipt.trace ? readDevEvidence(s, receipt.trace) : null;
+          early?.catch(() => {});
+          const bundle = await readDevEvidence(s, receipt.bundle);
+          const [trace, views] = await Promise.all([early || readDevEvidence(s, bundle.artifacts?.trace), v2 ? readCameraViews(s, bundle.artifact_dir) : null]);
+          const bound = value => value.run_id === nativeRun && value.attempt_id === attemptId && value.config_sha256 === configDigest && value.policy_sha256 === version?.source.sha256;
+          if (!bound(bundle) || !bound(trace) || bundle.dev_version !== job.version || bundle.formal_eligible !== false) throw new Error('Execution evidence identity mismatch');
+          const recording = bundle.recording;
+          if (recording && (recording.run_id !== nativeRun || recording.attempt_id !== attemptId)) throw new Error('Recording identity mismatch');
+          return {bundle,trace,views};
+        })();
+        devEvidenceCache.set(key, pending);
+        pending.catch(() => devEvidenceCache.delete(key));
       }
+      try { return {packet: await pending}; } catch (error) { return {packet:null, error}; }
+    };
+    const loaded = new Array(executions.length);
+    { let next = 0; const lane = async () => { while (next < executions.length) { const i = next++; loaded[i] = await loadPacket(executions[i]); } };
+      await Promise.all(Array.from({length: Math.min(6, executions.length)}, lane)); }
+    for (const [jobIndex, job] of executions.entries()) {
+      const version = s.versions.find(v => v.version === job.version);
+      const attemptId = v2?`attempt:${s.key}:${job.version-1}`:`attempt:attention-${s.session_id}:${job.version-1}`;
+      const receipt = job.receipt || job.review_evidence;
+      const packet = loaded[jobIndex].packet;
+      if (loaded[jobIndex].error) gaps.push(`v${job.version}: ${loaded[jobIndex].error.message}`);
       const bundle = packet?.bundle, raw = packet?.trace;
       const settled = job.state === 'settled';
       const status = settled ? ({completed:'succeeded',failed:'failed',cancelled:'cancelled',timed_out:'timed_out'}[receipt.execution_status] || 'unknown') : job.state === 'claimed' && (!v2 || !s.lifecycle || s.lifecycle.phase==='sdk') ? 'running' : 'unknown';
@@ -7720,8 +7735,10 @@
     const liveView=(key,name)=>[key,{name,preview_url:`${agentCell}/live/frame${key==='external'?'':`?view=${key}`}`,state_url:`${agentCell}/live${key==='external'?'':`?view=${key}`}`}];
     Object.assign(snapshot.station,cell.agent.executing?{camera_url:agentCell+'/live/frame',camera_preview_url:agentCell+'/live/frame',camera_state_url:agentCell+'/live',camera_views:Object.fromEntries([['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Left wrist'],['right_wrist','Right wrist']].map(row=>liveView(...row))),camera_monitor_v2:true,camera_monitor_terminal:false,camera_monitor_identity:`${cell.key}:${cell.agent.executing}`}
       :{camera_url:null,camera_preview_url:null,camera_state_url:null,camera_views:null,camera_monitor_v2:false});
-    await addAgentTries(snapshot,cell,session);
-    await addAgentScenes(snapshot,cell,session);
+    await Promise.all([addAgentTries(snapshot,cell,session),addAgentScenes(snapshot,cell,session)]);
+    // 11-22: each attempt's frame list is read all at once up front (it was read one attempt after another).
+    for(const v of snapshot.dev_session.versions){if(!v.frames)continue;const k=JSON.stringify(['agent-frames',cell.key,v.frames.sha256]);if(devEvidenceCache.get(k))continue;
+      const p=readDevEvidence(snapshot.dev_session,v.frames);devEvidenceCache.set(k,p);p.catch(()=>devEvidenceCache.delete(k));}
     for(const version of snapshot.dev_session.versions){
       const trace=Object.values(snapshot.traces).find(t=>t.attempt_id===`attempt:${cell.key}:${version.version-1}`);
       if(trace)trace.events=agentReplayEvents(trace.events,version);
@@ -7732,7 +7749,7 @@
       }
       try {
         const key=JSON.stringify(['agent-frames',cell.key,version.frames.sha256]);
-        let frames=devEvidenceCache.get(key);
+        let frames=await devEvidenceCache.get(key);
         if(!frames){frames=await readDevEvidence(snapshot.dev_session,version.frames);devEvidenceCache.set(key,frames);}
         const first=new Map();for(const frame of frames)if(!first.has(frame.view))first.set(frame.view,frame);
         // Parity with one-call: a recorded still is only a fallback for a view with no video.
@@ -7848,6 +7865,10 @@
       camera_state_url:monitorBase,camera_monitor_v2:true,camera_monitor_terminal:terminal,
       camera_monitor_identity:`${cell.key}:${episode}:${version}`});
     snapshot.requests=[];snapshot.responses={};
+    // 11-22: the model inputs that link a help to its attempt are read all at once up front (they were read one by one).
+    for(const v of cell.versions){const h=v.help_content;if(!h||h.rejected||h.provider==='cache'||typeof h.content!=='string'||!h.content||!v.model_input)continue;
+      const k=JSON.stringify(['v2-input',cell.key,v.model_input.sha256]);if(devEvidenceCache.get(k))continue;
+      const p=readDevEvidence(session,v.model_input);devEvidenceCache.set(k,p);p.catch(()=>devEvidenceCache.delete(k));}
     for(const version of cell.versions) {
       const help=version.help_content, decision=version.decision_content;
       if(help?.provider==='cache'||(!help && decision?.action!=='request'))continue;
@@ -7870,7 +7891,7 @@
         if(!help.rejected && typeof help.content==='string' && help.content && version.model_input && after) {
           try {
             const cacheKey=JSON.stringify(['v2-input',cell.key,version.model_input.sha256]);
-            let input=devEvidenceCache.get(cacheKey);
+            let input=await devEvidenceCache.get(cacheKey);
             if(!input){input=await readDevEvidence(session,version.model_input);devEvidenceCache.set(cacheKey,input);}
             const contains=(value)=>typeof value==='string'?value.includes(help.content)||(()=>{try{return contains(JSON.parse(value));}catch(_){return false;}})():Array.isArray(value)?value.some(contains):value&&typeof value==='object'?Object.values(value).some(contains):false;
             if(contains(input.messages))evidence.association={status:'linked',attempt_id:after.attempt_id};

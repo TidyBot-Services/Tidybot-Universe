@@ -15,7 +15,7 @@ test('3 of 3 is solved and says so', () => {
 });
 test('1 of 2: solved on its own scene, amber partial tag with its own k/3', () => {
   const a = run({state: 'failed', extra: 2, passed: 1, failed: 1, required: 3, failures: ['a robot step was rejected, at step 2 (move_to_pose)']});
-  assert.equal(a.solved, true); assert.equal(a.partial, true); assert.equal(a.headline, 'solved here · 2/3');
+  assert.equal(a.solved, true); assert.equal(a.partial, true); assert.equal(a.headline, '2/3');
   assert.match(a.cross, /1 of 2 passed\./);
 });
 test('unverified is solved but says it could not be checked', () => {
@@ -28,7 +28,7 @@ test('the line never carries a seed number', () => {
 test('the row itself may carry it too', () => {
   const v = {version: 1, version_id: 'v0001', execution_id: 'e000001', native_success: true, agree: true, cross_seed: {state: 'failed', extra: 2, passed: 0, failed: 2}};
   const a = model.build({view: {experiment_id: 'x', key: 'k', state: 'running', dev_v2_compat: {versions: [v]}, agent: {tries: [{number: 1, execution_id: 'e000001', submitted: true}], timeline: []}}, exp: {selection: {}}, now: 1e9}).attempts[0];
-  assert.equal(a.solved, true); assert.equal(a.headline, 'solved here · 1/3');
+  assert.equal(a.solved, true); assert.equal(a.headline, '1/3');
 });
 test('test phase: solved with failed extras shows the count and the threshold, stays solved', () => {
   const a = run({state: 'solved', extra: 2, passed: 0, failed: 2, required: 1});
