@@ -274,3 +274,21 @@ def test_an_unreadable_run_keeps_its_release(host):
     (run/'artifacts'/('devexp-' + 'c' * 24)/'identity-lock.json').write_text(json.dumps(dict(source_root=str(old))))
     abctl.prune(cfg)
     assert old.exists()
+
+
+# 11-22 (user): manager commands run in the live release and must surface gateway CLI failures.
+@pytest.mark.parametrize('tail', [['add', 'shared@example.com'], ['remove', 'u-one'], ['list'], ['log', '--run', 'devexp-one', '-n', '7'], ['log']])
+def test_manager_subcommand_wiring(host, monkeypatch, capsys, tail):
+    cfg, _ = host
+    seen = []
+    monkeypatch.setattr(abctl, 'run', lambda command, **kw:seen.append((command, kw)) or subprocess.CompletedProcess(command, 0, stdout='manager result\n', stderr=''))
+    assert abctl.main(['manager', *tail]) == 0
+    expected = tail if tail != ['log'] else ['log', '-n', '100']
+    assert seen == [([abctl.sys.executable, '-B', '-m', 'remote_gateway', '--config', str(cfg['gateway_json']), 'manager', *expected], dict(cwd=cfg['live'].resolve(), capture_output=True))]
+    assert 'manager result' in capsys.readouterr().out
+
+
+def test_manager_cli_errors_are_not_swallowed(host, monkeypatch):
+    monkeypatch.setattr(abctl, 'run', lambda command, **kw:subprocess.CompletedProcess(command, 2, stdout='', stderr='Ambiguous email; use a user id: u-a, u-b'))
+    with pytest.raises(SystemExit, match='Ambiguous email; use a user id: u-a, u-b'):
+        abctl.main(['manager', 'add', 'shared@example.com'])

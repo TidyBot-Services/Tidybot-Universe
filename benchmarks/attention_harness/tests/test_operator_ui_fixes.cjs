@@ -246,3 +246,56 @@ test('Pause, Keep running and Resume explain every run state in plain words',()=
   assert.match(ui.operatorPageTitle(run({state:'pausing'}),'Pick Place'),/^● Pausing · Pick Place/);
   assert.equal(sidebar.recordStatus({development:true,status:'paused'}),'Paused');
 });
+
+// 11-22 (user): managers get run controls and a public action/time line; help remains on mine.
+test('manager controls, queued Stop and managed action line use the existing run controls',()=>{
+  const ui=vm.runInNewContext(operator+`
+    operatorOutcome=()=>'';operatorState=()=>'';
+    ({devStartButton,operatorOverview});`,{
+    DEBUG_VIEW:false,esc,isTerminal:()=>false,attentionEfficiency:()=>'',Date
+  });
+  const run={run:{run_id:'run-manager'},dev_session:{state:'planned'},
+    lobby:{real:true,mine:false,manage:true,state:'queued'},
+    dev_v2:{lifecycle:{can_stop:false},run_controls:{can_pause:true,can_resume:true}}};
+  assert.match(ui.devStartButton(run),/data-dev-pause/);
+  assert.match(ui.devStartButton(run),/data-dev-resume\s*>/);
+  assert.match(ui.operatorOverview(run),/id="ab-emergency-interrupt" >■ Stop run/);
+  // The line shows only while the run is where that action left it.
+  for(const [action,label,state] of [['pause','Paused','paused'],['resume','Resumed','running'],['stop','Stopped','cancelled']]){
+    run.lobby.managed={action,at:Date.now()/1000};run.lobby.state=state;
+    const html=ui.operatorOverview(run);
+    assert.match(html,new RegExp(`<small data-managed-by="${action}">${label} by manager · just now</small>`));
+    assert.match(html,/<div class="op-controls"[^>]*>[\s\S]*data-managed-by/);
+    run.lobby.state=state==='paused'?'running':'paused';
+    assert.doesNotMatch(ui.operatorOverview(run),/data-managed-by/);
+  }
+  run.lobby.state='queued';delete run.lobby.managed;
+  // 11-22 (user): CSS's other-view gate must not hide the manager's buttons (lobby.js markView).
+  const lobbySource=fs.readFileSync(path.join(__dirname,'../ui/lobby.js'),'utf8');
+  const markLine=lobbySource.split('\n').find(l=>l.includes('rootEl.dataset.lobbyView ='));
+  const mark=c=>{const rootEl={dataset:{}};vm.runInNewContext(`const c=card;${markLine}`,{card:c,rootEl});return rootEl.dataset.lobbyView;};
+  assert.equal(mark({real:true,mine:false,manage:true}),'manager');
+  assert.equal(mark({real:true,mine:false,manage:false}),'other');
+  assert.equal(mark({real:true,mine:true,manage:true}),'mine');
+  run.lobby.manage=false;
+  assert.equal(ui.devStartButton(run),'');
+  assert.match(ui.operatorOverview(run),/id="ab-emergency-interrupt" disabled/);
+  run.lobby.mine=true;
+  assert.match(ui.devStartButton(run),/data-dev-pause/);
+  run.lobby.real=false;
+  assert.equal(ui.devStartButton(run),'');
+  // 11-22 (user): the Stop listener still calls the existing dialog; no manager-specific confirmation path.
+  const stop=source.slice(source.indexOf("view.querySelectorAll('#ab-emergency-interrupt,#ab-cancel-run')"),source.indexOf("view.querySelector('[data-dev-resume]')"));
+  assert.match(stop,/await confirmEndRun\(snapshot.dev_v2.run_controls\)/);
+  assert.doesNotMatch(stop,/manager|manage/);
+});
+
+// 11-22 (user, remote-manager.md v1): the conversation of a run a manager stopped says a manager stopped it.
+test('a run stopped by a manager says so in the conversation',()=>{
+  const window={};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../ui/chat02.js'),'utf8'),{window,document:{}});
+  const m={attempts:[],helps:[],current:{tries:[]},status:{ended:true,kind:'stopped',label:'Cancelled'},used:0};
+  assert.match(window.Chat02.feed(m,{}),/You stopped this run\./);
+  assert.match(window.Chat02.feed(m,{stoppedBy:'manager'}),/A manager stopped this run\./);
+  const source=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
+  assert.match(source,/stoppedBy:snapshot\.lobby\?\.managed\?\.action==='stop'\?'manager':null/);
+});

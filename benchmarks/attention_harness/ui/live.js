@@ -4966,8 +4966,8 @@
     });
   }
   function devStartButton(snapshot) {
-    // Remote: only the owner of a real run gets Pause / Resume (the gateway refuses everyone else); starts go through the line.
-    if(snapshot.lobby&&!(snapshot.lobby.real&&snapshot.lobby.mine))return '';
+    // 11-22 (user): managers may Pause / Resume real runs; the gateway keeps starts and help replies owner-only.
+    if(snapshot.lobby&&!(snapshot.lobby.real&&(snapshot.lobby.mine||snapshot.lobby.manage)))return '';
     const l=snapshot.dev_v2?.lifecycle;
     // A running agent run has a lifecycle with no Start button of its own: it uses the run controls below.
     if(l&&l.start_label&&!snapshot.lobby)return `<button type="button" data-dev-resume ${l.can_start?'':'disabled'}>${esc(l.start_label)}</button><small>Schedules the existing experiment · all ${l.scope_count} cells</small>`;
@@ -5134,11 +5134,18 @@
     const text=scope.reason==='scene_contract_missing'?'Memory unavailable — this seed has no scene contract':'Memory: reference only — this seed has no scene contract';
     return `<p class="op-memory-flag-row" data-memory-reference-only role="status"><span class="op-memory-flag">${text}</span></p>`;
   }
+  // 11-22 (user): only the successful manager action and short time are public.
+  function managerControlNote(snapshot) {
+    // Shown only while the run is still where that action left it: once the owner resumes, "Paused by manager" goes.
+    const m=snapshot.lobby?.managed,st=snapshot.lobby?.state,label={pause:'Paused',resume:'Resumed',stop:'Stopped'}[m?.action];
+    if(!label||!({pause:['paused'],resume:['running','queued','waiting_human'],stop:['cancelled']}[m.action]||[]).includes(st))return '';
+    return label?`<small data-managed-by="${esc(m.action)}">${label} by manager · ${esc(relativeTime(m.at))}</small>`:'';
+  }
   function operatorOverview(snapshot) {
     const terminal = isTerminal(snapshot), s = snapshot.dev_session;
-    // A run in line has not started, so the harness offers no Stop; its owner may still leave the line.
-    const canStop = snapshot.lobby?.mine && snapshot.lobby.state === 'queued' ? true : snapshot.dev_v2?.lifecycle ? snapshot.dev_v2.lifecycle.can_stop : s ? !terminal && s.state !== 'stopping' : snapshot.run.status === 'running' && ['robocasa_sim','robosuite_sim','robocasa365_sim'].includes(snapshot.run.execution_target) && !snapshot.station.interrupt;
-    return `<section class="panel ab-run-overview" data-core-region="status" data-run-overview="${esc(snapshot.run.run_id)}" data-expanded="true" data-tone="${operatorState(snapshot)}" aria-label="Status and progress">${operatorHeading('02','STATUS &amp; PROGRESS','')}${operatorOutcome(snapshot)}${unvalidatedMemoryTag(snapshot)}${memoryScopeNotice(snapshot)}${attentionEfficiency(snapshot)}<div class="op-controls" data-ended="${isTerminal(snapshot)}">${isTerminal(snapshot)?`<span class="op-controls-sp"></span>${canStop?`<button type="button" class="danger" id="${s?'ab-emergency-interrupt':'ab-cancel-run'}">■ Stop run</button>`:''}${/data-dev-resume(?![^>]*disabled)/.test(devStartButton(snapshot))?devStartButton(snapshot):''}`:`<button type="button" class="danger" id="${s?'ab-emergency-interrupt':'ab-cancel-run'}" ${canStop?'':'disabled'}>■ Stop run</button>${devStartButton(snapshot)}`}</div><p data-picture-warning hidden></p></section>`;
+    // 11-22 (user): owners and managers may stop a queued run through the same End run dialog.
+    const canStop = (snapshot.lobby?.mine || snapshot.lobby?.manage) && snapshot.lobby.state === 'queued' ? true : snapshot.dev_v2?.lifecycle ? snapshot.dev_v2.lifecycle.can_stop : s ? !terminal && s.state !== 'stopping' : snapshot.run.status === 'running' && ['robocasa_sim','robosuite_sim','robocasa365_sim'].includes(snapshot.run.execution_target) && !snapshot.station.interrupt;
+    return `<section class="panel ab-run-overview" data-core-region="status" data-run-overview="${esc(snapshot.run.run_id)}" data-expanded="true" data-tone="${operatorState(snapshot)}" aria-label="Status and progress">${operatorHeading('02','STATUS &amp; PROGRESS','')}${operatorOutcome(snapshot)}${unvalidatedMemoryTag(snapshot)}${memoryScopeNotice(snapshot)}${attentionEfficiency(snapshot)}<div class="op-controls" data-ended="${isTerminal(snapshot)}">${isTerminal(snapshot)?`<span class="op-controls-sp"></span>${canStop?`<button type="button" class="danger" id="${s?'ab-emergency-interrupt':'ab-cancel-run'}">■ Stop run</button>`:''}${/data-dev-resume(?![^>]*disabled)/.test(devStartButton(snapshot))?devStartButton(snapshot):''}`:`<button type="button" class="danger" id="${s?'ab-emergency-interrupt':'ab-cancel-run'}" ${canStop?'':'disabled'}>■ Stop run</button>${devStartButton(snapshot)}`}${managerControlNote(snapshot)}</div><p data-picture-warning hidden></p></section>`;
   }
 
   // 11-18 (user, YouTube-style chapters): the seven stages as marks on the seek bar. Same rule as the backend
@@ -6309,7 +6316,9 @@
     const memoryFailures=(snapshot.agent.errors||[]).filter(e=>e.source==='Memory analysis').map(e=>typeof e.error==='object'?JSON.stringify(e.error):String(e.error));
     const sceneIds=new Map();
     for(const sc of snapshot.scene_attempts||[]){if(!sceneIds.has(sc.dev_version))sceneIds.set(sc.dev_version,[]);sceneIds.get(sc.dev_version).push({id:sc.attempt_id,of:sc.scene_of,label:sc.scene_label,seed:sc.seed,ok:sc.status==='succeeded'});}
-    let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds,crossSeed:snapshot.agent.cross_seed||null,ownSeed:snapshot.rawCell?.seed??null});
+    let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds,crossSeed:snapshot.agent.cross_seed||null,ownSeed:snapshot.rawCell?.seed??null,
+      // 11-22 (user): a run a manager stopped says so in the conversation too.
+      stoppedBy:snapshot.lobby?.managed?.action==='stop'?'manager':null});
     if(m.wait&&!m.wait.demo)html=html.replace(/<div class="c2-count" data-c2-deadline="([^"]*)"><\/div>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';
@@ -6744,7 +6753,8 @@
     }
     const active = actionableRequests(snapshot);
     const chosen = active.find(item => item.request_id === selectedRequest) || active[0];
-    const html = workspaceHTML(snapshot,chosen), banner = Lobby.banner(snapshot,taskName) || '';
+    // 11-22 (user): a manager viewing another run has controls, so omit the watch-only banner.
+    const html = workspaceHTML(snapshot,chosen), banner = snapshot.lobby?.real&&snapshot.lobby.manage&&!snapshot.lobby.mine?'':Lobby.banner(snapshot,taskName) || '';
     // An Agent run's poll often changes nothing on the page (a quota timestamp, say). Leave the page alone then.
     // An empty lastRendered means an action asked for a redraw, to reset what it disabled.
     const clock = /(<em data-count-to=")[\d.]+(" data-count-seconds="1">)([^<]*)(<\/em>)/g;
@@ -7983,7 +7993,7 @@
     const experiment=await experimentResponse.json();if(selectedDev!==s.session_id)return;
     if(cell.dev_mode==='agent'){
       const fingerprint=JSON.stringify([experiment.state,experiment.reason,{...cell.agent,wall_seconds:0},cell.dev_v2_compat.versions,cell.dev_v2_compat.jobs,
-        cell.pending_seed_drawn,cell.tiers_unknown,Lobby.fingerprintOf(s.experiment_id)]);
+        cell.pending_seed_drawn,cell.tiers_unknown,Lobby.fingerprintOf(s.experiment_id),s.lobby?.manage,s.lobby?.managed]);
       if(lastRendered===fingerprint && currentSnapshot?.agent){
         currentSnapshot.agent=cell.agent;currentSnapshot.rawCell=cell;currentSnapshot.rawExperiment=experiment;
         return;

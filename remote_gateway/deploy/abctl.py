@@ -259,6 +259,16 @@ def cmd_emails(cfg, args):
     say(out([sys.executable, '-B', '-m', 'remote_gateway', '--config', str(cfg['gateway_json']), 'emails'], cwd=cfg['live'].resolve()) or '(none yet)')
 
 
+def cmd_manager(cfg, args):
+    # 11-22 (user): keep membership and the private audit on the service host; propagate CLI errors.
+    command = [sys.executable, '-B', '-m', 'remote_gateway', '--config', str(cfg['gateway_json']), 'manager', args.manager_command]
+    if args.manager_command in ('add', 'remove'):command.append(args.user)
+    elif args.manager_command == 'log':
+        if args.run:command.extend(['--run', args.run])
+        command.extend(['-n', str(args.n)])
+    say(out(command, cwd=cfg['live'].resolve()) or '(none yet)')
+
+
 def cmd_pause(cfg, args):
     cfg['stop_file'].touch();say('new runs paused; runs already going continue')
 
@@ -571,6 +581,10 @@ def main(argv=None):
     parser.add_argument('--by', help='your name for the deploy log (default: $ABCTL_USER or the login name)')
     sub = parser.add_subparsers(dest='command', required=True)
     for name in ('status', 'doctor', 'url', 'pause', 'resume', 'releases', 'emails'):sub.add_parser(name)
+    manager = sub.add_parser('manager').add_subparsers(dest='manager_command', required=True)
+    for name in ('add', 'remove'):manager.add_parser(name).add_argument('user', help='email or user id')
+    manager.add_parser('list')
+    log = manager.add_parser('log');log.add_argument('--run');log.add_argument('-n', type=int, default=100)
     sub.add_parser('invite').add_argument('--days', type=int, default=1)
     logs = sub.add_parser('logs');logs.add_argument('service', help='test | campus | gateway | tunnel');logs.add_argument('-n', '--lines', type=int, default=80)
     sub.add_parser('test').add_argument('ref')

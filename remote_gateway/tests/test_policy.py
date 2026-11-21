@@ -284,3 +284,17 @@ def test_a_run_gets_the_default_versions_and_may_ask_for_up_to_the_maximum():
     with pytest.raises(ValueError):Limits(versions=6, max_versions=5)
     with pytest.raises(ValueError):Limits(max_versions=21)
     assert low.max_versions == 20 and low.versions == 5
+
+
+# 11-22 (user): control permission is independent of help-reply ownership; audit identities stay private.
+@pytest.mark.parametrize('viewer,manager,manage', [('u-1', False, True), ('u-2', False, False), ('u-m', True, True), (None, False, False)])
+def test_board_manager_permissions_and_public_action(viewer, manager, manage):
+    eid = 'devexp-' + 'b' * 24
+    board = _board(dict(experiment_id=eid, state='paused'), viewer=viewer, manager=manager,
+                   managed={eid:dict(action='pause', at=123, email='private@example.com', manager_id='secret')})
+    card = board['robot']['open'][0]
+    assert card['mine'] is (viewer == 'u-1') and card['manage'] is manage
+    assert card['managed'] == dict(action='pause', at=123)
+    assert board['me'] == (dict(nickname='Fox-1' if viewer == 'u-1' else None, manager=manager) if viewer else None)
+    plain = _board(dict(experiment_id=eid, state='planned'))['recent'][0]
+    assert plain['manage'] is True and 'managed' not in plain

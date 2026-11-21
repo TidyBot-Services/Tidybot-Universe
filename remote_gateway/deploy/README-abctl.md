@@ -28,6 +28,10 @@ abctl status              # 看状态
 abctl url                 # 网址
 abctl invite --days 7     # 邀请码
 abctl emails              # 用户登录时填的邮箱
+abctl manager add EMAIL   # 标记已登录的普通账号（也可用 user id；共用邮箱有歧义时必须用 id）
+abctl manager remove EMAIL
+abctl manager list
+abctl manager log --run devexp-... -n 20  # 管理操作记录，含当次登录邮箱；省略 --run 看全部
 abctl rollback            # 退回上一版
 ```
 

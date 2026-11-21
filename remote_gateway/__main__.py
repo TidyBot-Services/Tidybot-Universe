@@ -1,5 +1,6 @@
-"""python -m remote_gateway --config FILE {serve,secret,invite,revoke-invite,revoke-user,invites,pause,resume,prune}"""
+"""python -m remote_gateway --config FILE {serve,secret,invite,revoke-invite,revoke-user,invites,pause,resume,prune,manager}"""
 import argparse
+import json
 import os
 from pathlib import Path
 import secrets
@@ -20,6 +21,11 @@ def main():
     invite.add_argument('--days', type=int, default=14)
     commands.add_parser('invites', help='list invites, without their codes')
     commands.add_parser('emails', help='list the email each person logged in with (operator only)')
+    # 11-22 (user): manager membership can only be changed from the command line.
+    manager = commands.add_parser('manager').add_subparsers(dest='manager_command', required=True)
+    for name in ('add', 'remove'):manager.add_parser(name).add_argument('user', help='email or user id')
+    manager.add_parser('list')
+    log = manager.add_parser('log');log.add_argument('--run');log.add_argument('-n', type=int, default=100)
     for name, field in (('revoke-invite', 'invite'), ('revoke-user', 'user')):commands.add_parser(name).add_argument(field)
     commands.add_parser('pause', help='refuse new runs; running ones continue')
     commands.add_parser('resume', help='accept new runs again')
@@ -45,7 +51,20 @@ def main():
         config.pause_file.unlink(missing_ok=True)
     else:
         store = Store(config.database)
-        if args.command == 'prune':
+        if args.command == 'manager':
+            if args.manager_command == 'list':
+                for row in store.managers():print(json.dumps(row))
+            elif args.manager_command == 'log':
+                if args.n < 1:parser.error('-n must be positive')
+                for row in store.manager_actions(args.run, args.n):print(json.dumps(row))
+            else:
+                try:user = store.resolve_user(args.user)
+                except ValueError as error:parser.error(str(error))
+                if user is None:parser.error('Unknown user: ' + args.user)
+                if args.manager_command == 'add':store.add_manager(user)
+                else:store.remove_manager(user)
+                print(f'{args.manager_command}: {user}')
+        elif args.command == 'prune':
             from .prune import prune
             try:prune(store, args.runs_root, days=config.retention_days if args.days is None else args.days, delete=args.delete)
             except (ValueError, OSError) as error:parser.error(str(error))

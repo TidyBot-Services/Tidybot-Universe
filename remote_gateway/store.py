@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS user_emails(user_id TEXT NOT NULL, email TEXT NOT NUL
 -- 11-10 (user): a person may pick the name others see; name_key keeps it unique regardless of case.
 CREATE TABLE IF NOT EXISTS user_names(user_id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT UNIQUE NOT NULL, updated_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS start_failures(experiment_id TEXT PRIMARY KEY, message TEXT NOT NULL, failed_at REAL NOT NULL);
+-- 11-22 (user): manager flags are CLI-only; shared logins are distinguished by session email in the audit.
+CREATE TABLE IF NOT EXISTS managers(user_id TEXT PRIMARY KEY, added_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS manager_actions(id INTEGER PRIMARY KEY AUTOINCREMENT, experiment_id TEXT NOT NULL, owner_id TEXT NOT NULL, manager_id TEXT NOT NULL, email TEXT, action TEXT NOT NULL, status INTEGER NOT NULL, at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS manager_actions_run ON manager_actions(experiment_id);
 '''
 
 
@@ -39,6 +43,7 @@ class Store:
             columns = {r['name'] for r in db.execute('PRAGMA table_info(runs)')}
             for name, kind in (('lab_codex', 'INTEGER NOT NULL DEFAULT 0'), ('started_at', 'REAL'), ('ended_at', 'REAL')):
                 if name not in columns:db.execute(f'ALTER TABLE runs ADD COLUMN {name} {kind}')
+            if 'email' not in {r['name'] for r in db.execute('PRAGMA table_info(sessions)')}:db.execute('ALTER TABLE sessions ADD COLUMN email TEXT')
         self.path.chmod(0o600)
 
     @contextmanager
@@ -96,15 +101,15 @@ class Store:
             db.execute('UPDATE users SET revoked_at=? WHERE id=?', (self.clock(), user_id))
             db.execute('DELETE FROM sessions WHERE user_id=?', (user_id,))
 
-    def new_session(self, user_id, *, hours):
+    def new_session(self, user_id, *, hours, email=None):
         token = secrets.token_urlsafe(32);csrf = secrets.token_urlsafe(32)
-        with self.tx() as db:db.execute('INSERT INTO sessions VALUES(?,?,?,?)', (digest(token), user_id, csrf, self.clock() + hours * 3600))
+        with self.tx() as db:db.execute('INSERT INTO sessions(token_hash,user_id,csrf,expires_at,email) VALUES(?,?,?,?,?)', (digest(token), user_id, csrf, self.clock() + hours * 3600, email))
         return token, csrf
 
     def session(self, token):
         with self.tx() as db:
             db.execute('DELETE FROM sessions WHERE expires_at<=?', (self.clock(),))
-            row = db.execute('SELECT user_id,csrf FROM sessions WHERE token_hash=?', (digest(token),)).fetchone()
+            row = db.execute('SELECT user_id,csrf,email FROM sessions WHERE token_hash=?', (digest(token),)).fetchone()
             return dict(row) if row else None
 
     def end_session(self, token):
@@ -176,6 +181,48 @@ class Store:
 
     def owners(self):
         with self.tx() as db:return {r['experiment_id']: r['user_id'] for r in db.execute('SELECT experiment_id,user_id FROM runs')}
+
+    def owner(self, experiment_id):
+        with self.tx() as db:
+            row = db.execute('SELECT user_id FROM runs WHERE experiment_id=?', (experiment_id,)).fetchone()
+            return row['user_id'] if row else None
+
+    def was_started(self, experiment_id):
+        with self.tx() as db:return db.execute('SELECT 1 FROM runs WHERE experiment_id=? AND started_at IS NOT NULL', (experiment_id,)).fetchone() is not None
+
+    def is_manager(self, user_id):
+        with self.tx() as db:return db.execute('SELECT 1 FROM managers WHERE user_id=?', (user_id,)).fetchone() is not None
+
+    def add_manager(self, user_id):
+        with self.tx() as db:
+            if db.execute('SELECT 1 FROM users WHERE id=?', (user_id,)).fetchone() is None:return False
+            db.execute('INSERT OR IGNORE INTO managers VALUES(?,?)', (user_id, self.clock()))
+            return True
+
+    def remove_manager(self, user_id):
+        with self.tx() as db:return db.execute('DELETE FROM managers WHERE user_id=?', (user_id,)).rowcount > 0
+
+    def managers(self):
+        with self.tx() as db:
+            names = self._nicknames(db)
+            return [dict(r, nickname=names.get(r['user_id']), emails=[e[0] for e in db.execute('SELECT email FROM user_emails WHERE user_id=? ORDER BY email', (r['user_id'],))])
+                    for r in db.execute('SELECT user_id,added_at FROM managers ORDER BY added_at,user_id')]
+
+    def resolve_user(self, email_or_id):
+        with self.tx() as db:
+            if db.execute('SELECT 1 FROM users WHERE id=?', (email_or_id,)).fetchone():return email_or_id
+            ids = [r[0] for r in db.execute('SELECT DISTINCT user_id FROM user_emails WHERE email=? ORDER BY user_id', (email_or_id.strip().lower(),))]
+            if len(ids) > 1:raise ValueError('Ambiguous email; use a user id: ' + ', '.join(ids))
+            return ids[0] if ids else None
+
+    def record_manager_action(self, experiment_id, owner_id, manager_id, email, action, status):
+        with self.tx() as db:db.execute('INSERT INTO manager_actions(experiment_id,owner_id,manager_id,email,action,status,at) VALUES(?,?,?,?,?,?,?)', (experiment_id, owner_id, manager_id, email, action, status, self.clock()))
+
+    def manager_actions(self, experiment_id=None, limit=100):
+        with self.tx() as db:return [dict(r) for r in db.execute('SELECT * FROM manager_actions' + (' WHERE experiment_id=?' if experiment_id is not None else '') + ' ORDER BY id DESC LIMIT ?', ((experiment_id, limit) if experiment_id is not None else (limit,)))]
+
+    def last_manager_actions(self):
+        with self.tx() as db:return {r['experiment_id']: dict(action=r['action'], at=r['at']) for r in db.execute('SELECT experiment_id,action,at FROM manager_actions WHERE id IN (SELECT MAX(id) FROM manager_actions WHERE status=200 GROUP BY experiment_id)')}
 
     def known(self, experiment_id):
         with self.tx() as db:return db.execute('SELECT 1 FROM runs WHERE experiment_id=?', (experiment_id,)).fetchone() is not None
