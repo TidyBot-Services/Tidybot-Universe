@@ -1,4 +1,5 @@
 """Agent-only policy transport: separate RPC pipe and authored output streams."""
+import functools
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,34 @@ from .policy_validation import OPERATIONS,operations
 from .agent_policy import validate_source
 
 OUTPUT_LIMIT = 16 * 1024 * 1024
+SANDBOX_PYTHON = '/usr/bin/python3'
+
+
+@functools.lru_cache(maxsize=1)
+def sandbox_numpy_root():
+    """The site directory of a NumPy built for the sandbox's own interpreter (/usr/bin/python3).
+
+    11-22: the executor's NumPy belongs to the harness interpreter (qifei: envs/ui Python 3.10), but the
+    sandbox runs /usr/bin/python3 (qifei: 3.12). Mounting a cp310 NumPy into a 3.12 interpreter fails at
+    `import numpy` (no `_multiarray_umath` for 3.12), so every policy died before its first SDK call.
+    Prefer the NumPy the sandbox interpreter itself imports; fall back to the harness NumPy only when the
+    two interpreters have the same version (the local machine: both 3.10)."""
+    import sys
+    probe = subprocess.run([SANDBOX_PYTHON, '-I', '-c',
+                            'import os,sys,numpy;print("%d.%d"%sys.version_info[:2]);'
+                            'print(os.path.dirname(os.path.dirname(os.path.realpath(numpy.__file__))))'],
+                           capture_output=True, text=True, timeout=60)
+    lines = probe.stdout.split()
+    if probe.returncode == 0 and len(lines) == 2:
+        return Path(lines[1])
+    version = subprocess.run([SANDBOX_PYTHON, '-I', '-c', 'import sys;print("%d.%d"%sys.version_info[:2])'],
+                             capture_output=True, text=True, timeout=60).stdout.strip()
+    host = '%d.%d' % sys.version_info[:2]
+    if version != host:
+        raise RuntimeError(f'agent sandbox: {SANDBOX_PYTHON} is Python {version} without NumPy, and the '
+                           f'harness NumPy is built for Python {host}; install python3-numpy for {SANDBOX_PYTHON}')
+    import numpy as np
+    return Path(np.__file__).resolve().parent.parent
 
 
 def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_check=None,
@@ -28,8 +57,11 @@ def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_ch
     stderr_path.parent.mkdir(parents=True, exist_ok=True)
     # NumPy is the real SDK's mask type. Mount only its trusted package and
     # binary libraries read-only; never expose the surrounding site-packages.
-    import numpy as np
-    numpy_root = Path(np.__file__).resolve().parent.parent
+    if unsafe_test_transport:
+        import numpy as np
+        numpy_root = Path(np.__file__).resolve().parent.parent
+    else:
+        numpy_root = sandbox_numpy_root()
     dependency_dir = str(numpy_root) if unsafe_test_transport else '/worker/sdk-deps'
     prefix = [] if unsafe_test_transport else _bwrap_prefix(worker)
     if not unsafe_test_transport:
