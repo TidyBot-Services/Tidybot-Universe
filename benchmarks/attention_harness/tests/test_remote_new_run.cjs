@@ -53,7 +53,8 @@ test('no Queue section (11-10, user), no sharing switch, and live.js hides nothi
 
 test('on Remote only the owner is asked, and a run in line can be left',()=>{
   assert.match(live,/const wait=root\.dataset\.remote==='1'&&snapshot\.lobby\?\.mine!==true\?null:agent\.human_wait/);
-  assert.match(live,/snapshot\.lobby\?\.mine && snapshot\.lobby\.state === 'queued' \? true/);
+  // 11-22 (user): a manager may also stop a run in line (remote-manager.md v1); help (above) stays on mine.
+  assert.match(live,/\(snapshot\.lobby\?\.mine \|\| snapshot\.lobby\?\.manage\) && snapshot\.lobby\.state === 'queued' \? true/);
 });
 test('a real run keeps its own help panel: the lobby binds nothing there',async()=>{
   const Lobby=await loadLobby(['x']);

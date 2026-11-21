@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from benchmarks.attention_harness.tests.fakes.byok_http import loopback
+from benchmarks.attention_harness.tests.fakes.byok_http import MemoryServer
 from remote_gateway import server as gateway_server
 from remote_gateway.config import Config, Limits
 from remote_gateway.upstream import control_token
@@ -106,7 +106,45 @@ class Browser:
 
 
 @pytest.fixture
-def world(tmp_path, loopback):
+def transport(monkeypatch):
+    # 11-22 (user): exercise the same signed HTTP handlers even when CI forbids loopback sockets.
+    import io
+    import socket
+    try:
+        with socket.socket() as sock:sock.bind(('127.0.0.1', 0))
+        return
+    except PermissionError:pass
+    servers = {}
+    class Server(MemoryServer):
+        def __init__(self, address, handler):
+            super().__init__((address[0], address[1] or 12000 + len(servers)), handler)
+            servers[self.server_port] = self
+        def server_close(self):servers.pop(self.server_port, None)
+    class Socket:
+        def __init__(self, server):self.server = server;self.request = bytearray()
+        def sendall(self, data):self.request.extend(data)
+        def close(self):pass
+        def makefile(self, *args):
+            request = bytes(self.request)
+            class Connection:
+                def __init__(self):self.response = bytearray()
+                def makefile(self, *args):return io.BytesIO(request)
+                def sendall(self, data):self.response.extend(data)
+                def settimeout(self, timeout):pass
+            connection = Connection()
+            self.server.RequestHandlerClass(connection, ('127.0.0.1', 1), self.server)
+            return io.BytesIO(connection.response)
+    class HTTPConnection(http.client.HTTPConnection):
+        def connect(self):
+            if self.port not in servers:raise ConnectionRefusedError('memory host closed')
+            self.sock = Socket(servers[self.port])
+    monkeypatch.setattr(http.client, 'HTTPConnection', HTTPConnection)
+    monkeypatch.setattr(gateway_server, 'ThreadingHTTPServer', Server)
+    monkeypatch.setattr(__import__(__name__, fromlist=['ThreadingHTTPServer']), 'ThreadingHTTPServer', Server)
+
+
+@pytest.fixture
+def world(tmp_path, transport):
     harness = Harness()
     config = Config(state_dir=tmp_path / 'state', upstream=harness.url, ui_dir=UI, listen_port=0, cookie_secure=True, limits=Limits(requests_per_second=1000, request_burst=1000, logins_per_hour=5, run_slots=1, active_runs=1, runs_per_day=3))  # One slot and one run a person: the line tests below need a full host.
     config.state_dir.mkdir()
@@ -782,3 +820,190 @@ def test_the_owner_can_resume_their_own_paused_run(world):
     world.harness.rows = [row(a, 'paused')]
     assert start(owner, 'client-key-b')[1]['code'] == 'run_active'
     assert other.send('POST', f'/api/dev-v2/experiments/{a}/run', {})[0] == 404
+
+
+# 11-22 (user): shared managers control runs, never their owner's keys or help replies.
+def manager_people(world):
+    a, b, m = world.person(), world.person(), world.person()
+    store = world.gateway.gateway.store
+    owner = owned(world, b, OTHER);manager = m.json('GET', '/api/session')[1]['user']
+    assert store.add_manager(manager)
+    return a, b, m, owner, manager
+
+
+def manager_log(store, count):
+    # 11-22 (user): the HTTP body may arrive just before the request's finally writes its audit.
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        rows = store.manager_actions()
+        if len(rows) >= count:return rows
+        time.sleep(.01)
+    pytest.fail(f'expected {count} manager actions, got {rows}')
+
+
+def test_manager_controls_are_signed_as_owner_and_publish_only_action_time(world):
+    a, b, m, owner, manager = manager_people(world)
+    gateway = world.gateway.gateway;store = gateway.store;path = f'/api/dev-v2/experiments/{OTHER}'
+    session = store.session(m.cookie.split('=', 1)[1]);email = session['email']
+    assert email and m.json('GET', '/api/session')[1]['manager'] is True
+    assert b.json('GET', '/api/session')[1]['manager'] is False
+    store.started(OTHER);world.harness.rows = [row(OTHER, 'paused')]
+    assert m.send('POST', path + '/pause', {})[0] == 200
+    assert world.harness.calls[-1][1:3] == (path + '/pause', owner)  # 11-22: signed as the owner; manager_actions records the manager
+    with gateway.dispatching:
+        assert m.send('POST', path + '/run', {})[0] == 200
+        assert store.queue() == [dict(experiment_id=OTHER, user_id=owner)]
+    assert gateway.dispatch()[:2] == (OTHER, 200)
+    assert world.harness.calls[-1][1:3] == (path + '/run', owner)
+    store.enqueue(OTHER, owner)
+    assert m.send('POST', path + '/cancel', {})[0] == 200
+    assert world.harness.calls[-1][1:3] == (path + '/cancel', owner)
+    assert store.queue() == [] and gateway.settling_until == world.now[0] + gateway_server.SETTLE_SECONDS
+    audit = manager_log(store, 3)
+    assert [r['action'] for r in reversed(audit)] == ['pause', 'resume', 'stop']
+    assert all(r['owner_id'] == owner and r['manager_id'] == manager and r['email'] == email and r['status'] == 200 for r in audit)
+    assert len(store.manager_actions(OTHER, 1)) == 1 and store.manager_actions(OWN) == []
+    for viewer in (a, b, m, Browser(world.port)):
+        board = viewer.json('GET', '/api/lobby')[1]
+        card = board['robot']['open'][0]
+        assert card['manage'] is (viewer in (b, m))
+        assert card['managed'] == dict(action='stop', at=world.now[0])
+        assert set(card['managed']) == {'action', 'at'}
+        runs = viewer.json('GET', '/api/runs')[1]
+        assert runs['dev_sessions'][0]['lobby'] == card
+        assert email not in json.dumps(board) and manager not in json.dumps(runs)
+    assert m.json('GET', '/api/lobby')[1]['me']['manager'] is True
+
+
+def test_manager_cannot_start_or_help_and_nonmanager_still_gets_unowned(world):
+    a, b, m, owner, manager = manager_people(world)
+    store = world.gateway.gateway.store;path = f'/api/dev-v2/experiments/{OTHER}'
+    for suffix in ('pause', 'run', 'cancel'):
+        assert a.json('POST', path + '/' + suffix, {}) == (404, dict(error='Not found.', code='not_found'))
+    assert m.send('POST', path + '/help-reply', dict(content='answer'))[0] == 404
+    assert m.json('POST', path + '/run', {}) == (403, dict(error='A manager can resume a run, not start it.', code='manager_cannot_start'))
+    assert manager_log(store, 1)[0]['status'] == 403
+    assert store.queue() == [] and world.harness.calls == []
+    assert m.send('POST', f'/api/dev-v2/experiments/{OWN}/pause', {})[0] == 404
+    assert m.send('GET', f'/api/dev-v2/experiments/{OWN}')[0] == 404
+    for target in ('/api/session', '/api/manager', '/api/managers', '/api/manager/add'):
+        assert a.send('POST', target, dict(manager=True, user=owner))[0] in (404, 405)
+    assert not store.is_manager(owner) and not store.is_manager(a.json('GET', '/api/session')[1]['user'])
+
+
+@pytest.mark.parametrize('queued', [False, True])
+def test_manager_resume_uses_owners_active_and_queued_limits_and_audits_refusal(world, queued):
+    a, b, m, owner, manager = manager_people(world)
+    store = world.gateway.gateway.store;store.started(OTHER);store.record_run(OWN, owner, 'local')
+    if queued:store.enqueue(OWN, owner)
+    else:world.harness.rows = [row(OWN, 'running'), row(OTHER, 'paused')]
+    status, body = m.json('POST', f'/api/dev-v2/experiments/{OTHER}/run', {})
+    assert status == 409 and body['code'] == 'run_active'
+    audit = manager_log(store, 1)[0]
+    assert audit['status'] == 409 and audit['action'] == 'resume' and audit['owner_id'] == owner
+    assert audit['email'] == store.session(m.cookie.split('=', 1)[1])['email']
+    assert not any(call[1].endswith('/run') for call in world.harness.calls)
+    assert store.last_manager_actions() == {}
+
+
+def test_manager_resume_waits_for_host_slot_and_preserves_upstream_refusal(world):
+    a, b, m, owner, manager = manager_people(world)
+    gateway = world.gateway.gateway;store = gateway.store
+    owned(world, a, OWN);store.started(OTHER)
+    world.harness.rows = [row(OWN, 'running'), row(OTHER, 'planned')]
+    path = f'/api/dev-v2/experiments/{OTHER}/run'
+    assert m.send('POST', path, {})[0] == 200
+    assert store.queue() == [dict(experiment_id=OTHER, user_id=owner)]
+    assert not any(call[1] == path for call in world.harness.calls)
+    manager_log(store, 1)
+    world.harness.rows = [row(OWN, 'completed'), row(OTHER, 'planned')]
+    world.harness.start_status = 422
+    assert m.send('POST', path, {})[0] == 422
+    assert world.harness.calls[-1][2] == owner
+    assert manager_log(store, 2)[0]['status'] == 422
+    assert store.last_manager_actions()[OTHER]['action'] == 'resume'  # 11-22 (user): the last successful acceptance survives a refusal
+
+
+def test_manager_body_csrf_and_old_session_email(world):
+    a, b, m, owner, manager = manager_people(world)
+    store = world.gateway.gateway.store;path = f'/api/dev-v2/experiments/{OTHER}/pause'
+    assert m.send('POST', path, {}, headers={'X-Attention-Token':'bad'})[0] == 403
+    assert store.manager_actions() == []
+    assert m.send('POST', path, dict(extra=True))[0] == 400
+    assert manager_log(store, 1)[0]['status'] == 400
+    token, m.csrf = store.new_session(manager, hours=1);m.cookie = gateway_server.COOKIE + '=' + token
+    assert m.send('POST', path, {})[0] == 200
+    assert manager_log(store, 2)[0]['email'] is None
+
+
+def test_manager_store_migrates_sessions_and_resolves_shared_emails(tmp_path):
+    import sqlite3
+    from remote_gateway.store import Store, digest
+    path = tmp_path/'old.sqlite3'
+    with sqlite3.connect(path) as db:
+        db.execute('CREATE TABLE sessions(token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, csrf TEXT NOT NULL, expires_at REAL NOT NULL)')
+        db.execute('INSERT INTO sessions VALUES(?,?,?,?)', (digest('old'), 'old-user', 'csrf', time.time() + 3600))
+    store = Store(path)
+    assert store.session('old')['email'] is None
+    users = [store.redeem(store.create_invite()[1]) for _ in range(2)]
+    for user in users:store.record_email(user, 'shared@example.com')
+    with pytest.raises(ValueError) as error:store.resolve_user('shared@example.com')
+    assert all(user in str(error.value) for user in users)
+    assert store.resolve_user(users[0]) == users[0] and store.resolve_user('unknown') is None
+    assert store.add_manager('unknown') is False
+    store.set_name(users[0], 'Manager')
+    assert store.add_manager(users[0]) and store.add_manager(users[0])
+    assert store.managers()[0]['emails'] == ['shared@example.com'] and store.managers()[0]['nickname'] == 'Manager'
+    assert store.remove_manager(users[0]) and not store.is_manager(users[0])
+
+
+def test_manager_cli_membership_and_log_errors(tmp_path, monkeypatch, capsys):
+    import sys
+    from remote_gateway.__main__ import main
+    from remote_gateway.store import Store
+    config = tmp_path/'gateway.json';state = tmp_path/'state'
+    config.write_text(json.dumps(dict(state_dir=str(state), ui_dir=str(UI), upstream='http://127.0.0.1:1')))
+    store = Store(state/'gateway.sqlite3')
+    user = store.redeem(store.create_invite()[1]);store.record_email(user, 'one@example.com')
+    def cli(*args):
+        monkeypatch.setattr(sys, 'argv', ['remote_gateway', '--config', str(config), 'manager', *args]);main()
+    cli('add', 'one@example.com');assert store.is_manager(user)
+    capsys.readouterr();cli('list')
+    assert json.loads(capsys.readouterr().out)['emails'] == ['one@example.com']
+    store.record_manager_action(OTHER, 'owner', user, 'login@example.com', 'pause', 200)
+    cli('log', '--run', OTHER, '-n', '1')
+    assert json.loads(capsys.readouterr().out)['email'] == 'login@example.com'
+    cli('remove', user);assert not store.is_manager(user)
+    for args, message in [(('add', 'missing'), 'Unknown user'), (('log', '-n', '0'), '-n must be positive')]:
+        with pytest.raises(SystemExit) as error:cli(*args)
+        assert error.value.code != 0 and message in capsys.readouterr().err
+    other = store.redeem(store.create_invite()[1]);store.record_email(other, 'one@example.com')
+    with pytest.raises(SystemExit) as error:cli('add', 'one@example.com')
+    stderr = capsys.readouterr().err
+    assert error.value.code != 0 and 'Ambiguous email' in stderr and user in stderr and other in stderr
+
+
+def test_manager_audit_keeps_each_logins_email_and_owner_actions_are_not_manager_actions(world):
+    a, b, m, owner, manager = manager_people(world)
+    store = world.gateway.gateway.store;path = f'/api/dev-v2/experiments/{OTHER}/pause'
+    first_email = store.session(m.cookie.split('=', 1)[1])['email']
+    _, code = store.create_invite()
+    with store.tx() as db:db.execute('UPDATE invites SET user_id=? WHERE code_hash=?', (manager, hashlib.sha256(code.encode()).hexdigest()))
+    second = Browser(world.port);assert second.login(code, 'second@example.com')[0] == 303
+    assert m.send('POST', path, {})[0] == 200
+    assert second.send('POST', path, {})[0] == 200
+    assert [r['email'] for r in manager_log(store, 2)] == ['second@example.com', first_email]
+    assert b.send('POST', path, {})[0] == 200
+    assert len(store.manager_actions()) == 2
+    world.harness.close()
+    assert m.send('POST', path, {})[0] == 502
+    assert manager_log(store, 3)[0]['status'] == 502
+
+
+def test_managers_own_active_runs_do_not_consume_owners_resume_limit(world):
+    a, b, m, owner, manager = manager_people(world)
+    gateway = world.gateway.gateway;store = gateway.store
+    owned(world, m, OWN);store.started(OTHER)
+    world.harness.rows = [row(OWN, 'running'), row(OTHER, 'planned')]
+    assert m.send('POST', f'/api/dev-v2/experiments/{OTHER}/run', {})[0] == 200
+    assert store.queue() == [dict(experiment_id=OTHER, user_id=owner)]

@@ -111,7 +111,7 @@ def _card(row, *, nickname, mine, position, eta, limits, now=0, start_error=None
                 robot=dict(state='paused') if shown == 'paused' else robot_state(row) if running(row) else None)
 
 
-def board(listing, *, owners, nicknames, queue, viewer, limits, busy_seconds=0, now=0, start_errors=None, run_order=None):
+def board(listing, *, owners, nicknames, queue, viewer, limits, busy_seconds=0, now=0, start_errors=None, run_order=None, manager=False, managed=None):
     """What the lobby shows: the open runs (up to run_slots) and which of them is on the one robot, who is next, and what finished.
     Real runs only. robot.running is the run executing on the robot right now, if any."""
     rows = {row['experiment_id']: row for row in listing.get('dev_sessions', []) if row.get('experiment_id') in owners}
@@ -121,8 +121,14 @@ def board(listing, *, owners, nicknames, queue, viewer, limits, busy_seconds=0, 
         if eid not in owners:continue
         owner = owners[eid];counts[owner] = counts.get(owner, 0) + 1
         names[eid] = nicknames.get(owner, 'Someone') + (f' · run {counts[owner]}' if counts[owner] > 1 else '')
-    make = lambda row, position=None, eta=None:_card(row, nickname=names.get(row['experiment_id'], 'Someone'), person=nicknames.get(owners[row['experiment_id']], 'Someone'), mine=owners[row['experiment_id']] == viewer,
-                                                     position=position, eta=eta, limits=limits, now=now, start_error=(start_errors or {}).get(row['experiment_id']))
+    def make(row, position=None, eta=None):
+        eid = row['experiment_id'];mine = owners[eid] == viewer
+        card = _card(row, nickname=names.get(eid, 'Someone'), person=nicknames.get(owners[eid], 'Someone'), mine=mine,
+                     position=position, eta=eta, limits=limits, now=now, start_error=(start_errors or {}).get(eid))
+        # 11-22 (user): public cards show only the action and time, never the manager identity or email.
+        card['manage'] = mine or manager
+        if eid in (managed or {}):card['managed'] = {k:managed[eid][k] for k in ('action', 'at')}
+        return card
     opened = sorted((make(row) for row in rows.values() if running(row)), key=lambda c:c['started_at'] or 0)
     live = next((c for c in opened if c['robot']['state'] == 'executing'), None)
     waiting = [row['experiment_id'] for row in queue if row['experiment_id'] in rows]
@@ -131,7 +137,7 @@ def board(listing, *, owners, nicknames, queue, viewer, limits, busy_seconds=0, 
     done = sorted((row for eid, row in rows.items() if not running(row) and eid not in waiting), key=lambda r:r.get('created_at') or 0, reverse=True)
     recent = [make(row) for row in done[:40]]
     return dict(demo=False, robot=dict(running=live, open=opened, slots=limits.run_slots, waiting=sum(c['robot']['state'] == 'waiting' for c in opened)), queue=line, recent=recent,
-                me=dict(nickname=nicknames.get(viewer)) if viewer else None, clock=dict(speed=1), events=[],
+                me=dict(nickname=nicknames.get(viewer), manager=manager) if viewer else None, clock=dict(speed=1), events=[],
                 counts=dict(needs_you=sum(c['mine'] and c['state'] == 'waiting_human' for c in opened), queued=len(line), running=len(opened)), limits=dict(help_wait_seconds=limits.human_reply_seconds, active_runs=limits.active_runs))
 
 

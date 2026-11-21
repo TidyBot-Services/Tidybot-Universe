@@ -142,7 +142,8 @@ class World:
 
     def live(self, run):
         help_wanted = run.selection['policies'][0] in HELP_POLICIES and run.selection.get('human_reply_seconds')
-        for number in range(1, self.tries + 1):
+        # A resumed run goes on from its next Try (11-22: pause/resume, for the manager check).
+        for number in range(len(run.tries) + 1, self.tries + 1):
             eid = 'e%06d' % number
             run.phase = 'turn running'
             if not self.pause(run, self.pace.get(run.experiment_id, {}).get('think', self.think_seconds)):return
@@ -204,6 +205,10 @@ class World:
             compat.update(status='not started', lifecycle=dict(phase='prepared', can_start=True, can_stop=False, start_label='Start run', experiment_id=run.experiment_id,
                                                                scope=[dict(task_id=view['task_id'], seed=view['seed'], state=shown)], scope_count=1, scheduler_active=False))
             compat['run_controls'] = dict(compat['run_controls'], state='created', can_start=True, can_pause=False)
+        elif run.state == 'paused':
+            # 11-22: as the real host lists a paused run: Resume offered, Stop still allowed.
+            compat.update(lifecycle=dict(phase='paused', can_stop=True))
+            compat['run_controls'] = dict(compat['run_controls'], state='paused', can_start=False, can_pause=False, can_resume=True, can_keep_running=False, current_step=None)
         elif not ended:
             phase = {'waiting on execution': 'sdk', 'waiting for robot': 'robot_wait', 'help': 'advisor'}.get(run.phase, 'model')
             compat.update(lifecycle=dict(phase=phase, can_stop=True, **({'robot_ahead': (robot or {}).get('ahead')} if phase == 'robot_wait' else {})))
@@ -322,13 +327,19 @@ class Handler(BaseHTTPRequestHandler):
         if run.owner != owner:return self.answer(dict(error='not owner'), 403)  # The gateway must stop this first.
         if suffix == 'run':
             if world.fault.get('start_fails') in (True, owner):return self.answer(dict(error='cannot start at /home/someone/x: simulated start failure'), 500)
+            # 11-22: a paused run resumes here too: start() opens it again (or it stays paused when no slot is free).
             if not world.start(run):return self.answer(dict(error=f'All {world.slots} run slots are in use; this run keeps its place'), 409)
             return self.answer(dict(worker_started=True))
         if suffix == 'cancel':
             with world.lock:
-                if run.state in ('running', 'planned'):run.state, run.reason, run.phase, run.executing, run.wait, run.ended_at = 'cancelled', 'operator_cancel', 'stopped', None, None, time.time()
+                if run.state in ('running', 'planned', 'paused'):run.state, run.reason, run.phase, run.executing, run.wait, run.ended_at = 'cancelled', 'operator_cancel', 'stopped', None, None, time.time()
             return self.answer(dict(ok=True))
-        if suffix == 'pause':return self.answer(dict(ok=True))
+        if suffix == 'pause':
+            # 11-22: the worker stops at once (the real one finishes its step first); its Try in progress gives the robot back.
+            with world.lock:
+                if run.state != 'running':return self.answer(dict(error='This run is not running.'), 409)
+                run.state, run.phase, run.wait = 'paused', 'paused', None
+            return self.answer(dict(ok=True, state='paused'))
         if suffix == 'help-reply':
             value = json.loads(body)
             with world.lock:

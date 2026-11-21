@@ -245,7 +245,8 @@
   // The marker for CSS: which kind of run is on screen decides which write controls the page shows.
   function markView(snapshot) {
     const c = snapshot?.lobby;
-    if (c) { rootEl.dataset.lobbyView = c.mine ? 'mine' : 'other'; rootEl.dataset.lobbyState = c.state; } else { delete rootEl.dataset.lobbyView; delete rootEl.dataset.lobbyState; }
+    // 11-22 (user): 'manager' keeps Pause/Resume/Stop visible on someone else's run; help still checks mine.
+    if (c) { rootEl.dataset.lobbyView = c.mine ? 'mine' : c.real && c.manage ? 'manager' : 'other'; rootEl.dataset.lobbyState = c.state; } else { delete rootEl.dataset.lobbyView; delete rootEl.dataset.lobbyState; }
   }
   // Which real recording a simulated run replays (shown in the run's detail, never in the sidebar list).
   const provenance = c => c.recording ? `<p class="lb-prov" data-lobby-prov><b>Simulated</b> · replays the recording of <code>${esc(String(c.recording.id).slice(0, 16))}…</code> (${esc(c.recording.attempts)} recorded attempts)${c.mine ? '. Your answers do not change what happens next.' : '.'}</p>` : '';

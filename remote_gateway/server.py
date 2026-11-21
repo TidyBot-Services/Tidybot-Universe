@@ -140,7 +140,7 @@ class Gateway:
 
     def board(self, viewer, listing=None):
         listing = listing if listing is not None else self.listing()
-        board = policy.board(listing, owners=self.store.owners(), nicknames=self.store.nicknames(), queue=self.store.queue(), viewer=viewer, limits=self.config.limits, now=self.clock(), start_errors=self.store.start_failures(), run_order=self.store.run_order())
+        board = policy.board(listing, owners=self.store.owners(), nicknames=self.store.nicknames(), queue=self.store.queue(), viewer=viewer, limits=self.config.limits, now=self.clock(), start_errors=self.store.start_failures(), run_order=self.store.run_order(), manager=self.store.is_manager(viewer), managed=self.store.last_manager_actions())
         reason = self.unavailable(codex=self.config.lab_codex is not None or any(self.store.codex_run(row['experiment_id']) for row in board['queue']))
         board['availability'] = dict(code=reason.code, message=reason.message) if reason else None
         return board
@@ -219,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
     def gateway(self):return self.server.gateway
 
     def serve(self):
-        started = time.monotonic();self.status = 0;self.user = None
+        started = time.monotonic();self.status = 0;self.user = None;self.manager_action = None
         try:
             self.route()
         except policy.Refused as refused:
@@ -232,6 +232,8 @@ class Handler(BaseHTTPRequestHandler):
             print('gateway error:', type(error).__name__, file=sys.stderr, flush=True)  # The type only: a message can quote a request.
             self.send_json(dict(error='Something went wrong.', code='internal'), 500)
         finally:
+            # 11-22 (user): include refusals and upstream failures, with the status actually sent and this login's email.
+            if self.manager_action:self.gateway.store.record_manager_action(*self.manager_action, self.status)
             self.gateway.audit.write(user=self.user, method=self.command, route=policy.audit_route(urlsplit(self.path).path), status=self.status,
                                      ms=round((time.monotonic() - started) * 1000))
     do_GET = do_POST = do_PUT = do_DELETE = serve
@@ -291,6 +293,7 @@ class Handler(BaseHTTPRequestHandler):
         session = self.gateway.store.session(token) if token else None
         if session is None and not self.open_to_all(path):raise policy.Refused('login_required', 'Please log in.', 401)
         self.user = session['user_id'] if session else None
+        self.login_email = session['email'] if session else None
         # The page's own files are cheap and never reach the harness; losing one would break the page.
         if not path.startswith('/ui/') and not self.gateway.rate.take(self.user or self.client_ip(), live=path.endswith(('/live', '/live/frame'))):raise policy.Refused('too_many_requests', 'Too many requests. Wait a moment.', 429)
         if session and self.command != 'GET' and not secrets.compare_digest(self.headers.get('X-Attention-Token', ''), session['csrf']):
@@ -352,7 +355,7 @@ class Handler(BaseHTTPRequestHandler):
         self.gateway.store.record_email(user, email)
         self.user = user
         config = self.gateway.config
-        token, _ = self.gateway.store.new_session(user, hours=config.session_hours)
+        token, _ = self.gateway.store.new_session(user, hours=config.session_hours, email=email)
         # 11-10 (user): signing in lands on Home; its New run then opens the form. (The Run page would open on
         # the newest run, often someone else's, which read as being dropped into a stranger's run.)
         self.redirect('/ui/home.html', cookie=self.cookie(token, config.session_hours * 3600))
@@ -391,7 +394,7 @@ class Handler(BaseHTTPRequestHandler):
     def session_route(self, session, token):
         if self.command == 'GET':
             limits = self.gateway.config.limits
-            return self.send_json(dict(user=self.user, runs_today=self.gateway.store.runs_today(self.user), runs_per_day=limits.runs_per_day))
+            return self.send_json(dict(user=self.user, manager=self.gateway.store.is_manager(self.user), runs_today=self.gateway.store.runs_today(self.user), runs_per_day=limits.runs_per_day))
         if self.command != 'DELETE':raise UNOWNED
         self.gateway.store.end_session(token)
         self.send_json(dict(ok=True), headers={'Set-Cookie': self.cookie('', 0)})
@@ -427,13 +430,14 @@ class Handler(BaseHTTPRequestHandler):
             raise policy.Refused('daily_limit', f'You have used your {limits.runs_per_day} runs for today.', 429)
         self.guard_active()
 
-    def guard_active(self, experiment_id=None):
+    def guard_active(self, experiment_id=None, *, user=None):
+        user = self.user if user is None else user
         reason = self.gateway.unavailable(codex=self.gateway.store.codex_run(experiment_id) if experiment_id else False)
         if reason:raise reason
         limits = self.gateway.config.limits
         # Resuming your own paused run is not a second run: the run itself is left out of the count.
-        queued = sum(row['user_id'] == self.user and row['experiment_id'] != experiment_id for row in self.gateway.store.queue())
-        if policy.active_runs(self.gateway.listing(fresh=True), self.gateway.store.runs_of(self.user) - {experiment_id}) + queued >= limits.active_runs:
+        queued = sum(row['user_id'] == user and row['experiment_id'] != experiment_id for row in self.gateway.store.queue())
+        if policy.active_runs(self.gateway.listing(fresh=True), self.gateway.store.runs_of(user) - {experiment_id}) + queued >= limits.active_runs:
             raise policy.Refused('run_active', 'You already have a run going. Finish or cancel it first.' if limits.active_runs == 1 else f'You already have {limits.active_runs} runs going. Finish or cancel one first.', 409)
 
     def create(self):
@@ -459,10 +463,10 @@ class Handler(BaseHTTPRequestHandler):
             if refused:return self.send_json(policy.scrub(refused[1]), refused[0])
         self.send_json(policy.scrub(made))
 
-    def join_queue(self, experiment_id):
+    def join_queue(self, experiment_id, *, user=None):
         """Into the line, and straight onto the robot if it is free. A host that refuses the start says so to the person who asked."""
         self.gateway.store.start_retried(experiment_id)
-        self.gateway.store.enqueue(experiment_id, self.user)
+        self.gateway.store.enqueue(experiment_id, self.user if user is None else user)
         started = self.gateway.dispatch()
         if started and started[0] == experiment_id and started[1] != 200:return started[1], started[2]
         return None
@@ -471,7 +475,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == 'GET':
             if not self.gateway.store.known(experiment_id) or not policy.readable(suffix) or not policy.QUERY.fullmatch(parts.query):raise UNOWNED
             return self.relay(self.path, headers={'Range': self.headers['Range']} if 'Range' in self.headers else None)
-        if not self.gateway.store.owns(self.user, experiment_id):raise UNOWNED
+        owner = self.gateway.store.owner(experiment_id)
+        manager = owner != self.user
+        if manager:
+            if not owner or self.command != 'POST' or suffix == 'help-reply' or not self.gateway.store.is_manager(self.user) or suffix not in policy.COMMANDS:raise UNOWNED
+            self.manager_action = (experiment_id, owner, self.user, self.login_email, {'pause':'pause', 'run':'resume', 'cancel':'stop'}[suffix])
         if self.command == 'POST' and suffix == 'help-reply' and not parts.query:
             # relay signs self.user; the harness records that login as replied_by.
             # Browser-supplied identities are discarded by help_reply.
@@ -479,18 +487,21 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != 'POST' or suffix not in policy.COMMANDS or parts.query:raise UNOWNED
         if self.read_json() != {}:raise policy.Refused('invalid_body', 'This command takes no settings.', 400)
         if suffix == 'run':
-            self.guard_active(experiment_id)
-            refused = self.join_queue(experiment_id)
+            # 11-22 (user): a manager only resumes; limits, queue identity and harness keys remain the owner's.
+            if manager and not self.gateway.store.was_started(experiment_id):raise policy.Refused('manager_cannot_start', 'A manager can resume a run, not start it.', 403)
+            self.guard_active(experiment_id, user=owner)
+            refused = self.join_queue(experiment_id, user=owner)
             if refused:return self.send_json(policy.scrub(refused[1]), refused[0])
             return self.send_json(dict(experiment_id=experiment_id, queued=True))
         if suffix == 'cancel':
             self.gateway.store.dequeue(experiment_id)
             self.gateway.settling_until = self.gateway.clock() + SETTLE_SECONDS
-        self.relay(self.path, b'{}')
+        # 11-22: pause/cancel are signed as the run's owner, as the harness has always seen them; the manager_actions row says who acted.
+        self.relay(self.path, b'{}', owner=owner)
 
-    def relay(self, target, body=b'', headers=None):
+    def relay(self, target, body=b'', headers=None, owner=None):
         """One signed call. JSON is scrubbed on its way through; everything else (video, frames) streams untouched."""
-        connection, response = self.gateway.upstream.open(self.user or PUBLIC, self.command, target, body, headers)
+        connection, response = self.gateway.upstream.open(owner or self.user or PUBLIC, self.command, target, body, headers)
         try:
             kind = response.getheader('Content-Type', '')
             if kind.startswith('application/json'):
