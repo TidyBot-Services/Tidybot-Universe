@@ -1769,6 +1769,9 @@ html,body{background:#ece9e2;color-scheme:light;}
 .op-attn-attempt.solved circle{stroke:var(--op-green,#48683b);fill:#48683b1f}.op-attn-attempt.solved text:not(.op-attn-attempt-name){fill:var(--op-green,#48683b)}
 .op-attn-attempt.running circle{stroke:var(--op-orange,#d94d27);stroke-dasharray:6 4}.op-attn-attempt.running text:not(.op-attn-attempt-name){fill:var(--op-orange,#d94d27)}
 .op-attn-attempt.future circle{stroke:var(--op-muted,#686e64);stroke-width:2;stroke-dasharray:3 5;opacity:.5}.op-attn-attempt.future .op-attn-attempt-name{fill:var(--op-muted,#686e64);opacity:.8}
+/* 11-22 user (option A, 半绿): own scene passed, an extra scene failed. Left half filled, k/3 in the caption; ★ marks the run's first success. */
+.op-attn-attempt.partial>circle{stroke:var(--op-green,#48683b);fill:var(--op-paper,#f8f6f0)}.op-attn-attempt .op-attn-half{fill:var(--op-green,#48683b);pointer-events:none}
+.op-attn-attempt .op-attn-first rect{fill:var(--op-paper,#f8f6f0);stroke:var(--op-green,#48683b);stroke-width:1.5}.op-attn-attempt .op-attn-first text{font:700 9px var(--body,system-ui);fill:var(--op-green,#48683b)}
 .op-attn-help{cursor:pointer;color:#7d7a6e;outline:none}.op-attn-help.person{color:var(--op-orange,#d94d27)}.op-attn-help:focus{outline:none}
 .op-attn-help path{fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;transition:stroke-width .15s}
 .op-attn-help:hover path,.op-attn-help:focus-visible path{stroke-width:3.5}.op-attn-help.selected path{stroke-width:4}
@@ -2470,6 +2473,7 @@ circle.op-agent-trial{stroke:#f8f6f0;stroke-width:2}
 .op-agent-activity{font-size:11px;fill:#62685e}
 .op-attn-attempt text.op-agent-reason{font:12px var(--op-body,system-ui);fill:#8a2c1f}
 .op-attn-attempt text.op-agent-reason.solved{fill:#2f5e2c}
+.op-attn-attempt text.op-agent-reason.partial{fill:#2f5e2c}.op-attn-attempt.selected.partial>circle{stroke-width:4}
 .op-attn-attempt.selected.failed circle{fill:var(--op-red,#a23f32)}.op-attn-attempt.selected.solved circle{fill:var(--op-green,#48683b)}.op-attn-attempt.selected.running circle{fill:var(--op-orange,#d94d27);stroke-dasharray:none}.op-attn-attempt.selected text:not([class]){fill:#ffffff}
 .op-plan{border:0;border-bottom:1px solid var(--op-line);border-radius:0;background:transparent}
 .op-plan>summary{display:flex!important;gap:12px;align-items:center;padding:10px 6px;cursor:pointer;list-style:none}
@@ -3242,6 +3246,10 @@ html[data-theme="dark"] .op-attn-attempt.running circle{stroke:var(--op-orange,#
 html[data-theme="dark"] .op-attn-attempt.running text:not(.op-attn-attempt-name){fill:var(--op-orange,#ec6a43)}
 html[data-theme="dark"] .op-attn-attempt.future circle{stroke:var(--op-muted,#a3a199)}
 html[data-theme="dark"] .op-attn-attempt.future .op-attn-attempt-name{fill:var(--op-muted,#a3a199)}
+html[data-theme="dark"] .op-attn-attempt.partial>circle{stroke:var(--op-green,#58b583);fill:var(--op-paper,#1d2024)}
+html[data-theme="dark"] .op-attn-attempt .op-attn-half{fill:var(--op-green,#58b583)}
+html[data-theme="dark"] .op-attn-attempt .op-attn-first rect{fill:var(--op-paper,#1d2024);stroke:var(--op-green,#58b583)}
+html[data-theme="dark"] .op-attn-attempt .op-attn-first text{fill:var(--op-green,#58b583)}
 html[data-theme="dark"] .op-attn-help{color:#90969d;outline:none}
 html[data-theme="dark"] .op-attn-help.person{color:var(--op-orange,#ec6a43)}
 html[data-theme="dark"] .op-attn-help:focus{outline:none}
@@ -3677,6 +3685,7 @@ html[data-theme="dark"] circle.op-agent-trial{stroke:#1d2024}
 html[data-theme="dark"] .op-agent-activity{fill:#a4a8ad}
 html[data-theme="dark"] .op-attn-attempt text.op-agent-reason{fill:#e1867a}
 html[data-theme="dark"] .op-attn-attempt text.op-agent-reason.solved{fill:#93cb90}
+html[data-theme="dark"] .op-attn-attempt text.op-agent-reason.partial{fill:#93cb90}
 html[data-theme="dark"] .op-attn-attempt.selected.failed circle{fill:var(--op-red,#e08670)}
 html[data-theme="dark"] .op-attn-attempt.selected.solved circle{fill:var(--op-green,#58b583)}
 html[data-theme="dark"] .op-attn-attempt.selected.running circle{fill:var(--op-orange,#ec6a43)}
