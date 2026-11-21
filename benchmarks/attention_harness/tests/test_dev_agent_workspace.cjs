@@ -167,7 +167,7 @@ test('r6 timeline shows request-sequence dots, short verdicts and clean selected
   assert.equal((html.match(/<g class="op-try-mark ok"/g)||[]).length,3);
   assert.equal((html.match(/<g class="op-try-mark red"/g)||[]).length,2);
   for(const text of ['18 checks · 2 previews','23 checks · 1 preview','20 checks · 1 preview','grasp not confirmed','out of reach','solved','ran through without a safety stop','stopped by a safety limit: gripper speed limit'])assert.ok(html.includes(text),text);
-  assert.match(html,/op-attn-help automatic dashed/);
+  assert.match(html,/op-attn-help op-attn-help-point automatic dashed/);  // 11-22: every Agent help is a pointer (7c0b7d9), a refused one stays dashed
   assert.match(html,/Help #2 · Automatic advisor/);
   assert.equal(api.agentTrialLegend([]),'');
   assert.doesNotMatch(api.agentTrialLegend([{color:'red'}]),/kept going/);
