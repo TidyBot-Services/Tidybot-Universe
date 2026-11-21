@@ -141,9 +141,11 @@ def main(argv=None):
     for task in sorted(rows):
         tiers = collections.defaultdict(list)
         for seed, r in sorted(rows[task].items()):
-            tier = 'infeasible' if r['verdict'].startswith('infeasible') else 'pending'      # v1.3: no base-path check, so never 'feasible'
+            # v1.3: 'feasible' needs endpoint IK for every step AND a clear base path (seed_path.py) to the chosen poses
+            tier = ('infeasible' if r['verdict'].startswith('infeasible') else
+                    'feasible' if r['verdict'] == 'feasible' and r.get('path_verdict') == 'path_clear' else 'pending')
             tiers[tier].append(seed)
-            if r['verdict'] == 'feasible' or r.get('endpoint_ik_ok'):
+            if r['verdict'] == 'feasible' or r.get('endpoint_ik_ok'):    # incl. the path-checked ones
                 tiers['endpoint_ik_ok'].append(seed)
         pool = sorted(tiers['feasible'] + tiers['pending'])
         unregistered = []
@@ -157,7 +159,7 @@ def main(argv=None):
                            **(dict(unregistered=unregistered, unregistered_note='pending seeds with no scene fingerprint in the contract: not usable until built on both machines') if unregistered else {}),
                            **({} if len(pool) >= 2 else dict(note='fewer than 2 usable seeds: no cross-seed confirmation')))
         lay = layouts(args.jobs, task)
-        lines += [f'## {task}', '', f'可行 {len(tiers["feasible"])}（未查底座路径，v1.3 下暂无可行）、待定 {len(tiers["pending"])}（也进池子；其中端点 IK 通过 {len(tiers["endpoint_ik_ok"])} 个：{sorted(tiers["endpoint_ik_ok"])}）、确定不可行 {len(tiers["infeasible"])}。池子 {pool}'
+        lines += [f'## {task}', '', f'可行 {len(tiers["feasible"])}（端点 IK 通过且底座直线路径通畅）、待定 {len(tiers["pending"])}（也进池子；其中端点 IK 通过 {len(tiers["endpoint_ik_ok"])} 个：{sorted(tiers["endpoint_ik_ok"])}）、确定不可行 {len(tiers["infeasible"])}。池子 {pool}'
                   + ('' if len(pool) >= 2 else '（不足 2 个：不开多场景确认）'),
                   *([f'待定但没有场景指纹、暂不能用（要先在两台机器上建指纹）：{unregistered}'] if unregistered else []),
                   f'同一厨房检查（世界坐标，{lay[0]} 个 seed）：固定装置位置与多数 seed 一致的比例，平均 {lay[1]:.0%}，最低 {lay[2]:.0%}。', '',
@@ -170,7 +172,7 @@ def main(argv=None):
         lines.append('')
     pool_doc = dict(schema=old['schema'], screened=args.date, scene_contract=old['scene_contract'],
                     screen=dict(note='endpoint IK only; a feasible seed is physically usable, not a promise the task succeeds',
-                                standard='standards/seed-screening.md v1.3', base_path_checked=False, seeds='101-125', settings_sha256=cfg['sha256'], settings=cfg),
+                                standard='standards/seed-screening.md v1.3', base_path_checked='straight route only, for seeds whose endpoint IK passed (seed_path.py, executor check_chassis_path, 20 mm clearance)', seeds='101-125', settings_sha256=cfg['sha256'], settings=cfg),
                     regression=dict(total=len(regression), failed=failed, pending_without_endpoint_ik=soft, all_pass=not failed,
                                     file_sha256=hashlib.sha256(args.regression.read_bytes()).hexdigest()),
                     determinism=dict(checked=len(determinism), identical=sum(1 for r in determinism if r['same']), different=[r for r in determinism if r['same'] is False]),
@@ -181,7 +183,7 @@ def main(argv=None):
     args.out_pool.write_text(json.dumps(pool_doc, ensure_ascii=False, indent=2, sort_keys=True) + '\n')
     summary = '\n'.join(f"| {t} | {len(v['seeds'])} | {len(v['feasible'])} | {len(v['pending'])} | {len(v['endpoint_ik_ok'])} | {len(v['infeasible'])} | {v['seeds']} |"
                         for t, v in sorted(tasks.items()))
-    header = (f'# Cross-seed 池子筛查报告（{args.date}）\n\n依据 `standards/seed-screening.md` v1.3（没查底座路径，所以没有“可行”档，端点 IK 通过的单列）。筛查设置哈希 `{cfg["sha256"]}`。仅 dev seed 101–125。'
+    header = (f'# Cross-seed 池子筛查报告（{args.date}）\n\n依据 `standards/seed-screening.md` v1.3（“可行”= 端点 IK 通过且底座直线路径通畅；路径被挡的仍是待定，不是不可行）。筛查设置哈希 `{cfg["sha256"]}`。仅 dev seed 101–125。'
               f'硬回归 {len(regression)} 对全部在池子里、没有一对确定不可行（端点 IK 通过 {len(regression)-len(soft)} 对；其余 {len(soft)} 对没有 IK 结果：{soft}。按 v1.3 都是待定，因为没查底座路径）。确定性复查 {len(determinism)} 个 seed，{sum(1 for r in determinism if r["same"])} 个一致。池子 = 可行 + 待定；只排除确定不可行。\n\n'
               '| 任务 | 池子大小 | 可行 | 待定 | 其中端点 IK 通过 | 确定不可行 | 池子 |\n| --- | ---: | ---: | ---: | ---: | ---: | --- |\n' + summary + '\n\n')
     args.out_report.write_text(header + '\n'.join(lines))

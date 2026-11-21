@@ -38,7 +38,7 @@
   },
   "schema": "attentionbench.cross-seed-pool.v1",
   "screen": {
-    "base_path_checked": false,
+    "base_path_checked": "straight route only, for seeds whose endpoint IK passed (seed_path.py, executor check_chassis_path, 20 mm clearance)",
     "note": "endpoint IK only; a feasible seed is physically usable, not a promise the task succeeds",
     "seeds": "101-125",
     "settings": {
@@ -82,13 +82,14 @@
       "endpoint_ik_ok": [
         104
       ],
-      "feasible": [],
+      "feasible": [
+        104
+      ],
       "infeasible": [],
       "pending": [
         101,
         102,
         103,
-        104,
         105,
         106,
         107,
@@ -147,12 +148,13 @@
         105,
         106
       ],
-      "feasible": [],
+      "feasible": [
+        101,
+        103
+      ],
       "infeasible": [],
       "pending": [
-        101,
         102,
-        103,
         104,
         105,
         106,
@@ -214,7 +216,13 @@
         109,
         110
       ],
-      "feasible": [],
+      "feasible": [
+        101,
+        102,
+        103,
+        104,
+        110
+      ],
       "infeasible": [
         106,
         107,
@@ -222,14 +230,9 @@
         117
       ],
       "pending": [
-        101,
-        102,
-        103,
-        104,
         105,
         108,
         109,
-        110,
         112,
         113,
         114,
@@ -336,12 +339,13 @@
         105,
         106
       ],
-      "feasible": [],
+      "feasible": [
+        102,
+        103
+      ],
       "infeasible": [],
       "pending": [
         101,
-        102,
-        103,
         104,
         105,
         106,
@@ -398,11 +402,12 @@
         101,
         102
       ],
-      "feasible": [],
+      "feasible": [
+        101,
+        102
+      ],
       "infeasible": [],
       "pending": [
-        101,
-        102,
         103,
         104,
         105,
@@ -755,11 +760,12 @@
         104,
         105
       ],
-      "feasible": [],
+      "feasible": [
+        101,
+        102
+      ],
       "infeasible": [],
       "pending": [
-        101,
-        102,
         103,
         104,
         105,
@@ -821,15 +827,16 @@
         105,
         106
       ],
-      "feasible": [],
-      "infeasible": [],
-      "pending": [
+      "feasible": [
         101,
         102,
         103,
         104,
         105,
-        106,
+        106
+      ],
+      "infeasible": [],
+      "pending": [
         107,
         108,
         109,

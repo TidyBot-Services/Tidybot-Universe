@@ -15,7 +15,7 @@ REDRAWS = 2
 # separately (first_success_record) and counts the run as solved; the run goes on until this many scenes pass.
 REQUIRED = 3
 POOL_SEEDS = range(101, 126)          # development seeds only; held-out 1001+ never enter a pool
-POOL_FILE = Path(__file__).resolve().parents[2] / 'openarm365_dev_v2/scene_contracts/cross-seed-pool-20261122.json'
+POOL_FILE = Path(__file__).resolve().parents[2] / 'openarm365_dev_v2/scene_contracts/cross-seed-pool-20261120.json'
 POOL_SCHEMA = 'attentionbench.cross-seed-pool.v1'
 # Written into task.json of runs that really run extra scenes (11-20, user).
 SCENES_TEXT = ('This task is checked on this scene and on 2 other scenes with different objects and positions that you cannot see. '

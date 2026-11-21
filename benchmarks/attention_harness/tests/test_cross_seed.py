@@ -340,10 +340,10 @@ def test_scenes_of_a_planned_cell_without_a_folder_is_empty():
 
 
 def test_shipped_pool_file_is_valid_and_keeps_the_sink_pool():
-    pool, digest = cs.load_pool()                                   # schema and the 101-125 range are checked by load_pool
+    pool, digest = cs.load_pool(cs.POOL_FILE.with_name('cross-seed-pool-20261122.json'))   # not the live pool yet; load_pool checks schema and the 101-125 range
     assert len(digest) == 64 and pool['screen']['settings_sha256'] == pool['screen']['settings']['sha256']
     assert pool['regression']['all_pass'] and not pool['regression']['failed']
-    assert pool['screen']['standard'].endswith('v1.3') and pool['screen']['base_path_checked'] is False
+    assert pool['screen']['standard'].endswith('v1.3') and pool['screen']['base_path_checked']
     sink = pool['tasks']['pick_place_counter_to_sink']                  # no base-path check yet: nothing is 'feasible', the 11-20 IK seeds are flagged
     assert sink['feasible'] == [] and sink['seeds'] == sink['endpoint_ik_ok'] == [102, 104, 105, 114, 122, 123] and len(sink['unregistered']) == 19
     for task, row in pool['tasks'].items():
