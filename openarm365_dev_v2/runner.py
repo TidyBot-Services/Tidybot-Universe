@@ -46,7 +46,7 @@ class OpenArm365DevRunnerV2:
         return record
 
     def policy_context(self,request,c,ready,validation_public,episode):
-        return {'robot':'OpenArm365','task_id':c['task_id'],'task_prompt':c['task_prompt'],
+        return {'robot':'OpenArm365','task_id':c['task_id'],'task_prompt':c['task_prompt'],'instruction':ready['instruction'],
             'perception_mode':'vision','perception_provider':'oracle','capabilities':ready['capabilities'],
             **({'memory_validation':validation_public} if validation_public else {})}
 
@@ -114,10 +114,12 @@ class OpenArm365DevRunnerV2:
             from benchmarks.attention_harness.dev_memory_validation import policy_input
             validation_public,validation_receipt=policy_input(self.memory_validation,request)
         events=[];outcome=None;probe=None;status='failed';error=None;attested=False;unknown=False
+        instruction_fields={}
         native={'evaluated':False,'native_success':False,'reason':'not_started'}
         def event(row):events.append(dict(row,timestamp=time.monotonic()-started,timestamp_basis='relative'))
         try:
             probe=probe_sandbox();ready=owner.bind(deadline) if prespawned is not None else owner.start();attested=True
+            instruction_fields={key:ready[key] for key in ('instruction','instruction_source')}
             write(episode/'initial_public_observation.json',ready['initial_observation'])
             condition=ready.get('scene_condition')
             write(episode/'scene-condition.json',{'state':ready.get('scene_state'),'validation':condition})
@@ -168,7 +170,7 @@ class OpenArm365DevRunnerV2:
         violations=[r['error'] for r in public_steps if not r['ok'] and any(s in r.get('error','') for s in
             ('Unexpected physical','Measured native','Stationary base','grasp contact lost','object/hand transform'))]
         artifacts={}
-        trace=dict(schema_version='attentionbench.formal-trace.v1',**binding,status=status,sdk_events=events,
+        trace=dict(schema_version='attentionbench.formal-trace.v1',**binding,**instruction_fields,status=status,sdk_events=events,
             backend_steps=public_steps,robot='OpenArm365',execution_arm='both',controller=c['controller'],
             perception_mode='vision',perception_provider='oracle',error=error,runner_boundary=self.runner_boundary)
         if self.runner_boundary=='formal':trace['grasp_generation']=grasp_generation(c)
@@ -191,7 +193,7 @@ class OpenArm365DevRunnerV2:
             trace['dev_tier_budget']=tier
         for name,value in [('trace',trace),('sandbox_receipt',receipt),('safety',safety),('native_result',native)]:
             artifacts[name]=write(episode/(name+'.json'),value)
-        result=dict(schema_version='attentionbench.formal-runner-result.v1',**binding,status=status,error=error,
+        result=dict(schema_version='attentionbench.formal-runner-result.v1',**binding,**instruction_fields,status=status,error=error,
             runner_boundary=self.runner_boundary,formal_eligible=False,native_success=native['native_success'],native_evaluator=native,
             control_interface_status=recording_context['control_interface_status'],infrastructure_failure=not attested,
             outcome_unknown=unknown,sandbox={'process_isolated':probe is not None,'sdk_rpc_only':probe is not None,

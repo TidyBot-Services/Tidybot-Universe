@@ -3317,3 +3317,14 @@ fake e2e 与定向复测证据见 [`REPORT-codex-cross-seed-visible-20261122.md`
 
 定向 Python `test_cross_seed.py` + `test_cross_seed_visible_e2e.py` + `test_frozen_policy.py` **46 passed / 40.17 s**；`node --test test_cross_seed_ui.cjs` **1 文件通过（12 内部子测试）**；JS 语法与 `git diff --check` 通过。参考池路径只读验证为 SHA `fd2d182b…`、14 任务，异于任务书的 `57b7749` 全待定描述；其中部分任务有可行 seed，counter_to_sink 全待定。任务/计划引用旧标准与旧池部署选择，现行标准为 cross-seed v2.3 / seed-screening v1.4；本轮未选择或切换部署池。完整文件、命令及限制见 [`REPORT-codex-cross-seed-visible-20261122.md`](../../docs/REPORT-codex-cross-seed-visible-20261122.md) 追加节。无提交、真实 run 或正式实验验收。
 <!-- /cross-seed-tiers-20261122 -->
+
+
+<!-- target-name-20261122 -->
+## 11-22：运行时场景 instruction（本 worktree；部分完成且被明确阻塞）
+
+分支 `attentionbench/target-object-name-20261122`，HEAD `fa2d1df`。worker 重置后读取场景 lang，校验长度／控制字符／数字，非法则回退冻结 task_prompt；ready、reset receipt、policy context、observe probe、主场景及加跑场景的既有 result.json、两条 Eval 路径携带各自 instruction。task.json 与本地 SDK 文档指示 Dev 在运行时读取；全局提示、身份与安全检查不变。
+
+新增 27 项离线测试全部通过；指定完整批次 **125 passed / 2 failed / 1 skipped（20.45s）**。失败分别为未修改的 C22 Memory 选择断言和缺失本地 oracle SDK 参考文件；跳过为宿主 bubblewrap NETLINK_ROUTE 限制。补充投影／Eval 检查 **14 passed / 1 failed**，失败断言要求全文不含当前 SDK 已使用的 oracle；未修改该断言。未跑 clean baseline，不称这些失败已获基线证明。
+
+实现及新增离线验收完成，完整回归仍未全绿；不代表真实服务、模拟器任务或正式实验验收。未提交、部署、启动服务／模型／仿真，未动其他 checkout、run、qifei 或 sim.lock；M1–M6 与 formal_eligible 不变。证据与每项失败、修改文件见 [报告](REPORT-codex-target-name-20261122.md)，原始日志 `diagnostics/codex-target-name-20261122/`。下一步仅处理报告列出的验证阻塞；本轮不扩展范围。
+<!-- /target-name-20261122 -->

@@ -76,6 +76,16 @@ def build_workspace(workspace, execution, success_condition=None, native_criteri
         raw=read_beneath(workspace.canonical,source,512*1024*1024,shared=shared_name(source))
         atomic_write(ws,destination,raw)
     copy('task.json','task.json')
+    # Use this execution's scene language, including extra scenes, rather than
+    # the main scene or the Dev-facing runtime lookup sentence.
+    from openarm365_dev_v2.scene_instruction import public_instruction
+    try:
+        scene_result = json.loads(read_beneath(workspace.canonical, source_prefix+'result.json'))
+    except FileNotFoundError:  # Legacy public records have no runtime language.
+        scene_result = {}
+    task = json.loads(read_beneath(ws, 'task.json'))
+    task.update(public_instruction(scene_result))
+    atomic_write(ws, 'task.json', encode(task))
     # state_log.json stays a private copy: Eval's workspace root is writable.
     # Sharing here would require a read-only file mount and its own fail-closed preflight.
     for name in PUBLIC_FILES: copy(source_prefix+name,name)

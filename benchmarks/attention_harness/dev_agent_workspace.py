@@ -305,6 +305,7 @@ class Workspace:
         # 11-20 (user): a run that is checked on extra scenes says so up front. A fixed sentence the harness owns,
         # so it skips the observation filter, which would withhold any text with punctuation.
         if scenes is not None:task_json['scenes'] = scenes
+        task_json['instruction'] = INSTRUCTION_TEXT
         self.publish('task.json', task_json)
         prompt += (' Shape notes: the observe probe returns "observation" with the same flat'
             ' robot0_* keys as sensors.get_observation(), and "perception" as a sibling key.'
@@ -316,7 +317,7 @@ class Workspace:
         # Run-derived files keep their screening; a forbidden term is a hard error.
         trusted = hashlib.sha256(dev_sdk_prompt(config).encode()).hexdigest() == config.get('dev_sdk_prompt_sha256')
         if FORBIDDEN.search(prompt):raise ValueError('sdk_doc_forbidden_term')
-        self.publish('docs/sdk.md', (prompt if trusted else screen_text(prompt)).encode())
+        self.publish('docs/sdk.md', ((prompt if trusted else screen_text(prompt))+'\n'+INSTRUCTION_TEXT+'\n').encode())
         self.publish('docs/sdk.json', dev_sdk(config))
         self.publish('docs/safety.json', dict(translation_coordinate_m=.30 if config.get('arm_motion')=='long' else .05, rotation_rad=.5,
             joint_margin_rad=.02, base_clearance_m=.010, sdk_calls=320, control_steps=9600,
@@ -368,6 +369,11 @@ class Workspace:
         self.publish('history/version_history.json', [])
         atomic_write(self.ws, 'work/notes.md', b'')
         return self
+
+
+INSTRUCTION_TEXT = ("The exact instruction for the current scene, naming its objects, is context['instruction'] at runtime "
+                    "(also in observe probe results and each execution's result.json). Read it in code and use those names "
+                    "as yolo text prompts; objects differ between scenes, so never hard-code them.")
 
 
 TOOLS = '''# Dev tools (file protocol v1)

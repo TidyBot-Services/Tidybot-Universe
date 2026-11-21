@@ -110,6 +110,8 @@ def public_feedback(trace, *, base_yaw_visible=False):
                 arguments = event.get('arguments', {})
                 if set(arguments) == {'args', 'kwargs'}: row['arguments'] = arguments
         if row is not None: value['action_trace'].append(row)
+    from .scene_instruction import public_instruction
+    value.update(public_instruction(trace))
     value['action_trace'] = value['action_trace'][-40:]
     return value
 
@@ -146,7 +148,8 @@ Never invent a pose, an open fraction, or a hidden measurement.
 def public_probe_reply(op, reply):
     from benchmarks.attention_harness.dev_agent_diagnostics import public_observation as screen
     if op == 'observe':
-        return dict(state_basis='reset_scene', physics_steps=0,
+        from .scene_instruction import public_instruction
+        return dict(state_basis='reset_scene', physics_steps=0, **public_instruction(reply),
                     observation=robot_values(reply['observation']),
                     perception={'source': 'vision', 'provider': 'oracle', 'values': {}})
     if op in ('segment_camera_3d', 'find_fixtures'):

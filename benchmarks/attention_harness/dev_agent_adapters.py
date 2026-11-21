@@ -196,6 +196,8 @@ class Executor:
         receipt=json.loads(read('sandbox_receipt.json','{}'))
         self.execution_usage=dict(sdk_calls=(receipt.get('sdk_call_budget') or {}).get('dispatched'),
             control_steps=receipt.get('control_steps'),wall_seconds=receipt.get('elapsed_seconds'))
+        from openarm365_dev_v2.scene_instruction import public_instruction
+        public.update(public_instruction(trace))
         public['state_log']=[]
         physics=episode/'native-physics.jsonl' if episode else None
         from openarm365_dev_v2.perception_boundary import public_state
@@ -266,12 +268,14 @@ class FakeProber:
     def validate(op,payload):
         from openarm365_dev_v2.agent_probe import validate
         validate(op,payload)
-    def __init__(self):self.calls=0;self.steps=0
+    def __init__(self, instruction='Move safely.'):
+        self.calls=0;self.steps=0;self.instruction=instruction
     def probe(self,op,payload,*,deadline):
         self.calls+=1
         result=dict(state_basis='reset_scene',physics_steps=0)
         if payload.get('held_object') or payload.get('attachment'):return dict(result,unsupported_scope='held_object')
-        if op=='observe':return dict(result,observation={'robot0_left_joint_pos':[0.]*7})
+        if op=='observe':return dict(result,observation={'robot0_left_joint_pos':[0.]*7},
+                                     instruction=self.instruction,instruction_source='task_prompt')
         if op=='segment_camera_3d':return dict(result,perception=dict(source='vision',provider='oracle',frame='camera_optical',camera_id=payload.get('camera_id','overview'),result={'detections':[]}))
         return dict(result,planning_accepted=op!='ik_check',rejected=op=='ik_check',
                     diagnostics=project_planner_result({'reason':'official_ik_non_success'} if op=='ik_check' else {}))
@@ -280,7 +284,8 @@ class FakeProber:
 
 
 class FakeExecutor:
-    def __init__(self, *, unsafe_test_transport=False):
+    def __init__(self, *, unsafe_test_transport=False, instruction='Move safely.'):
+        self.instruction=instruction
         self.calls=0;self.unsafe_test_transport=unsafe_test_transport;self.cancelled=threading.Event()
     def execute(self,source,directory,*,deadline):
         from openarm365_dev_v2.agent_sandbox import execute_agent_policy
@@ -293,10 +298,11 @@ class FakeExecutor:
                 self.moves+=1
                 return (dict(ok=False,rejected=True,reason='official_ik_non_success',diagnostics={})
                         if self.moves==1 else dict(ok=True))
-        outcome=execute_agent_policy(code=source.decode(),sdk=build_sdk(Owner(),events.append),context={},
+        outcome=execute_agent_policy(code=source.decode(),sdk=build_sdk(Owner(),events.append),context={'instruction':self.instruction},
             deadline=deadline,stderr_path=directory/'policy-stderr.txt',max_sdk_calls=320,
             cancel_check=self.cancelled.is_set,unsafe_test_transport=self.unsafe_test_transport)
         return dict(status=outcome.status,error=outcome.error,trace=events,diagnostics=[{}],
+            instruction=self.instruction,instruction_source='task_prompt',
             stdout=(directory/'policy-stdout.txt').read_text(),stderr=(directory/'policy-stderr.txt').read_text(),
             initial_observation={'joint_pos':[0.]*14},final_observation={'joint_pos':[.1]*14})
     def cancel(self):self.cancelled.set()

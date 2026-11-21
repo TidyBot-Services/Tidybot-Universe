@@ -480,6 +480,8 @@ class Broker:
             self.workspace.publish(base+entry['filename'],data);frames.append(entry)
         artifacts['frames.json']=self.workspace.publish(base+'frames.json',frames)
         outcome = public_outcome(result.get('status'), result.get('trace', []), error=result.get('error'))
+        from openarm365_dev_v2.scene_instruction import public_instruction
+        outcome.update(public_instruction(result))
         if scene:outcome = strip_seed(outcome)
         artifacts['result.json'] = self.workspace.publish(base + 'result.json', outcome)
         # Try speed-up item 3: a few-KB first read built from the screened values above.
