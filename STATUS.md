@@ -1,4 +1,10 @@
 <!-- remote-campus-s0-20261108 -->
+## 11-22：oracle 感知合并进 main（`b87d9f9`；工程验证，未部署，非正式实验）
+
+- **改了什么**：Dev 和 Eval 不再拿到物体真值坐标，改为通过真机同款接口 `yolo.segment_camera_3d`／`to_world` 感知（相机 overview／left_wrist／right_wrist）。后端是 oracle，只返回分割图中至少 40 像素、可见的物体或部件。新 Dev 配置一律为 `perception_mode=vision`、`perception_provider=oracle`，sim_gt 的 Dev 锁会被拒绝。Memory 服务配套提交为 `attention_memory_service` 的 `2200983`（可选范围字段 `perception_provider`），8878 已在 11-22 重启。
+- **证据**：覆盖测试 28 个文件加 3 个 oracle 模块，结果 33 failed、764 passed、1 skipped，失败集合与 main `b3bd408` 完全相同。真实厨房核对（8924，`devexp-1f215441`，turn_on_microwave 101）：`to_world` 与仿真真值相差 0.000000 mm；可见性规则经独立渲染复核（启动按钮 703 px 返回，停止按钮 10 px 不返回）。详见 `~/桌面/AttentionBench-Workspace/docs/PLAN-oracle-perception-20261120.md` 第 7–10 节。
+- **限制**：没有跑全量回归，也没有让 Dev 完整做完任务（用户 11-22 改了验收标准）。旧的 sim_gt 结果不能和新结果混比。8769 还没重启，当前处于新旧代码混用状态（见方案页第 10 节）；未部署到 qifei，未推送 GitHub。
+
 ## 11-08：Remote 校园网 S0（分支 `claude/priceless-tesla-972721`，基于 `dcc1bfd`；工程测试，未部署，未开放网络，非正式实验）
 - **已做**：登录限流可按代理传来的真实地址（`trusted_proxy`），并加按邀请码、全局的失败计数；同一人的第二个 run 显示 `昵称 · run 2`；自定义端点在建连时再查一次地址（防 DNS 重绑定）；磁盘低于 `min_free_gb` 时拒绝新 run；`prune` 命令默认只列清单不删；`lab_codex` 开关让每个角色在 PARCC 和 Lab Codex 之间选，每日 Codex run 有上限，到 77% 停；校园部署模板 `remote_gateway/deploy/campus/`（网关 + harness 单元，harness 端口默认 8870、数据目录独立，PARCC key 只能来自 stdin 或 systemd 凭据；nginx 配置、ufw 脚本，都只写没装）。
 - **证据**：truares `remote_gateway/tests` 298 通过（基线 215）；新增 `test_campus.py` 96 项、`test_dev_agent_provider_connect.py`、`test_campus_key_isolation.py`。改到的 harness 文件相关的 27 个测试文件有 12 项失败，把这几个 harness 文件换回 `dcc1bfd` 版本后同样失败（共 13 项），没有新增失败。qifei 在单独目录 `~/ab-campus-s0-test-20261108`（没碰 8860 的工作区）跑网关和安全测试：350 通过，2 失败；失败的是 `test_real_mode_needs_a_release`，原因是复制过去的代码不是 git 仓库，`git rev-parse` 报错，属于环境问题。
