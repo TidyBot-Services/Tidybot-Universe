@@ -25,6 +25,15 @@ test('unverified is solved but says it could not be checked', () => {
 test('the line never carries a seed number', () => {
   assert.doesNotMatch(run({state: 'failed', extra: 2, passed: 0, failed: 2}).cross, /10\d|seed/i);
 });
+test('full-v2 remote summary shows each scene failure and Eval verdict', () => {
+  const a=run({state:'failed',extra:2,passed:1,failed:1,scenes:[
+    {scene:1,native:'passed',eval:'passed'},
+    {scene:2,native:'failed',failed_step:3,operation:'move_delta',reason:'The base move was rejected: its path is blocked.',eval:'failed',eval_reason:'Base route blocked.',eval_rule:'none'},
+    {scene:3,native:'passed',eval:'passed'}]});
+  assert.match(a.cross,/Scene 2: failed at step 3 \(move_delta\)/);
+  assert.match(a.cross,/Eval: failed \(no success condition\)/);
+  assert.match(a.cross,/Scene 3: passed/);
+});
 test('the row itself may carry it too', () => {
   const v = {version: 1, version_id: 'v0001', execution_id: 'e000001', native_success: true, agree: true, cross_seed: {state: 'failed', extra: 2, passed: 0, failed: 2}};
   const a = model.build({view: {experiment_id: 'x', key: 'k', state: 'running', dev_v2_compat: {versions: [v]}, agent: {tries: [{number: 1, execution_id: 'e000001', submitted: true}], timeline: []}}, exp: {selection: {}}, now: 1e9}).attempts[0];

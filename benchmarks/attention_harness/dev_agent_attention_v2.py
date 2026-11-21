@@ -261,7 +261,8 @@ class HelperV2(Helper):
                 signature = policies.failure_signature('planning', code={'source':'planner','value':code} if code else None)
                 probes.append(policies.ProbeEvidence(path.stem, value['sequence'], signature))
             passed = execution.get('eval', {}).get('passed')
-            verdict = 'passed' if passed is True else 'failed' if passed is False else 'unavailable'
+            verdict = ('failed' if execution.get('scenes_verdict')=='failed' else
+                       'passed' if passed is True else 'failed' if passed is False else 'unavailable')
             evidence = policies.build_version_evidence(vid, executions, tuple(probes), execution['source_sha256'], previous,
                 eval_verdict=verdict, submit_sequence=sequence)
             self.workspace.publish('versions/'+vid+'/evidence.json', evidence.artifact())

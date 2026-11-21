@@ -5372,7 +5372,8 @@
     const mark=ok=>ok?'✓':'✕';
     const button=(id,text,ok,on)=>`<button type="button" class="op-scene" data-history-select="${esc(id)}" data-tone="${ok?'ok':'fail'}" aria-pressed="${on}">${text} ${mark(ok)}</button>`;
     const shown=attempt.scene_of?attempt:null;
-    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,true,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
+    const detail=s=>s.eval?` · ${s.status==='succeeded'?'passed':'failed'}${s.failed_step?` at step ${esc(s.failed_step)} (${esc(s.operation||'unknown')})`:''}${s.reason?` · ${esc(s.reason)}`:''} · Eval: ${esc(s.eval)}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${esc(s.eval_reason)}`:''}`:'';
+    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,true,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)}${detail(s)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
   }
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
     const shown=currentReplay?null:(attempt?.scene_of||attempt?.attempt_id);
@@ -7787,15 +7788,18 @@
   const agentSceneReplays=new Map(),agentSceneFetches=new Map();
   async function addAgentScenes(snapshot,cell,session) {
     snapshot.scene_attempts=[];
-    const rows=Object.entries(cell.agent.scenes||{}).flatMap(([vid,list])=>list.map(s=>({...s,version:Number(vid.slice(1))}))).filter(s=>s.video);
-    await Promise.all(rows.filter(s=>tryReplayDue(agentSceneReplays.get(s.video),agentSceneFetches.get(s.video),Date.now())).map(async s=>{
+    const rows=Object.entries(cell.agent.scenes||{}).flatMap(([vid,list])=>list.map(s=>({...s,version:Number(vid.slice(1))})));
+    await Promise.all(rows.filter(s=>s.video&&tryReplayDue(agentSceneReplays.get(s.video),agentSceneFetches.get(s.video),Date.now())).map(async s=>{
       const now=Date.now(),fetched=agentSceneFetches.get(s.video)||{first:now};fetched.last=now;agentSceneFetches.set(s.video,fetched);
       const response=await fetch(`${snapshot.agent.files_base}compat/${s.execution_id}/replay.json`,{cache:'no-store'}).catch(()=>null);
       if(response?.ok)agentSceneReplays.set(s.video,await response.json());
     }));
     for(const s of rows) {
-      const raw=agentSceneReplays.get(s.video);if(!raw)continue;
       const attemptId=`scene:${cell.key}:${s.execution_id}`,traceId=`${session.session_id}:${s.execution_id}`;
+      snapshot.scene_attempts.push({attempt_id:attemptId,index:s.version-1,dev_version:s.version,scene_of:`attempt:${cell.key}:${s.version-1}`,scene_label:s.label,seed:s.seed,reason:s.reason,
+        failed_step:s.failed_step,operation:s.operation,eval:s.eval,eval_reason:s.eval_reason,eval_rule:s.eval_rule,
+        status:s.passed?'succeeded':'failed',started_at:null,ended_at:null,execution_complete:true});
+      const raw=agentSceneReplays.get(s.video);if(!raw)continue;
       const saved=Object.entries(raw.views||{}).filter(([key,row])=>row?.status==='saved'&&raw.replays?.[row.video]);
       const order=['external','side','top','left_wrist','right_wrist'];saved.sort((a,b)=>order.indexOf(a[0])-order.indexOf(b[0]));
       const views=saved.length?Object.fromEntries(saved.map(([key,row])=>[key,{name:row.label||key,width:row.width,height:row.height}])):null;
@@ -7804,8 +7808,6 @@
       snapshot.traces[traceId]={trace_id:traceId,execution_id:s.execution_id,attempt_id:attemptId,events,recording:views?{...raw.recording,views}:raw.recording,evidence,
         failure:raw.error?{stage:'execution',error_type:'ExecutionError',message:typeof raw.error==='string'?raw.error:raw.error.message||JSON.stringify(raw.error)}:null};
       if(trimUsable(raw.recording?.trim,views))attachTrim(snapshot.traces[traceId],raw.recording.trim,session);
-      snapshot.scene_attempts.push({attempt_id:attemptId,index:s.version-1,dev_version:s.version,scene_of:`attempt:${cell.key}:${s.version-1}`,scene_label:s.label,seed:s.seed,reason:s.reason,
-        status:s.passed?'succeeded':'failed',started_at:null,ended_at:null,execution_complete:true});
     }
   }
   function devV2State(cellState, experimentState) {

@@ -14,6 +14,26 @@ from benchmarks.attention_harness.tests.test_dev_agent_d4 import VERDICT, ws  # 
 PROSE = 'The robot never closed the gripper on the object, so the attempt failed. Next time approach lower.'
 
 
+def test_scene_eval_workspace_uses_published_scene_and_separate_root(ws):
+    from benchmarks.attention_harness.dev_agent_eval import build_workspace
+    from benchmarks.attention_harness.dev_agent_success import FILE
+    ws.publish('versions/v0001/bundle.py',b'policy source')
+    prefix='versions/v0001/scenes/scene-2/'
+    ws.publish(prefix+'frames/overview-000000.jpg',b'frame-bytes')
+    for name,value in {'stdout.txt':b'scene output','stderr.txt':b'',
+                       'state_log.json':[],'trace.json':[{'operation':'move_delta'}],
+                       'diagnostics/planner.json':[],'frames.json':[dict(filename='frames/overview-000000.jpg')],
+                       'final_observation.json':{}}.items():ws.publish(prefix+name,value)
+    condition=dict(schema='test',task_id='task',seed=104,task_rule='rule',container='box',region={},rule={},public_fields=[],sha256='x')
+    folder=build_workspace(ws,dict(version_id='v0001',execution_id='e000001'),condition,
+                           source_prefix=prefix,eval_root='v0001/scene-2',hide_seed=True)
+    assert folder==ws.private/'eval/v0001/scene-2/ws'
+    assert (folder/'stdout.txt').read_bytes()==b'scene output'
+    assert json.loads((folder/'trace.json').read_text())[0]['operation']=='move_delta'
+    assert (folder/'frames/overview-000000.jpg').read_bytes()==b'frame-bytes'
+    assert 'seed' not in json.loads((folder/FILE).read_text())
+
+
 def fake_codex(ws, *, repair_answer):
     """Fake Codex that records each prompt and answers the repair prompt with repair_answer."""
     log = ws.private/'fake-prompts.jsonl'

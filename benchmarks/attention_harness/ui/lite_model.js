@@ -79,8 +79,10 @@
     const need = c.required && c.required < total ? ` (needs ${c.required} of ${total})` : '';
     const line = c.state === 'unverified' ? 'Multi-scene check could not run on the other scenes (not verified).'
       : `Also tried on ${c.extra} other scenes: ${c.passed} of ${c.extra} passed${need}.`;
+    const details = Array.isArray(c.scenes) ? c.scenes.filter(s=>s.scene>1).map(s=>
+      `Scene ${s.scene}: ${s.native}${s.failed_step?` at step ${s.failed_step} (${clean(s.operation)})`:''}${s.reason?` · ${clean(s.reason)}`:''} · Eval: ${s.eval||'unavailable'}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${clean(s.eval_reason)}`:''}`).join(' | ') : '';
     const partial = c.state === 'failed';
-    return {here, line, headline: partial ? `${k}/${total}` : '', partial};
+    return {here, line: details ? `${line} ${details}` : line, headline: partial ? `${k}/${total}` : '', partial};
   }
   const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Trying'};
   function statusOf(view, exp, agent, wait) {

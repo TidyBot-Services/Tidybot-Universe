@@ -311,7 +311,10 @@ def _signature(info):
 def _public_allowed(rel):
     public = r'agent/(?:ws|private/public)/executions/e\d+/'
     evaluation = r'agent/private/eval/v\d+/ws/'
-    return bool(re.search(r'(?:^|/)(?:'+public+'|'+evaluation+r')(?:state_log\.json|trace\.json|frames\.json|diagnostics/planner\.json)$', rel.as_posix()))
+    text=rel.as_posix()
+    if re.search(r'(?:^|/)(?:'+public+'|'+evaluation+r')(?:state_log\.json|trace\.json|frames\.json|diagnostics/planner\.json)$', text):return True
+    return (os.environ.get('ATTENTIONBENCH_RUN_COMPACT_SCENES')=='1' and bool(re.search(
+        r'(?:^|/)(?:agent/(?:ws|private/public)/versions/v\d+/scenes/scene-\d+/|agent/private/eval/v\d+/scene-\d+/ws/)(?:state_log\.json|trace\.json|frames\.json|diagnostics/planner\.json)$',text)))
 
 
 def _snapshot_digest(rel):
@@ -326,6 +329,9 @@ def _allowed(rel):
     if rel.name in {'manifest.json', 'identity-lock.json', 'config.json', 'run-compact.json'} or 'lock' in rel.name or rel.name.startswith('frame-cleanup'):
         return False
     if _public_allowed(rel):
+        return True
+    if os.environ.get('ATTENTIONBENCH_RUN_COMPACT_SCENES')=='1' and re.search(
+            r'(?:^|/)agent/private/cross-seed/v\d+/\d+/[^/]+/(?:native-(?:physics|actions)\.jsonl|rpc-receipts\.jsonl|planner/(?:planner_http\.jsonl|v2_client\.jsonl|world-\d+\.json))$',text):
         return True
     if re.search(r'(?:^|/)agent/private/probe-owner-\d+/planner/(?:planner_http\.jsonl|v2_client\.jsonl|world-\d+\.json)$', text):
         return True

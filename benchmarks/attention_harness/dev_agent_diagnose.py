@@ -54,6 +54,10 @@ def execution_id(value):
 
 def execution_folder(root, eid):
     root = Path(root).resolve()
+    if isinstance(eid, str) and re.fullmatch(r'versions/v\d+/scenes/scene-[23]', eid):
+        folder = root / eid
+        if folder.resolve() != folder:raise ValueError('execution symlinks are not allowed')
+        return folder
     folder = root / 'executions' / execution_id(eid)
     if folder.resolve() != folder:
         raise ValueError('execution symlinks are not allowed')
@@ -385,7 +389,8 @@ def build(root, eid):
         out['outcome'] = reason_fields(result)
         if isinstance(result, dict) and 'status' in result:
             out['outcome']['status'] = result['status']
-    first, call = failure(trace, planner, notes, f'executions/{folder.name}/trace.json')
+    relative = folder.relative_to(Path(root).resolve()).as_posix()
+    first, call = failure(trace, planner, notes, f'{relative}/trace.json')
     if first is not None:
         out['first_failure'] = first
     start, end = read('initial_observation.json'), read('final_observation.json')
@@ -408,14 +413,14 @@ def build(root, eid):
     pointers = []
     for name in ('stdout.txt', 'stderr.txt'):
         try:
-            text = safe_path(folder/name, allowed).read_text()
+            text = _storage_text(safe_path(folder/name, allowed))
             pointers.append(name + ' tail: ' + text[-300:])
         except (OSError, ValueError) as exc:
             notes.append(f'{name}: unavailable ({type(exc).__name__})')
     for name in ('help.json', 'eval.json'):
         path = folder/name
         if path.is_file() and not path.is_symlink():
-            pointers.append(name + ': executions/' + folder.name + '/' + name)
+            pointers.append(name + ': ' + relative + '/' + name)
         else:
             notes.append(name + ': not present in execution folder')
     files = {}
@@ -449,7 +454,7 @@ def diagnose(root, eid):
     # Broker prepublishes this for read-only Dev mounts. Standalone synthetic or
     # older writable workspaces can build it locally, without contacting anyone.
     if path.is_file():
-        return json.loads(path.read_text())
+        return json.loads(_storage_text(path))
     value = build(root, eid)
     path.write_bytes(encode_diagnosis(value))
     return value

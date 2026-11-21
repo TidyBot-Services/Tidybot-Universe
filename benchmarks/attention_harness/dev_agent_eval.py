@@ -67,29 +67,33 @@ def embedded_verdict(text):
     return found
 
 
-def build_workspace(workspace, execution, success_condition=None):
+def build_workspace(workspace, execution, success_condition=None, *, source_prefix=None, eval_root=None, hide_seed=False):
     vid,eid = execution['version_id'],execution['execution_id']
-    root = workspace.private/'eval'/vid
+    root = workspace.private/'eval'/(eval_root or vid)
     ws = root/'ws'; ws.mkdir(parents=True,exist_ok=False)
+    source_prefix = source_prefix or 'executions/'+eid+'/'
     def copy(source,destination):
         raw=read_beneath(workspace.canonical,source,512*1024*1024,shared=shared_name(source))
         atomic_write(ws,destination,raw)
     copy('task.json','task.json')
     # state_log.json stays a private copy: Eval's workspace root is writable.
     # Sharing here would require a read-only file mount and its own fail-closed preflight.
-    for name in PUBLIC_FILES: copy('executions/'+eid+'/'+name,name)
+    for name in PUBLIC_FILES: copy(source_prefix+name,name)
     copy('versions/'+vid+'/bundle.py','bundle.py')
     for path in sorted((workspace.canonical/'versions'/vid/'sources').glob('*.py')):
         copy('versions/'+vid+'/sources/'+path.name,'sources/'+path.name)
-    frames=json.loads((ws/'frames.json').read_bytes())
+    from .run_storage import read_bytes
+    frames=json.loads(read_bytes(ws/'frames.json'))
     # One physical frame: the canonical 0444 inode, mounted read-only under frames/.
     if frames:(ws/'frames').mkdir(mode=0o700,exist_ok=True)
-    for row in frames: share(workspace.canonical,'executions/'+eid+'/'+row['filename'],ws,row['filename'])
+    for row in frames: share(workspace.canonical,source_prefix+row['filename'],ws,row['filename'])
     if success_condition:
         # Eval-only public container rule; final pose is required to apply it.
         from .dev_agent_success import FILE,eval_view
-        copy('executions/'+eid+'/final_observation.json','final_observation.json')
-        atomic_write(ws,FILE,encode(eval_view(success_condition)))
+        copy(source_prefix+'final_observation.json','final_observation.json')
+        view=eval_view(success_condition)
+        if hide_seed:view.pop('seed',None)
+        atomic_write(ws,FILE,encode(view))
     return ws
 
 
@@ -105,12 +109,13 @@ class Evaluator:
         self.preflight=command_factory is None
         self.process=None;self.reader=None;self.usage=None;self.cancelled=threading.Event()
 
-    def evaluate(self, execution, *, deadline):
-        vid=execution['version_id'];self.usage=None;self.process=None;self.cancelled.clear()
-        root=self.workspace.private/'eval'/vid
+    def evaluate(self, execution, *, deadline, source_prefix=None, eval_root=None, success_condition=None, hide_seed=False):
+        vid=execution['version_id'];self.usage=None;self.usage_counted=False;self.process=None;self.cancelled.clear()
+        root=self.workspace.private/'eval'/(eval_root or vid)
+        condition = self.success_condition if success_condition is None else success_condition
         error=None;answer=None;completed=False
         try:
-            ws=build_workspace(self.workspace,execution,self.success_condition)
+            ws=build_workspace(self.workspace,execution,condition,source_prefix=source_prefix,eval_root=eval_root,hide_seed=hide_seed)
             if self.preflight:
                 import socket
                 from .dev_agent_isolation import verify_runtime
@@ -126,7 +131,8 @@ class Evaluator:
                 from .dev_agent_key_vault import keyless_env
                 with self._bridge_lock:
                     if self.cancelled.is_set():raise TimeoutError('timeout')
-                    self.bridge=ChatBridge(self.workspace.private/'byok-bridge-eval',self.provider.spec,
+                    bridge_log=root/'byok-bridge' if eval_root else self.workspace.private/'byok-bridge-eval'
+                    self.bridge=ChatBridge(bridge_log,self.provider.spec,
                         self.provider.secret,token=self.provider.token,vision=getattr(self.provider,'vision',True),role='eval')
                     i=command.index('-m')
                     command[i:i]=provider_args(self.bridge.base_url,token_env=self.provider.token_env)
@@ -158,7 +164,9 @@ class Evaluator:
                     if line is None:break
                     logs.write(line);logs.flush()
                     event=json.loads(line)
-                    if self.quota:self.quota.event(event)
+                    if self.quota:
+                        self.quota.event(event)
+                        if event.get('type')=='turn.completed':self.usage_counted=True
                     if event.get('type')=='turn.completed':
                         completed=True
                         usage=event.get('usage')
@@ -169,11 +177,12 @@ class Evaluator:
                 if self.process.wait(timeout=max(.01,deadline-time.monotonic())) or error or not completed:
                     raise RuntimeError('process_failed')
                 verdict=self.read_verdict(ws,root,answer,deadline,options)
-                if self.success_condition and self.redact:
+                if condition and self.redact:
                     # Raw verdict stays private; Dev gets the conclusion without the rule's numbers or names.
                     from .dev_agent_success import dev_view
                     atomic_write(root,'verdict.json',encode(verdict))
-                    verdict=dev_view(verdict,self.success_condition,json.loads((ws/'final_observation.json').read_bytes()))
+                    from .run_storage import read_bytes
+                    verdict=dev_view(verdict,condition,json.loads(read_bytes(ws/'final_observation.json')))
                 result=dict(status='completed',**feedback(verdict))
                 self.write_plain_review(ws,root,result,deadline,options)
         except (TimeoutError,subprocess.TimeoutExpired):

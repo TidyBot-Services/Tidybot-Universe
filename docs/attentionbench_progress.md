@@ -3073,3 +3073,11 @@ D3与独立scene contract/validator真实原件仍外部阻塞；新源真实同
 
 D3/独立scene contract与validator、真人动作批准和真实动作、真实Memory候选→独立验证→trusted使用闭环仍未验收。此限定小修不完成整个三功能business-goal，不推进M或formal。固定包、before、精确patch/manifest/SHA、测试/失败日志及保全结果见 `outputs/full-planner-threefeatures-20261015/main-integration/reconciled-ui-fix/RESULT.md`。下一步仍依赖外部原件与另行明确授权的真实验收条件；历史启动命令不适用于旧实际付费epoch。
 <!-- /reconciled-ui-fix-20261015 -->
+
+<!-- cross-seed-visible-20261122 -->
+## 多场景确认 full-v2 工程候选（2026-11-22）
+
+当前 worktree `attentionbench/cross-seed-visible-20261122` 把自己场景成功后的两次加跑执行公开为 `versions/<vid>/scenes/scene-2/3/`，各附完整诊断与独立 Eval，`scenes.json` 和 submit 消息先给 3 场景结论与失败建议。策略把加跑失败计为失败以触发求助；旧冻结块无 `visibility` 字段时沿用 v1。新建 run 在冻结时收录有文件的额外场景成功条件，缺少时 Eval 仍运行并标 `eval_rule=none`。场景日志压缩名单默认关闭；帧清理保留视频和首帧。
+
+这只是未提交、未部署、未跑真实服务的工程候选。fake e2e 已生成可检查工作区，定向测试详情和剩余基线／环境失败见 [报告](../../../docs/REPORT-codex-cross-seed-visible-20261122.md) 与仓库根 `STATUS.md`。M1–M6 原工程验收状态、正式准入及 `formal_eligible=false` 不变；不含 held-out 或正式实验结果。
+<!-- /cross-seed-visible-20261122 -->

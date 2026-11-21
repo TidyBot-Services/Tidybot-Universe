@@ -190,11 +190,27 @@ def plan(run_dir):
         if agent is None:
             continue
         eid = base.name if re.fullmatch(r'e\d+', base.name) else None
-        if eid is None:
+        scene = re.fullmatch(r'scene-([23])', base.name)
+        if eid is None and scene is None:
             # Eval ws is associated by matching frame hashes below.
             continue
-        episodes = sorted((agent/'private/executions'/eid).glob('*/camera_recording.json'))
-        episode = episodes[0].parent if len(episodes) == 1 else agent/'private/executions'/eid/'unknown-episode'
+        if scene:
+            vid=base.parent.parent.name
+            if not re.fullmatch(r'v\d+',vid):raise ValueError('unsafe scene frame manifest')
+            receipt=agent/'private/cross-seed'/f'{vid}.json'
+            record=load(receipt)
+            index=int(scene[1])-2
+            if index >= len(record.get('runs', [])):raise ValueError('scene frame missing private mapping')
+            seed=record['runs'][index]['seed']
+            if type(seed) is not int:raise ValueError('unsafe scene seed mapping')
+            private_root=agent/'private/cross-seed'/vid/str(seed)
+            copies=[agent/'ws/versions'/vid/'scenes'/base.name,
+                    agent/'private/public/versions'/vid/'scenes'/base.name]
+        else:
+            private_root=agent/'private/executions'/eid
+            copies=[agent/'ws/executions'/eid,agent/'private/public/executions'/eid]
+        episodes = sorted(private_root.glob('*/camera_recording.json'))
+        episode = episodes[0].parent if len(episodes) == 1 else private_root/'unknown-episode'
         first_by_view = {}
         for row in rows:
             view = row.get('view') or Path(row['filename']).name.split('-')[0]
@@ -208,7 +224,7 @@ def plan(run_dir):
                 continue
             g = group(episode, view)
             first = row['filename'] == first_by_view[view] or '-000000-' in name.name
-            for copy in (agent/'ws/executions'/eid, agent/'private/public/executions'/eid):
+            for copy in copies:
                 path = copy/name
                 if path in file_set:
                     add(g, path, first)

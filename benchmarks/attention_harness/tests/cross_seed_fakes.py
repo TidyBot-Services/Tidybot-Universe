@@ -10,6 +10,22 @@ from benchmarks.attention_harness.memory_validation_worker import tick,set_enabl
 from benchmarks.attention_harness.memory_cross_seed import admit
 
 
+class VisibleSceneRunner:
+    """Deterministic two-scene executor for the Dev workspace visibility test."""
+    def __init__(self):self.calls=[]
+    def __call__(self,config,source,directory):
+        seed=config['seed'];self.calls.append(seed)
+        directory.mkdir(parents=True,exist_ok=True)
+        failed=seed==104
+        trace=([dict(sequence=2,source='base',operation='move_delta',status='rejected',
+                     result=dict(rejected=True,reason='base_path_rejected'))] if failed else [])
+        public=dict(status='completed',stdout='',stderr='',trace=trace,state_log=[],diagnostics=[],
+                    initial_observation=dict(seed=seed),final_observation=dict(seed=seed),
+                    frames=[dict(filename='frames/overview-000000.jpg',view='overview',data=b'first-frame')])
+        return dict(outcome='fail' if failed else 'pass',status='completed',trace=trace,
+                    seconds=.01,execution_result=public)
+
+
 class CrossFakeRunner(ProvisionedFakeRunner):
     def __init__(self,root,state_root,*,roles=None,execution_settings=None):
         super().__init__(root,state_root,execution_settings=execution_settings)

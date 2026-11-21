@@ -178,6 +178,28 @@ def agent(run):
     return cell,w,rows,ep,cut
 
 
+def test_visible_scene_frames_map_to_private_episode_and_keep_first(run):
+    cell,_=run
+    w=Workspace(cell/'agent')
+    rows=[]
+    for i in range(3):
+        filename=f'frames/overview-{i:06d}-sim-{i:.6f}s.jpg'
+        ref=w.publish(f'versions/v0001/scenes/scene-2/{filename}',bytes([i+10])*100)
+        rows.append(dict(filename=filename,sha256=ref['sha256'],view='overview',index=i))
+    w.publish('versions/v0001/scenes/scene-2/frames.json',rows)
+    write(w.private/'cross-seed/v0001.json',dict(runs=[dict(seed=104)]))
+    episode=w.private/'cross-seed/v0001/104/openarm365-dev-test';episode.mkdir(parents=True)
+    write(episode/'camera_recording.json',dict(video_saved=True,frame_count=3))
+    (episode/'advisor_replay.mp4').write_bytes(b'video')
+    plan=cleanup.plan(cell)
+    assert plan['frames_deleted']>=2
+    cleanup.apply(cell)
+    for copy in (w.ws,w.canonical):
+        assert (copy/'versions/v0001/scenes/scene-2'/rows[0]['filename']).exists()
+        assert not (copy/'versions/v0001/scenes/scene-2'/rows[1]['filename']).exists()
+    assert (episode/'advisor_replay.mp4').exists()
+
+
 def test_agent_copies_snapshots_replay_and_ui(run,tmp_path):
     cell,w,rows,ep,cut=agent(run)
     name='executions/e000001/'+rows[1]['filename']; frame=w.canonical/name

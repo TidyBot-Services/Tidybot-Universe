@@ -3295,3 +3295,11 @@ D3与独立scene contract/validator真实原件仍外部阻塞；新源真实同
 
 D3/独立scene contract与validator、真人动作批准和真实动作、真实Memory候选→独立验证→trusted使用闭环仍未验收。此限定小修不完成整个三功能business-goal，不推进M或formal。固定包、before、精确patch/manifest/SHA、测试/失败日志及保全结果见 `outputs/full-planner-threefeatures-20261015/main-integration/reconciled-ui-fix/RESULT.md`。下一步仍依赖外部原件与另行明确授权的真实验收条件；历史启动命令不适用于旧实际付费epoch。
 <!-- /reconciled-ui-fix-20261015 -->
+
+<!-- cross-seed-visible-20261122 -->
+## Cross-seed full-v2 visible scenes（2026-11-22）：工程候选已实现，定向验收部分受基线与环境阻塞
+
+当前 `attentionbench/cross-seed-visible-20261122` worktree：新冻结块标记 `visibility=full-v2`；加跑公开完整 scene-2/3 执行证据与逐场景 Eval、诊断、`scenes.json` 和说明，失败计入 help policy，旧块走 v1 路径。帧清理纳入场景；新增压缩名单仅在 `ATTENTIONBENCH_RUN_COMPACT_SCENES=1` 启用。没有真实 run、8769/qifei、提交、部署或正式实验验收；M1–M6 与 `formal_eligible` 状态不变。
+
+fake e2e 与定向复测证据见 [`REPORT-codex-cross-seed-visible-20261122.md`](../../docs/REPORT-codex-cross-seed-visible-20261122.md)。整批指定 Python 测试 349 passed / 17 failed：9 项因旧 dev-local 路径只读，用进程内 `/tmp` 根复跑对应整文件 40 passed；7 项 v1 golden 对比旧 d1d50d1，而当前 HEAD 已有 `summary.json`，1 项 Memory clear 缺目录，均不由本补丁修改。后续由审核者核对基线失败与外部成功条件原件，再决定提交；Advisor 当前只读自己场景的 execution packet，加跑证据不会自动进入求助包。
+<!-- /cross-seed-visible-20261122 -->
