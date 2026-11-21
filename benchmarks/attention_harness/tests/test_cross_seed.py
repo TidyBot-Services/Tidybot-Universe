@@ -336,3 +336,18 @@ def test_raised_ceiling_is_test_only_and_scales_executions_and_probes(tmp_path, 
 def test_scenes_of_a_planned_cell_without_a_folder_is_empty():
     from benchmarks.attention_harness.dev_agent_ui_projection import scenes_of
     assert scenes_of({'key': 'k'}) == {}
+
+
+def test_shipped_pool_file_is_valid_and_keeps_the_sink_pool():
+    pool, digest = cs.load_pool(cs.POOL_FILE.with_name('cross-seed-pool-20261122.json'))   # not the live pool yet; load_pool checks schema and the 101-125 range
+    assert len(digest) == 64 and pool['screen']['settings_sha256'] == pool['screen']['settings']['sha256']
+    assert pool['regression']['all_pass'] and not pool['regression']['failed']
+    assert pool['screen']['standard'].endswith('v1.3') and pool['screen']['base_path_checked']
+    sink = pool['tasks']['pick_place_counter_to_sink']                  # no base-path check yet: nothing is 'feasible', the 11-20 IK seeds are flagged
+    assert sink['feasible'] == [] and sink['seeds'] == sink['endpoint_ik_ok'] == [102, 104, 105, 114, 122, 123] and len(sink['unregistered']) == 19
+    for task, row in pool['tasks'].items():
+        assert row['seeds'] == sorted(set(row['seeds'])), task
+        if 'feasible' in row:                                       # pool = feasible + pending, never an infeasible seed
+            assert set(row['seeds']) == set(row['feasible']) | set(row['pending']), task
+            assert not set(row['seeds']) & set(row['infeasible']), task
+    assert cs.eligible(pool, 'weigh_ingredients', 102)              # a task with a real pool draws other seeds
