@@ -5367,16 +5367,17 @@
   // 11-10 run page (design C2): one pill per attempt. The left half plays the attempt; the right half
   // lists the trial runs that led up to it. Tries without a saved recording are listed but cannot play.
   // 11-20 (user): the other scenes an attempt was tried on have their own replays, one click from the attempt. Seeds are shown to people.
+  // 11-22 (user: "太丑了，只需要 seed 号"): the chip shows only the seed and ✓/✕; tier, failing step and Eval reason move to the hover title.
   function operatorSceneStrip(snapshot,attempt,currentReplay) {
     if(currentReplay||!attempt)return '';
     const baseId=attempt.scene_of||attempt.attempt_id,scenes=(snapshot.scene_attempts||[]).filter(s=>s.scene_of===baseId);
     if(!scenes.length)return '';
     const mark=ok=>ok?'✓':'✕';
-    const button=(id,text,ok,on)=>`<button type="button" class="op-scene" data-history-select="${esc(id)}" data-tone="${ok?'ok':'fail'}" aria-pressed="${on}">${text} ${mark(ok)}</button>`;
+    const button=(id,text,ok,on,tip='')=>`<button type="button" class="op-scene" data-history-select="${esc(id)}" data-tone="${ok?'ok':'fail'}" aria-pressed="${on}"${tip?` title="${tip}"`:''}>${text} ${mark(ok)}</button>`;
     const shown=attempt.scene_of?attempt:null;
     const detail=s=>s.eval?` · ${s.status==='succeeded'?'passed':'failed'}${s.failed_step?` at step ${esc(s.failed_step)} (${esc(s.operation||'unknown')})`:''}${s.reason?` · ${esc(s.reason)}`:''} · Eval: ${esc(s.eval)}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${esc(s.eval_reason)}`:''}`:'';
     const tier=s=>s.tier==='feasible'?'可行':s.tier==='pending'?'待定':'档位未知';
-    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,true,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)} · ${tier(s)}${detail(s)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
+    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,true,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id,`${tier(s)}${detail(s)}`)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
   }
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
     const shown=currentReplay?null:(attempt?.scene_of||attempt?.attempt_id);

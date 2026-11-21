@@ -76,8 +76,10 @@ test('live page shows both run labels and private scene tiers', () => {
     {scene_of:'a1',attempt_id:'a2',seed:104,tier:'feasible',status:'succeeded'},
     {scene_of:'a1',attempt_id:'a3',seed:105,tier:'pending',status:'failed'}]};
   const html=strip(snapshot,{attempt_id:'a1'},null);
-  assert.match(html,/seed 104 · 可行/);
-  assert.match(html,/seed 105 · 待定/);
+  // 11-22 (user): the chip shows only the seed; the tier is in the hover title
+  assert.match(html,/title="可行">seed 104 ✓</);
+  assert.match(html,/title="待定">seed 105 ✕</);
+  assert.doesNotMatch(html,/seed 10[45] · /);
 });
 test('test phase: solved with failed extras shows the count and the threshold, stays solved', () => {
   const a = run({state: 'solved', extra: 2, passed: 0, failed: 2, required: 1});
