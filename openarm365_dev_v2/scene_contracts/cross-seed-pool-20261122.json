@@ -8,7 +8,7 @@
     "all_pass": true,
     "failed": [],
     "file_sha256": "6638915d83f6de29e828d0fbae0509355f01e7b0560a5e9371fbeed66cdd8959",
-    "pending_but_in_pool": [
+    "pending_without_endpoint_ik": [
       {
         "seed": 101,
         "task": "coffee_setup_mug",
@@ -38,6 +38,7 @@
   },
   "schema": "attentionbench.cross-seed-pool.v1",
   "screen": {
+    "base_path_checked": false,
     "note": "endpoint IK only; a feasible seed is physically usable, not a promise the task succeeds",
     "seeds": "101-125",
     "settings": {
@@ -73,19 +74,21 @@
       "sha256": "b181b97fc790bc8ac24650d90cd7bafa16fb6f649b1b10a272ff034732b54cc8"
     },
     "settings_sha256": "b181b97fc790bc8ac24650d90cd7bafa16fb6f649b1b10a272ff034732b54cc8",
-    "standard": "standards/seed-screening.md v1"
+    "standard": "standards/seed-screening.md v1.3"
   },
   "screened": "2026-11-22",
   "tasks": {
     "arrange_tea": {
-      "feasible": [
+      "endpoint_ik_ok": [
         104
       ],
+      "feasible": [],
       "infeasible": [],
       "pending": [
         101,
         102,
         103,
+        104,
         105,
         106,
         107,
@@ -137,16 +140,22 @@
       ]
     },
     "categorize_condiments": {
-      "feasible": [
+      "endpoint_ik_ok": [
         101,
         102,
         103,
         105,
         106
       ],
+      "feasible": [],
       "infeasible": [],
       "pending": [
+        101,
+        102,
+        103,
         104,
+        105,
+        106,
         107,
         108,
         109,
@@ -196,7 +205,7 @@
       ]
     },
     "close_blender_lid": {
-      "feasible": [
+      "endpoint_ik_ok": [
         101,
         102,
         103,
@@ -205,6 +214,7 @@
         109,
         110
       ],
+      "feasible": [],
       "infeasible": [
         106,
         107,
@@ -212,7 +222,14 @@
         117
       ],
       "pending": [
+        101,
+        102,
+        103,
+        104,
+        105,
         108,
+        109,
+        110,
         112,
         113,
         114,
@@ -252,13 +269,15 @@
       ]
     },
     "coffee_setup_mug": {
-      "feasible": [
+      "endpoint_ik_ok": [
         103
       ],
+      "feasible": [],
       "infeasible": [],
       "pending": [
         101,
         102,
+        103,
         104,
         105,
         106,
@@ -311,16 +330,21 @@
       ]
     },
     "heat_kebab_sandwich": {
-      "feasible": [
+      "endpoint_ik_ok": [
         102,
         103,
         105,
         106
       ],
+      "feasible": [],
       "infeasible": [],
       "pending": [
         101,
+        102,
+        103,
         104,
+        105,
+        106,
         107,
         108,
         109,
@@ -370,12 +394,15 @@
       ]
     },
     "kettle_boiling": {
-      "feasible": [
+      "endpoint_ik_ok": [
         101,
         102
       ],
+      "feasible": [],
       "infeasible": [],
       "pending": [
+        101,
+        102,
         103,
         104,
         105,
@@ -429,6 +456,7 @@
       ]
     },
     "open_cabinet": {
+      "endpoint_ik_ok": [],
       "feasible": [],
       "infeasible": [],
       "pending": [
@@ -487,11 +515,13 @@
       ]
     },
     "open_drawer": {
-      "feasible": [
+      "endpoint_ik_ok": [
         101
       ],
+      "feasible": [],
       "infeasible": [],
       "pending": [
+        101,
         102,
         103,
         104,
@@ -546,17 +576,21 @@
       ]
     },
     "pick_place_counter_to_cabinet": {
-      "feasible": [
+      "endpoint_ik_ok": [
         101,
         102,
         107
       ],
+      "feasible": [],
       "infeasible": [],
       "pending": [
+        101,
+        102,
         103,
         104,
         105,
         106,
+        107,
         108,
         109,
         110,
@@ -605,7 +639,7 @@
       ]
     },
     "pick_place_counter_to_sink": {
-      "seeds": [
+      "endpoint_ik_ok": [
         102,
         104,
         105,
@@ -613,9 +647,65 @@
         122,
         123
       ],
-      "source": "11-20 scene_screen.py (reset + IK with carry), unchanged"
+      "feasible": [],
+      "infeasible": [],
+      "pending": [
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125
+      ],
+      "seeds": [
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125
+      ]
     },
     "prepare_coffee": {
+      "endpoint_ik_ok": [],
       "feasible": [],
       "infeasible": [],
       "pending": [
@@ -674,15 +764,21 @@
       ]
     },
     "turn_off_stove": {
-      "feasible": [
+      "endpoint_ik_ok": [
         101,
         102,
         103,
         104,
         105
       ],
+      "feasible": [],
       "infeasible": [],
       "pending": [
+        101,
+        102,
+        103,
+        104,
+        105,
         106,
         107,
         108,
@@ -733,7 +829,7 @@
       ]
     },
     "turn_on_microwave": {
-      "feasible": [
+      "endpoint_ik_ok": [
         101,
         102,
         103,
@@ -741,8 +837,15 @@
         105,
         106
       ],
+      "feasible": [],
       "infeasible": [],
       "pending": [
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
         107,
         108,
         109,
@@ -792,14 +895,16 @@
       ]
     },
     "weigh_ingredients": {
-      "feasible": [
+      "endpoint_ik_ok": [
         102
       ],
+      "feasible": [],
       "infeasible": [
         101,
         109
       ],
       "pending": [
+        102,
         103,
         104,
         105,

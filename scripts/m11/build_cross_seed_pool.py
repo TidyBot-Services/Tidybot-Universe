@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Build the cross-seed pool file and the screening report from seed_ik.py results (standards/seed-screening.md v1).
 
-Three tiers per (task, seed): feasible, pending (timeout, no solution found but not exhausted, tool error) and infeasible (hard
-physical reason only: reset physics error, object wider than the gripper with no narrow slice). v1.2 of the standard: a seed is
-usable unless it is proven impossible, so the pool is feasible + pending; infeasible seeds are listed and excluded. The pool is
-refused unless the 15 hard regression pairs (standards/seed-screening.md section 3) are not infeasible. Sink keeps its 11-20 pool.
+Three tiers per (task, seed): feasible, pending (timeout, no solution found but not exhausted, tool error, or endpoint IK only)
+and infeasible (hard physical reason only: reset physics error, object wider than the gripper with no narrow slice and no rim
+grasp). Standard v1.3: a seed is usable unless it is proven impossible, so the pool is feasible + pending; "feasible" also needs
+the executor's own base-path check (section 4.6), which this screen does not do, so no seed is "feasible" yet. The seeds whose
+endpoint IK worked are listed as endpoint_ik_ok for a later path check. Sink is screened from the reset stage plus its 11-20 IK.
+The pool is refused unless the 15 hard regression pairs are not infeasible.
 """
 import argparse
 import collections
@@ -72,6 +74,27 @@ def layouts(jobs, task):
     return len(shares), (sum(shares)/len(shares) if shares else 0.), (min(shares) if shares else 0.)
 
 
+def sink_rows(path, old):
+    """Sink (11-20 IK with carry for 6 seeds) by the v1.3 tiers. Only a reset physics error is proven impossible: an object wider than
+    the opening may still be grasped at its rim (mug, teapot, jug, jar) and the start-clearance rule was a screening choice, not physics."""
+    ik_ok = set(old['tasks'][SINK]['seeds'])
+    out = {}
+    for r in json.loads(Path(path).read_text())['rows']:
+        seed, verdict = r['seed'], r['verdict']
+        if r.get('error') and 'FatalError' in r['error']:
+            tier = 'infeasible:reset_error'
+        elif seed in ik_ok:
+            tier = 'pending:endpoint_ik_ok_no_path_check'
+        elif verdict == 'infeasible:width_over_opening':
+            tier = 'pending:wider_than_opening_rim_grasp_not_evaluated'
+        elif verdict.startswith('infeasible:start_clearance'):
+            tier = 'pending:start_clearance_under_3mm'
+        else:
+            tier = 'pending:endpoint_ik_not_found_11-20'
+        out[seed] = dict(task=SINK, seed=seed, verdict=tier, host='local', endpoint_ik_ok=seed in ik_ok, error=r.get('error'))
+    return out
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--ik', type=Path, nargs='+', required=True, help='folders with seed-<task>.json (local, qifei)')
@@ -81,12 +104,14 @@ def main(argv=None):
     p.add_argument('--out-pool', type=Path, required=True)
     p.add_argument('--out-report', type=Path, required=True)
     p.add_argument('--determinism', type=Path, required=True)
+    p.add_argument('--sink-reset', type=Path, required=True, help='task_screen reset-stage file of the sink task (11-21)')
     p.add_argument('--date', default='2026-11-22')
     args = p.parse_args(argv)
     if args.out_pool.exists() or args.out_report.exists():
         p.error('refusing to overwrite')
     old = json.loads(args.old_pool.read_text())
     rows = load(args.ik)
+    rows[SINK] = sink_rows(args.sink_reset, old)
     for path in sorted(args.jobs.glob('*.json')):     # seeds the IK stage did not reach: judged from the job alone
         task, _, seed = path.stem.rpartition('-')
         if int(seed) in rows[task]:
@@ -106,7 +131,7 @@ def main(argv=None):
             row = rows.get(item['task'], {}).get(item['seed'])
             verdict = row['verdict'] if row else 'missing'
             ok = bool(row) and not verdict.startswith('infeasible')
-            if ok and verdict != 'feasible':
+            if ok and verdict != 'feasible':                       # no endpoint-IK success (timeout, tool error, not reached)
                 soft.append(dict(task=item['task'], seed=item['seed'], verdict=verdict))
         if not ok:
             failed.append(dict(task=item['task'], seed=item['seed'], verdict=verdict))
@@ -116,13 +141,16 @@ def main(argv=None):
     for task in sorted(rows):
         tiers = collections.defaultdict(list)
         for seed, r in sorted(rows[task].items()):
-            tier = 'feasible' if r['verdict'] == 'feasible' else 'infeasible' if r['verdict'].startswith('infeasible') else 'pending'
+            tier = 'infeasible' if r['verdict'].startswith('infeasible') else 'pending'      # v1.3: no base-path check, so never 'feasible'
             tiers[tier].append(seed)
+            if r['verdict'] == 'feasible' or r.get('endpoint_ik_ok'):
+                tiers['endpoint_ik_ok'].append(seed)
         pool = sorted(tiers['feasible'] + tiers['pending'])
         tasks[task] = dict(seeds=pool, feasible=tiers['feasible'], pending=tiers['pending'], infeasible=tiers['infeasible'],
+                           endpoint_ik_ok=sorted(tiers['endpoint_ik_ok']),
                            **({} if len(pool) >= 2 else dict(note='fewer than 2 usable seeds: no cross-seed confirmation')))
         lay = layouts(args.jobs, task)
-        lines += [f'## {task}', '', f'可行 {len(tiers["feasible"])}、待定 {len(tiers["pending"])}（待定也进池子）、确定不可行 {len(tiers["infeasible"])}。池子 {pool}'
+        lines += [f'## {task}', '', f'可行 {len(tiers["feasible"])}（未查底座路径，v1.3 下暂无可行）、待定 {len(tiers["pending"])}（也进池子；其中端点 IK 通过 {len(tiers["endpoint_ik_ok"])} 个：{sorted(tiers["endpoint_ik_ok"])}）、确定不可行 {len(tiers["infeasible"])}。池子 {pool}'
                   + ('' if len(pool) >= 2 else '（不足 2 个：不开多场景确认）'),
                   f'同一厨房检查（世界坐标，{lay[0]} 个 seed）：固定装置位置与多数 seed 一致的比例，平均 {lay[1]:.0%}，最低 {lay[2]:.0%}。', '',
                   '| Seed | 档 | 结论 | 主机 | 卡在哪一步 / 原因 |', '| ---: | --- | --- | --- | --- |']
@@ -132,11 +160,10 @@ def main(argv=None):
             tier = '可行' if r['verdict'] == 'feasible' else '不可行' if r['verdict'].startswith('infeasible') else '待定'
             lines.append(f"| {seed} | {tier} | {r['verdict']} | {r.get('host', '')} | {why} |")
         lines.append('')
-    tasks[SINK] = dict(seeds=sorted(old['tasks'][SINK]['seeds']), source='11-20 scene_screen.py (reset + IK with carry), unchanged')
     pool_doc = dict(schema=old['schema'], screened=args.date, scene_contract=old['scene_contract'],
                     screen=dict(note='endpoint IK only; a feasible seed is physically usable, not a promise the task succeeds',
-                                standard='standards/seed-screening.md v1', seeds='101-125', settings_sha256=cfg['sha256'], settings=cfg),
-                    regression=dict(total=len(regression), failed=failed, pending_but_in_pool=soft, all_pass=not failed,
+                                standard='standards/seed-screening.md v1.3', base_path_checked=False, seeds='101-125', settings_sha256=cfg['sha256'], settings=cfg),
+                    regression=dict(total=len(regression), failed=failed, pending_without_endpoint_ik=soft, all_pass=not failed,
                                     file_sha256=hashlib.sha256(args.regression.read_bytes()).hexdigest()),
                     determinism=dict(checked=len(determinism), identical=sum(1 for r in determinism if r['same']), different=[r for r in determinism if r['same'] is False]),
                     tasks=tasks)
@@ -144,11 +171,11 @@ def main(argv=None):
         print(json.dumps(dict(regression_failed=failed), ensure_ascii=False, indent=1))
         return 2
     args.out_pool.write_text(json.dumps(pool_doc, ensure_ascii=False, indent=2, sort_keys=True) + '\n')
-    summary = '\n'.join(f"| {t} | {len(v['seeds'])} | {len(v.get('feasible', v['seeds']))} | {len(v.get('pending', []))} | {len(v.get('infeasible', []))} | {v['seeds']} |"
+    summary = '\n'.join(f"| {t} | {len(v['seeds'])} | {len(v['feasible'])} | {len(v['pending'])} | {len(v['endpoint_ik_ok'])} | {len(v['infeasible'])} | {v['seeds']} |"
                         for t, v in sorted(tasks.items()))
-    header = (f'# Cross-seed 池子筛查报告（{args.date}）\n\n依据 `standards/seed-screening.md` v1.2。筛查设置哈希 `{cfg["sha256"]}`。仅 dev seed 101–125。'
-              f'硬回归 {len(regression)} 对全部进池子（其中 {len(soft)} 对是待定：{soft}）。确定性复查 {len(determinism)} 个 seed，{sum(1 for r in determinism if r["same"])} 个一致。池子 = 可行 + 待定；只排除确定不可行。\n\n'
-              '| 任务 | 池子大小 | 其中可行 | 其中待定 | 确定不可行 | 池子 |\n| --- | ---: | ---: | ---: | ---: | --- |\n' + summary + '\n\n')
+    header = (f'# Cross-seed 池子筛查报告（{args.date}）\n\n依据 `standards/seed-screening.md` v1.3（没查底座路径，所以没有“可行”档，端点 IK 通过的单列）。筛查设置哈希 `{cfg["sha256"]}`。仅 dev seed 101–125。'
+              f'硬回归 {len(regression)} 对全部在池子里、没有一对确定不可行（端点 IK 通过 {len(regression)-len(soft)} 对；其余 {len(soft)} 对没有 IK 结果：{soft}。按 v1.3 都是待定，因为没查底座路径）。确定性复查 {len(determinism)} 个 seed，{sum(1 for r in determinism if r["same"])} 个一致。池子 = 可行 + 待定；只排除确定不可行。\n\n'
+              '| 任务 | 池子大小 | 可行 | 待定 | 其中端点 IK 通过 | 确定不可行 | 池子 |\n| --- | ---: | ---: | ---: | ---: | ---: | --- |\n' + summary + '\n\n')
     args.out_report.write_text(header + '\n'.join(lines))
     return 0
 

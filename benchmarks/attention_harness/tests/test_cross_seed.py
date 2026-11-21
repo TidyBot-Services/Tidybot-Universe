@@ -343,10 +343,12 @@ def test_shipped_pool_file_is_valid_and_keeps_the_sink_pool():
     pool, digest = cs.load_pool()                                   # schema and the 101-125 range are checked by load_pool
     assert len(digest) == 64 and pool['screen']['settings_sha256'] == pool['screen']['settings']['sha256']
     assert pool['regression']['all_pass'] and not pool['regression']['failed']
-    assert pool['tasks']['pick_place_counter_to_sink']['seeds'] == [102, 104, 105, 114, 122, 123]
+    assert pool['screen']['standard'].endswith('v1.3') and pool['screen']['base_path_checked'] is False
+    sink = pool['tasks']['pick_place_counter_to_sink']                  # no base-path check yet: nothing is 'feasible', the 11-20 IK seeds are flagged
+    assert sink['feasible'] == [] and sink['endpoint_ik_ok'] == [102, 104, 105, 114, 122, 123] and set(sink['endpoint_ik_ok']) <= set(sink['seeds'])
     for task, row in pool['tasks'].items():
         assert row['seeds'] == sorted(set(row['seeds'])), task
-        if 'feasible' in row:                                       # screened tasks: pool = feasible + pending, never an infeasible seed
+        if 'feasible' in row:                                       # pool = feasible + pending, never an infeasible seed
             assert set(row['seeds']) == set(row['feasible']) | set(row['pending']), task
             assert not set(row['seeds']) & set(row['infeasible']), task
     assert cs.eligible(pool, 'weigh_ingredients', 102)              # a task with a real pool draws other seeds
