@@ -153,7 +153,7 @@ def test_all_screened_prepare_only_configs(monkeypatch,tmp_path,settings,task,se
     config=json.loads((out/'config.json').read_text());assert dc.validate_dev_config(config) is config
     assert config['seed']==config['scene_reset_seed']==seed and config['execution_settings']['profile']==fi.PROFILE
     assert config['budget_tier']=='dev' and config['runner_boundary']=='dev_loop'
-    assert dt.FIXTURE_TASKS[task].seeds==SCREENED[task]
+    assert dt.FIXTURE_TASKS[task].seeds==tuple(range(101,126))  # 11-21: no per-task pilot lists
     assert config['task_prompt']==dt.FIXTURE_TASKS[task].task_prompt
     assert config['initial_joint_targets']==__import__('openarm365_dev_v2.environment',fromlist=['initial_joints']).initial_joints('pick_place_counter_to_sink')
     assert list(dt.TASKS)==['pick_place_counter_to_sink','open_cabinet']
@@ -163,7 +163,7 @@ def test_all_screened_prepare_only_configs(monkeypatch,tmp_path,settings,task,se
 @pytest.mark.parametrize('task',SCREENED)
 def test_unscreened_seed_rejected_before_writes(tmp_path,task):
     out=tmp_path/'not-created'
-    with pytest.raises(SystemExit):pilot.main(['--task',task,'--seed','125','--probe-start','--prepare-only','--out',str(out)])
+    with pytest.raises(SystemExit):pilot.main(['--task',task,'--seed','126','--probe-start','--prepare-only','--out',str(out)])
     assert not out.exists()
 
 
@@ -222,13 +222,13 @@ def test_probe_runner_and_exact_contact_receipt(monkeypatch,tmp_path,settings,ag
     assert report['rpcs'][0]['ok'] is False and report['rpcs'][0]['reason']=='start_state_collision_or_constraint_violation'
     assert report['rpcs'][0]['exact_geometry_contact_bodies'][0][0]=='openarm_tidyverse_chassis'
     assert report['rpcs'][2]['reason']=='fatal_error'
-    assert json.loads((out/'config.json').read_text())['seed']==104
+    assert json.loads((out/'config.json').read_text())['seed']==101  # 11-21: default is the first development seed
 
 
 def test_screened_fixture_whitelist_coverage():
     from benchmarks.attention_harness import dev_tasks as dt
     probes=json.loads((ROOT/'openarm365_dev_v2/tests/fixtures/fixture_parts_probe.json').read_text())
-    assert dict(fi.PILOT_SEEDS)==SCREENED
+    assert set(fi.PILOT_SEEDS)==set(SCREENED) and all(v==tuple(range(101,126)) for v in fi.PILOT_SEEDS.values())
     for task in dt.FIXTURE_TASKS.values():
         fixtures=probes[task.official_env]['fixtures']
         assert fixtures

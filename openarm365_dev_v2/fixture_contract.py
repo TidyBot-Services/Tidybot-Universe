@@ -55,7 +55,7 @@ def validate_reset(env,config,settings):
     row=next((r for r in rows if r['name']==getattr(env,spec['reference']).name),None)
     if row is None or row['fixture_class'] not in spec['classes']:raise ValueError('fixture reset reference/class mismatch')
     if spec['reset_rule']=='native_reset':
-        if config['seed'] not in spec['seeds']:raise ValueError('unregistered fixture screening seed')
+        if config['seed'] not in range(101,126):raise ValueError('unregistered fixture screening seed')  # 11-21: the per-task seed list in the contract is no longer used
         return dict(matched=True,comparison='native_reset_reference_class',measured_scene_fingerprints=False,
             task_id=config['task_id'],seed=config['seed'],contract=contract_ref(config['task_id']),fixtures=rows)
     required=spec['required_part'].format(selected_knob=getattr(env,'knob',''))

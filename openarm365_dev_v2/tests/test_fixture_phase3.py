@@ -121,7 +121,7 @@ def test_registry_options_and_original_task_records(monkeypatch):
             assert dt.dev_sdk_seal(c)==old.dev_sdk_seal(c)
     bridge=object.__new__(DailyDevV2);bridge.memory=None;bridge.profiles=[];bridge.per_run_budget=True
     opts=bridge.options();rows=opts['fixture_tasks']
-    assert len(rows)==13 and sum(len(t['seeds']) for t in rows)==34  # 14 minus set-aside open_stand_mixer_head (3 seeds)
+    assert len(rows)==13 and sum(len(t['seeds']) for t in rows)==13*25-5  # 11-21: all of 101-125, minus the 5 start-collision exclusions; open_stand_mixer_head set aside
     assert [sum(t['family']==f for t in rows) for f in 'ABCD']==[3,2,4,4]
     assert {t['task_id'] for t in rows if t['held_out']}==registry.HELD_OUT-set(registry.SET_ASIDE)
     assert sum(not s['enabled'] for t in rows for s in t['seed_options'])==5
