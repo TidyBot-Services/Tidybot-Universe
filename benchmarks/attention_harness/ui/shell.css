@@ -1176,14 +1176,18 @@ html body #attentionbench-clear .op-attn-scroll .op-try-mark.selected circle{str
 /* 11-20: other scenes of an attempt, one button each, under the attempt pills */
 html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 0 4px;font:500 12.5px/1.3 "DM Sans",system-ui,sans-serif;color:var(--sh-mut)}
 html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scenes-label{text-transform:uppercase;letter-spacing:.06em;font-size:11px;margin-right:2px}
-html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene{height:30px;padding:0 12px;border:1px solid var(--sh-line);border-radius:999px;background:var(--sh-card);color:var(--sh-ink);font:inherit;cursor:pointer}
-html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene[data-tone="fail"]{color:var(--sh-badink)}
+html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene{height:28px;padding:0 12px;border:1px solid transparent;border-radius:999px;box-shadow:none;font:600 12px/1 "DM Sans",system-ui,sans-serif;cursor:pointer}
+html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene[data-tone="ok"]{background:var(--sh-okbg);color:var(--sh-okink)}
+html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene[data-tone="fail"]{background:var(--sh-badbg);color:var(--sh-badink)}
+html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene:hover{border-color:currentColor}
 html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene[aria-pressed="true"]{background:var(--sh-ink);color:var(--sh-card);border-color:var(--sh-ink)}
 html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene-why{flex-basis:100%;color:var(--sh-badink)}
 .c2-scenes{display:flex;flex-wrap:wrap;gap:4px 6px;margin:6px 0 0}
-.c2-scene{height:24px;padding:0 9px;border:1px solid var(--sh-line);border-radius:999px;background:var(--sh-card);color:var(--sh-ink);font:500 11.5px/1 "DM Sans",system-ui,sans-serif;cursor:pointer}
-.c2-scene[data-tone="fail"]{color:var(--sh-badink)}
-.c2-scene:hover{border-color:var(--sh-ink)}
+/* 11-22 (user: "style 要统一"): scene seeds look like the attempt tags (.c2-tag): flat tinted pills, not the global beige button. */
+html body .c2-scenes .c2-scene{appearance:none!important;display:inline-flex!important;align-items:center;gap:4px;height:22px!important;min-height:0!important;min-width:0!important;margin:0!important;padding:0 9px!important;border:1px solid transparent!important;border-radius:999px!important;box-shadow:none!important;text-transform:none!important;letter-spacing:0!important;font:600 11px/1 "DM Sans",system-ui,sans-serif!important;cursor:pointer;transform:none!important}
+html body .c2-scenes .c2-scene[data-tone="ok"]{background:var(--sh-okbg)!important;color:var(--sh-okink)!important}
+html body .c2-scenes .c2-scene[data-tone="fail"]{background:var(--sh-badbg)!important;color:var(--sh-badink)!important}
+html body .c2-scenes .c2-scene:hover,html body .c2-scenes .c2-scene:focus-visible{border-color:currentColor!important;outline:none}
 .c2-sys.c2-rule{display:flex;gap:10px;align-items:flex-start;text-align:left;background:var(--sh-ink);color:var(--sh-card);border-radius:12px;padding:10px 14px;margin:0 0 10px;font-size:13px;line-height:1.4;box-shadow:0 4px 14px -6px #0006}
 .c2-sys.c2-rule b{color:#ffb257}
 .c2-sys.c2-rule .c2-rule-i{flex:none;width:18px;height:18px;border-radius:50%;background:#ffb257;color:#242822;font:700 12px/18px Georgia,serif;text-align:center;font-style:italic;margin-top:1px}

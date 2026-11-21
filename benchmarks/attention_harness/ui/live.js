@@ -6039,6 +6039,11 @@
       let t=0;if(v)t=(v.before_attempt?.trials||[]).length;else if(i<n&&loose){t=loose;loose=0;}
       gaps.push({tries:t,width:Math.max(i===0?100:110,64+Math.min(t,4)*20,(helps.get(i)||0)*92+48)});  // 11-21: more than 4 tries = one chip
     }
+    // 11-22 (user): captions under the circles must not overlap ("Attempt 10 · solved here · 1/3" ran into Attempt 11).
+    // A gap is at least half of each neighbouring caption plus a margin; widths are estimated from the text length.
+    {const caption=k=>{const why=snapshot.agent?flowShort(snapshot,k+1):'';return String(`Attempt ${k+1}`).length*6.4+(why?(3+why.length)*6.6:0);};
+     for(let i=0;i<n;i++){const need=i===0?caption(0)/2+36:(caption(i-1)+caption(i))/2+18;if(gaps[i].width<need)gaps[i].width=need;}
+     if(model.after&&n){const need=caption(n-1)/2+caption(n)/2+18;if(gaps[n].width<need)gaps[n].width=need;}}
     // 11-18 (user, b1 proportions): in the one-screen layout the flow fills the row's width; the spare room is shared
     // equally by the gaps, so circles, dots and text keep their size.
     {const endW=model.ended?(helps.has(n)?gaps[n].width:130)+58:0,natural=gaps.slice(0,n).reduce((t,g)=>t+g.width,0)+(model.after?gaps[n].width:0)+endW+2*margin;
