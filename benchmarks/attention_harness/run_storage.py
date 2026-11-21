@@ -42,13 +42,23 @@ def _backend():
 @contextmanager
 def _decompress(source):
     kind, module = _backend()
+    # 11-22: every backend reports corrupt input as ValueError, as the CLI path always
+    # did; callers (compaction verification, UI readers) only treat ValueError/OSError
+    # as a failed read. Library errors also surface during the caller's read().
+    failed = getattr(module, 'ZstdError', ()) if module is not None else ()
     if kind == 'zstandard':
-        with module.ZstdDecompressor().stream_reader(source, closefd=False) as stream:
-            with io.BufferedReader(stream) as buffered:
-                yield buffered
+        try:
+            with module.ZstdDecompressor().stream_reader(source, closefd=False) as stream:
+                with io.BufferedReader(stream) as buffered:
+                    yield buffered
+        except failed as exc:
+            raise ValueError('zstd decompression failed: '+str(exc)) from exc
     elif kind == 'compression.zstd':
-        with module.ZstdFile(source, 'rb') as stream:
-            yield stream
+        try:
+            with module.ZstdFile(source, 'rb') as stream:
+                yield stream
+        except failed as exc:
+            raise ValueError('zstd decompression failed: '+str(exc)) from exc
     else:
         # A real descriptor also works for dirfd-opened/no-follow inputs. Never
         # hand the subprocess a pathname which it could reopen through a link.
