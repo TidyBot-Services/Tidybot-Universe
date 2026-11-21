@@ -4956,11 +4956,11 @@
     // Stop is permanent; say so, and warn when an in-flight AI call would be cut off.
     return new Promise(resolve => {
       const dialog=document.createElement('dialog');dialog.className='ab-session-dialog';dialog.dataset.endRunDialog='';
-      dialog.setAttribute('aria-label','End this run permanently');dialog.style.cssText='width:min(480px,calc(100vw - 24px));padding:20px 22px';
+      dialog.setAttribute('aria-label','End this run permanently');
       const step=rc.current_step,aiCall=step&&!/on the robot/.test(step);
       const warning=!step?'':aiCall?`The AI is ${step} right now. Ending now cuts that call off and its result is lost.`:`Right now the run is ${step}. Ending now stops that step.`;
-      const pill='white-space:nowrap;padding:8px 18px;border-radius:999px;font:600 14px var(--body,inherit);cursor:pointer;width:auto;flex:0 0 auto';
-      dialog.innerHTML=`<form method="dialog"><h2 style="margin:0 0 12px">End this run permanently?</h2><p style="margin:0 0 8px">An ended run cannot be resumed. To continue later, use Pause instead.</p>${warning?`<p data-end-run-warning style="margin:0 0 8px">${esc(warning)}</p>`:''}<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px"><button value="keep" autofocus style="${pill};background:var(--op-paper,#f8f6f0);color:var(--op-ink,#242822);border:1px solid var(--op-line,#d3d4c6)">Keep running</button><button value="end" data-end-run-confirm style="${pill};background:var(--op-red,#a23f32);color:#fff;border:1px solid var(--op-red,#a23f32)">End run</button></div></form>`;
+      // 11-22 user: styled in shell.css ([data-end-run-dialog]) so light and dark both follow the shell tokens.
+      dialog.innerHTML=`<form method="dialog"><h2>End this run permanently?</h2><p>An ended run cannot be resumed. To continue later, use Pause instead.</p>${warning?`<p data-end-run-warning>${esc(warning)}</p>`:''}<div data-end-run-actions><button value="keep" autofocus>Keep running</button><button value="end" data-end-run-confirm>End run</button></div></form>`;
       dialog.addEventListener('close',()=>{resolve(dialog.returnValue==='end');dialog.remove();},{once:true});
       root.appendChild(dialog);dialog.showModal();
     });
