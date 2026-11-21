@@ -178,3 +178,22 @@ Next step is to resolve the listed external/reference and untouched test
 expectations before claiming a fully green regression batch. Real service or
 simulation verification needs a separate authorized task. M1–M6 ordering and
 `formal_eligible=false` remain unchanged.
+
+## Real check on qifei (Claude, 11-22; temp copy, not a run)
+
+Temp copy of the live release fa2d1dffb56a with this patch at `qifei:~/tmp-target-name-check-20261122/src` (274 MB;
+live release, gateway and the running runs untouched). Fresh identity lock for that copy (`make_lock` + `verify_lock`,
+no check changed); config = real execution config of devexp-2f366d50 e000009, extra seeds built like
+`dev_agent_cross_seed.build_block` (seed / global_random_seed / scene_reset_seed). Harness side `envs/ui` Python,
+worker side `sim/runtime/venv` Python, via the real `NativeOwnerV2` → `openarm365_dev_v2.worker --agent-mode`.
+
+| seed | worker `ready.instruction` (source scene) | reset view, 3 cameras | object placed in front of each camera (checker only) |
+|---|---|---|---|
+| 101 | Pick the bell pepper from the counter and place it in the cabinet. | empty | `segment_camera_3d('bell pepper')` → bell pepper on overview / left_wrist / right_wrist |
+| 102 | Pick the squash from the counter and place it in the cabinet. | empty | `'squash'` → squash on all 3 |
+| 107 | Pick the cucumber from the counter and place it in the cabinet. | empty | `'cucumber'` → cucumber on all 3 |
+
+The generic query `'object'` returns 0 detections in every case, i.e. the name is what makes the match. At reset no
+camera sees the object on any of the 3 seeds (same as the real run); Dev still has to move to bring it into view.
+Covering tests after rebase onto e5f3e3f: 177 passed, 3 failed — all 3 also fail on main/fa2d1df
+(C22 r4 Memory selection, missing `.codex-ref` SDK reference, feedback-projection 'oracle' text assertion).
