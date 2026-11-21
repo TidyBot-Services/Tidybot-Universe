@@ -13,6 +13,13 @@ from benchmarks.attention_harness.dev_agent_adapters import FakeProber
 from benchmarks.attention_harness.tests.cross_seed_fakes import VisibleSceneRunner
 from benchmarks.attention_harness.tests.test_dev_agent_d2 import ws, Executor, fake_session  # noqa: F401
 from benchmarks.attention_harness.tests.test_dev_agent_policy_v2_flow import CONFIG
+from openarm365_dev_v2.tests.fakes import vision_observation
+
+
+class VisionExecutor(Executor):
+    def execute(self, *args, **kwargs):
+        return dict(super().execute(*args, **kwargs),
+                    initial_observation=vision_observation(),final_observation=vision_observation())
 
 
 class SceneEval:
@@ -44,7 +51,7 @@ def test_visible_scenes_eval_policy_and_no_seed_leak(ws, capsys):
         def spent(self,usage):self.usages.append(usage)
     quota=Quota()
     session=fake_session(ws,["tool('submit')"])
-    drive(ws,session,ledger,executor=Executor((1,)),prober=FakeProber(),evaluator=OwnEval(),helper=helper,
+    drive(ws,session,ledger,executor=VisionExecutor((1,)),prober=FakeProber(),evaluator=OwnEval(),helper=helper,
           agent_policy_version='agent-policy-v2',cross_seed=confirm,scene_evaluator_factory=lambda seed:(SceneEval(quota),'none'))
     root=ws.ws/'versions/v0001'
     for name in ('trace.json','diagnose.json','eval.json','frames.json'):

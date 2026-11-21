@@ -1,6 +1,6 @@
 """Agent event wrapper. Rejections are values, fatal RPC failures still raise."""
 from types import SimpleNamespace
-from openarm365_dev.policy_validation import OPERATIONS,operations
+from .policy_validation import OPERATIONS,operations
 
 
 def build_sdk(owner, record_event, *, config=None):
@@ -12,8 +12,9 @@ def build_sdk(owner, record_event, *, config=None):
             event = dict(source=group, operation=operation, arguments=dict(args=list(args), kwargs=kwargs))
             try:
                 value = owner.rpc(group, operation, args, kwargs)
-                if value is None and group != 'sensors':
-                    value = dict(ok=True, rejected=False)
+                if group not in ('sensors', 'yolo'):
+                    from .perception_boundary import public_action_result
+                    value = public_action_result(value)
                 rejected = isinstance(value, dict) and value.get('rejected') is True
                 event.update(status='rejected' if rejected else 'completed', result=value)
                 record_event(event)

@@ -22,9 +22,9 @@ from .dev_agent_eval import feedback, unavailable
 from .sim_timeshare import SimWaitCancelled
 
 SCHEMA = 'attentionbench.dev-agent-request.v1'
-OPS = {'submit', 'run', 'observe', 'find_objects', 'find_fixtures', 'ik_check', 'plan_dry_run', 'ask_help', 'status'}
-PROBES = {'observe', 'find_objects', 'find_fixtures', 'ik_check', 'plan_dry_run'}
-TIMEOUTS = dict(validation=5., observe=10., find_objects=10., ik_check=240.,
+OPS = {'submit', 'run', 'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run', 'ask_help', 'status'}
+PROBES = {'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run'}
+TIMEOUTS = dict(validation=5., observe=10., segment_camera_3d=10., ik_check=240.,
                 plan_dry_run=240., run=1920., submit=1920., evaluate=900., ask_help=120.,
                 # A cold probe owner builds the simulator scene first (~55 s measured).
                 probe_startup=300.)
@@ -113,7 +113,7 @@ class Broker:
             self.timeouts['ask_help'] = (human_wait + advisor['max_attempts'] *
                                          advisor['attempt_timeout_seconds'] + HELP_TIMEOUT_MARGIN)
         self.timeouts.update(timeouts or {})
-        self.timeouts.setdefault('find_fixtures',self.timeouts['find_objects'])
+        self.timeouts.setdefault('find_fixtures',self.timeouts['segment_camera_3d'])
         self.lock = threading.RLock(); self.closing = threading.Event()
         self.records = {}; self.active = None; self.quarantined = False; self.failure = None; self.owner_start_failures = 0; self.step_errors = []
         self.histories = {k: [] for k in ('versions', 'executions', 'probes')}
@@ -216,7 +216,7 @@ class Broker:
                 self.stop_reason='operator_paused'
                 return reject('operator_paused')
             allowed = ({'entry', 'reason', 'summary'} if op == 'submit' else {'entry', 'reason'} if op == 'run' else
-                       {'question'} if op == 'ask_help' else {'names'} if op == 'find_objects' else
+                       {'question'} if op == 'ask_help' else {'text_prompt', 'camera_id'} if op == 'segment_camera_3d' else
                        {'target', 'start_joints', 'base_offset', 'held_object', 'attachment'} if op == 'ik_check' else
                        {'action', 'start_joints', 'base_offset', 'held_object', 'attachment'} if op == 'plan_dry_run' else set())
             if set(payload) - allowed: return reject('invalid_payload')
@@ -451,20 +451,30 @@ class Broker:
                 value = strip_seed(value)
             return value
         artifacts = {}
+        from openarm365_dev_v2.perception_boundary import public_state, public_observation as vision_observation, public_sdk_events
         public = dict((
             ('policy.py', visible(source.decode()).encode()),
             ('stdout.txt', visible(result.get('stdout', '')).encode()),
             ('stderr.txt', visible(result.get('stderr', '')).encode()),
-            ('trace.json', visible(result.get('trace', []))),
-            ('state_log.json', visible(result.get('state_log', []))),
-            ('final_observation.json', strip_seed(public_observation(result.get('final_observation', {}))) if scene else public_observation(result.get('final_observation', {}))),
-            ('initial_observation.json', strip_seed(public_observation(result.get('initial_observation', {}))) if scene else public_observation(result.get('initial_observation', {}))),
+            ('trace.json', visible(public_sdk_events(result.get('trace', [])))),
+            ('state_log.json', visible([public_state(r) for r in result.get('state_log', [])])),
             ('diagnostics/planner.json', visible([project_planner_result(d) for d in result.get('diagnostics', [])]))))
+        # Failed launches can have no camera snapshot. Preserve that absence as
+        # missing evidence; a supplied snapshot must still pass the strict gate.
+        # Cross-seed scenes (main 11-22) also strip the seed from the checked snapshot.
+        for label in ('initial', 'final'):
+            key = label + '_observation'
+            if key in result:
+                observation = vision_observation(result[key])
+                public[key + '.json'] = strip_seed(observation) if scene else observation
+            elif result.get('status') != 'execution_error':
+                raise ValueError('public camera observation unavailable')
         for name, value in public.items():
             artifacts[name] = self.workspace.publish(base + name, value)
         frames=[];export_deadline=self.budget.deadline
         for row in result.get('frames',[]):
             if self.closing.is_set() or time.monotonic()>=export_deadline:raise TimeoutError('recording_export_timeout')
+            if row.get('view') not in ('overview', 'left_wrist', 'right_wrist'): continue
             data=row['data'];entry={k:v for k,v in row.items() if k!='data'}
             entry['sha256']=hashlib.sha256(data).hexdigest()
             self.workspace.publish(base+entry['filename'],data);frames.append(entry)
@@ -478,8 +488,8 @@ class Broker:
         sizes.update({'frames.json': len(encode(frames)), 'result.json': len(encode(outcome))})
         artifacts['summary.json'] = self.workspace.publish(base + 'summary.json', build_summary(
             eid, outcome=outcome, trace=public['trace.json'], stdout=public['stdout.txt'].decode(),
-            stderr=public['stderr.txt'].decode(), initial_observation=public['initial_observation.json'],
-            final_observation=public['final_observation.json'], files=sizes,
+            stderr=public['stderr.txt'].decode(), initial_observation=public.get('initial_observation.json'),
+            final_observation=public.get('final_observation.json'), files=sizes,
             full_failure=self.agent_policy_version=='agent-policy-v2'))
         if history:self._history('executions', dict(execution_id=eid, outcome=outcome, artifacts=artifacts))
         return dict(outcome=outcome, artifacts=artifacts)
@@ -500,7 +510,8 @@ class Broker:
                 try:
                     value = self._bounded(self.prober, self.prober.probe, op, payload, timeout=timeout, quarantine=False)
                     self.owner_start_failures = 0
-                    value = public_observation(value)
+                    from openarm365_dev_v2.perception_boundary import public_probe_reply
+                    value = public_probe_reply(op, value)
                 except Exception as exc:
                     # Read-only probes never touch the execution scene: report a charged
                     # probe error and restart the owner. Quarantine only if the owner

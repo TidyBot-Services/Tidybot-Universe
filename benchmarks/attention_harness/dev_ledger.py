@@ -85,7 +85,8 @@ def frozen_simulation_target(cell, experiment, config):
     return (config.get('schema_version')=='attentionbench.openarm365-dual-dev-config.v2'
             and config.get('suite')=='robocasa365'
             and config.get('runner_boundary')=='dev_loop'
-            and config.get('perception_mode')=='sim_gt'
+            and (config.get('perception_mode')=='sim_gt'
+                 or (config.get('perception_mode')=='vision' and config.get('perception_provider')=='oracle'))
             and 'execution_target' not in config
             and config.get('robot')=='OpenArm365'
             and config.get('task_id')==cell['task_id']

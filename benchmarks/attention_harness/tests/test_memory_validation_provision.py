@@ -117,6 +117,30 @@ def test_adapter_inprocess_service_and_clean_generated_prompts(tmp_path):
         assert packet['previous_complete_source']==Path(batch['origin']['uri']).read_text()
 
 
+@pytest.mark.parametrize('perception,expected',[
+    pytest.param(dict(perception_mode='sim_gt'),True,id='sim-gt'),
+    pytest.param(dict(perception_mode='vision',perception_provider='oracle'),True,id='vision-oracle'),
+    pytest.param(dict(perception_mode='vision'),False,id='vision-no-provider'),
+    pytest.param(dict(perception_mode='vision',perception_provider='other'),False,id='vision-other-provider'),
+    pytest.param(dict(perception_mode='vision',perception_provider='oracle',execution_target='hardware'),False,id='execution-target'),
+    pytest.param(dict(perception_mode='vision',perception_provider='oracle',execution_target=None),False,id='execution-target-null'),
+])
+def test_frozen_simulation_target_perception_gate(tmp_path,perception,expected):
+    from benchmarks.attention_harness.dev_ledger import frozen_simulation_target
+    from benchmarks.attention_harness.dev_tasks import get_task
+    cell=dict(key='frozen-cell',task_id='open_cabinet',seed=102,
+              planner_features={},memory_authority=None,run_notes=False,memory_family=False)
+    config=dict(schema_version='attentionbench.openarm365-dual-dev-config.v2',
+                suite='robocasa365',runner_boundary='dev_loop',robot='OpenArm365',
+                task_id=cell['task_id'],seed=cell['seed'],
+                official_env=get_task(cell['task_id']).official_env,**perception)
+    # Freeze each candidate so rejection exercises the gate, not a config mismatch.
+    manifest=dict(configs={'open_cabinet:102':config},cells=[cell],
+                  **{field:cell[field] for field in ('planner_features','memory_authority','run_notes','memory_family')})
+    experiment=dict(manifest=immutable(tmp_path/'manifest.json',manifest))
+    assert frozen_simulation_target(cell,experiment,config) is expected
+
+
 def test_validation_creation_preserves_real_registered_config_and_checks(tmp_path,monkeypatch,frozen_r3_experiment):
     from benchmarks.attention_harness import dev_experiment as experiments
     # Freeze the same source-only inventory the refresh path will discover.
@@ -127,7 +151,10 @@ def test_validation_creation_preserves_real_registered_config_and_checks(tmp_pat
         ref=make_lock(path,**kwargs)
         value=json.loads(path.read_text())
         folder=dev_config.ROOT/'openarm365_dev_v2/policies'
-        value.update(formal_eligible=False,source_sets={str(folder):[]})
+        value['formal_eligible']=False
+        value['source_sets'][str(folder)]=[]
+        # The refresh keeps YOLO resource pins frozen; supply every SDK file pin.
+        value['files'].update({name:dev_config.sha(name) for name in value['source_sets'][str(dev_config.ROOT/'tidybot_sdk')]})
         path.write_text(json.dumps(current_source_lock(value),sort_keys=True))
         return dict(ref,sha256=dev_config.sha(path))
     monkeypatch.setattr(experiments,'make_lock',stable_lock)

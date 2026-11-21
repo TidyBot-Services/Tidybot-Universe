@@ -9,6 +9,12 @@ class NativeOwnerV2(NativeOwner):
         if prespawn and not agent_mode:raise ValueError('prespawn requires agent mode')
         self.prespawn=prespawn;self.prespawned=None
     def rpc(self,group,operation,args=(),kwargs=None,*,request_id=None):
+        if group == 'sensors' and operation == 'find_objects':
+            raise ValueError('find_objects removed; use yolo.segment_camera_3d')
+        if group == 'yolo':
+            from .policy_validation import OPERATIONS
+            if operation not in OPERATIONS['yolo']: raise ValueError('Unauthorized public SDK operation')
+            return super().rpc('owner', 'yolo_' + operation, args, kwargs, request_id=request_id)
         if group in ('left_gripper','right_gripper') and operation=='move_to' and self.config.is_file():
             from curobo_v2.fixture_interaction import config_enabled
             if config_enabled(json.loads(self.config.read_bytes())):

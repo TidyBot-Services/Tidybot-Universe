@@ -22,8 +22,46 @@ def native_evaluation(env, config):
         value['object_in_cabinet_source'] = 'robocasa.utils.object_utils.obj_inside_of(partial_check=False, th=0.05)'
     return value
 
-def cabinet_public_values(env):
-    return {'cabinet_pos': [float(x) for x in env.cab.pos]} if hasattr(env, 'cab') else {}
+def robot_observation(env, executor):
+    from scipy.spatial.transform import Rotation
+    from .environment import tcp_pose, PHYSICAL_TO_NATIVE
+    robot = {}; r = env.robots[0]
+    for side, native in PHYSICAL_TO_NATIVE.items():
+        t = tcp_pose(env, side)
+        robot[f'robot0_{side}_eef_pos'] = t[:3, 3].tolist()
+        robot[f'robot0_{side}_eef_quat'] = Rotation.from_matrix(t[:3, :3]).as_quat().tolist()
+        robot[f'robot0_{side}_joint_pos'] = [float(executor.planner.state()[executor.planner.names.index(
+            f'openarm_{side}_joint{i}')]) for i in range(1, 8)]
+        robot[f'robot0_{side}_gripper_qpos'] = env.sim.data.qpos[r._ref_gripper_joint_pos_indexes[native]].tolist()
+    return robot
+
+
+def observe(env, executor, episode):
+    """Public live SDK observation: robot proprioception only."""
+    return dict(episode_id=episode, sequence=executor.sequence, robot=robot_observation(env, executor),
+                images={}, perception={'source': 'vision', 'provider': 'oracle', 'values': {}})
+
+
+def public_snapshot(env, executor, episode, yolo):
+    value = observe(env, executor, episode)
+    # Log what an overview camera detects at this moment, not the entire scene.
+    labels = sorted({target.label for target in yolo._provider._targets()})
+    yolo.segment_camera_3d(', '.join(labels), 'overview', mask_format='none')
+    from .perception_boundary import vision_record
+    value['perception'] = vision_record(yolo.last_perception_record)
+    return value
+
+
+def perception_call(yolo, operation, args=(), kwargs=None):
+    value = getattr(yolo, operation)(*args, **(kwargs or {}))
+    return value if operation == 'to_world' else dict(yolo.last_perception_record)
+
+
+def visible_fixtures(yolo):
+    # Compatibility operation for R5; exactly the same visible-part YOLO schema.
+    labels = sorted({target.label for target in yolo._provider._targets(objects=False)})
+    return perception_call(yolo, 'segment_camera_3d', (', '.join(labels), 'overview'))
+
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--config',type=Path,required=True)
@@ -49,14 +87,14 @@ def main():
         from openarm365_dev.executor import NativeExecutor
         from curobo_v2.execution_settings import from_config,receipt_fields
         from curobo_v2.fixture_telemetry import FixtureContactBaseDisplacementRejected
-        from openarm365_dev.policy_validation import OPERATIONS
+        from .policy_validation import OPERATIONS
         from openarm365.environment import validate_physical_model,configure_display_camera
         from .diag_budget import diagnostic_budget,dev_tier_budget
         override=diagnostic_budget()
         c=validate_config(json.loads(args.config.read_bytes()));args.evidence.mkdir(parents=True,exist_ok=True)
         execution_settings=from_config(c.get('execution_settings'))
-        from curobo_v2.fixture_interaction import enabled as fixture_enabled,find_fixtures
-        from openarm365_dev.policy_validation import operations
+        from curobo_v2.fixture_interaction import enabled as fixture_enabled
+        from .policy_validation import operations
         allowed_operations=operations(c)
         if fixture_enabled(execution_settings):
             from .fixture_contract import configure_camera,camera_target
@@ -151,29 +189,13 @@ def main():
             **({} if c.get('arm_motion')!='long' else dict(arm_motion='long')),
             **({} if execution_settings is None else dict(execution_settings=execution_settings)))
         capture(0)
-        def observe():
-            robot={}
-            r=env.robots[0]
-            for side,native in PHYSICAL_TO_NATIVE.items():
-                t=tcp_pose(env,side)
-                robot[f'robot0_{side}_eef_pos']=t[:3,3].tolist()
-                robot[f'robot0_{side}_eef_quat']=Rotation.from_matrix(t[:3,:3]).as_quat().tolist()
-                robot[f'robot0_{side}_joint_pos']=[float(executor.planner.state()[executor.planner.names.index(f'openarm_{side}_joint{i}')]) for i in range(1,8)]
-                robot[f'robot0_{side}_gripper_qpos']=env.sim.data.qpos[r._ref_gripper_joint_pos_indexes[native]].tolist()
-            values={n+'_pos':env.sim.data.body_xpos[bid].tolist() for n,bid in env.obj_body_id.items()}
-            if hasattr(env,'sink'):values['sink_pos']=np.asarray(env.sink.pos,float).tolist()
-            values.update(cabinet_public_values(env))
-            # Public sim_gt fixture/handle positions, never scoring/door-state tests.
-            if hasattr(env,'fxtr'):
-                values['cabinet_pos']=np.asarray(env.fxtr.pos,float).tolist()
-                for gid in range(env.sim.model.ngeom):
-                    name=env.sim.model.geom_id2name(gid) or ''
-                    if name.startswith(env.fxtr.name) and 'handle' in name:
-                        values[name+'_pos']=env.sim.data.geom_xpos[gid].tolist()
-            result=dict(episode_id=episode,sequence=executor.sequence,robot=robot,images={},
-                perception={'source':'official_public_sim_gt','values':values})
-            if fixture_enabled(execution_settings):result['fixtures']=find_fixtures(env,execution_settings)
-            return result
+        from .oracle_perception import OraclePerception
+        from tidybot_sdk.perception import ModeBoundPerceptionBackend
+        yolo = ModeBoundPerceptionBackend(executor, mode='vision', target='robocasa_sim',
+            provider=OraclePerception(env, executor, args.evidence))
+        def observe_current(): return observe(env, executor, episode)
+        def snapshot_current(): return public_snapshot(env, executor, episode, yolo)
+        executor.perception = yolo
         from .scene_contract import capture_state,validate,host_info
         scene_state=capture_state(env)
         condition=validate(c['scene_contract'],c['task_id'],scene_state,c['seed']) if 'scene_contract' in c else None
@@ -193,7 +215,7 @@ def main():
             joint_names=planner.names,base_mode='stationary')
         reset_receipt=dict(episode_id=episode,
             task_id=c['task_id'],seed=c['seed'],layout_id=c['layout_id'],style_id=c['style_id'],config_sha256=hashlib.sha256(args.config.read_bytes()).hexdigest(),
-            physical_to_native=PHYSICAL_TO_NATIVE,identity=identity,rng_events=env.scene_rng_events,scene_reset_seed=c.get('scene_reset_seed'),initial_public_observation=observe(),
+            physical_to_native=PHYSICAL_TO_NATIVE,identity=identity,rng_events=env.scene_rng_events,scene_reset_seed=c.get('scene_reset_seed'),initial_public_observation=snapshot_current(),
             execution_conditions=execution_conditions,scene_xml_sha256=hashlib.sha256(scene.encode()).hexdigest())
         reset_receipt.update(receipt_fields(execution_settings))
         if test_fixture_receipt is not None:reset_receipt['test_fixture']=test_fixture_receipt
@@ -207,7 +229,7 @@ def main():
         (args.evidence/'import-canary.json').write_text(json.dumps({'benchmarks':benchmarks.__file__,
             'openarm365_dev_v2':openarm365_dev_v2.__file__,'worker':__file__,'loaded_python_files':sorted({str(Path(mod.__file__).resolve()) for mod in sys.modules.values() if getattr(mod,'__file__',None) and Path(mod.__file__).suffix=='.py'}),'cwd':os.getcwd(),
             'python':sys.executable,'official_planner_lock':c['dev_lock']},indent=2))
-        send({'kind':'ready' ,'episode_id':episode,'initial_observation':observe(),'scene_state':scene_state,'scene_condition':condition,
+        send({'kind':'ready' ,'episode_id':episode,'initial_observation':snapshot_current(),'scene_state':scene_state,'scene_condition':condition,
             'capabilities':{'robot':'OpenArm365','execution_arm':'both','base_mode':'commanded_motion',
                 'arm_frame':'world','controller':'BASIC / authenticated V2 joint trajectories','formal_eligible':False}})
         for line in sys.stdin:
@@ -228,33 +250,36 @@ def main():
             try:
                 value=None;empty_close=None
                 if group=='owner':
-                    if operation=='observe':value=observe()
+                    if operation=='observe':value=snapshot_current()
+                    elif operation.startswith('yolo_') and operation[5:] in OPERATIONS['yolo']:
+                        value=perception_call(yolo,operation[5:],request['args'],request['kwargs'])
                     elif operation=='gripper_move_to' and fixture_enabled(execution_settings):
                         value=executor.gripper_move_to(*request['args'],**request['kwargs'],request_id=rid)
                     elif operation=='find_fixtures' and fixture_enabled(execution_settings):
                         if request['args'] or request['kwargs']:raise ValueError('find_fixtures takes no arguments')
-                        value=find_fixtures(env,execution_settings)
+                        value=visible_fixtures(yolo)
                     elif operation=='agent_probe' and args.agent_mode:
                         from .agent_probe import probe
-                        value=probe(env, executor, planner, observe, request['kwargs'])
+                        value=probe(env, executor, planner, observe_current, request['kwargs'])
                     elif operation=='reset':
                         if c.get('scene_contract'):raise ValueError('matrix reset requires a new metered execution')
                         env.reset();validate_physical_model(env);configure_display_camera(env)
                         if fixture_enabled(execution_settings):validate_reset(env,c,execution_settings)
                         if 'test_fixture' in c:apply_test_fixture(env,c['test_fixture'])
-                        value={'initial_observation':observe(),'scene_state':capture_state(env),'rng_events':list(env.scene_rng_events)}
+                        value={'initial_observation':snapshot_current(),'scene_state':capture_state(env),'rng_events':list(env.scene_rng_events)}
                     elif operation=='evaluate':
                         # Separate owner-only evidence, never a public SDK return.
                         value=native_evaluation(env,c)
                     elif operation=='stop':break
                     else:raise ValueError('Unauthorized owner operation')
+                elif group=='yolo':
+                    value=perception_call(yolo,operation,request['args'],request['kwargs'])
                 elif group=='sensors':
-                    obs=observe()
-                    if operation=='get_observation':value=obs['robot']
+                    if operation=='get_observation':value=observe_current()['robot']
                     elif operation=='find_fixtures':
                         if request['args'] or request['kwargs']:raise ValueError('find_fixtures takes no arguments')
-                        value=find_fixtures(env,execution_settings)
-                    else:value=[{'name':n[:-4],'position':p,'frame':'world'} for n,p in obs['perception']['values'].items() if n.endswith('_pos')]
+                        value=visible_fixtures(yolo)
+                    else:raise ValueError('Unauthorized public sensor operation')
                 elif group in {'left_arm','right_arm'}:
                     side=group.split('_')[0]
                     receipt=executor.move_delta(side,*request['args'],**request['kwargs'],request_id=rid)

@@ -6,7 +6,7 @@ import selectors
 import subprocess
 import time
 from openarm365_dev.sandbox import _bwrap_prefix, _json_safe, _meter_sdk_call, FormalPolicyOutcome
-from openarm365_dev.policy_validation import OPERATIONS,operations
+from .policy_validation import OPERATIONS,operations
 from .agent_policy import validate_source
 
 OUTPUT_LIMIT = 16 * 1024 * 1024
@@ -14,7 +14,9 @@ OUTPUT_LIMIT = 16 * 1024 * 1024
 
 def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_check=None,
                          max_sdk_calls=320, source_config=None, memory_limit_mb=512,
-                         unsafe_test_transport=False):
+                         unsafe_test_transport=False, file_limit_bytes=OUTPUT_LIMIT):
+    if type(file_limit_bytes) is not int or file_limit_bytes not in (1024*1024, OUTPUT_LIMIT):
+        raise ValueError('policy file size limit')
     validate_source(code,config=source_config)
     allowed=operations(source_config)
     from curobo_v2.fixture_interaction import config_enabled,PROFILE
@@ -24,12 +26,22 @@ def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_ch
     worker = Path(__file__).with_name('agent_policy_worker.py')
     stderr_path = Path(stderr_path); stdout_path = stderr_path.with_name('policy-stdout.txt')
     stderr_path.parent.mkdir(parents=True, exist_ok=True)
+    # NumPy is the real SDK's mask type. Mount only its trusted package and
+    # binary libraries read-only; never expose the surrounding site-packages.
+    import numpy as np
+    numpy_root = Path(np.__file__).resolve().parent.parent
+    dependency_dir = str(numpy_root) if unsafe_test_transport else '/worker/sdk-deps'
     prefix = [] if unsafe_test_transport else _bwrap_prefix(worker)
+    if not unsafe_test_transport:
+        prefix += ['--dir', dependency_dir, '--ro-bind', str(numpy_root / 'numpy'), dependency_dir + '/numpy']
+        libraries = numpy_root / 'numpy.libs'
+        if libraries.is_dir():
+            prefix += ['--ro-bind', str(libraries), dependency_dir + '/numpy.libs']
     protocol_read, protocol_write = os.pipe()
     command = (['/usr/bin/python3', '-I', str(worker)] if unsafe_test_transport else
                # bwrap 0.6.1 has no --preserve-fds; it passes inherited (pass_fds) fds through.
                prefix + ['/usr/bin/python3', '-I', '/worker/worker.py'])
-    command += [str(memory_limit_mb), str(protocol_write)]
+    command += [str(memory_limit_mb), str(protocol_write), dependency_dir]
     started = time.monotonic(); calls = 0; status = 'failed'; error = None
     try:
         with stdout_path.open('wb') as out, stderr_path.open('wb') as err:
@@ -39,11 +51,11 @@ def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_ch
             selector = selectors.DefaultSelector(); selector.register(protocol_read, selectors.EVENT_READ)
             buffer = bytearray()
             try:
-                process.stdin.write((json.dumps(dict(code=code, context=_json_safe(context),**profile_fields)) + '\n').encode()); process.stdin.flush()
+                process.stdin.write((json.dumps(dict(code=code, context=_json_safe(context),file_limit_bytes=file_limit_bytes,**profile_fields)) + '\n').encode()); process.stdin.flush()
                 while status != 'completed' and error is None:
                     if cancel_check and cancel_check(): status='cancelled'; error='cancelled'; break
                     if time.monotonic() >= deadline: status='timeout'; error='deadline'; break
-                    if any(p.stat().st_size >= OUTPUT_LIMIT for p in (stdout_path, stderr_path)):
+                    if any(p.stat().st_size >= file_limit_bytes for p in (stdout_path, stderr_path)):
                         error='output_limit'; break
                     if not selector.select(.05):
                         if process.poll() is not None: error='worker_exited'
@@ -67,7 +79,7 @@ def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_ch
                                 raise ValueError('invalid_args')
                             result = getattr(getattr(sdk, group), op)(*message['args'], **message['kwargs'])
                             # Only trusted SDK wrappers may return recoverable refusals.
-                            value = _json_safe(result) if group == 'sensors' or isinstance(result, dict) else None
+                            value = _json_safe(result) if group in ('sensors', 'yolo') or isinstance(result, dict) else None
                             response = dict(ok=True, value=value)
                         except Exception:
                             response = dict(ok=False, error='fatal_sdk_error'); error='fatal_sdk_error'
@@ -83,7 +95,7 @@ def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_ch
                     import signal
                     os.killpg(process.pid, signal.SIGKILL); process.wait(timeout=5)
                 process.stdin.close()
-            if any(p.stat().st_size >= OUTPUT_LIMIT for p in (stdout_path, stderr_path)): error='output_limit'
+            if any(p.stat().st_size >= file_limit_bytes for p in (stdout_path, stderr_path)): error='output_limit'
             if error or process.returncode: status='failed' if status != 'timeout' else status
             return FormalPolicyOutcome(status, calls, error, time.monotonic()-started, process.returncode)
     finally:

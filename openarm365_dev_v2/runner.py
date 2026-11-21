@@ -3,9 +3,11 @@ import hashlib,json,threading,time,uuid
 from pathlib import Path
 from .dev_config import validate_dev_config as validate_config
 from .formal_config import grasp_generation
-from openarm365_dev.sandbox import probe_sandbox,execute_formal_policy,_json_safe
+from openarm365_dev.sandbox import probe_sandbox,_json_safe
 from .owner import NativeOwnerV2 as NativeOwner
-from openarm365_dev.owner import OutcomeUnknown,build_sdk
+from openarm365_dev.owner import OutcomeUnknown
+from .agent_sdk import build_sdk
+from .formal_sandbox import execute_formal_policy
 from benchmarks.attention_harness.robocasa365.recording import finalize_recording,FRAME_STRIDE
 from .diag_budget import diagnostic_budget,dev_tier_budget,task_limits
 
@@ -45,7 +47,7 @@ class OpenArm365DevRunnerV2:
 
     def policy_context(self,request,c,ready,validation_public,episode):
         return {'robot':'OpenArm365','task_id':c['task_id'],'task_prompt':c['task_prompt'],
-            'perception_mode':'sim_gt','capabilities':ready['capabilities'],
+            'perception_mode':'vision','perception_provider':'oracle','capabilities':ready['capabilities'],
             **({'memory_validation':validation_public} if validation_public else {})}
 
     def execute(self,request,prespawned=None):
@@ -70,9 +72,6 @@ class OpenArm365DevRunnerV2:
             from .agent_sdk import build_sdk as agent_sdk
             policy_executor, sdk_builder = execute_agent_policy, agent_sdk
         from curobo_v2.execution_settings import from_config,receipt_fields
-        from curobo_v2.fixture_interaction import config_enabled
-        if config_enabled(c) and not agent:
-            from .fixture_sdk import build_sdk as sdk_builder
         execution_labels=receipt_fields(from_config(c.get('execution_settings')))
         if 'test_fixture' in c:execution_labels['test_fixture']=True
         if c.get('test_fixture',{}).get('handoff_receiver_fingers') is True:execution_labels['handoff_receiver_fingers']=True
@@ -125,8 +124,8 @@ class OpenArm365DevRunnerV2:
             if condition and not condition['matched']:
                 status='condition_invalid';error='scene_contract_mismatch';native={'evaluated':False,'native_success':False,'reason':error}
             else:
-                outcome=policy_executor(code=request.policy_code_path.read_text(),sdk=sdk_builder(owner,event,**({'config':c} if config_enabled(c) else {})),
-                    **({'source_config':c} if self.runner_boundary=='dev_loop' and c.get('budget_tier')=='dev' else {}),
+                outcome=policy_executor(code=request.policy_code_path.read_text(),sdk=sdk_builder(owner,event,config=c),
+                    source_config=c,
                     context=self.policy_context(request,c,ready,validation_public,episode),
                     deadline=deadline,stderr_path=episode/'policy-stderr.txt',cancel_check=self.cancel_event.is_set,max_sdk_calls=limit)
                 status,error=outcome.status,outcome.error
@@ -139,7 +138,7 @@ class OpenArm365DevRunnerV2:
                     # and payload. No uncertain request is ever retried automatically.
                     successful={r['request_id'] for r in owner.ledger if r['ok']}
                     action=next((json.loads(raw) for raw in reversed(list(owner.sent.values()))
-                        if json.loads(raw)['group'] not in {'owner','sensors'}
+                        if json.loads(raw)['group'] not in {'owner','sensors','yolo'}
                         and json.loads(raw)['request_id'] in successful),None)
                     if action:
                         original=next(r for r in owner.ledger if r['request_id']==action['request_id'])
@@ -171,7 +170,7 @@ class OpenArm365DevRunnerV2:
         artifacts={}
         trace=dict(schema_version='attentionbench.formal-trace.v1',**binding,status=status,sdk_events=events,
             backend_steps=public_steps,robot='OpenArm365',execution_arm='both',controller=c['controller'],
-            perception_mode='sim_gt',error=error,runner_boundary=self.runner_boundary)
+            perception_mode='vision',perception_provider='oracle',error=error,runner_boundary=self.runner_boundary)
         if self.runner_boundary=='formal':trace['grasp_generation']=grasp_generation(c)
         if validation_receipt and outcome is not None:trace['memory_validation']=validation_receipt
         receipt=dict(**ids,**execution_labels,elapsed_seconds=time.monotonic()-started,deadline_seconds=seconds,service_stop=cleanup,

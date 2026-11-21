@@ -103,9 +103,11 @@ def memory_context(c):
         "controller": c["controller"],
         "task_id": c["task_id"],
         "perception_mode": c["perception_mode"],
+        **({"perception_provider": c["perception_provider"]} if "perception_provider" in c else {}),
         "scene_id": c["scene_id"],
         "object_set_id": c["object_set_id"],
-        "camera_config_id": "robocasa365:128x128:left+wrist",
+        "camera_config_id": ("robocasa365:640x480:overview+left_wrist+right_wrist:oracle"
+                             if c.get("perception_provider") == "oracle" else "robocasa365:128x128:left+wrist"),
         "task_variant_id": c["official_env"] + ":dev-layout11-style34",
         "camera_names": c["camera_names"],
         "task_prompt": c["task_prompt"],

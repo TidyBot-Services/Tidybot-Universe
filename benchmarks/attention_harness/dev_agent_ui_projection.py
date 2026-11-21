@@ -249,7 +249,7 @@ def activity_intervals(cell, timeline):
             current['checks'] += 1
         elif record.get('op') == 'plan_dry_run':
             current['previews'] += 1
-        elif record.get('op') in ('observe', 'find_objects'):
+        elif record.get('op') in ('observe', 'segment_camera_3d'):
             label = 'observed scene' if record['op'] == 'observe' else 'found objects'
             if label not in current.setdefault('exploration', []):
                 current['exploration'].append(label)
@@ -366,7 +366,8 @@ def replay_stages(events, review, solved=False):
             continue
         args = (event.get('arguments') or {}).get('args', [])
         stage = None
-        if op == 'find_objects':stage = 0
+        # vision runs look with segment_camera_3d; runs before 11-22 (sim_gt) used find_objects.
+        if op in ('segment_camera_3d', 'find_objects'):stage = 0
         elif op == 'close':stage = 3
         elif op == 'open' and closed:stage = 6
         elif op.startswith('move'):

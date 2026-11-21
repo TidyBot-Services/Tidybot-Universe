@@ -22,6 +22,8 @@ from benchmarks.attention_harness.dev_agent_replay import freeze_origin, provisi
 from benchmarks.attention_harness.dev_advisor_proxy import default_config
 from benchmarks.attention_harness.tests.test_dev_agent_d1 import request
 
+from openarm365_dev_v2.tests.fakes import vision_observation
+
 V2='agent-policy-v2'
 SOURCE=b'from robot_sdk import sensors\nprint(sensors.get_observation())\n'
 CONFIG=dict(budget_tier='dev',runner_boundary='dev_loop',sdk_call_limit=320,horizon=9600,
@@ -41,7 +43,8 @@ class Executor:
         if self.error:raise RuntimeError('motion failed 42')
         self.execution_usage=dict(sdk_calls=1,control_steps=1,wall_seconds=.2)
         raw=io.BytesIO();Image.new('RGB',(12,8),'red').save(raw,format='PNG')
-        return dict(status='failed',stdout='ValueError: grasp missed 42\n',stderr='',
+        return dict(initial_observation=vision_observation(), final_observation=vision_observation(),
+            status='failed',stdout='ValueError: grasp missed 42\n',stderr='',
             trace=[dict(event_id='motion',operation='left_arm.move_delta',status='failed',
                 error=dict(type='ValueError',code='grasp_miss',message='grasp missed'),
                 timestamp=.2,timestamp_basis='relative')],

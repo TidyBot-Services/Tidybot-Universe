@@ -1,6 +1,6 @@
 """Agent single-file policy validation; frozen old validator is untouched."""
 import ast
-from openarm365_dev.policy_validation import Validator
+from .policy_validation import Validator
 
 
 def validate_source(code, *, config=None):

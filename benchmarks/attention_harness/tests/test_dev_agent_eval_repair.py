@@ -9,6 +9,7 @@ import pytest
 from benchmarks.attention_harness import dev_agent_eval as eval_module
 from benchmarks.attention_harness.dev_agent_eval import Evaluator, embedded_verdict
 from benchmarks.attention_harness.tests.test_dev_agent_d4 import VERDICT, ws  # noqa: F401  (fixture)
+from openarm365_dev_v2.tests.fakes import vision_observation
 
 
 PROSE = 'The robot never closed the gripper on the object, so the attempt failed. Next time approach lower.'
@@ -23,7 +24,8 @@ def test_scene_eval_workspace_uses_published_scene_and_separate_root(ws):
     for name,value in {'stdout.txt':b'scene output','stderr.txt':b'',
                        'state_log.json':[],'trace.json':[{'operation':'move_delta'}],
                        'diagnostics/planner.json':[],'frames.json':[dict(filename='frames/overview-000000.jpg')],
-                       'final_observation.json':{}}.items():ws.publish(prefix+name,value)
+                       'initial_observation.json':vision_observation(),
+                       'final_observation.json':vision_observation()}.items():ws.publish(prefix+name,value)
     condition=dict(schema='test',task_id='task',seed=104,task_rule='rule',container='box',region={},rule={},public_fields=[],sha256='x')
     folder=build_workspace(ws,dict(version_id='v0001',execution_id='e000001'),condition,
                            source_prefix=prefix,eval_root='v0001/scene-2',hide_seed=True)

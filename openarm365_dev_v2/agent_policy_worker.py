@@ -6,6 +6,8 @@ A dedicated inherited descriptor carries RPC. stdout and stderr are authored str
 
 from __future__ import annotations
 
+import base64
+from io import BytesIO
 import json
 import math
 import os
@@ -15,7 +17,8 @@ import types
 
 
 OPERATIONS = {
-    "sensors": {"get_observation", "find_objects"},
+    "sensors": {"get_observation"},
+    "yolo": {"segment_camera_3d", "segment_camera", "to_world"},
     "left_arm": {"move_delta"},
     "right_arm": {"move_delta"},
     "left_gripper": {"open", "close"},
@@ -25,12 +28,180 @@ OPERATIONS = {
 }
 
 
+# Pure mask helpers use only the trusted read-only NumPy dependency mount.
+# Keep BLAS within the policy process's existing 512 MiB address-space limit.
+os.environ['OPENBLAS_NUM_THREADS'] = '1'
+os.environ['OMP_NUM_THREADS'] = '1'
+if len(sys.argv) != 4:
+    raise ValueError('trusted SDK dependency directory required')
+sys.path.insert(0, sys.argv[3])
+import numpy as np
+
 PROTOCOL = None
 
 def send(value):
     PROTOCOL.write(json.dumps(value, separators=(",", ":"), allow_nan=False) + "\n")
     PROTOCOL.flush()
 
+
+class DetectionValue:
+    def __init__(self, value):
+        for key, item in value.items():
+            if key == 'mask' and item is not None:
+                with np.load(BytesIO(base64.b64decode(item['data'])), allow_pickle=False) as archive:
+                    item = archive['masks'].astype(np.float32, copy=False)
+            setattr(self, key, item)
+
+    def to_dict(self):
+        # to_world needs optical coordinates, never a potentially large mask.
+        return {k: v for k, v in vars(self).items() if k != 'mask'}
+
+
+class SegmentationValue:
+    def __init__(self, envelope):
+        for key in ('source', 'provider', 'camera_id', 'annotated_frame'):
+            setattr(self, key, envelope[key])
+        result = envelope['result']
+        for key in ('image_shape', 'inference_time', 'classes', 'intrinsics', 'total_masks'):
+            if key in result: setattr(self, key, tuple(result[key]) if key == 'image_shape' else result[key])
+        self.detections = [DetectionValue(row) for row in result['detections']]
+
+    def get_by_class(self, class_name: str) -> List[Detection]:
+        """Get all detections of a specific class.
+
+            Args:
+                class_name: Class name to filter by
+
+            Returns:
+                List of Detection objects matching the class name
+
+            Example:
+                cups = result.get_by_class("cup")
+            """
+        return [d for d in self.detections if d.class_name == class_name]
+
+    @property
+    def class_names(self) -> List[str]:
+        """Get unique class names found.
+
+            Returns:
+                List of unique class names
+
+            Example:
+                print(result.class_names)  # ['cup', 'bottle']
+            """
+        return list(set((d.class_name for d in self.detections)))
+
+    def get_masks(self) -> List[np.ndarray]:
+        """Return all detection masks (skipping detections without masks).
+
+            Returns:
+                List of (H, W) float32 mask arrays
+
+            Example:
+                masks = result.get_masks()
+                print(f"Got {len(masks)} masks")
+            """
+        return [d.mask for d in self.detections if d.mask is not None]
+
+    def get_mask_for(self, class_name: str) -> Optional[np.ndarray]:
+        """Return the mask for the first detection matching class_name.
+
+            Args:
+                class_name: Class name to get mask for
+
+            Returns:
+                (H, W) float32 mask array, or None if no mask found
+
+            Example:
+                cup_mask = result.get_mask_for("cup")
+                if cup_mask is not None:
+                    pixels = (cup_mask > 0.5).sum()
+            """
+        for d in self.detections:
+            if d.class_name == class_name and d.mask is not None:
+                return d.mask
+        return None
+
+    def get_combined_mask(self, threshold: float=0.5) -> Optional[np.ndarray]:
+        """Return union of all masks as a single binary mask.
+
+            Takes the element-wise max of all detection masks, then thresholds.
+
+            Args:
+                threshold: Confidence threshold for binarization (default: 0.5)
+
+            Returns:
+                (H, W) uint8 binary mask, or None if no masks available
+
+            Example:
+                binary = result.get_combined_mask()
+                if binary is not None:
+                    print(f"Object pixels: {binary.sum()}")
+            """
+        masks = self.get_masks()
+        if not masks:
+            return None
+        combined = np.zeros_like(masks[0], dtype=np.float32)
+        for m in masks:
+            combined = np.maximum(combined, m)
+        return (combined > threshold).astype(np.uint8)
+
+
+class SegmentationValue3D(SegmentationValue):
+    def get_by_class(self, class_name: str) -> List[Detection3D]:
+        """Get all detections of a specific class.
+
+            Args:
+                class_name: Class name to filter by
+
+            Returns:
+                List of Detection3D objects matching the class name
+            """
+        return [d for d in self.detections if d.class_name == class_name]
+
+    @property
+    def class_names(self) -> List[str]:
+        """Get unique class names found."""
+        return list(set((d.class_name for d in self.detections)))
+
+    def get_closest(self, class_name: Optional[str]=None) -> Optional[Detection3D]:
+        """Get the closest detection (smallest depth).
+
+            Args:
+                class_name: Optional class filter
+
+            Returns:
+                Closest Detection3D, or None if no valid detections
+            """
+        candidates = self.detections
+        if class_name:
+            candidates = [d for d in candidates if d.class_name == class_name]
+        valid = [d for d in candidates if not np.isnan(d.depth_meters)]
+        if not valid:
+            return None
+        return min(valid, key=lambda d: d.depth_meters)
+
+    def get_masks(self) -> List[np.ndarray]:
+        """Return all detection masks (skipping detections without masks)."""
+        return [d.mask for d in self.detections if d.mask is not None]
+
+    def get_mask_for(self, class_name: str) -> Optional[np.ndarray]:
+        """Return the mask for the first detection matching class_name."""
+        for d in self.detections:
+            if d.class_name == class_name and d.mask is not None:
+                return d.mask
+        return None
+
+    def get_combined_mask(self, threshold: float=0.5) -> Optional[np.ndarray]:
+        """Return union of all masks as a single binary mask (uint8)."""
+        masks = self.get_masks()
+        if not masks:
+            return None
+        combined = np.zeros_like(masks[0], dtype=np.float32)
+        for m in masks:
+            combined = np.maximum(combined, m)
+        return (combined > threshold).astype(np.uint8)
 
 class Proxy:
     def __init__(self, group, operations=None):
@@ -45,6 +216,9 @@ class Proxy:
             if operation=='move_to':
                 def wire(v):return repr(v) if type(v) is float and not math.isfinite(v) else v
                 args=tuple(wire(v) for v in args);kwargs={k:wire(v) for k,v in kwargs.items()}
+            if self.group == 'yolo' and operation == 'to_world':
+                args = tuple(v.to_dict() if isinstance(v, DetectionValue) else v for v in args)
+                kwargs = {k: v.to_dict() if isinstance(v, DetectionValue) else v for k, v in kwargs.items()}
             send(
                 {
                     "kind": "call",
@@ -57,7 +231,10 @@ class Proxy:
             response = json.loads(sys.stdin.readline())
             if response.get("ok") is not True:
                 raise RuntimeError(str(response.get("error", "SDK RPC failed")))
-            return response.get("value")
+            value = response.get("value")
+            if self.group == 'yolo' and operation.startswith('segment_camera'):
+                return SegmentationValue3D(value) if operation == 'segment_camera_3d' else SegmentationValue(value)
+            return value
 
         return call
 
@@ -70,13 +247,17 @@ def main():
     global PROTOCOL
     PROTOCOL = os.fdopen(int(sys.argv[2]), "w", buffering=1)
     memory_limit_mb = int(sys.argv[1])
-    if len(sys.argv) != 3 or memory_limit_mb not in (512, 2048):
+    if len(sys.argv) != 4 or memory_limit_mb not in (512, 2048):
         raise ValueError("unsupported policy memory limit")
     resource.setrlimit(resource.RLIMIT_CPU, (30, 30))
     memory_limit = memory_limit_mb * 1024 * 1024
     resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
     resource.setrlimit(resource.RLIMIT_FSIZE, (16 * 1024 * 1024, 16 * 1024 * 1024))
     request = json.loads(sys.stdin.readline())
+    file_limit_bytes = request.get('file_limit_bytes', 16 * 1024 * 1024)
+    if type(file_limit_bytes) is not int or file_limit_bytes not in (1024 * 1024, 16 * 1024 * 1024):
+        raise ValueError('policy file size limit')
+    resource.setrlimit(resource.RLIMIT_FSIZE, (file_limit_bytes, file_limit_bytes))
     code = request["code"]
     context = request["context"]
     allowed = {**OPERATIONS}

@@ -263,6 +263,7 @@ def test_expanded_limit_and_shared_inode_mode(tmp_path):
 
 def test_migrated_view_projection_diagnose_eval_dedupe_cleanup(run):
     from benchmarks.attention_harness import dev_agent_view, dev_agent_ui_projection, dev_agent_diagnose, dev_agent_eval
+    from openarm365_dev_v2.tests.fakes import vision_observation
     from scripts.attentionbench import state_log_dedupe
     for name,value in [('trace.json',[]),('result.json',dict(status='completed')),('frames.json',[]),('diagnostics/planner.json',[])]:
         run.ws.publish('executions/e000001/'+name, value)
@@ -270,6 +271,8 @@ def test_migrated_view_projection_diagnose_eval_dedupe_cleanup(run):
     run.ws.publish('executions/e000001/stderr.txt', b'')
     run.ws.publish('task.json',{})
     run.ws.publish('versions/v0001/bundle.py',b'pass\n')
+    for label in ('initial', 'final'):
+        run.ws.publish(f'executions/e000001/{label}_observation.json', vision_observation())
     storage.compact(run.root)
     for name in ('trace.json', 'diagnostics/planner.json', 'frames.json'):
         for base in (run.ws.canonical,run.ws.ws):pack(base/'executions/e000001'/name)

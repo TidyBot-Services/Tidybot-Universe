@@ -1,0 +1,39 @@
+"""V2-only YOLO capability surface; v1 validator remains frozen."""
+import ast
+from openarm365_dev.policy_validation import Validator as LegacyValidator, OPERATIONS as LEGACY
+from benchmarks.attention_harness.robocasa_native.policy_sandbox import GeneratedPolicyError
+
+OPERATIONS = {**LEGACY, 'sensors': {'get_observation'},
+              'yolo': {'segment_camera_3d', 'segment_camera', 'to_world'}}
+
+
+def operations(config=None):
+    from curobo_v2.fixture_interaction import config_enabled
+    if not config_enabled(config): return OPERATIONS
+    return {**OPERATIONS, 'sensors': OPERATIONS['sensors'] | {'find_fixtures'},
+            **{g: OPERATIONS[g] | {'move_to'} for g in ('left_gripper', 'right_gripper')}}
+
+
+class Validator(LegacyValidator):
+    def __init__(self, config=None):
+        self.operations = operations(config)
+
+    def visit_ImportFrom(self, node):
+        if node.module != 'robot_sdk' or node.level != 0 or any(
+                a.name not in self.operations or a.asname for a in node.names):
+            raise GeneratedPolicyError('only RoboCasa365 SDK imports allowed')
+
+    def visit_Call(self, node):
+        if isinstance(node.func, ast.Attribute) and node.func.attr in {'get_by_class', 'get_closest', 'get_masks', 'get_mask_for', 'get_combined_mask'}:
+            # These pure result helpers do not grant additional RPC operations.
+            self.generic_visit(node)
+        else:
+            super().visit_Call(node)
+
+
+def validate_generated_policy(code, *, config=None, manifest=None):
+    from .source_policy import source_limit
+    limit = 20000 if config is None else source_limit(config, manifest)
+    if len(code.encode()) > limit: raise GeneratedPolicyError('policy exceeds source size limit')
+    tree = ast.parse(code); Validator(config).visit(tree)
+    if not any(isinstance(n, ast.ImportFrom) for n in tree.body): raise GeneratedPolicyError('SDK import required')

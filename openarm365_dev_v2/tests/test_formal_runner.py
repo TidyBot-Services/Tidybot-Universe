@@ -19,6 +19,7 @@ from openarm365_dev_v2.dev_config import validate_dev_config
 from openarm365_dev_v2.formal_config import (RUN_BUDGET_SCHEMA, SCHEMA, make_formal_config, validate_formal_config,
                                              validate_formal_run_budget, validate_native_config)
 from openarm365_dev_v2.tests.test_planner_features import SENSOR, setup
+from openarm365_dev_v2.tests.fakes import vision_observation
 
 BUDGET = dict(attempt_wall_seconds=120, whole_case_wall_seconds=300, sdk_call_limit=40)
 
@@ -129,10 +130,10 @@ def fake_native(monkeypatch):
             seen.owners.append(kw)
 
         def start(self):
-            return {'initial_observation': {'robot': {}, 'perception': {'values': {}}}, 'capabilities': {}}
+            return {'initial_observation': vision_observation(), 'capabilities': {}}
 
         def rpc(self, group, method, *a, **kw):
-            return ({'robot': {}, 'perception': {'values': {}}} if method == 'observe'
+            return (vision_observation() if method == 'observe'
                     else {'evaluated': True, 'native_success': False})
 
         def stop(self, reason):
@@ -145,7 +146,7 @@ def fake_native(monkeypatch):
 
     monkeypatch.setattr(runner_module, 'NativeOwner', Owner)
     monkeypatch.setattr(runner_module, 'probe_sandbox', lambda: {'controlled': True})
-    monkeypatch.setattr(runner_module, 'build_sdk', lambda *args: None)
+    monkeypatch.setattr(runner_module, 'build_sdk', lambda *args, **kwargs: None)
     monkeypatch.setattr(runner_module, 'finalize_recording', lambda *args: {})
     monkeypatch.setattr(runner_module, 'execute_formal_policy', policy_run)
     return seen
@@ -173,7 +174,7 @@ def test_runner_hands_the_public_attention_input_to_the_policy(env, fake_native)
         asset_manifest='').execute(request)
     context = fake_native.contexts[0]
     assert context['attention_input'] == attention and context['demo_steps'] == []
-    assert context['robot'] == 'OpenArm365' and context['perception_mode'] == 'sim_gt'
+    assert context['robot'] == 'OpenArm365' and context['perception_mode'] == 'vision' and context['perception_provider'] == 'oracle'
     written = json.loads((Path(result['artifact_dir']) / 'policy_context.json').read_bytes())
     assert written['attention_input'] == attention
 
@@ -252,7 +253,7 @@ def test_memory_scope_is_bound_to_the_openarm365_robot_and_controller(env):
     from benchmarks.attention_harness.robocasa365.memory import ScopedMemoryGateway
     context = memory_context(_config(make_request(env)))
     assert (context['robot'], context['controller'], context['suite']) == ('OpenArm365', 'BASIC', 'robocasa365')
-    assert context['task_id'] == env.formal['task_id'] and context['perception_mode'] == 'sim_gt'
+    assert context['task_id'] == env.formal['task_id'] and context['perception_mode'] == 'vision' and context['perception_provider'] == 'oracle'
     # The same scope the Dev config yields, so Memory written for one is not silently another robot's.
     assert context == memory_context(env.dev)
     ScopedMemoryGateway(SimpleNamespace(), context)

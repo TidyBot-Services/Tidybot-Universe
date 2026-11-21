@@ -18,6 +18,21 @@ from benchmarks.attention_harness.tests.c22_fixtures import source_only_lock
 from openarm365_dev_v2 import dev_config as d
 
 
+# Frozen perception-only update to the pre-C22 baseline. Keep the old module's
+# profile behaviour and all non-perception bytes as the independent golden.
+ORACLE_PERCEPTION_PROMPT = (
+    'yolo.segment_camera_3d(text_prompt, camera_id=None, confidence=0.3) returns detections with '
+    'class_name, confidence, bbox [x1,y1,x2,y2] in pixels, optional mask, position_3d [x,y,z] and '
+    'depth_meters in camera OPTICAL metres (x right, y down, z forward). Use get_by_class(name), '
+    'get_closest(name) and class_names. yolo.segment_camera is the 2D variant. '
+    'Use yolo.to_world(detection, camera_id) before WORLD motion. '
+    'Cameras: overview (default), left_wrist, right_wrist; 640x480. '
+    'Look with semantic classes separated by commas. Matching is exact after article/plural '
+    'normalisation or frozen common synonyms. If empty, try another camera, move the base safely '
+    'during an execution, or ask for help. Call records carry source vision, provider oracle, '
+    'and an annotated_frame reference. sensors.get_observation exposes robot proprioception only.')
+
+
 def baseline(monkeypatch):
     path = 'benchmarks/attention_harness/dev_tasks.py'
     module = ModuleType('c22_baseline')
@@ -26,6 +41,21 @@ def baseline(monkeypatch):
     monkeypatch.setitem(sys.modules, module.__name__, module)
     source = subprocess.check_output(['git', 'show', '1b74aae:'+path], text=True)
     exec(compile(source, path, 'exec'), module.__dict__)
+    module.SDK_PROMPT = module.SDK_PROMPT.replace(
+        'from robot_sdk import sensors, left_arm', 'from robot_sdk import sensors, yolo, left_arm', 1).replace(
+        'sensors.find_objects() returns name, position (world metres), frame:world; only returned public objects/fixtures can be targeted.',
+        ORACLE_PERCEPTION_PROMPT, 1).replace(
+        'Only dict.get/keys/items/values and declared SDK methods;',
+        'Only dict.get/keys/items/values, detection-result helpers and declared SDK methods;', 1)
+    old_sdk = module.dev_sdk
+    def vision_sdk(config=None):
+        value = old_sdk(config)
+        return dict(value, groups=value['groups'] + ['yolo'],
+                    perception_mode='vision', perception_provider='oracle',
+                    yolo=dict(operations=['segment_camera_3d','segment_camera','to_world'],
+                              cameras=['overview','left_wrist','right_wrist'],
+                              frame='camera_optical',width=640,height=480))
+    module.dev_sdk = vision_sdk
     return module
 
 

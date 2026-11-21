@@ -51,7 +51,7 @@ class DemoProvider(HelpProvider):
     provider_id='demo'
     def freeze(self,task,*,task_record=None,config=None):
         t=get_task(task) if task_record is None else task_record;source=Path(t.initial_policy).read_text();public_screen(source)
-        from openarm365_dev.policy_validation import validate_generated_policy
+        from openarm365_dev_v2.policy_validation import validate_generated_policy
         validate_generated_policy(source,**({} if config is None else dict(config=config)))
         return {'provider':'demo','content':source,'source':{'uri':t.initial_policy,'sha256':sha(t.initial_policy)},
                 'provenance':'public SDK documentation and task prompt; authored before new real runs; no success claim',

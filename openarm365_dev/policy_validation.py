@@ -14,9 +14,15 @@ OPERATIONS = {
 
 def operations(config=None):
     from curobo_v2.fixture_interaction import config_enabled
-    if not config_enabled(config):return OPERATIONS
-    return {**OPERATIONS,'sensors':OPERATIONS['sensors'] | {'find_fixtures'},
-        **{g:OPERATIONS[g] | {'move_to'} for g in ('left_gripper','right_gripper')}}
+    surface = OPERATIONS
+    if config and config.get('perception_mode') == 'vision' and config.get('perception_provider') == 'oracle':
+        # Bootstrap/formal callers still use this validator. Select the same
+        # restricted vision surface as the V2 sandbox, never the legacy GT API.
+        surface = {**OPERATIONS, 'sensors': {'get_observation'},
+                   'yolo': {'segment_camera', 'segment_camera_3d', 'to_world'}}
+    if not config_enabled(config): return surface
+    return {**surface, 'sensors': surface['sensors'] | {'find_fixtures'},
+        **{g: surface[g] | {'move_to'} for g in ('left_gripper', 'right_gripper')}}
 
 
 class Validator(ast.NodeVisitor):
@@ -33,7 +39,7 @@ class Validator(ast.NodeVisitor):
         if (
             node.module != "robot_sdk"
             or node.level != 0
-            or any(a.name not in OPERATIONS or a.asname for a in node.names)
+            or any(a.name not in self.operations or a.asname for a in node.names)
         ):
             raise GeneratedPolicyError("only RoboCasa365 SDK imports allowed")
 
@@ -49,6 +55,11 @@ class Validator(ast.NodeVisitor):
     def visit_Call(self, node):
         if isinstance(node.func, ast.Name) and node.func.id in FORBIDDEN_NAMES:
             raise GeneratedPolicyError("forbidden call")
+        if isinstance(node.func, ast.Attribute) and node.func.attr in {
+            'get_by_class', 'get_closest', 'get_masks', 'get_mask_for', 'get_combined_mask'
+        } and 'yolo' in self.operations:
+            self.generic_visit(node)
+            return
         if isinstance(node.func, ast.Attribute) and node.func.attr not in set().union(
             *self.operations.values(), {"get", "keys", "items", "values"}
         ):

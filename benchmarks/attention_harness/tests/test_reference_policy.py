@@ -10,6 +10,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 from benchmarks.attention_harness.tests.c21_fixtures import base, r4_deployment
 from benchmarks.attention_harness.tests.c22_fixtures import source_only_lock
+from openarm365_dev_v2.tests.fakes import vision_observation
 
 from scripts import run_reference_policy as ref
 from benchmarks.attention_harness.tests.r3_fixtures import r3_deployment
@@ -283,16 +284,16 @@ def test_normal_dispatch_once_with_fake_native(tmp_path, monkeypatch, r4_deploym
             ref.write_json(planner / 'service_spawn.json', dict(labels, lock_sha256=labels['planner_lock_sha256']))
             jsonl(self.evidence / 'rpc-receipts.jsonl', [dict(request=dict(group='sensors', operation='get_observation', request_id='observe'), response=dict(labels, ok=True))])
             jsonl(self.evidence / 'native-actions.jsonl', [])
-            return dict(initial_observation=dict(robot={}, perception=dict(values={})), capabilities={},
+            return dict(initial_observation=vision_observation(), capabilities={},
                         scene_state={}, scene_condition=dict(matched=True, contract=self.config['scene_contract']))
         def rpc(self, group, operation, *args, **kwargs):
-            return (dict(robot={}, perception=dict(values={})) if operation == 'observe' else
+            return (vision_observation() if operation == 'observe' else
                     dict(evaluated=True, native_success=False, **{ref.PLACEMENT_FIELDS[task]: False}))
         def stop(self, reason):
             return dict(leader_reaped=True, process_group_gone=True, planner_process_groups_gone=True)
     monkeypatch.setattr(native, 'NativeOwner', Owner)
     monkeypatch.setattr(native, 'probe_sandbox', lambda: {'fake': True})
-    monkeypatch.setattr(native, 'build_sdk', lambda *args: None)
+    monkeypatch.setattr(native, 'build_sdk', lambda *args, config: None)
     monkeypatch.setattr(native, 'finalize_recording', lambda *args: {})
     def policy(**kwargs):
         calls.append('policy')

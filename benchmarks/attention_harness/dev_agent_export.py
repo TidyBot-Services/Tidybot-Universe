@@ -4,7 +4,8 @@ from pathlib import Path
 
 from .core.dev_store import DevConflict
 from .dev_ledger import encoded
-from .dev_loop import public_feedback, sha, numbers
+from .dev_loop import sha
+from openarm365_dev_v2.perception_boundary import public_feedback as vision_feedback
 from .dev_v2_loop import immutable
 from .dev_version_history import enabled as history_enabled
 
@@ -167,12 +168,11 @@ class Exporter:
         projected = (dict(schema_version='attentionbench.dev-public-feedback.v1',
                           execution_status='condition_invalid', public_error='scene_contract_mismatch', action_trace=[])
                      if result['status']=='condition_invalid' else
-                     public_feedback(json.loads((episode / 'trace.json').read_bytes()), base_yaw_visible=visible))
+                     vision_feedback(json.loads((episode / 'trace.json').read_bytes()), base_yaw_visible=visible))
         for label, ref in observations.items():
             obs = json.loads(Path(ref['uri']).read_bytes())
-            projected[label + '_observation'] = dict(
-                robot={k: numbers(v) for k, v in obs['robot'].items()},
-                objects={k: numbers(v) for k, v in obs['perception']['values'].items()})
+            from openarm365_dev_v2.perception_boundary import public_observation
+            projected[label + '_observation'] = public_observation(obs)
         feedback = immutable(directory / 'public-feedback.json', projected)
         actual = dict(executions=1, sdk_calls=usage['sdk_calls'], control_steps=usage['control_steps'],
                       execution_seconds=usage['wall_seconds'])

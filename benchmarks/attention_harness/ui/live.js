@@ -2233,7 +2233,7 @@
     return `<div class="ab-task-flow" data-task-flow data-stale="${root.dataset.connection==='disconnected'}"><div class="ab-flow-caption"><strong>Task progress</strong><span>Solid: recorded · dashed: possible or unconfirmed</span>${canFold&&expanded?'<button type="button" data-toggle-flow-history>Collapse earlier attempts</button>':''}</div><div class="ab-flow-scroll" tabindex="0" aria-label="Attempt flow; scroll horizontally"><div class="ab-graph-canvas" style="position:relative" data-graph-canvas="flow">${graphEdges(edges,'flow')}<div class="ab-flow-track">${nodes.map(n=>`<button type="button" class="ab-flow-node" data-flow-kind="${esc(n.kind)}" data-entity-id="${esc(n.id)}" ${n.kind!=='history'?'aria-haspopup="dialog"':''} ${n.kind==='history'?'data-toggle-flow-history':`data-flow-id="${esc(n.key)}"`} data-graph-node="${esc(n.key)}" data-state="${esc(n.state)}" aria-pressed="${selected?.key===n.key}"><span class="ab-node-symbol">${['failed','timed_out'].includes(n.state)?'!':n.state==='waiting'?'◆':n.state==='planned'?'○':n.state==='unknown'?'?':'●'}</span><b>${esc(n.title)}</b><small>${esc(n.copy)}</small></button>`).join('')}</div></div></div></div>`;
   }
   function skillLabel(node) {
-    const known={detect:'Locate',find_objects:'Locate',approach:'Approach',grasp:'Grasp',lift:'Lift',evaluate:'Check',open:'Open',close:'Close'};
+    const known={detect:'Locate',find_objects:'Locate',segment_camera_3d:'Locate',segment_camera:'Locate',approach:'Approach',grasp:'Grasp',lift:'Lift',evaluate:'Check',open:'Open',close:'Close'};
     return known[node.name] || displayDescription(node.label || node.display_name || node.name, `Skill ${node.ordinal||''}`);
   }
   function skillCopy(node) {
@@ -2258,7 +2258,7 @@
       open:'<path d="M9 4v7l-5 5m11-12v7l5 5M4 11v5h5m11-5v5h-5"/>',
       close:'<path d="M4 4v7l5 5m11-12v7l-5 5M4 16h5v-5m11 5h-5v-5"/>',
     };
-    const names={find_objects:'detect',定位:'detect',接近:'approach',抓取:'grasp',抬起:'lift',检查:'evaluate',张开:'open',夹紧:'close'};
+    const names={find_objects:'detect',segment_camera_3d:'detect',segment_camera:'detect',定位:'detect',接近:'approach',抓取:'grasp',抬起:'lift',检查:'evaluate',张开:'open',夹紧:'close'};
     const path=icons[names[node.name]||node.name]||icons[names[node.label]]||'<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>';
     return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
   }
@@ -4860,9 +4860,9 @@
   }
   function plainAction(operation, debug = DEBUG_VIEW) {
     if (debug) return String(operation || 'Robot action');
-    const bare={find_objects:'Looked for the objects',get_observation:'Checked arm position',pixel_to_world:'Located a point in the camera image',move_to_position:'Moved the arm to a target',move_delta:'Moved the arm a small step',move_normalized:'Moved the base',plan_to_position:'Planned the arm path',open:'Opened the gripper',close:'Closed the gripper',run_policy:'Ran the robot plan'};
+    const bare={find_objects:'Looked for the objects',segment_camera_3d:'Looked with the camera',segment_camera:'Looked with the camera',to_world:'Converted a camera point to the world',get_observation:'Checked arm position',pixel_to_world:'Located a point in the camera image',move_to_position:'Moved the arm to a target',move_delta:'Moved the arm a small step',move_normalized:'Moved the base',plan_to_position:'Planned the arm path',open:'Opened the gripper',close:'Closed the gripper',run_policy:'Ran the robot plan'};
     if (bare[operation]) return bare[operation];
-    const exact = {'sensors.find_objects':'Looked for the objects','sensors.get_observation':'Checked arm position','sensors.pixel_to_world':'Located a point in the camera image','base.move_delta':'Moved the base','base.move_normalized':'Moved the base','base.get_state':'Checked base position','base.get_full_state':'Checked base position'};
+    const exact = {'sensors.find_objects':'Looked for the objects','yolo.segment_camera_3d':'Looked with the camera','yolo.segment_camera':'Looked with the camera','yolo.to_world':'Converted a camera point to the world','sensors.get_observation':'Checked arm position','sensors.pixel_to_world':'Located a point in the camera image','base.move_delta':'Moved the base','base.move_normalized':'Moved the base','base.get_state':'Checked base position','base.get_full_state':'Checked base position'};
     if (exact[operation]) return exact[operation];
     const match = String(operation || '').match(/^(?:(left|right)_)?(gripper|arm)\.(open|close|move_delta|move_to_position|move_to_pose|plan_to_position)$/);
     if (!match) return 'Robot action';
@@ -5151,7 +5151,7 @@
       const op=String(event.operation||'').split('.').at(-1),source=String(event.source||''),result=event.result||{};
       const rejected=['failed','blocked','rejected'].includes(event.status)||(result&&typeof result==='object'&&result.rejected===true);
       const args=event.arguments?.args||[];let stage=null;
-      if(op==='find_objects')stage=0;else if(op==='close')stage=3;else if(op==='open'&&closed)stage=6;
+      if(op==='find_objects'||op==='segment_camera_3d')stage=0;else if(op==='close')stage=3;else if(op==='open'&&closed)stage=6;
       else if(op.startsWith('move')){
         if(source==='base'){if(closed)stage=5;}
         else if(closed)stage=lifted?5:4;
@@ -5199,7 +5199,7 @@
     const stageHead=(gi)=>{const list=stageAt.get(gi);if(!list)return '';const g=groups[gi],t=operatorReplayTarget(events,g.index,trace?.recording,hasVideo).seconds;
       const stopped=stageStop&&list.includes(stageStop.stage);
       return `<div class="op-stage-h" data-kind="${STAGE_KIND[list[0]]}"${stopped?' data-stopped="true"':''}${Number.isFinite(t)?` data-replay-seconds="${t}" role="button" tabindex="0" title="Jump to this stage"`:''}><span>${esc(list.map(k=>REPLAY_STAGES[k]).join(' · '))}${stopped?' · stopped here':''}</span><i></i>${Number.isFinite(t)?`<time>${operatorTime(t)}</time>`:''}</div>`;};
-    const stepKind=event=>{const op=String(event.operation||'').split('.').at(-1);return op==='find_objects'||/look|observe|camera/.test(op)?'find':op==='close'||op==='open'||/grip/.test(op)?'grip':op.startsWith('move')?'move':'act';};
+    const stepKind=event=>{const op=String(event.operation||'').split('.').at(-1);return op==='find_objects'||/look|observe|camera|segment/.test(op)?'find':op==='close'||op==='open'||/grip/.test(op)?'grip':op.startsWith('move')?'move':'act';};
     return chapters+groups.map(({operation,event,index,count,text},gi)=>pending(event)+stageHead(gi)+(()=>{
       const target=operatorReplayTarget(events,index,trace?.recording,hasVideo);
       const seconds=hasVideo ? target.seconds : (event.timestamp_basis==='relative' && Number.isFinite(event.timestamp) ? event.timestamp : null);

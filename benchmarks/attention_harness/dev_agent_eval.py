@@ -17,7 +17,7 @@ SCHEMA = {'type':'object','additionalProperties':False,'required':['passed','rea
           'evidence':{'type':'array','items':{'type':'object','additionalProperties':False,
               'required':['claim','source'],'properties':{'claim':{'type':'string'},'source':{'type':'string'}}}}}}
 PUBLIC_FILES = ('stdout.txt','stderr.txt','state_log.json','trace.json','diagnostics/planner.json',
-                'frames.json')
+                'frames.json','initial_observation.json','final_observation.json')
 
 
 def feedback(value):
@@ -88,9 +88,10 @@ def build_workspace(workspace, execution, success_condition=None, native_criteri
     if frames:(ws/'frames').mkdir(mode=0o700,exist_ok=True)
     for row in frames: share(workspace.canonical,source_prefix+row['filename'],ws,row['filename'])
     if success_condition:
-        # Eval-only public container rule; final pose is required to apply it.
-        from .dev_agent_success import FILE,eval_view
-        copy(source_prefix+'final_observation.json','final_observation.json')
+        # Only semantic requirements cross here; fixed fixture geometry stays private.
+        # Camera observations are already copied with PUBLIC_FILES.
+        from .dev_agent_success import FILE
+        from openarm365_dev_v2.perception_boundary import public_success_condition as eval_view
         view=eval_view(success_condition)
         if hide_seed:view.pop('seed',None)
         atomic_write(ws,FILE,encode(view))

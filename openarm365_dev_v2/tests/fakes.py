@@ -3,6 +3,15 @@ import json,threading
 from pathlib import Path
 from benchmarks.attention_harness.dev_loop import immutable
 from benchmarks.attention_harness.parcc_client import ParccResponse
+def vision_observation():
+    """Offline overview snapshot, without synthetic hidden-object poses."""
+    return dict(robot={}, perception=dict(source='vision', provider='oracle',
+        frame='camera_optical', camera_id='overview', operation='segment_camera_3d',
+        result=dict(detections=[], image_shape=[480, 640, 3], inference_time=0.,
+                    intrinsics=dict(fx=500., fy=500., ppx=320., ppy=240., width=640, height=480, depth_scale=1.0),
+                    total_masks=0),
+        annotated_frame=dict(file='perception/000001-overview.jpg', sha256='0'*64)))
+
 class Client:
     def __init__(self,invalid_first=False):self.inputs=[];self.response_observer=None;self.invalid_first=invalid_first
     def chat(self,**kw):

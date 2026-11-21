@@ -16,8 +16,14 @@ def source_only_lock(monkeypatch):
                dict(path=execution_settings.planner_deployment['lock_path'],
                     sha256=execution_settings.planner_deployment['sha256']))
         source = d.ROOT / 'openarm365_dev/executor.py'
+        # 11-22 (oracle merge): every Dev lock is vision/oracle and pins the YOLO SDK
+        # source set and the frozen synonym table, exactly as dev_config.make_lock does.
+        sdk = d.ROOT / 'tidybot_sdk'
+        synonyms = d.ROOT / 'openarm365_dev_v2/perception_synonyms.json'
         lock = dict(schema='attentionbench.dev-identity-lock.v2', source_root=str(d.ROOT),
-                    source_sets={}, model_sources={}, files={str(source): d.sha(source)},
+                    perception_mode='vision', perception_provider='oracle',
+                    source_sets={str(sdk): sorted(str(p.absolute()) for p in sdk.rglob('*.py') if '__pycache__' not in p.parts)},
+                    model_sources={}, files={str(source): d.sha(source), str(synonyms): d.sha(synonyms)},
                     planner_lock=pin)
         if execution_settings is not None and execution_settings.profile == 'r4-20261027':
             lock['planner_deployment_kind'] = 'dev-local'

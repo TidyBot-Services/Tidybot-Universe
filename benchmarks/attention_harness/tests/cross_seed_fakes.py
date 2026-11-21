@@ -8,6 +8,7 @@ from .autovalidate_fakes import (ProvisionedFakeRunner,FakeRunner,synthetic_crea
 from benchmarks.attention_harness.memory_validation_runtime import LedgerRunner
 from benchmarks.attention_harness.memory_validation_worker import tick,set_enabled,atomic
 from benchmarks.attention_harness.memory_cross_seed import admit
+from openarm365_dev_v2.tests.fakes import vision_observation
 
 
 class VisibleSceneRunner:
@@ -20,7 +21,7 @@ class VisibleSceneRunner:
         trace=([dict(sequence=2,source='base',operation='move_delta',status='rejected',
                      result=dict(rejected=True,reason='base_path_rejected'))] if failed else [])
         public=dict(status='completed',stdout='',stderr='',trace=trace,state_log=[],diagnostics=[],
-                    initial_observation=dict(seed=seed),final_observation=dict(seed=seed),
+                    initial_observation=vision_observation(),final_observation=vision_observation(),
                     frames=[dict(filename='frames/overview-000000.jpg',view='overview',data=b'first-frame')])
         return dict(outcome='fail' if failed else 'pass',status='completed',trace=trace,
                     seconds=.01,execution_result=public)

@@ -53,7 +53,11 @@ specific fabrications.
 - Read **frames.json** for frame indices, simulation times and camera views; read
   trace.json and diagnostics/planner.json for actions and public planning diagnostics.
 - Read **state_log.json** for robot state trajectory (arm joints, base pose,
-  gripper width, object_detected).
+  gripper width). Object/fixture measurements are visibility-gated YOLO detections
+  in trace.json and initial_observation.json/final_observation.json, with source vision
+  and provider oracle. Their position_3d is in camera OPTICAL metres, not WORLD.
+  Use a logged yolo.to_world result when comparing to WORLD robot proprioception.
+  An absent detection means unknown; fixture joint/door states are unavailable.
 - From the logs, identify the KEY MOMENTS: when gripper opened/closed, when base
   stopped moving, when EE reached grasp height, the final state. Note the frame
   numbers for these moments.
@@ -99,8 +103,10 @@ SDK reference for exact methods, arguments and safety constraints.
 
 ## Development & Testing Workflow
 You must write code AND test it. Continue iterating while the run is active.
-1. First explore the reset scene with observe, find_objects, ik_check and
-   plan_dry_run. Use run --no-eval for quick moving experiments and debugging.
+1. First explore the reset scene with observe, segment_camera_3d, ik_check and
+   plan_dry_run. Look for semantic classes; convert optical detections with yolo.to_world
+   before WORLD motion. If empty, try another camera, move the base safely, or ask for help.
+   Use run --no-eval for quick moving experiments and debugging.
 2. Write/edit work/main.py using the documented SDK. For multiple files read
    the work/submission.json instructions in docs/tools.md (128 KiB sources and bundle).
 3. Test formally with /usr/bin/python3 docs/devtool.py submit.

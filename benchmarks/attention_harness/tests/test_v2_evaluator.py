@@ -13,7 +13,8 @@ from benchmarks.attention_harness.dev_ledger import DevV2Store,RESOURCES,LIMITS
 from benchmarks.attention_harness.dev_experiment import create,run,GOAL,verify_manifest
 from benchmarks.attention_harness.dev_v2_loop import model_messages
 from benchmarks.attention_harness.parcc_client import ParccResponse
-from openarm365_dev_v2.tests.fakes import Client,Runner
+from openarm365_dev_v2.tests.fakes import Client,Runner,vision_observation
+from benchmarks.attention_harness.tests.c21_fixtures import base,r4_deployment,offline_dev_identity
 
 CFG={'task_id':'open_cabinet','task_prompt':'Open the cabinet','eval_agent':{'enabled':True,'model':'parcc/Qwen'}}
 
@@ -23,7 +24,7 @@ def evidence_dir(root,count=22):
     (root/'policy.py').write_text('print("public intent")\n'*1000)
     (root/'policy-stderr.txt').write_text('public runtime error\n'*300)
     for label in ('initial','final'):
-        (root/(label+'_public_observation.json')).write_text(json.dumps({'robot':{'joint_pos':[0.,1.]},'perception':{'values':{'cabinet':[.1,.2]}}}))
+        (root/(label+'_public_observation.json')).write_text(json.dumps(vision_observation()))
     frames=root/'recording_frames';frames.mkdir(exist_ok=True)
     for i in range(count):Image.new('RGB',(1920,1080),(i,0,0)).save(frames/f'{i:03}.jpg')
     return root
@@ -41,6 +42,8 @@ def test_evidence_explicit_whitelist_no_private_reads(tmp_path,monkeypatch):
     wire=ev.encoded(ev.evaluator_messages(e))
     assert not ev.FORBIDDEN.search(wire) and 'SECRET_SCENE' not in wire
     assert e['public_feedback']=={k:public_feedback(json.loads((root/'trace.json').read_text()))[k] for k in ('execution_status','public_error','action_trace')}
+    assert e['initial_observation'] == vision_observation()
+    assert e['final_observation'] == vision_observation()
     assert len(e['policy_source'])==12000 and len(e['stderr'])==4000
 
 def test_frames_first_last_max_ten_resized_with_original_digest(tmp_path):
@@ -108,7 +111,7 @@ def test_review_immutable_text_only_and_disabled(tmp_path):
     other=tmp_path/'disabled';other.mkdir()
     assert ev.review_execution(other,{**CFG,'eval_agent':{'enabled':False}},None)['status']=='disabled'
 
-def test_interrupted_eval_claim_requires_review(tmp_path):
+def test_interrupted_eval_claim_requires_review(tmp_path, offline_dev_identity):
     s,e,_=setup_run(tmp_path)
     key=e['cells'][0]['key'];owner={'pid':999999999,'start_ticks':'0','boot_id':'missing'}
     directory=tmp_path/'cell';directory.mkdir()

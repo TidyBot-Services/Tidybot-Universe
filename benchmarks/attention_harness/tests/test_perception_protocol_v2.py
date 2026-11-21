@@ -15,9 +15,16 @@ def test_v2_tracks_are_disjoint_and_v1_freeze_is_referenced():
     assert v2["supersedes_v1"] is False
     assert v2["legacy_v1"]["mix_into_v2_score"] is False
     tracks = v2["tracks"]
-    assert tracks["gt_perception_attentionbench"]["score_namespace"] != (
+    assert tracks["oracle_perception_attentionbench"]["score_namespace"] != (
         tracks["vision_perception_deployment"]["score_namespace"]
     )
+    assert v2['perception_modes'] == ['vision']
+    assert tracks['oracle_perception_attentionbench']['perception_provider'] == 'oracle'
+    assert tracks['oracle_perception_attentionbench']['perception_mode'] == 'vision'
+    assert v2['object_contract']['sdk_method'].startswith('yolo.segment_camera_3d(')
+    assert v2['object_contract']['mask_formats'] == ['npz', 'raw', 'none']
+    assert v2['mode_selection']['sim_gt_allowed_targets'] == []
+    assert v2['mode_selection']['immutable_during_run'] is True
     assert v2["mode_selection"]["real_robot_sim_gt_allowed"] is False
     assert v2["mode_selection"]["fallback_across_modes"] is False
     manifest = json.loads(

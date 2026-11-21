@@ -273,7 +273,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     if any('test_fixture' in config for config in configs.values()):raise ValueError('product run creation rejects test_fixture')
     records={t:task_record(t) if fixture else get_task(t) for t in tasks}
     sources={t:{'source':Path(records[t].initial_policy).read_text(),'sha256':sha(records[t].initial_policy)} for t in tasks}
-    demos={t:original['demos'][t] for t in tasks} if validation_origin is not None else {t:DemoProvider().freeze(t,**(dict(task_record=records[t],config=configs[f'{t}:{seeds[0]}']) if fixture else {})) for t in tasks}
+    demos={t:original['demos'][t] for t in tasks} if validation_origin is not None else {t:DemoProvider().freeze(t,task_record=records[t],config=configs[f'{t}:{seeds[0]}']) for t in tasks}
     # All base conditions live once, outside the policy specifications.
     budget=budget if v3 else dict(task_cell_budget(budget_tier),help_credits=help_budget,help_count=help_budget,advisor_calls=min(2,help_budget))
     if legacy_configuration is not None:budget=dict(legacy_configuration['cell_budget'])
@@ -395,7 +395,8 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
             criteria=for_manifest(configs,manifest.get('cross_seed'))
             if criteria:manifest.update(native_criteria=criteria,eval_native_criteria_rule=NATIVE_RULE)
         # Creation-only freeze of the Eval-only container rule (option A); old manifests have none.
-        from .dev_agent_success import EVAL_RULE,for_configs
+        from .dev_agent_success import for_configs
+        from openarm365_dev_v2.perception_boundary import VISION_SUCCESS_RULE as EVAL_RULE
         condition_configs=dict(configs)
         if manifest.get('cross_seed',{}).get('visibility')=='full-v2':
             condition_configs.update({f'{tasks[0]}:{seed}': config for seed,config in manifest['cross_seed']['configs'].items()})
@@ -403,7 +404,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         if conditions:manifest.update(success_conditions=conditions,eval_success_rule=EVAL_RULE,success_condition_dev_visible=True)
     if fixture:
         from .dev_agent_success import for_configs
-        from .dev_fixture_success import EVAL_RULE
+        from openarm365_dev_v2.perception_boundary import VISION_SUCCESS_RULE as EVAL_RULE
         manifest.update(success_conditions=for_configs(configs),eval_success_rule=EVAL_RULE,success_condition_dev_visible=True)
     from .execution_profile import manifest_metadata
     metadata=manifest_metadata(manifest)
