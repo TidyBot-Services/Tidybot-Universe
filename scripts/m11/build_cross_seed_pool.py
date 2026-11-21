@@ -146,12 +146,20 @@ def main(argv=None):
             if r['verdict'] == 'feasible' or r.get('endpoint_ik_ok'):
                 tiers['endpoint_ik_ok'].append(seed)
         pool = sorted(tiers['feasible'] + tiers['pending'])
+        unregistered = []
+        if task == SINK:        # a sink seed can only run with its scene fingerprint in the contract (both machines): the 11-20 six
+            registered = set(old['tasks'][SINK]['seeds'])
+            unregistered = [x for x in pool if x not in registered]
+            pool = [x for x in pool if x in registered]
+            tiers['pending'] = [x for x in tiers['pending'] if x in registered]
         tasks[task] = dict(seeds=pool, feasible=tiers['feasible'], pending=tiers['pending'], infeasible=tiers['infeasible'],
                            endpoint_ik_ok=sorted(tiers['endpoint_ik_ok']),
+                           **(dict(unregistered=unregistered, unregistered_note='pending seeds with no scene fingerprint in the contract: not usable until built on both machines') if unregistered else {}),
                            **({} if len(pool) >= 2 else dict(note='fewer than 2 usable seeds: no cross-seed confirmation')))
         lay = layouts(args.jobs, task)
         lines += [f'## {task}', '', f'可行 {len(tiers["feasible"])}（未查底座路径，v1.3 下暂无可行）、待定 {len(tiers["pending"])}（也进池子；其中端点 IK 通过 {len(tiers["endpoint_ik_ok"])} 个：{sorted(tiers["endpoint_ik_ok"])}）、确定不可行 {len(tiers["infeasible"])}。池子 {pool}'
                   + ('' if len(pool) >= 2 else '（不足 2 个：不开多场景确认）'),
+                  *([f'待定但没有场景指纹、暂不能用（要先在两台机器上建指纹）：{unregistered}'] if unregistered else []),
                   f'同一厨房检查（世界坐标，{lay[0]} 个 seed）：固定装置位置与多数 seed 一致的比例，平均 {lay[1]:.0%}，最低 {lay[2]:.0%}。', '',
                   '| Seed | 档 | 结论 | 主机 | 卡在哪一步 / 原因 |', '| ---: | --- | --- | --- | --- |']
         for seed, r in sorted(rows[task].items()):

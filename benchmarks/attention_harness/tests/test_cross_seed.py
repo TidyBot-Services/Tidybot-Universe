@@ -345,7 +345,7 @@ def test_shipped_pool_file_is_valid_and_keeps_the_sink_pool():
     assert pool['regression']['all_pass'] and not pool['regression']['failed']
     assert pool['screen']['standard'].endswith('v1.3') and pool['screen']['base_path_checked'] is False
     sink = pool['tasks']['pick_place_counter_to_sink']                  # no base-path check yet: nothing is 'feasible', the 11-20 IK seeds are flagged
-    assert sink['feasible'] == [] and sink['endpoint_ik_ok'] == [102, 104, 105, 114, 122, 123] and set(sink['endpoint_ik_ok']) <= set(sink['seeds'])
+    assert sink['feasible'] == [] and sink['seeds'] == sink['endpoint_ik_ok'] == [102, 104, 105, 114, 122, 123] and len(sink['unregistered']) == 19
     for task, row in pool['tasks'].items():
         assert row['seeds'] == sorted(set(row['seeds'])), task
         if 'feasible' in row:                                       # pool = feasible + pending, never an infeasible seed
