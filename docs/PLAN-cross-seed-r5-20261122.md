@@ -62,4 +62,9 @@
 
 ## 3. 测试和真实检查
 
-见分支提交说明和给 hub 的报告。
+定向测试（Codex 写，Claude 复跑）：`test_cross_seed.py`、`test_native_criteria.py`、`test_fixture_set_aside.py` 68 passed。附带跑了 `test_dev_agent_configuration.py`、`test_task_presets.py`、`test_dev_fork.py`：62 passed、1 failed。失败的是 `test_agent_memory_admission_refused`（`KeyError 'artifact_dir'`），在没改过的 fa2d1df 上一样失败，原来就有。
+
+真实检查（11-22，直接调用，不经过 8769 和 qifei）：
+- 用分支代码调 `dev_experiment.create` 建 turn_on_microwave 101 的 R5 Agent v2 run：候选 105/103/104/102（全是"可行"档），`r5_rejected=[]`，池子 fd2d182b；101–105 都有 native_criteria 和 success_conditions。
+- 用 `make_run_one` 走真实执行器，在 seed 105 上跑只观察的初始 policy（`vision_observe.py`）。reset 收据显示 seed 105、布局 11/风格 34、`fixture_scene_condition.matched=True`（fixture_reset_rules，fixture-pilots-v1 契约）、R5 profile；12 次 SDK 调用；native 判定 `evaluated=true`、规则 `attentionbench-fixture-success-v2`、`native_success=false`（只观察，本来就该失败）；outcome=`fail`（算代码失败，不算环境错误），耗时 66 秒。
+- 第一次运行用错了 harness 解释器（maniskill 的 Python 3.11），沙箱拒绝启动，报 `agent sandbox: /usr/bin/python3 is Python 3.10 without NumPy, and the harness NumPy is built for Python 3.11`，最后成了 `completion_evidence_unavailable` 环境错误。换成 8769 用的 `~/.cache/tidybot-attention/venv`（3.10）后正常。这是启动方式的问题，和这次改动无关。
