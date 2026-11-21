@@ -172,6 +172,9 @@ def build_eval_evidence(execution_dir, config):
         try:
             if name == 'trace.json':
                 value = public_feedback(json.loads(path.read_bytes()))
+                from openarm365_dev_v2.scene_instruction import public_instruction
+                evidence['task'].update(public_instruction(value))
+                public_screen(evidence['task']); assert_public(evidence['task'])
                 value = {k: value[k] for k in ('execution_status', 'public_error', 'action_trace')}
                 key = 'public_feedback'
             elif name.endswith('_public_observation.json'):

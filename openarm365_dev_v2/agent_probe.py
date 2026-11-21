@@ -129,7 +129,8 @@ def probe(env, executor, planner, observe, request):
         try:
             if op == 'observe':
                 value = observe()
-                return dict(base, observation=value['robot'], perception=value['perception'])
+                from .scene_instruction import public_instruction
+                return dict(base, observation=value['robot'], perception=value['perception'], **public_instruction(value))
             from .worker import perception_call, visible_fixtures
             value = (visible_fixtures(executor.perception) if op == 'find_fixtures' else
                      perception_call(executor.perception, 'segment_camera_3d', kwargs=payload))

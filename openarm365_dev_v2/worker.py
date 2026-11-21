@@ -119,6 +119,8 @@ def main():
             layout_and_style_ids=[(c['layout_id'],c['style_id'])],camera_widths=128,camera_heights=128,randomize_cameras=False,
             generative_textures=None,control_freq=c['control_freq'],horizon=c['horizon'],**({'scene_reset_seed':c['scene_reset_seed']} if 'scene_reset_seed' in c else {}))
         env.reset();validate_physical_model(env);configure_display_camera(env)
+        from .scene_instruction import scene_instruction
+        instruction_fields=scene_instruction(env,c)
         fixture_condition=None
         if fixture_enabled(execution_settings):
             from .fixture_success import install as install_success
@@ -193,7 +195,7 @@ def main():
         from tidybot_sdk.perception import ModeBoundPerceptionBackend
         yolo = ModeBoundPerceptionBackend(executor, mode='vision', target='robocasa_sim',
             provider=OraclePerception(env, executor, args.evidence))
-        def observe_current(): return observe(env, executor, episode)
+        def observe_current(): return dict(observe(env, executor, episode), **instruction_fields)
         def snapshot_current(): return public_snapshot(env, executor, episode, yolo)
         executor.perception = yolo
         from .scene_contract import capture_state,validate,host_info
@@ -213,7 +215,7 @@ def main():
                 for side,native in PHYSICAL_TO_NATIVE.items()},
             grippers={side:type(robot.gripper[native]).__name__ for side,native in PHYSICAL_TO_NATIVE.items()},
             joint_names=planner.names,base_mode='stationary')
-        reset_receipt=dict(episode_id=episode,
+        reset_receipt=dict(episode_id=episode,**instruction_fields,
             task_id=c['task_id'],seed=c['seed'],layout_id=c['layout_id'],style_id=c['style_id'],config_sha256=hashlib.sha256(args.config.read_bytes()).hexdigest(),
             physical_to_native=PHYSICAL_TO_NATIVE,identity=identity,rng_events=env.scene_rng_events,scene_reset_seed=c.get('scene_reset_seed'),initial_public_observation=snapshot_current(),
             execution_conditions=execution_conditions,scene_xml_sha256=hashlib.sha256(scene.encode()).hexdigest())
@@ -229,7 +231,7 @@ def main():
         (args.evidence/'import-canary.json').write_text(json.dumps({'benchmarks':benchmarks.__file__,
             'openarm365_dev_v2':openarm365_dev_v2.__file__,'worker':__file__,'loaded_python_files':sorted({str(Path(mod.__file__).resolve()) for mod in sys.modules.values() if getattr(mod,'__file__',None) and Path(mod.__file__).suffix=='.py'}),'cwd':os.getcwd(),
             'python':sys.executable,'official_planner_lock':c['dev_lock']},indent=2))
-        send({'kind':'ready' ,'episode_id':episode,'initial_observation':snapshot_current(),'scene_state':scene_state,'scene_condition':condition,
+        send({'kind':'ready' ,**instruction_fields,'episode_id':episode,'initial_observation':snapshot_current(),'scene_state':scene_state,'scene_condition':condition,
             'capabilities':{'robot':'OpenArm365','execution_arm':'both','base_mode':'commanded_motion',
                 'arm_frame':'world','controller':'BASIC / authenticated V2 joint trajectories','formal_eligible':False}})
         for line in sys.stdin:
@@ -264,6 +266,7 @@ def main():
                     elif operation=='reset':
                         if c.get('scene_contract'):raise ValueError('matrix reset requires a new metered execution')
                         env.reset();validate_physical_model(env);configure_display_camera(env)
+                        instruction_fields=scene_instruction(env,c)
                         if fixture_enabled(execution_settings):validate_reset(env,c,execution_settings)
                         if 'test_fixture' in c:apply_test_fixture(env,c['test_fixture'])
                         value={'initial_observation':snapshot_current(),'scene_state':capture_state(env),'rng_events':list(env.scene_rng_events)}

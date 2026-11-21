@@ -291,7 +291,8 @@ class BoundaryTests(unittest.TestCase):
                     provider=OraclePerception(self.env,self.executor,kwargs['evidence']))
             def start(inner):
                 value=worker.public_snapshot(self.env,self.executor,'fake',inner.backend);snapshots.append(value)
-                return dict(initial_observation=value,capabilities={})
+                return dict(initial_observation=value,capabilities={},
+                            instruction='Place the apple.',instruction_source='scene')
             def rpc(inner, group, op, args=(), kwargs=None, **extra):
                 if group=='yolo':return worker.perception_call(inner.backend,op,args,kwargs)
                 if group=='sensors':return ROBOT
