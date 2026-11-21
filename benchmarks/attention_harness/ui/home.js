@@ -22,7 +22,7 @@
     const lines = [...document.querySelectorAll('#headline [data-split]')];
     for (const line of lines) {
       const text = line.textContent; line.textContent = '';
-      for (const ch of text) { const s = el('span', 'ch', ch); s.style.setProperty('--i', i++); line.append(s); }
+      for (const ch of text) { const s = el('span', 'ch', ch === ' ' ? '\u00a0' : ch); s.style.setProperty('--i', i++); line.append(s); }
     }
     setTimeout(() => { for (const line of lines) line.textContent = line.textContent; lines[1].classList.add('glint'); }, calm ? 0 : i * 42 + 1100);
   })();

@@ -15,7 +15,7 @@ AVAILABILITY_SCRIPT = '''<script>
 })();
 </script>'''
 LOGIN_PAGE = '''<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in · Attention Bench</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in · HAIL</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
 :root{color-scheme:dark;--ink:#f3f1ea;--muted:#a3a199;--acc:#ec6a43;--fill:#d94d27;--stage:#0d0f12;--line:#ffffff24}
@@ -29,7 +29,7 @@ body{position:relative;min-height:100vh;display:grid;grid-template-columns:minma
 .eyebrow{display:flex;align-items:center;gap:10px;margin:0;font:600 14px "IBM Plex Mono",monospace;letter-spacing:.18em;color:#e8b26a}
 .eyebrow i{width:9px;height:9px;flex:none;border-radius:50%;background:#3fa36b;box-shadow:0 0 12px #3fa36b;animation:pulse 1.8s ease-in-out infinite}
 h1{margin:20px 0 22px;font:800 clamp(64px,7vw,124px)/.86 "Barlow Condensed",Impact,sans-serif;letter-spacing:.005em;text-transform:uppercase}
-h1 span{display:block}h1 span+span{color:var(--fill)}
+h1 span{display:block}h1 span+span{color:var(--fill);font-size:.4em;line-height:1.05;letter-spacing:.03em;margin-top:.12em}
 .lead{max-width:30em;margin:0;font-size:19px;color:#d6d3ca}
 form{position:relative;display:grid;gap:14px;padding:30px;border:1px solid var(--line);border-radius:18px;background:#14181dd9;box-shadow:0 30px 70px -30px #000,inset 0 1px #ffffff14;backdrop-filter:blur(8px)}
 h2{margin:0;font:700 34px/1 "Barlow Condensed",Impact,sans-serif;letter-spacing:.03em;text-transform:uppercase}
@@ -51,7 +51,7 @@ strong{padding:9px 12px;border:1px solid #e2604f88;border-radius:10px;background
 </style></head><body>
 <div class="grid" aria-hidden="true"></div><div class="scan" aria-hidden="true"></div><div class="rings" aria-hidden="true"></div>
 <section class="brand"><p class="eyebrow"><i aria-hidden="true"></i>LIVE ROBOT RUNS · IN SIMULATION</p>
-<h1><span>Tidybot</span><span>AttentionBench</span></h1>
+<h1><span>HAIL</span><span>Human Attention in the Loop</span></h1>
 <p class="lead">Watch an AI teach a robot to work, and step in when it asks for help.</p></section>
 <form method="post" action="/login"><h2>Invite only</h2><p>Enter your email and invite code to start a run.</p>
 <label>Email<input name="email" type="email" autocomplete="email" maxlength="254" spellcheck="false" required autofocus></label>

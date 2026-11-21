@@ -4941,14 +4941,14 @@
     const terminalTitle={condition_invalid:'⚠ Condition invalid',needs_review:'⚠ Needs review',cancelled:'○ Cancelled',stopped:'○ Stopped',not_started:'○ Not started',
       failed:'✕ Failed',timed_out:'✕ Timed out',budget_exhausted:'✕ Budget reached'}[snapshot.run.status];
     // 11-20: a first native success on its own scene counts the run as solved, whatever ended it
-    if(terminalTitle&&(snapshot.rawCell?.first_success||snapshot.dev_v2?.first_success)&&['failed','timed_out','budget_exhausted'].includes(snapshot.run.status))return `✓ Solved · ${name} · Attention Bench`;
-    if(terminalTitle)return `${terminalTitle} · ${name} · Attention Bench`;
+    if(terminalTitle&&(snapshot.rawCell?.first_success||snapshot.dev_v2?.first_success)&&['failed','timed_out','budget_exhausted'].includes(snapshot.run.status))return `✓ Solved · ${name} · HAIL`;
+    if(terminalTitle)return `${terminalTitle} · ${name} · HAIL`;
     const pauseTitle={paused:'⏸ Paused',pausing:'● Pausing'}[snapshot.dev_v2?.run_controls?.state];
-    if(pauseTitle)return `${pauseTitle} · ${name} · Attention Bench`;
+    if(pauseTitle)return `${pauseTitle} · ${name} · HAIL`;
     const copy=operatorLifecycleCopy(snapshot);
     const end=snapshot.dev_session&&devEndSummary(snapshot.dev_session);
-    if(end?.key==='action_approval')return `${end.title} · ${name} · Attention Bench`;
-    return `${copy?.short || ({waiting:'⚠ Needs you',running:'● Running',failed:'✕ Failed',success:'✓ Done'})[operatorState(snapshot)]} · ${name} · Attention Bench`;
+    if(end?.key==='action_approval')return `${end.title} · ${name} · HAIL`;
+    return `${copy?.short || ({waiting:'⚠ Needs you',running:'● Running',failed:'✕ Failed',success:'✓ Done'})[operatorState(snapshot)]} · ${name} · HAIL`;
   }
   function confirmEndRun(rc) {
     // Stop is permanent; say so, and warn when an in-flight AI call would be cut off.
@@ -7150,7 +7150,7 @@
     view.querySelector('[data-dismiss-launch]')?.addEventListener('click', () => { pendingLaunch = null; stored('attention.pending-launch', null); lastRendered = ''; refresh(); });
     view.querySelectorAll('[data-persist-detail]').forEach(e => { e.open = expanded.includes(e.dataset.persistDetail); });
     mountPolicyController();
-    if(!DEBUG_VIEW){document.title=launch?'◌ Starting · Attention Bench':'Attention Bench';initStages();}
+    if(!DEBUG_VIEW){document.title=launch?'◌ Starting · HAIL':'HAIL';initStages();}
     bindLaunch();openRequestedLaunch();view.querySelector('[data-open-more]')?.addEventListener('click',openMore);refreshMoreDialog();
   }
   // Dev workspace projection: read-only, version-bound display data.

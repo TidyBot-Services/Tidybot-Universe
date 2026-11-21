@@ -458,8 +458,8 @@ for(const width of [1280,390])test(`TYPE-01: large illuminated title and rounded
 for (const width of [1280,390]) test(`EVA-01: mecha title and readable gold configuration fit ${width}px`, async t => {
   const snap=snapshot(); snap.requests=[];
   const {page,state}=await fixture(t,{initialSnapshot:snap,styled:true,fullDocument:true,viewport:{width,height:900}});
-  assert.equal(await page.locator('.brand').getAttribute('aria-label'),'Tidybot Attention Bench');
-  assert.equal((await page.locator('.brand').innerText()).replace(/\s+/g,' ').trim(),'TIDYBOT ATTENTION BENCH');
+  assert.equal(await page.locator('.brand').getAttribute('aria-label'),'HAIL: Human Attention In the Loop');
+  assert.equal((await page.locator('.brand').innerText()).replace(/\s+/g,' ').trim(),'HUMAN ATTENTION IN THE LOOP HAIL');
   assert.equal(await page.locator('.brand').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   await evidence(page,`EVA-main-${width}`);
   await page.locator('[data-open-launch]').click();
