@@ -114,17 +114,17 @@ def eligible(pool, task, dev_seed):
     return [s for s in (row['seeds'] if row else []) if s != dev_seed]
 
 
-def draw(pool, task, dev_seed, request_key):
+def draw(pool, task, dev_seed, request_key, *, rejected=()):
     """Random candidates, recorded in the run so it can be reproduced: EXTRA seeds plus REDRAWS spares.
     None when the task has too few reachable seeds (the run then goes single-seed and says so)."""
-    seeds = eligible(pool, task, dev_seed)
+    seeds = [s for s in eligible(pool, task, dev_seed) if s not in rejected]
     if len(seeds) < EXTRA:
         return None
     rng = random.Random(hashlib.sha256(f'cross-seed|{request_key}|{task}|{dev_seed}'.encode()).digest())
     row = pool['tasks'].get(task, {})
     if 'feasible' in row or 'pending' in row:
-        feasible = [s for s in row['feasible'] if s != dev_seed]
-        pending = [s for s in row['pending'] if s != dev_seed]
+        feasible = [s for s in row['feasible'] if s != dev_seed and s not in rejected]
+        pending = [s for s in row['pending'] if s != dev_seed and s not in rejected]
         rng.shuffle(feasible)
         rng.shuffle(pending)
         seeds = feasible + pending
@@ -330,10 +330,20 @@ def build_block(configs, task, dev_seed, request_key, *, pool_path=None):
         pool, digest = load_pool(pool_path or POOL_FILE)
     except FileNotFoundError:           # no screened pool shipped: the run stays single-seed
         return None
-    candidates = draw(pool, task, dev_seed, request_key)
+    from curobo_v2.fixture_interaction import config_enabled
+    primary = configs[f'{task}:{dev_seed}']
+    r5_rejected = []
+    fixture = config_enabled(primary)
+    if fixture:
+        from .dev_fixture_tasks import validate
+        for seed in pool['tasks'].get(task, {}).get('seeds', []):
+            try:
+                validate(task, seed)
+            except ValueError:
+                r5_rejected.append(seed)
+    candidates = draw(pool, task, dev_seed, request_key, rejected=r5_rejected)
     if candidates is None:
         return None
-    primary = configs[f'{task}:{dev_seed}']
     ref = contract_ref(pool, Path(pool_path).parent if pool_path else None)
     out = {}
     for seed in candidates:
@@ -350,12 +360,15 @@ def build_block(configs, task, dev_seed, request_key, *, pool_path=None):
     row = pool['tasks'][task]
     tiered = 'feasible' in row or 'pending' in row
     feasible = set(row['feasible']) if tiered else set()
-    return dict(extra=EXTRA, redraws=REDRAWS, required=REQUIRED, visibility='full-v2', pool_sha256=digest,
+    block = dict(extra=EXTRA, redraws=REDRAWS, required=REQUIRED, visibility='full-v2', pool_sha256=digest,
                 candidates=candidates, configs=out,
                 tiers={str(seed): ('feasible' if seed in feasible else 'pending' if tiered else 'unknown') for seed in candidates},
                 tier_source='pool' if tiered else 'untiered',
                 tier_source_detail={k: pool.get('screen', {}).get(k) for k in ('standard', 'base_path_checked')},
                 endpoint_ik_ok=row.get('endpoint_ik_ok', []))
+    if fixture:
+        block['r5_rejected'] = sorted(r5_rejected)
+    return block
 
 
 def first_success_record(vid, snapshot, now):

@@ -129,6 +129,63 @@ def test_untiered_draw_keeps_exact_old_shuffle_and_is_labelled(tmp_path):
     assert 'tiers_unknown' not in cs.public_summary(result)
 
 
+@pytest.mark.parametrize('task,rejected,old_untiered,old_tiered', [
+    ('kettle_boiling', [103], [105,108,110,101], [104,101,106,103]),
+    ('open_cabinet', [101,103], [104,105,108,101], [103,104,101,106]),
+])
+@pytest.mark.parametrize('tiered', [False, True])
+def test_r5_filters_before_shuffle_and_non_r5_draw_is_unchanged(
+        tmp_path, task, rejected, old_untiered, old_tiered, tiered):
+    from curobo_v2.fixture_interaction import PROFILE
+    seeds = list(range(110,100,-1))
+    path = write_pool(tmp_path, seeds, task)
+    if tiered:
+        row = dict(seeds=seeds, feasible=[101,103,104,106],
+                   pending=[s for s in seeds if s not in (101,103,104,106)], infeasible=[])
+        path.write_text(json.dumps(dict(schema=cs.POOL_SCHEMA, tasks={task: row})))
+    pool, _ = cs.load_pool(path)
+    primary = dict(task_id=task, seed=102, global_random_seed=102)
+    plain = cs.build_block({f'{task}:102': primary}, task, 102, 'r5-filter', pool_path=path)
+    assert plain['candidates'] == (old_tiered if tiered else old_untiered)
+    assert 'r5_rejected' not in plain
+    primary = dict(primary, scene_reset_seed=102, execution_settings=dict(profile=PROFILE))
+    frozen = cs.build_block({f'{task}:102': primary}, task, 102, 'r5-filter', pool_path=path)
+    assert frozen['r5_rejected'] == rejected
+    assert set(frozen) == set(plain) | {'r5_rejected'}
+    assert not set(rejected) & (set(frozen['candidates']) | set(map(int, frozen['configs'])))
+    # Filter each ordered tier before consuming the shuffle RNG, including spares.
+    rng = random.Random(hashlib.sha256(f'cross-seed|r5-filter|{task}|102'.encode()).digest())
+    row = pool['tasks'][task]
+    groups = [row['feasible'], row['pending']] if tiered else [row['seeds']]
+    expected = []
+    for group in groups:
+        allowed = [s for s in group if s != 102 and s not in rejected]
+        rng.shuffle(allowed)
+        expected.extend(allowed)
+    assert frozen['candidates'] == expected[:cs.EXTRA + cs.REDRAWS]
+
+
+@pytest.mark.parametrize('tiered', [False, True])
+def test_r5_filter_leaves_too_few_seeds(tmp_path, tiered):
+    from curobo_v2.fixture_interaction import PROFILE
+    task = 'open_cabinet'
+    path = write_pool(tmp_path, [101,102,103,104], task)
+    if tiered:
+        path.write_text(json.dumps(dict(schema=cs.POOL_SCHEMA, tasks={task: dict(
+            seeds=[101,102,103,104], feasible=[101,104], pending=[102,103], infeasible=[])})))
+    primary = dict(task_id=task, seed=102, execution_settings=dict(profile=PROFILE))
+    assert cs.build_block({f'{task}:102': primary}, task, 102, 'small', pool_path=path) is None
+
+
+def test_r5_block_records_empty_rejected_list(tmp_path):
+    from curobo_v2.fixture_interaction import PROFILE
+    task = 'kettle_boiling'
+    path = write_pool(tmp_path, [102,104,105], task)
+    primary = dict(task_id=task, seed=102, execution_settings=dict(profile=PROFILE))
+    frozen = cs.build_block({f'{task}:102': primary}, task, 102, 'valid', pool_path=path)
+    assert frozen['r5_rejected'] == [] and set(frozen['candidates']) == {104,105}
+
+
 def test_drive_persists_tier_flags_for_cell_projection(ws, tmp_path):
     path=tier_pool(tmp_path,feasible=[],pending=[101,104,105,106,107])
     frozen=cs.build_block({f'{TASK}:101':dict(seed=101)},TASK,101,'k',pool_path=path)
@@ -259,6 +316,33 @@ def test_new_agent_v2_run_freezes_candidates_and_default_is_on(tmp_path, offline
     assert 'cross_seed' not in off
     with pytest.raises(ValueError, match='cross_seed must be'):
         exp.create(DevV2Store(tmp_path / 'db3'), tmp_path / 'runs3', dict(selection, cross_seed={'extra': 5}))
+
+
+@pytest.mark.parametrize('task,rejected', [('kettle_boiling', [103]), ('open_cabinet', [101,103])])
+def test_new_r5_agent_v2_run_freezes_cross_seed_criteria_and_conditions(tmp_path, offline_dev_identity, task, rejected):
+    from benchmarks.attention_harness.dev_ledger import DevV2Store
+    from benchmarks.attention_harness import dev_experiment as exp, dev_fixture_success as success
+    from benchmarks.attention_harness.dev_agent_policy_freeze import validate
+    from benchmarks.attention_harness.tests.test_dev_agent_configuration import SELECTION
+    from curobo_v2.fixture_interaction import PROFILE, config_enabled
+    selection = dict(SELECTION, tasks=[task], seeds=[102], rules_profile=PROFILE,
+                     mode='interactive', budget_tier='dev', agent_policy_version='agent-policy-v2')
+    manifest = exp.verify_manifest(exp.create(DevV2Store(tmp_path/'db'), tmp_path/'runs', selection))
+    frozen = manifest['cross_seed']
+    assert frozen['visibility'] == 'full-v2' and len(frozen['candidates']) == cs.EXTRA + cs.REDRAWS
+    assert frozen['r5_rejected'] == rejected
+    assert not set(rejected + [102]) & set(frozen['candidates'])
+    assert set(map(int, frozen['configs'])) == set(frozen['candidates'])
+    keys = {f'{task}:{seed}' for seed in [102, *frozen['candidates']]}
+    assert set(manifest['native_criteria']) == keys
+    assert set(manifest['success_conditions']) == keys
+    for seed, config in frozen['configs'].items():
+        assert config_enabled(config) and config['task_id'] == task
+        assert config['seed'] == config['global_random_seed'] == config['scene_reset_seed'] == int(seed)
+        key = f'{task}:{seed}'
+        assert manifest['native_criteria'][key]['seed'] == int(seed)
+        assert manifest['success_conditions'][key] == success.load(task, int(seed))
+    validate(manifest)
 
 
 def test_test_phase_threshold_one_solves_but_still_records_and_tells_dev_nothing(tmp_path):
