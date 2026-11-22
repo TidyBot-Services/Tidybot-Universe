@@ -148,3 +148,23 @@ def test_sdk_doc_is_delivered_not_withheld(workspace):  # noqa: F811
     # sdk.md verbatim delivery is covered with a hash-bound config in test_dev_agent_request_boundary.
     for name in ('tools.md','guide.md'):
         assert 'withheld' not in (workspace.ws/'docs'/name).read_text()
+
+
+def test_second_prober_on_same_dir_takes_next_owner_dir(tmp_path):
+    # 11-22 smoke devexp-ea289d8601e12beb71d9cc1c: bootstrap_scenes probed scene 2 with one Prober
+    # (scenes/120/probe-owner-0001); Dev's first `--scene 2` probe built a new Prober on the same dir
+    # and failed with FileExistsError on probe-owner-0001.
+    class Owner:
+        def __init__(self,**kw):self.deadline=None;self.evidence=kw['evidence']
+        def start(self):return {}
+        def rpc(self,*a,**kw):return dict(state_basis='reset_scene',physics_steps=0,owner=self.evidence.name)
+        def stop(self):pass
+    config=dict(budget_tier='dev',runner_boundary='dev_loop')
+    first=Prober(config,sim_python='python',private_dir=tmp_path,owner_factory=Owner)
+    assert first.probe('observe',{},deadline=time.monotonic()+5)['owner']=='probe-owner-0001'
+    first.close()
+    second=Prober(config,sim_python='python',private_dir=tmp_path,owner_factory=Owner)
+    assert second.probe('plan_dry_run',dict(action=dict(group='base',operation='move_delta',args=[-.06,-.18,0],kwargs={})),
+                        deadline=time.monotonic()+5)['owner']=='probe-owner-0002'
+    second.close()
+    assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith('probe-owner'))==['probe-owner-0001','probe-owner-0002']

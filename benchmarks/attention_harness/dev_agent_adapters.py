@@ -244,7 +244,12 @@ class Prober:
     def probe(self,op,payload,*,deadline):
         self.validate(op,payload);self.start_failed=False
         if self.owner is None:
-            self.index+=1;directory=self.private/('probe-owner-%04d'%self.index);directory.mkdir(parents=True)
+            # Several Probers can share one private dir: cross-seed v3 publishes scene K's reset with one
+            # Prober, then Dev's `--scene K` probes use a new one there (11-22: FileExistsError probe-owner-0001).
+            while True:
+                self.index+=1;directory=self.private/('probe-owner-%04d'%self.index)
+                try:directory.mkdir(parents=True);break
+                except FileExistsError:continue
             atomic_write(directory,'config.json',encode(self.config))
             atomic_write(directory,'recording_context.json',encode(dict(run_id='run:agent-probe',attempt_id='attempt:probe:0',
                 camera_name='robot0_agentview_left',started_monotonic=time.monotonic(),origin='agent_probe',dev_version='0')))
