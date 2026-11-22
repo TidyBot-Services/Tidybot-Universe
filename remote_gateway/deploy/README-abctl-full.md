@@ -34,7 +34,7 @@ cd ~/ab-dev/alice
 # …改代码…
 git add -A
 git -c user.name="Alice" -c user.email=alice@upenn.edu commit -m "说清楚改了什么"
-abctl test alice                 # 跑和部署一样的检查，但不上线
+abctl test alice                 # 跑和部署一样的检查（含页面性能门禁：超预算就拒绝），但不上线
 git push origin alice            # 推到 GitHub，提 PR 合进 main；合并后自动上线
 ```
 
