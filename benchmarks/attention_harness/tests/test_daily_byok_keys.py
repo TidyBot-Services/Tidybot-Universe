@@ -409,3 +409,18 @@ def test_real_daily_server_worker_pipe_and_three_role_chats(tmp_path,monkeypatch
             for process in processes:
                 if process.poll() is None:process.kill();process.wait()
             service.shutdown();service.server_close();thread.join()
+
+
+@pytest.mark.parametrize('policy,help_mode,seconds',[('autonomous','human_first',None),('agent_initiated_help','human_first',120),
+                                                ('agent_initiated_help','human_only',600),('agent_initiated_help','ai',None)])
+def test_new_run_default_help_mode_is_created_as_policy_v2(tmp_path,materialize,policy,help_mode,seconds):
+    # 11-22 smoke: New run sends no agent_policy_version; its default ('You first, then AI' + Autonomous) was refused
+    # with human_reply_needs_interactive_policy_v2 by the pre-check, which read a missing version as v1.
+    bridge=daily.DailyDevV2(tmp_path/'daily',[],per_run_budget=True)
+    chosen=dict(selection(byok=False),policies=[policy],help_mode=help_mode,
+                request_key='daily-help-'+policy.replace('_','-')+'-'+help_mode.replace('_','-'))
+    made=bridge.create(dict(selection=chosen,start=False));eid=made['experiment_id']
+    manifest=json.loads(Path(experiments.snapshot(bridge.store(eid),eid)['manifest']['uri']).read_bytes())
+    assert manifest['selection']['agent_policy_version']=='agent-policy-v2'
+    assert manifest['selection']['help_mode']==help_mode
+    assert manifest['selection'].get('human_reply_seconds')==seconds
