@@ -3,7 +3,9 @@
 a{color:inherit}
 .wrap{height:calc(100% - var(--sh-bar,68px));min-height:0}
 .main{flex:1;min-width:0;position:relative;overflow:hidden;background:#0d0f12;color:#f3f1ea}
-.bgimg{position:absolute;inset:-2%;background:#15181c center/cover;filter:saturate(.75) brightness(.55);opacity:0;transition:opacity 2.2s ease-in-out;transform-origin:62% 48%;animation:kenburns 38s ease-in-out infinite alternate}
+.bgmedia{position:absolute;inset:0;overflow:hidden;background:#0d0f12}
+.bgimg,.bgvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.8) brightness(.62)}
+.bgvid{opacity:0;transition:opacity 1.6s ease-in-out}.bgvid.on{opacity:1}
 .shade{position:absolute;inset:0;background:linear-gradient(90deg,#0d0f12 0%,#0d0f12e0 36%,#0d0f1270 64%,#0d0f1220 100%),linear-gradient(0deg,#0d0f12 0%,#0d0f1200 42%)}
 .grid{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(#ffffff0a 1px,transparent 1px),linear-gradient(90deg,#ffffff0a 1px,transparent 1px);background-size:56px 56px;-webkit-mask-image:radial-gradient(ellipse at 30% 40%,#000 0%,#0000 72%);mask-image:radial-gradient(ellipse at 30% 40%,#000 0%,#0000 72%);animation:gridmove 26s linear infinite}
 .scan{position:absolute;left:0;right:0;top:0;height:180px;pointer-events:none;background:linear-gradient(180deg,#d94d2700,#d94d2714 50%,#d94d2700);animation:scan 9s linear infinite}
@@ -27,7 +29,6 @@ h1 .l2.glint{background:linear-gradient(105deg,var(--orange) 0 40%,#ffe0cf 50%,v
 .inst .s{font:700 28px "Barlow Condensed";letter-spacing:.04em;margin-top:6px;display:flex;align-items:center;gap:9px;text-transform:uppercase}.inst .d{font-size:12px;color:#b6b3aa;margin-top:2px;line-height:1.35}
 .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}.dot.ok{background:var(--ok);box-shadow:0 0 12px var(--ok)}.dot.warn{background:var(--warn);box-shadow:0 0 12px var(--warn)}.dot.bad{background:var(--bad);box-shadow:0 0 12px var(--bad)}.dot.dim{background:var(--dim)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}.pulse{animation:pulse 1.8s ease-in-out infinite}
-@keyframes kenburns{from{transform:scale(1) translate(0,0)}to{transform:scale(1.09) translate(-1.6%,-1.2%)}}
 @keyframes gridmove{to{background-position:56px 56px,56px 56px}}
 @keyframes scan{from{transform:translateY(-200px)}to{transform:translateY(110vh)}}
 @keyframes rise{to{opacity:1;transform:none}}
@@ -35,7 +36,7 @@ h1 .l2.glint{background:linear-gradient(105deg,var(--orange) 0 40%,#ffe0cf 50%,v
 @keyframes breathe{0%,100%{box-shadow:0 16px 36px -14px #d94d27aa}50%{box-shadow:0 18px 54px -8px #d94d27ee}}
 @keyframes ping{0%{transform:scale(1);opacity:.75}80%,100%{transform:scale(1.32,1.6);opacity:0}}
 @keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.bgimg,.grid,.scan,h1 .ch,h1 .l2.glint,.go,.go .ring,.inst.enter>div,.pulse{animation:none!important}h1 .ch,.inst.enter>div{opacity:1;transform:none}.scan{display:none}.go,.go .tri,.bgimg{transition:none}}
+@media (prefers-reduced-motion:reduce){.grid,.scan,h1 .ch,h1 .l2.glint,.go,.go .ring,.inst.enter>div,.pulse{animation:none!important}h1 .ch,.inst.enter>div{opacity:1;transform:none}.scan{display:none}.go,.go .tri{transition:none}.bgvid{display:none}}
 @media (max-width:1200px){.inst{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:860px){.wrap{height:auto}.content{padding:32px 20px}.inst{grid-template-columns:1fr 1fr}h1 .l1,h1 .l2{white-space:normal}}
 /* 11-18 (user): phones. The two-line title fits the width; the status cards stack as rows */

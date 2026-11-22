@@ -400,7 +400,18 @@ class Handler(BaseHTTPRequestHandler):
         file = self.gateway.config.ui_dir / name
         if kind is None or not file.is_file():raise UNOWNED
         # Task picker JPEGs may be cached briefly so switching tasks does not re-download them (11-10 flicker fix).
-        self.send_bytes(file.read_bytes(), kind, headers={'Cache-Control': 'private, max-age=300'} if kind == 'image/jpeg' else None)
+        body = file.read_bytes()
+        if name.startswith('media/'):
+            # Home background: ranges let Safari play the video; both files are public and cacheable.
+            headers = {'Cache-Control': 'public, max-age=3600', 'Accept-Ranges': 'bytes'}
+            match = re.fullmatch(r'bytes=(\d*)-(\d*)', self.headers.get('Range') or '')
+            if match and (match[1] or match[2]):
+                start = int(match[1]) if match[1] else max(0, len(body) - int(match[2]))
+                end = min(int(match[2]) if match[1] and match[2] else len(body) - 1, len(body) - 1)
+                if start > end or start >= len(body):return self.send_bytes(b'', kind, 416, {'Content-Range': f'bytes */{len(body)}'})
+                return self.send_bytes(body[start:end + 1], kind, 206, {**headers, 'Content-Range': f'bytes {start}-{end}/{len(body)}'})
+            return self.send_bytes(body, kind, headers=headers)
+        self.send_bytes(body, kind, headers={'Cache-Control': 'private, max-age=300'} if kind == 'image/jpeg' else None)
 
     def session_route(self, session, token):
         if self.command == 'GET':

@@ -7,8 +7,7 @@
     low: ['warn', 'Low'], checking: ['dim', 'Checking'], unknown: ['dim', 'Unknown']};
   const shell = window.AttentionShell;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const SCENE_SECONDS = 14;
-  let status = null, firstPaint = true, sceneKeys = '', sceneTimer = null;
+  let status = null, firstPaint = true;
 
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function dot(kind, pulse) { return el('span', `dot ${kind}${pulse ? ' pulse' : ''}`); }
@@ -27,20 +26,21 @@
     setTimeout(() => { for (const line of lines) line.textContent = line.textContent; lines[1].classList.add('glint'); }, calm ? 0 : i * 42 + 1100);
   })();
 
-  // Background: recorded first frames (each task's overview, then other views), crossfading slowly.
-  function playScenes(list) {
-    const keys = list.map(s => `${s.experiment_id}:${s.view}`).join('|');
-    if (keys === sceneKeys) return;
-    sceneKeys = keys; clearInterval(sceneTimer);
-    if (!list.length) return;
-    const urls = list.map(s => `/api/home/scene?run=${encodeURIComponent(s.experiment_id)}&view=${encodeURIComponent(s.view)}`);
-    let index = 0, front = 0;
-    const show = url => { if(document.hidden)return; const img = new Image(); img.onload = () => {
-      const next = $(`bg${1 - front}`), prev = $(`bg${front}`); next.style.backgroundImage = `url("${url}")`; next.style.opacity = '1'; prev.style.opacity = '0'; front = 1 - front;
-    }; img.src = url; };
-    show(urls[0]);
-    if (urls.length > 1 && !calm) sceneTimer = setInterval(() => { index = (index + 1) % urls.length; show(urls[index]); }, SCENE_SECONDS * 1000);
-  }
+  // Background: the HAIL cover loop. The poster is part of the page; the video is fetched only after the page has loaded
+  // and the browser is idle, then fades in over it. Reduced motion keeps the poster only.
+  (function background() {
+    const video = $('bg-video');
+    if (calm || !video) return;
+    const start = () => {
+      if (video.src) return;
+      video.src = video.dataset.src;
+      video.addEventListener('playing', () => video.classList.add('on'), {once: true});
+      video.play().catch(() => {});
+    };
+    const later = () => (window.requestIdleCallback || (f => setTimeout(f, 400)))(start, {timeout: 2500});
+    document.readyState === 'complete' ? later() : addEventListener('load', later, {once: true});
+    document.addEventListener("visibilitychange", () => { if (video.src) document.hidden ? video.pause() : video.play().catch(() => {}); });
+  })();
 
   function instrument(label, state, value, detail) {
     const [kind, word] = WORDS[state] || WORDS.unknown;
@@ -93,7 +93,7 @@
     }
   }
 
-  function render() { if (!status) return; renderHero(status); renderInstruments(status); renderStats(status); playScenes(status.scenes); firstPaint = false; }
+  function render() { if (!status) return; renderHero(status); renderInstruments(status); renderStats(status); firstPaint = false; }
 
   function showError(text) { const e = $('error'); e.textContent = text; e.hidden = !text; }
 
