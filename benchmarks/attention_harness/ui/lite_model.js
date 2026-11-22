@@ -108,12 +108,12 @@
     if (wait && !ended) return {kind: 'needs_you', label: 'Needs you', ended: false};
     // 11-20: once the run has a first native success it counts as solved, whatever ended it.
     const v3 = a => a && a.cross_seed && a.cross_seed.visibility === 'scenes-v3';
+    const tierNote = view.pending_seed_drawn ? ' · drew a pending seed' : view.tiers_unknown ? ' · seed tier unknown' : '';
     if (v3(agent) && !view.first_success && view.best_scene && !wait)
-      return {kind: kind === 'solved' ? 'unsolved' : kind, label: `Not solved · best ${view.best_scene.passed_of}/3 scenes`, ended};
+      return {kind: kind === 'solved' ? 'unsolved' : kind, label: `Not solved · best ${view.best_scene.passed_of}/3 scenes` + tierNote, ended};
     if (view.first_success && !wait) {
       const b = view.best_scene;
       const label = b && b.passed_of < b.total ? `Solved · best ${b.passed_of}/${b.total} scenes` : 'Solved';
-      const tierNote = view.pending_seed_drawn ? ' · drew a pending seed' : view.tiers_unknown ? ' · seed tier unknown' : '';
       return {kind, label: label + tierNote, ended};
     }
     return {kind, label: kind === 'error' ? (REASONS[reason] || ['Stopped on error'])[0] : KIND_LABEL[kind], ended};

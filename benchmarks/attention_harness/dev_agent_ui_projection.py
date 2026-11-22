@@ -446,10 +446,17 @@ def eval_unavailable_reason(cell, vid, review):
     return 'no verdict was recorded'
 
 
+SCENE_FIELDS = ('scenes_passed', 'scenes_total', 'scenes_verdict')
+
+
 def version_evidence(cell, version, *, media=True, instruments=True):
     """Bind public evidence to the same identities checked by devWorkspaceSnapshot."""
     from .dev_agent_view import clean
     native = native_of(version)
+    # Cross-seed v3: the k/3 fields live under version['agent'] in stored rows; the page reads them on the row itself.
+    scene_fields = {f: (version.get('agent') or {}).get(f) for f in SCENE_FIELDS if f not in version and f in (version.get('agent') or {})}
+    if scene_fields:
+        version = dict(version, **scene_fields)
     display_native = version.get('scenes_passed') == 3 if version.get('scenes_total') == 3 else native
     if native is not None:
         version = dict(version, native_success=native)
@@ -496,6 +503,7 @@ def version_evidence(cell, version, *, media=True, instruments=True):
                eval_stages=replay_stages([], review, display_native is True), execution_state='not_dispatched')
     if version.get('scenes_total')==3:row['native_success']=display_native
     row['version_id'] = vid
+    row.update({f: version[f] for f in SCENE_FIELDS if f in version})
     # The banner and captions follow the native verdict; an Eval that did not run says so with its reason.
     story = row['story']
     if review.get('status') == 'unavailable' or (review.get('passed') is None and cell.get('state') in TERMINAL_STATES):

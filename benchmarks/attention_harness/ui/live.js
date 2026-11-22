@@ -430,11 +430,12 @@
   function recordIsActive(item){if(item.lobby)return window.Lobby.isActive(item);if(['completed','failed','cancelled','condition_invalid','needs_review','stopped','budget_exhausted','timed_out','not_started'].includes(item.status))return false;if(item.lifecycle)return ['model','advisor','approval','sdk','preparing','robot_wait'].includes(item.lifecycle.phase);return item.development?['ready','running','stopping'].includes(item.status):item.status==='running';}
   // 11-20 (user): the run counts as solved from its first native success on its own scene; the word says how many scenes it reached.
   function solvedWord(item){
-    if(item.scenes_v3&&!item.first_success&&item.best_scene)return `Not solved · best ${item.best_scene.passed_of}/3 scenes`;
+    const tierNote=item.pending_seed_drawn?' · drew a pending seed':item.tiers_unknown?' · seed tier unknown':'';
+    if(item.scenes_v3&&!item.first_success&&item.best_scene)return `Not solved · best ${item.best_scene.passed_of}/3 scenes`+tierNote;
     if(!item.first_success)return null;
     const b=item.best_scene;
     const label=b&&b.passed_of<b.total?`Solved · best ${b.passed_of}/${b.total} scenes`:'Solved';
-    return label+(item.pending_seed_drawn?' · drew a pending seed':item.tiers_unknown?' · seed tier unknown':'');
+    return label+tierNote;
   }
   function recordStatus(item){
     if(item.lobby)return window.Lobby.statusWord(item);

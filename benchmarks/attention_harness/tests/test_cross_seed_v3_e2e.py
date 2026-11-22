@@ -39,7 +39,7 @@ class Eval:
     def __init__(self,seed):self.seed=seed;self.quota=None;self.usage={'input_tokens':7,'output_tokens':2}
     def evaluate(self,execution,*,deadline,source_prefix,eval_root,hide_seed):
         type(self).count+=1
-        time.sleep(.1)
+        time.sleep(1.)                 # far above the execution sleeps, so a charged Eval cannot hide in the bound
         failed=self.seed==104 and execution['version_id']=='v0001'
         return dict(status='completed',passed=not failed,reason='Base route is blocked.' if failed else 'Task completed.',
                     advice='Move around the obstacle.' if failed else 'No change needed.',evidence=[])
@@ -94,7 +94,7 @@ def test_cross_seed_v3_two_submits_and_selected_try(capsys):
     assert helper.state['cumulative_failed_versions']==1
     practice=[json.loads(p.read_text()) for p in (ws.ws/'executions').glob('e*/result.json') if json.loads(p.read_text()).get('scene')==2]
     assert len(practice)==1
-    assert .04<=ledger.snapshot()['side_seconds']<.2
+    assert .04<=ledger.snapshot()['side_seconds']<.8   # 6 executions; 4 scene Evals would add >=2 s
     for p in ws.ws.rglob('*'):
         if p.is_file():assert not re.search(rb'(?<![0-9])(?:104|105)(?![0-9])',p.read_bytes()),p
     retained=Path(tempfile.mkdtemp(prefix='attentionbench-cross-seed-v3-retained-'))/'agent'
@@ -183,5 +183,5 @@ def test_own_scene_failure_still_evaluates_other_scenes(tmp_path):
     assert scenes['scenes'][0]['native']=='failed' and scenes['scenes'][0]['files'].startswith('executions/')
     assert 'Scene 1: failed' in json.loads((ws.ws/'versions/v0001/continue.json').read_text())['message']
     assert CountingOwnEval.count==1 and Eval.count==2
-    assert .04<=ledger.snapshot()['side_seconds']<.1
+    assert .04<=ledger.snapshot()['side_seconds']<.8   # 3 executions; 2 scene Evals would add >=1 s
     assert not (ws.private/'first-success.json').exists() and result['reason']!='native_success'

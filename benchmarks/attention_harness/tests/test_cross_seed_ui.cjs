@@ -35,6 +35,7 @@ test('v3 run status is unsolved at best 2 of 3', () => {
   assert.equal(status.label,'Not solved · best 2/3 scenes');
   const solvedWord=liveFunction('solvedWord','recordStatus');
   assert.equal(solvedWord({scenes_v3:true,best_scene:{passed_of:2,total:3}}),'Not solved · best 2/3 scenes');
+  assert.equal(solvedWord({scenes_v3:true,best_scene:{passed_of:2,total:3},pending_seed_drawn:true}),'Not solved · best 2/3 scenes · drew a pending seed');
   const flowShort=liveFunction('flowShort','agentStoryReason');
   assert.equal(flowShort({dev_session:{versions:[{version:1,native_success:true,scenes_passed:2,scenes_total:3}]}},1),'2/3');
 });
