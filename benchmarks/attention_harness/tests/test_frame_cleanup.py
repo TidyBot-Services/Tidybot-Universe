@@ -964,3 +964,37 @@ def test_finished_receipt_cache_follows_rewrites(tmp_path):
     assert cleanup.was_cleaned(frame)
     write('in_progress', ['y.jpg'])
     assert cleanup.receipt_for(frame)[1] is not cleanup.receipt_for(frame)[1]
+
+
+# ---------- 11-23: a renamed data root declared by the host launcher ----------
+def _renamed_root(tmp_path):
+    real = tmp_path/'ab-live-data'; (real/'harness/runs/devexp-x').mkdir(parents=True)
+    alias = tmp_path/'ab-campus-data'; alias.symlink_to(real.name)
+    return alias, real
+
+
+def test_declared_data_root_alias_is_read_through_its_real_path(tmp_path, monkeypatch):
+    alias, real = _renamed_root(tmp_path)
+    old = alias/'harness/runs/devexp-x'
+    with pytest.raises(ValueError, match='refuses symlink'):cleanup.safe(old)  # 11-22 outage: every finished run page
+    monkeypatch.setenv(cleanup.DATA_ROOT_ALIAS_ENV, f'{alias}={real}')
+    assert cleanup.safe(old) == real/'harness/runs/devexp-x'
+
+
+def test_alias_does_not_let_other_symlinks_through(tmp_path, monkeypatch):
+    alias, real = _renamed_root(tmp_path)
+    monkeypatch.setenv(cleanup.DATA_ROOT_ALIAS_ENV, f'{alias}={real}')
+    outside = tmp_path/'elsewhere'; outside.mkdir()
+    (real/'harness/runs/devexp-x/frames').symlink_to(outside)  # a link inside the run is still refused
+    with pytest.raises(ValueError, match='refuses symlink'):cleanup.safe(alias/'harness/runs/devexp-x/frames/a.jpg')
+    other = tmp_path/'other-link'; other.symlink_to(real.name)  # an undeclared link is still refused
+    with pytest.raises(ValueError, match='refuses symlink'):cleanup.safe(other/'harness/runs/devexp-x')
+
+
+@pytest.mark.parametrize('declared', ['wrong-target', 'not-a-link', 'relative'])
+def test_a_bad_alias_declaration_is_ignored(tmp_path, monkeypatch, declared):
+    alias, real = _renamed_root(tmp_path)
+    decoy = tmp_path/'decoy'; decoy.mkdir()
+    value = {'wrong-target':f'{alias}={decoy}', 'not-a-link':f'{real}={real}', 'relative':f'ab-campus-data={real}'}[declared]
+    monkeypatch.setenv(cleanup.DATA_ROOT_ALIAS_ENV, value)
+    with pytest.raises(ValueError, match='refuses symlink'):cleanup.safe(alias/'harness/runs/devexp-x')

@@ -46,11 +46,16 @@ def build_env(workspace, *, key_source=None, key=None, code=None):
 
 
 def main(workspace, data, port='8860', key=None, sim_lock=None, run_slots='3', secret=None, key_source=None, code=None):
+    data_arg = data
     ws, data = Path(workspace).resolve(), Path(data).resolve()
     code = Path(code) if code else ws/'repos/attentionbench'  # not resolved: a release link, like the live one
     secret = Path(secret).resolve() if secret is not None else data/'gateway.secret'
     if secret.stat().st_mode & 0o077:raise SystemExit(f'{secret} must be readable by its owner only')
     env = build_env(ws, key_source=key_source, key=key, code=code)
+    # 11-23: the data dir may be reached through a renamed parent (ab-campus-data -> ab-live-data). Runs keep the old
+    # absolute paths; declare old -> real so frame_cleanup.safe() reads them without accepting any other symlink.
+    given = Path(data_arg).absolute()
+    if given != data:env['ATTENTIONBENCH_DATA_ROOT_ALIAS'] = f'{given}={data}'
     fd = os.open(secret, os.O_RDONLY)
     if fd != 3:
         os.dup2(fd, 3);os.close(fd)
