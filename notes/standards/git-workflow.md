@@ -1,6 +1,6 @@
 # 标准：分支、测试、staging 验证和上线
 
-当前版本：v1.4（2026-11-23，用户定）
+当前版本：v1.6（2026-11-23，用户定）
 适用于：所有改 HAIL-Bench 代码（harness、UI、网关、abctl）和仓库笔记的工作。人和 agent（中控台、子对话、Codex、合作者的 agent）都按这个走。
 
 ## 1. 三套环境
@@ -21,12 +21,12 @@ staging 跑的是**合并前的分支**，线上跑的是**合并后的 main**�
 
 | 步 | 规则 |
 |---|---|
-| 开分支 | 一件事一个分支（很小又相关的改动、代码和它的文档、笔记可以放同一个）。**不在 main 上直接提交，更不在 qifei 的中央仓库 main 上提交**（11-22 这样做导致 GitHub 和 qifei 的 main 分叉、自动部署停住） |
+| 开分支 | 一件事一个分支（很小又相关的改动、代码和它的文档、笔记可以放同一个）。**修 bug、修线上故障、一行的小修复也一样先开分支**，测完再合进 main，不在 main 上直接改（用户 11-23）。**不在 main 上直接提交，更不在 qifei 的中央仓库 main 上提交**（11-22 这样做导致 GitHub 和 qifei 的 main 分叉、自动部署停住） |
 | 分支命名 | 几个简单英文词说明功能，连字符连接，例如 `page-perf`、`sim-tokens`；**不带日期或时间**，不加 `attentionbench/` 前缀（用户 11-23）。worktree 目录用 `wt-<名字>` |
 | 合最新 main | 测试前先把最新中央 main（GitHub shaoyifei96/HAIL-Bench）merge 进分支，冲突在分支上解决。remote 名字各处不同：qifei 工作区叫 `origin`，truares 叫 `hail`，用 `git remote -v` 查 |
 | 测试 | 只跑覆盖这次改动的测试（改了哪些文件，就跑测这些文件的测试，以及改动里新增/修改的测试），**不跑全量回归**，除非用户要求。和 main 对比**失败测试的名字**，不比数量；不许有新增失败。UI 改动跑对应 `.cjs` 并截图（和旁边原有元素一起，浅色深色，见 ui-style.md）。改到页面加载的部分要过性能检查（page-performance.md） |
 | staging 验证 | 用户能看到或会影响 run 的改动，合并前在 staging 上用真实小 run 手动验证：本机写的分支先 `git push <remote> <分支>`，再在 qifei 上 `git -C ~/ab-remote-20261107/git/attentionbench.git fetch origin <分支>:<分支>`，然后 `abctl stage <分支>`；先 `abctl stage` 看有没有人在用，不抢。访问：自己电脑上 `ssh -L 8862:127.0.0.1:8862 <qifei>`，开 http://127.0.0.1:8862/，用 `abctl stage invite` 的码登录。验证完 `abctl stage down` |
-| 合进 main | 分支 fast-forward 进 main（或 GitHub PR），推到中央 main；不 force push、不碰 master。多个分支**一个一个合**：前一个进了 main，下一个合并前再拉一次最新 main 重测 |
+| 合进 main | 1) 先把功能分支推到 GitHub（`git push <remote> <分支>`），大家能看到分支和改动；2) 再用**保留分支记录**的合并（`git merge --no-ff <分支>`）合进 main，合并提交写明分支名和改了什么，然后推 main；不 force push、不碰 master。多个分支**一个一个合**：前一个进了 main，下一个合并前再拉一次最新 main 重测（用户 11-23）。是否走 GitHub PR 由用户定，默认不走 |
 | 上线 | 不手动 `abctl deploy`：`ab-autodeploy` 每 5 分钟拉中央 main（只快进），每个新提交跑一次测试，没有 run 在执行时切换。测试不过不上线、不重试；两边 main 分叉会停住并在 `abctl autodeploy` 写原因 |
 | 回滚 | qifei 上 `abctl rollback`（会关掉自动部署），修好后 `abctl autodeploy on` |
 | 本机 8769 | main 动了以后由中控台快进本机 main checkout 并 `systemctl --user restart attentionbench-8769`，只在 8769 没有 run 在执行时；其他 agent 不碰 8769 |
@@ -51,6 +51,10 @@ staging 跑的是**合并前的分支**，线上跑的是**合并后的 main**�
 | 兜底 | 当天改过规则或笔记、但没有任何合并时，中控台在当天最后一次巡检开 `notes-sync` 分支，只放同步的标准和笔记，单独合进 main（每天至多一次） |
 
 ## 修改记录
+
+- 2026-11-23 v1.6：用户同意：功能分支先推 GitHub；合进 main 用 `--no-ff` 保留分支记录，合并提交写分支名和改动。起因：快进合并让 main 看起来像直接改的。
+
+- 2026-11-23 v1.5：用户强调功能修复、线上故障修复也必须先开分支再合并，不直接在 main 上改。
 
 - 2026-11-23 v1.4：用户同意笔记和标准的同步方式：日志和状态跟功能分支走；标准跟中控台下一次合并走，每天兜底一次 `notes-sync`；文档同步不用单独问用户。
 
