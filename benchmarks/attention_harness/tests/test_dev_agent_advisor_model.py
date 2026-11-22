@@ -12,7 +12,7 @@ def test_agent_advisor_model_is_frozen_into_the_config():
     selection = dict(SELECTION, advisor_proxy={'enabled': True}, advisor_model='gpt-6.1-sol')
     assert normalize(selection)['advisor_model'] == 'gpt-6.1-sol'
     proxy = configuration(selection)['advisor_proxy']
-    assert proxy['model'] == 'gpt-6.1-sol' and proxy['reasoning_effort'] == 'high' and proxy['prompt_version'] == 'advisor-vision-v3'
+    assert proxy['model'] == 'gpt-6.1-sol' and proxy['reasoning_effort'] == 'high' and proxy['prompt_version'] == 'advisor-vision-v4'
 
 
 def test_selection_without_advisor_model_keeps_the_fixed_advisor():
@@ -61,7 +61,7 @@ def test_created_agent_config_with_sol_advisor_passes_run_time_validation(tmp_pa
     exp = dev_experiment.create(store, tmp_path/'artifacts', selection)
     manifest = dev_experiment.verify_manifest(dev_experiment.snapshot(store, exp['experiment_id']))
     proxy = next(iter(manifest['configs'].values()))['advisor_proxy']
-    assert proxy['model'] == 'gpt-6.1-sol' and proxy['prompt_version'] == 'advisor-vision-v3'
+    assert proxy['model'] == 'gpt-6.1-sol' and proxy['prompt_version'] == 'advisor-vision-v4'
     assert next(iter(manifest['configs'].values()))['eval_agent']['model'] == 'gpt-6.1-sol'
 
 

@@ -77,6 +77,7 @@ def main():
     stop=threading.Event()
     signal.signal(signal.SIGTERM,lambda *_:stop.set());signal.signal(signal.SIGINT,lambda *_:stop.set())
     env=planner=executor=None;cleanup={};receipt_cache={};episode=uuid.uuid4().hex
+    overview_enabled=False
     try:
         import numpy as np
         from scipy.spatial.transform import Rotation
@@ -92,6 +93,7 @@ def main():
         from .diag_budget import diagnostic_budget,dev_tier_budget
         override=diagnostic_budget()
         c=validate_config(json.loads(args.config.read_bytes()));args.evidence.mkdir(parents=True,exist_ok=True)
+        overview_enabled=args.agent_mode and c.get('advisor_proxy',{}).get('prompt_version')=='advisor-vision-v4'
         execution_settings=from_config(c.get('execution_settings'))
         from curobo_v2.fixture_interaction import enabled as fixture_enabled
         from .policy_validation import operations
@@ -198,6 +200,10 @@ def main():
         def observe_current(): return dict(observe(env, executor, episode), **instruction_fields)
         def snapshot_current(): return public_snapshot(env, executor, episode, yolo)
         executor.perception = yolo
+        if overview_enabled:
+            from .scene_overview import save_scene_overview
+            save_scene_overview(env, executor, instruction_fields['instruction'], args.evidence,
+                                'initial', oracle=yolo._provider)
         from .scene_contract import capture_state,validate,host_info
         scene_state=capture_state(env)
         condition=validate(c['scene_contract'],c['task_id'],scene_state,c['seed']) if 'scene_contract' in c else None
@@ -269,6 +275,9 @@ def main():
                         instruction_fields=scene_instruction(env,c)
                         if fixture_enabled(execution_settings):validate_reset(env,c,execution_settings)
                         if 'test_fixture' in c:apply_test_fixture(env,c['test_fixture'])
+                        if overview_enabled:
+                            save_scene_overview(env, executor, instruction_fields['instruction'], args.evidence,
+                                                'initial', oracle=yolo._provider)
                         value={'initial_observation':snapshot_current(),'scene_state':capture_state(env),'rng_events':list(env.scene_rng_events)}
                     elif operation=='evaluate':
                         # Separate owner-only evidence, never a public SDK return.
@@ -340,6 +349,14 @@ def main():
         send({'kind':'fatal','error':f'{type(exc).__name__}: {exc}'[:1200]})
         with (args.evidence/'startup-error.txt').open('w') as f:f.write(traceback.format_exc())
     finally:
+        if overview_enabled and env is not None and executor is not None:
+            try:
+                save_scene_overview(env, executor, instruction_fields['instruction'], args.evidence,
+                                    'final', oracle=yolo._provider)
+            except Exception:
+                # Never present reset state as the final state after an interrupted execution.
+                from benchmarks.attention_harness.dev_advisor_overview import write_overview
+                write_overview(args.evidence, '', 'unavailable')
         from .live_retention import close_execution
         close_execution(args.evidence,executor,planner,env,cleanup)
         (args.evidence/'native_cleanup.json').write_text(json.dumps(cleanup,indent=2)+'\n')

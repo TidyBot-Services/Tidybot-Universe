@@ -1,0 +1,31 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+_____________________ test_video_only_extracts_all_frames ______________________
+benchmarks/attention_harness/tests/test_dev_agent_d4.py:142: in test_video_only_extracts_all_frames
+    assert len(result)==4 and [r['view'] for r in result]==['overview','overview','side','side']
+E   AssertionError: assert (2 == 4)
+E    +  where 2 = len([{'filename': 'frames/overview-000000-sim-0.000000s.jpg', 'view': 'overview', 'index': 0, 'sim_seconds': 0.0, ...}, {'filename': 'frames/overview-000001-sim-0.200000s.jpg', 'view': 'overview', 'index': 1, 'sim_seconds': 0.2, ...}])
+_________________________ test_full_fake_dev_eval_run __________________________
+benchmarks/attention_harness/tests/test_dev_agent_d4.py:238: in test_full_fake_dev_eval_run
+    assert result['reason']=='native_success',result
+E   AssertionError: {'state': 'needs_review', 'reason': 'fatal_error', 'resources': {'deadline': 1795341392.7288072, 'limits': {'eval_runs...10, 'moving_executions': 40, ...}, 'paused_at': None, 'paused_seconds': 0, ...}, 'fatal_cause': 'session_failure', ...}
+E   assert 'fatal_error' == 'native_success'
+E     
+E     - native_success
+E     + fatal_error
+_______ test_full_text_and_relative_citations_are_not_numeric_projected ________
+benchmarks/attention_harness/tests/test_dev_agent_d4.py:441: in test_full_text_and_relative_citations_are_not_numeric_projected
+    assert (ws.ws/'executions/e000001/stdout.txt').read_text()==PublicExecutor().execute()['stdout']
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1058: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-truares/pytest-339/test_full_text_and_relative_ci0/agent/ws/executions/e000001/stdout.txt'
+=========================== short test summary info ============================
+FAILED benchmarks/attention_harness/tests/test_dev_agent_d4.py::test_video_only_extracts_all_frames
+FAILED benchmarks/attention_harness/tests/test_dev_agent_d4.py::test_full_fake_dev_eval_run
+FAILED benchmarks/attention_harness/tests/test_dev_agent_d4.py::test_full_text_and_relative_citations_are_not_numeric_projected
+3 failed in 1.28s

@@ -1,0 +1,738 @@
+FFFFFFFFFFFFFFFFFFFFFFFFFFFEEEEEEEEEEEEE                                 [100%]
+==================================== ERRORS ====================================
+___ ERROR at setup of test_runner_binds_the_prestarted_owner_and_records_it ____
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+_ ERROR at setup of test_runner_refuses_a_prestarted_owner_for_another_folder_or_config _
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+______ ERROR at setup of test_runner_refuses_prespawn_outside_agent_mode _______
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+_ ERROR at setup of test_executor_uses_the_prestarted_worker_for_the_predicted_execution _
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+_______ ERROR at setup of test_executor_discards_on_another_execution_id _______
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+__ ERROR at setup of test_executor_falls_back_to_a_cold_start[worker_exited] ___
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+__ ERROR at setup of test_executor_falls_back_to_a_cold_start[config_changed] __
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+___ ERROR at setup of test_executor_falls_back_to_a_cold_start[start_failed] ___
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+_ ERROR at setup of test_executor_never_prestarts_for_memory_validation_or_custom_runners _
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+________ ERROR at setup of test_close_discards_and_moves_the_folder_out ________
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+__ ERROR at setup of test_cancel_while_waiting_for_the_prestart_runs_nothing ___
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+_______________ ERROR at setup of test_marker_is_removed_on_use ________________
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+___ ERROR at setup of test_stale_folder_from_an_earlier_process_is_moved_out ___
+openarm365_dev_v2/tests/test_prespawn.py:142: in dev
+    s, e, c, cfg, _, _ = setup(tmp_path)
+                         ^^^^^^^^^^^^^^^
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+=================================== FAILURES ===================================
+_ OracleTests.test_reference_sdk_parity_by_ast_without_importing_network_code __
+openarm365_dev_v2/tests/test_oracle_perception.py:164: in test_reference_sdk_parity_by_ast_without_importing_network_code
+    tree = ast.parse(reference_path.read_text())
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1058: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/home/truares/桌面/AttentionBench-Workspace/development/wt-advisor-overview/.codex-ref/agent_server_robot_sdk_yolo.py'
+__ BoundaryTests.test_entry3_sandbox_sdk_helpers_and_world_vector_survive_rpc __
+openarm365_dev_v2/tests/test_oracle_boundaries.py:124: in test_entry3_sandbox_sdk_helpers_and_world_vector_survive_rpc
+    self.assertEqual((result.status, result.call_count), ('completed', 4), (result, (self.root/'policy-stderr.txt').read_text()))
+E   AssertionError: Tuples differ: ('failed', 0) != ('completed', 4)
+E   
+E   First differing element 0:
+E   'failed'
+E   'completed'
+E   
+E   - ('failed', 0)
+E   + ('completed', 4) : (FormalPolicyOutcome(status='failed', call_count=0, error='protocol_closed', elapsed_seconds=0.04879824398085475, process_exit_code=1, memory_limit_mb=512), 'Traceback (most recent call last):\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/_core/__init__.py", line 23, in <module>\n    from . import multiarray\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/_core/multiarray.py", line 10, in <module>\n    from . import overrides\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/_core/overrides.py", line 7, in <module>\n    from numpy._core._multiarray_umath import (\nModuleNotFoundError: No module named \'numpy._core._multiarray_umath\'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/__init__.py", line 114, in <module>\n    from numpy.__config__ import show_config\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/__config__.py", line 4, in <module>\n    from numpy._core._multiarray_umath import (\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/_core/__init__.py", line 49, in <module>\n    raise ImportError(msg)\nImportError: \n\nIMPORTANT: PLEASE READ THIS FOR ADVICE ON HOW TO SOLVE THIS ISSUE!\n\nImporting the numpy C-extensions failed. This error can happen for\nmany reasons, often due to issues with your setup or how NumPy was\ninstalled.\n\nWe have compiled some common reasons and troubleshooting tips at:\n\n    https://numpy.org/devdocs/user/troubleshooting-importerror.html\n\nPlease note and check the following:\n\n  * The Python version is: Python3.10 from "/usr/bin/python3"\n  * The NumPy version is: "2.2.5"\n\nand make sure that they are the versions you expect.\nPlease carefully study the documentation linked above for further help.\n\nOriginal error was: No module named \'numpy._core._multiarray_umath\'\n\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File "/home/truares/桌面/AttentionBench-Workspace/development/wt-advisor-overview/openarm365_dev_v2/agent_policy_worker.py", line 38, in <module>\n    import numpy as np\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/__init__.py", line 119, in <module>\n    raise ImportError(msg) from e\nImportError: Error importing numpy: you should not try to import numpy from\n        its source directory; please exit the numpy source tree, and relaunch\n        your python interpreter from there.\n')
+_ BoundaryTests.test_fake_runner_publishes_live_overview_snapshots_and_keeps_scoring_private _
+openarm365_dev_v2/tests/test_oracle_boundaries.py:324: in test_fake_runner_publishes_live_overview_snapshots_and_keeps_scoring_private
+    self.assertEqual(result['status'],'completed',result['error'])
+E   AssertionError: 'failed' != 'completed'
+E   - failed
+E   + completed
+E    : protocol_closed
+______ BoundaryTests.test_real_bubblewrap_sandbox_with_fake_service_only _______
+openarm365_dev_v2/tests/test_oracle_boundaries.py:350: in test_real_bubblewrap_sandbox_with_fake_service_only
+    result = execute_agent_policy(code=SOURCE, sdk=build_sdk(Owner(),lambda _:None), context={},
+openarm365_dev_v2/agent_sandbox.py:64: in execute_agent_policy
+    numpy_root = sandbox_numpy_root()
+                 ^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/agent_sandbox.py:38: in sandbox_numpy_root
+    raise RuntimeError(f'agent sandbox: {SANDBOX_PYTHON} is Python {version} without NumPy, and the '
+E   RuntimeError: agent sandbox: /usr/bin/python3 is Python 3.10 without NumPy, and the harness NumPy is built for Python 3.11; install python3-numpy for /usr/bin/python3
+_ BoundaryTests.test_sandbox_action_receipts_do_not_expose_fixture_contact_geometry _
+openarm365_dev_v2/tests/test_oracle_boundaries.py:149: in test_sandbox_action_receipts_do_not_expose_fixture_contact_geometry
+    self.assertEqual(result.status,'completed')
+E   AssertionError: 'failed' != 'completed'
+E   - failed
+E   + completed
+_________ test_the_agent_loop_passes_the_switch_from_prespawn_allowed __________
+openarm365_dev_v2/tests/test_prespawn.py:451: in test_the_agent_loop_passes_the_switch_from_prespawn_allowed
+    assert src.count('prespawn=prespawn)') == 2      # into drive(...) and from drive into Broker(...)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert 1 == 2
+E    +  where 1 = <built-in method count of str object at 0x559ef442b7d0>('prespawn=prespawn)')
+E    +    where <built-in method count of str object at 0x559ef442b7d0> = '"""Trusted agent controller. No private completion evidence enters the session."""\nimport hashlib\nimport json\nfrom...'state\']=\'cancelled\'\n            store.put(db,\'experiments\',exp_id,current)\n    return snapshot(store,exp_id)\n'.count
+__________________ test_dev_sees_only_reason_for_every_policy __________________
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:156: in test_dev_sees_only_reason_for_every_policy
+    store,experiment,_=_loop_setup(tmp_path,monkeypatch,mode='interactive')
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+____________ test_old_v2_manifest_and_artifact_read_without_rewrite ____________
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:223: in test_old_v2_manifest_and_artifact_read_without_rewrite
+    store,experiment,_=_loop_setup(tmp_path,monkeypatch,mode='interactive')
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+_________________ test_per_version_eval_then_one_advisor_hint __________________
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:393: in test_per_version_eval_then_one_advisor_hint
+    store,experiment,budget=_loop_setup(tmp_path,monkeypatch);client=RoutedClient()
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+_________________ test_eval_pass_stops_without_human_attention _________________
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:407: in test_eval_pass_stops_without_human_attention
+    store,experiment,budget=_loop_setup(tmp_path,monkeypatch);client=RoutedClient(passed=True)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+__________________ test_eval_vision_failure_invalidates_cell ___________________
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:420: in test_eval_vision_failure_invalidates_cell
+    store,experiment,budget=_loop_setup(tmp_path,monkeypatch);client=RoutedClient(vision_down=True)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+_______ test_unparseable_eval_persists_diagnostics_and_invalidates_cell ________
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:436: in test_unparseable_eval_persists_diagnostics_and_invalidates_cell
+    store,experiment,budget=_loop_setup(tmp_path,monkeypatch);client=UnparseableClient()
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+__________ test_advisor_vision_failure_retries_then_invalidates_cell ___________
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:454: in test_advisor_vision_failure_retries_then_invalidates_cell
+    store,experiment,budget=_loop_setup(tmp_path,monkeypatch);client=RoutedClient(advisor_down=True)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+______________ test_interactive_eval_outage_marks_public_fallback ______________
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:462: in test_interactive_eval_outage_marks_public_fallback
+    store,experiment,budget=_loop_setup(tmp_path,monkeypatch,mode='interactive');client=RoutedClient(vision_down=True)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+____________ test_full_planner_targeted_hint_records_sampled_frame _____________
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:474: in test_full_planner_targeted_hint_records_sampled_frame
+    store,_,budget=_loop_setup(tmp_path,monkeypatch)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+____ test_created_agent_config_with_sol_advisor_passes_run_time_validation _____
+benchmarks/attention_harness/tests/test_dev_agent_advisor_model.py:61: in test_created_agent_config_with_sol_advisor_passes_run_time_validation
+    exp = dev_experiment.create(store, tmp_path/'artifacts', selection)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-2e0d30b94ebab753a1c9'
+__________ test_v1_public_bytes_and_legacy_decide_golden[autonomous] ___________
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: in test_v1_public_bytes_and_legacy_decide_golden
+    assert run(Helper,Broker)==expected
+E   assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E     
+E     Omitting 58 identical items, use -vv to show
+E     Differing items:
+E     {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'} != {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'}
+E     {'executions/e000003/final_obser...
+E     
+E     ...Full output truncated (130 lines hidden), use '-vv' to show
+__________ test_v1_public_bytes_and_legacy_decide_golden[demo_first] ___________
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: in test_v1_public_bytes_and_legacy_decide_golden
+    assert run(Helper,Broker)==expected
+E   assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E     
+E     Omitting 59 identical items, use -vv to show
+E     Differing items:
+E     {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'} != {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'}
+E     {'executions/e000003/final_obser...
+E     
+E     ...Full output truncated (130 lines hidden), use '-vv' to show
+_________ test_v1_public_bytes_and_legacy_decide_golden[reactive_help] _________
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: in test_v1_public_bytes_and_legacy_decide_golden
+    assert run(Helper,Broker)==expected
+E   assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E     
+E     Omitting 58 identical items, use -vv to show
+E     Differing items:
+E     {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'} != {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'}
+E     {'executions/e000003/final_obser...
+E     
+E     ...Full output truncated (130 lines hidden), use '-vv' to show
+_______ test_v1_public_bytes_and_legacy_decide_golden[retry_k_then_ask] ________
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: in test_v1_public_bytes_and_legacy_decide_golden
+    assert run(Helper,Broker)==expected
+E   assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E     
+E     Omitting 58 identical items, use -vv to show
+E     Differing items:
+E     {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'} != {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'}
+E     {'executions/e000003/final_obser...
+E     
+E     ...Full output truncated (130 lines hidden), use '-vv' to show
+_ test_v1_public_bytes_and_legacy_decide_golden[budget_matched_random_escalation] _
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: in test_v1_public_bytes_and_legacy_decide_golden
+    assert run(Helper,Broker)==expected
+E   assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E     
+E     Omitting 58 identical items, use -vv to show
+E     Differing items:
+E     {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'} != {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'}
+E     {'executions/e000003/final_obser...
+E     
+E     ...Full output truncated (130 lines hidden), use '-vv' to show
+_____ test_v1_public_bytes_and_legacy_decide_golden[trace_aware_hint_only] _____
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: in test_v1_public_bytes_and_legacy_decide_golden
+    assert run(Helper,Broker)==expected
+E   assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E     
+E     Omitting 56 identical items, use -vv to show
+E     Differing items:
+E     {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'} != {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'}
+E     {'executions/e000003/final_obser...
+E     
+E     ...Full output truncated (132 lines hidden), use '-vv' to show
+_ test_v1_public_bytes_and_legacy_decide_golden[full_trace_aware_attention_planner] _
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: in test_v1_public_bytes_and_legacy_decide_golden
+    assert run(Helper,Broker)==expected
+E   assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E     
+E     Omitting 56 identical items, use -vv to show
+E     Differing items:
+E     {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'} != {'rpc/responses/s0.json': b'{\n  "charged": {\n    "executions": 1,\n    "versions": 1\n  },\n  "digest": "2c2e5680e0c...a": "attentionbench.dev-agent-response.v1",\n  "sequence": 1,\n  "status": "completed",\n  "version_id": "v0001"\n}\n'}
+E     {'executions/e000003/final_obser...
+E     
+E     ...Full output truncated (132 lines hidden), use '-vv' to show
+_______________ test_memory_query_failure_clears_previous_grant ________________
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:725: in test_memory_query_failure_clears_previous_grant
+    f.memory.clear(2,'next source')
+benchmarks/attention_harness/dev_agent_memory.py:63: in clear
+    record_delivery(self.workspace.private, number, [], dict(memory=[]))
+benchmarks/attention_harness/memory_use.py:114: in record_delivery
+    atomic_write(directory, 'memory-delivered.json', encode(audit))
+benchmarks/attention_harness/dev_agent_workspace.py:186: in atomic_write
+    parent = directory(root, components[:-1], create=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_agent_workspace.py:44: in directory
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-truares/pytest-329/test_memory_query_failure_clea0/cell/agent/private/memory/v2'
+__________ test_startup_allowance_is_generous_and_only_for_cold_owner __________
+benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py:33: in test_startup_allowance_is_generous_and_only_for_cold_owner
+    assert TIMEOUTS['observe']==10. and TIMEOUTS['find_objects']==10.
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'find_objects'
+____________ test_probe_exception_returns_to_dev_and_owner_restarts ____________
+benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py:89: in test_probe_exception_returns_to_dev_and_owner_restarts
+    b.accept(request('c',op='find_objects'));assert settled(b,'c')['status']=='completed'
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_agent_broker.py:162: in accept
+    try:return self._accept(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_agent_broker.py:180: in _accept
+    raise ValueError('invalid_request')
+E   ValueError: invalid_request
+____________ test_malformed_probe_payload_returns_validation_reason ____________
+benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py:103: in test_malformed_probe_payload_returns_validation_reason
+    value=b.accept(request('m%d'%i,op=op,payload=payload))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_agent_broker.py:162: in accept
+    try:return self._accept(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_agent_broker.py:180: in _accept
+    raise ValueError('invalid_request')
+E   ValueError: invalid_request
+=========================== short test summary info ============================
+FAILED openarm365_dev_v2/tests/test_oracle_perception.py::OracleTests::test_reference_sdk_parity_by_ast_without_importing_network_code
+FAILED openarm365_dev_v2/tests/test_oracle_boundaries.py::BoundaryTests::test_entry3_sandbox_sdk_helpers_and_world_vector_survive_rpc
+FAILED openarm365_dev_v2/tests/test_oracle_boundaries.py::BoundaryTests::test_fake_runner_publishes_live_overview_snapshots_and_keeps_scoring_private
+FAILED openarm365_dev_v2/tests/test_oracle_boundaries.py::BoundaryTests::test_real_bubblewrap_sandbox_with_fake_service_only
+FAILED openarm365_dev_v2/tests/test_oracle_boundaries.py::BoundaryTests::test_sandbox_action_receipts_do_not_expose_fixture_contact_geometry
+FAILED openarm365_dev_v2/tests/test_prespawn.py::test_the_agent_loop_passes_the_switch_from_prespawn_allowed
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_dev_sees_only_reason_for_every_policy
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_old_v2_manifest_and_artifact_read_without_rewrite
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_per_version_eval_then_one_advisor_hint
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_eval_pass_stops_without_human_attention
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_eval_vision_failure_invalidates_cell
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_unparseable_eval_persists_diagnostics_and_invalidates_cell
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_advisor_vision_failure_retries_then_invalidates_cell
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_interactive_eval_outage_marks_public_fallback
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_full_planner_targeted_hint_records_sampled_frame
+FAILED benchmarks/attention_harness/tests/test_dev_agent_advisor_model.py::test_created_agent_config_with_sol_advisor_passes_run_time_validation
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[autonomous]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[demo_first]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[reactive_help]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[retry_k_then_ask]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[budget_matched_random_escalation]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[trace_aware_hint_only]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[full_trace_aware_attention_planner]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_memory_query_failure_clears_previous_grant
+FAILED benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py::test_startup_allowance_is_generous_and_only_for_cold_owner
+FAILED benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py::test_probe_exception_returns_to_dev_and_owner_restarts
+FAILED benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py::test_malformed_probe_payload_returns_validation_reason
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_runner_binds_the_prestarted_owner_and_records_it
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_runner_refuses_a_prestarted_owner_for_another_folder_or_config
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_runner_refuses_prespawn_outside_agent_mode
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_uses_the_prestarted_worker_for_the_predicted_execution
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_discards_on_another_execution_id
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_falls_back_to_a_cold_start[worker_exited]
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_falls_back_to_a_cold_start[config_changed]
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_falls_back_to_a_cold_start[start_failed]
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_never_prestarts_for_memory_validation_or_custom_runners
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_close_discards_and_moves_the_folder_out
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_cancel_while_waiting_for_the_prestart_runs_nothing
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_marker_is_removed_on_use
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_stale_folder_from_an_earlier_process_is_moved_out
+27 failed, 13 errors in 66.19s (0:01:06)

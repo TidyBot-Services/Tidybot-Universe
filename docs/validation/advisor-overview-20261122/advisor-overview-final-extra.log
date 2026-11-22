@@ -1,0 +1,147 @@
+..................................FF......F.........F...........F...     [100%]
+=================================== FAILURES ===================================
+__ test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged[False] __
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-334/test_v1_agent_help_also_gets_v0')
+legacy = False
+
+    @pytest.mark.parametrize('legacy',[False,True])
+    def test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged(tmp_path,legacy):
+        from benchmarks.attention_harness.tests.test_dev_agent_d4 import helper, seed_record
+        from benchmarks.attention_harness.tests.test_dev_agent_d2 import CONFIG
+        ws=Workspace(tmp_path/'agent').prepare(dict(task_id='fake',task_prompt='Move object.'),CONFIG)
+        h,ledger,client=helper(ws)
+        if legacy:h.config['advisor_proxy']=legacy_config()
+        write_overview(ws.private/'executions/e000001',TEXT,'final')
+        try:
+            h.boundary(seed_record(ws),deadline=time.monotonic()+5)
+            assert h.ask({'question':'Where should I look?'},deadline=time.monotonic()+5)['delivered']
+            assert (TEXT in json.dumps(client.calls)) is not legacy
+            assert 'scene_overview' not in json.loads((ws.private/'help/v0001/request-view.json').read_text())
+            assert TEXT not in (ws.ws/'versions/v0001/help.json').read_text()
+>       finally:ledger.close()
+                ^^^^^^^^^^^^
+E       AttributeError: 'AgentLedger' object has no attribute 'close'
+
+benchmarks/attention_harness/tests/test_dev_advisor_overview.py:170: AttributeError
+__ test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged[True] ___
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-334/test_v1_agent_help_also_gets_v1')
+legacy = True
+
+    @pytest.mark.parametrize('legacy',[False,True])
+    def test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged(tmp_path,legacy):
+        from benchmarks.attention_harness.tests.test_dev_agent_d4 import helper, seed_record
+        from benchmarks.attention_harness.tests.test_dev_agent_d2 import CONFIG
+        ws=Workspace(tmp_path/'agent').prepare(dict(task_id='fake',task_prompt='Move object.'),CONFIG)
+        h,ledger,client=helper(ws)
+        if legacy:h.config['advisor_proxy']=legacy_config()
+        write_overview(ws.private/'executions/e000001',TEXT,'final')
+        try:
+            h.boundary(seed_record(ws),deadline=time.monotonic()+5)
+            assert h.ask({'question':'Where should I look?'},deadline=time.monotonic()+5)['delivered']
+            assert (TEXT in json.dumps(client.calls)) is not legacy
+            assert 'scene_overview' not in json.loads((ws.private/'help/v0001/request-view.json').read_text())
+            assert TEXT not in (ws.ws/'versions/v0001/help.json').read_text()
+>       finally:ledger.close()
+                ^^^^^^^^^^^^
+E       AttributeError: 'AgentLedger' object has no attribute 'close'
+
+benchmarks/attention_harness/tests/test_dev_advisor_overview.py:170: AttributeError
+_____________________ test_video_only_extracts_all_frames ______________________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-334/test_video_only_extracts_all_f0')
+
+    def test_video_only_extracts_all_frames(tmp_path):
+        import shutil
+        if not shutil.which('ffmpeg'):pytest.skip('ffmpeg unavailable')
+        pictures=tmp_path/'input';pictures.mkdir()
+        for i in range(2):Image.new('RGB',(24,16),(i*100,20,30)).save(pictures/f'{i:06d}.png')
+        subprocess.run(['ffmpeg','-v','error','-framerate','5','-i',str(pictures/'%06d.png'),'-pix_fmt','yuv420p',str(tmp_path/'advisor_replay.mp4')],check=True)
+        (tmp_path/'camera_recording.json').write_text(json.dumps(dict(initial_frame_saved=True,frame_count=2)))
+        result=list(recording_frames(tmp_path,5))
+        assert len(result)==2 and [r['sim_seconds'] for r in result]==[0,.2]
+        shutil.copyfile(tmp_path/'advisor_replay.mp4',tmp_path/'advisor_replay_side.mp4')
+        (tmp_path/'camera_views.json').write_text(json.dumps({'views':{'side':{'frame_count':2}}}))
+        result=list(recording_frames(tmp_path,5))
+>       assert len(result)==4 and [r['view'] for r in result]==['overview','overview','side','side']
+E       AssertionError: assert (2 == 4)
+E        +  where 2 = len([{'filename': 'frames/overview-000000-sim-0.000000s.jpg', 'view': 'overview', 'index': 0, 'sim_seconds': 0.0, ...}, {'filename': 'frames/overview-000001-sim-0.200000s.jpg', 'view': 'overview', 'index': 1, 'sim_seconds': 0.2, ...}])
+
+benchmarks/attention_harness/tests/test_dev_agent_d4.py:142: AssertionError
+_________________________ test_full_fake_dev_eval_run __________________________
+
+ws = <benchmarks.attention_harness.dev_agent_workspace.Workspace object at 0x7a494c338390>
+
+    def test_full_fake_dev_eval_run(ws):
+        class Physical(Executor):
+            def execute(self,*a,**kw):
+                result=super().execute(*a,**kw)
+                result['stdout']='FAILURE: grasp missed.' if self.calls==1 else 'Motion finished.'
+                return result
+        h,ledger,client=helper(ws)
+        class SequenceEval(Evaluator):
+            def evaluate(self,execution,**kw):
+                answer={**VERDICT,'passed':int(execution['version_id'][1:])>1}
+                self.command_factory=eval_factory(ws,json.dumps(answer))
+                return super().evaluate(execution,**kw)
+        ev=SequenceEval(ws,command_factory=eval_factory(ws))
+        session=fake_session(ws,[
+            "a=json.loads(tool('submit').stdout); assert a['result']['eval']['advice']; b=json.loads(tool('ask_help','--question','What stopped?').stdout); assert b['result']['delivered']",
+            "assert 'Try a smaller motion.' in prompt; assert 'frames/overview' in prompt; a=json.loads(tool('submit').stdout); assert a['result']['message']=="+repr(CONTINUE_MESSAGE),
+            "assert "+repr(CONTINUE_MESSAGE)+" in prompt; tool('submit'); time.sleep(5)" ])
+        result=drive(ws,session,ledger,executor=Physical((3,)),prober=FakeProber(),evaluator=ev,helper=h)
+>       assert result['reason']=='native_success',result
+E       AssertionError: {'state': 'needs_review', 'reason': 'fatal_error', 'resources': {'deadline': 1795341328.1295588, 'limits': {'eval_runs...10, 'moving_executions': 40, ...}, 'paused_at': None, 'paused_seconds': 0, ...}, 'fatal_cause': 'session_failure', ...}
+E       assert 'fatal_error' == 'native_success'
+E         
+E         - native_success
+E         + fatal_error
+
+benchmarks/attention_harness/tests/test_dev_agent_d4.py:238: AssertionError
+_______ test_full_text_and_relative_citations_are_not_numeric_projected ________
+
+ws = <benchmarks.attention_harness.dev_agent_workspace.Workspace object at 0x7a494c8d3910>
+
+    def test_full_text_and_relative_citations_are_not_numeric_projected(ws):
+        class PublicExecutor:
+            def execute(self,*a,**kw):return dict(status='completed',stdout='Step 1: read sources/helper.py; then proceed.\n'*500,
+                stderr='Warning: grasp not confirmed.\n',trace=[{'status':'rejected','reason':'Pose error: 0.1 m; retry safely.'}],state_log=[{'time':0,'position':[1,2,3]}])
+            def cancel(self):pass
+        b=Broker(ws,executor=PublicExecutor(),prober=FakeProber(),evaluator=FakeEvaluator(),agent_mode=True)
+        try:
+            b.accept(request(op='submit'));r=settled(b)
+            assert r['status']=='completed'
+>           assert (ws.ws/'executions/e000001/stdout.txt').read_text()==PublicExecutor().execute()['stdout']
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_dev_agent_d4.py:441: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1058: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/pytest-of-truares/pytest-334/test_full_text_and_relative_ci0/agent/ws/executions/e000001/stdout.txt')
+mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-truares/pytest-334/test_full_text_and_relative_ci0/agent/ws/executions/e000001/stdout.txt'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: FileNotFoundError
+=========================== short test summary info ============================
+FAILED benchmarks/attention_harness/tests/test_dev_advisor_overview.py::test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged[False]
+FAILED benchmarks/attention_harness/tests/test_dev_advisor_overview.py::test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged[True]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_d4.py::test_video_only_extracts_all_frames
+FAILED benchmarks/attention_harness/tests/test_dev_agent_d4.py::test_full_fake_dev_eval_run
+FAILED benchmarks/attention_harness/tests/test_dev_agent_d4.py::test_full_text_and_relative_citations_are_not_numeric_projected
+5 failed, 63 passed in 26.40s

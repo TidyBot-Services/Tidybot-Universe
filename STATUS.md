@@ -3328,3 +3328,11 @@ fake e2e 与定向复测证据见 [`REPORT-codex-cross-seed-visible-20261122.md`
 
 实现及新增离线验收完成，完整回归仍未全绿；不代表真实服务、模拟器任务或正式实验验收。未提交、部署、启动服务／模型／仿真，未动其他 checkout、run、qifei 或 sim.lock；M1–M6 与 formal_eligible 不变。证据与每项失败、修改文件见 [报告](REPORT-codex-target-name-20261122.md)，原始日志 `diagnostics/codex-target-name-20261122/`。下一步仅处理报告列出的验证阻塞；本轮不扩展范围。
 <!-- /target-name-20261122 -->
+
+<!-- advisor-overview-20261122 -->
+## 11-22：Advisor v4 私有场景概览（分支工程候选，未合并）
+
+`attentionbench/advisor-overview-20261122`（基线 `3a38f26`）：native worker 在 reset 后和每次执行结束时，用仿真真值生成不含任何数字的目标/装置概览（相对机器人的方位、远近档、旁边是什么、三个相机各自是否可见、被什么挡住），复用 oracle 可见性判定（>=40 像素）和状态指纹；写成执行专属 private 小文件（<=64 KiB），求助时只读这一个文件交给 AI Advisor。公共 request view、Dev 文件、真人回复不变。Advisor 默认 v4（新 prompt + 新缓存 `advisor-image-cache-v2`），回答过滤含数字的句子并记录 `numerical_guard`；冻结的 v3/v2 用原 prompt/hash/cache。
+
+验证：定向测试 60 passed（场景概览、Advisor 概览、oracle 感知三个文件），1 个失败是既有的 `.codex-ref` 缺文件（HEAD 同样失败）。真实场景 pick_place_counter_to_cabinet 101：甜椒在 overview 相机里"被柜门挡住"；用 11-14 的真实求助请求调 PARCC Qwen 两次，回答给方向、无数字。页面冷启动 27.8 s 是既有问题（本改动不碰页面代码，求助路径只读一个小文件），由 page-perf 另行处理。未部署、未跑正式实验；M1–M6/formal_eligible 不变。详见 `docs/validation/advisor-overview-20261122.md`。
+<!-- /advisor-overview-20261122 -->
