@@ -10,6 +10,10 @@ Only main goes live (11-22): every successful switch is tagged deploy/<time> or 
 points at what runs, and main, live and the tag are pushed to the remote `origin` (GitHub) when it exists.
 `abctl autodeploy run` (a systemd timer, every 5 min) fast-forwards main from origin and deploys it when it moves.
 
+Staging (11-22): for hand testing a branch. `abctl stage <branch>` starts the test harness (8860) and its own gateway
+(8862) on WS/repos/attentionbench-stage, a second link, with the public site's settings and key but its own data
+(reach it with ssh -L 8862:127.0.0.1:8862); `abctl stage down` stops both. Deploys never touch staging.
+
 Paths come from ~/.config/abctl.json when present; the defaults are the qifei layout. Stdlib only.
 Read README-abctl.md (short) or README-abctl-full.md next to this file.
 """
@@ -34,8 +38,9 @@ DEFAULTS = dict(
     data=str(HOME/'ab-campus-data'),              # campus gateway state, harness store, secrets
     test_data=str(HOME/'ab-remote-data'),         # test harness (8860) store; holds the shared sim.lock
     keep_releases=3,
-    ports=dict(test=8860, campus=8870, gateway=8871),
-    units=['ab-harness-test', 'ab-harness-campus', 'ab-gateway-campus'],  # restarted by deploy, in this order
+    ports=dict(test=8860, campus=8870, gateway=8871, stage=8862),
+    units=['ab-harness-campus', 'ab-gateway-campus'],  # the public site: restarted by deploy, in this order
+    stage_units=['ab-harness-test', 'ab-gateway-stage'],  # staging: started by abctl stage, stopped by abctl stage down; never at boot
     tunnel_unit='ab-tunnel-campus',
     timers=['ab-autodeploy.timer'],               # enabled and started by install
     idle_wait_hours=6,
@@ -54,7 +59,8 @@ def config():
                live=ws/'repos/attentionbench', state=ws/'abctl', gateway_json=data/'gateway.json', stop_file=data/'stop-new-runs',
                url_file=data/'public-url.txt', key_file=data/'secrets/parcc.key', secret=data/'gateway-state/gateway.secret',
                gateway_db=data/'gateway-state/gateway.sqlite3', autodeploy_off=ws/'abctl/autodeploy-off',
-               autodeploy_state=ws/'abctl/autodeploy.json')
+               autodeploy_state=ws/'abctl/autodeploy.json', stage=ws/'repos/attentionbench-stage', stage_state=ws/'abctl/stage.json',
+               stage_gateway_json=Path(cfg['test_data'])/'gateway.json')
     return cfg
 
 
@@ -271,7 +277,7 @@ def cmd_status(cfg, args):
     commit = live_commit(cfg)
     if commit:say(f'commit    {out(["git", "log", "-1", "--format=%h %s (%an, %ar)"], cwd=cfg["live"].resolve())}')
     say(f'url       {public_url(cfg) or "(none yet)"}')
-    for unit in [*cfg['units'], cfg['tunnel_unit']]:
+    for unit in [*cfg['units'], cfg['tunnel_unit'], *cfg['stage_units']]:
         say(f'{unit:20s} {systemctl("is-active", unit, check=False)}')
     for name, port in cfg['ports'].items():say(f'port {port} ({name}) {"listening" if listening(port) else "DOWN"}')
     say(f'PARCC key in campus harness: {"yes" if key_loaded(cfg) else "NO"}')
@@ -281,6 +287,7 @@ def cmd_status(cfg, args):
     say(f'cleaning frames {cleaning} ({" ".join(runs)})')
     say(f'new runs  {"PAUSED (" + str(cfg["stop_file"]) + ")" if cfg["stop_file"].exists() else "open"}')
     say(f'autodeploy {autodeploy_line(cfg)}')
+    say(f'staging   {stage_line(cfg)}')
     free = shutil.disk_usage(cfg['data']).free / 1e9
     say(f'disk free {free:.0f} GB (gateway refuses new runs under {json.loads(cfg["gateway_json"].read_text()).get("min_free_gb")} GB)')
     path = cfg['state']/'deploy.log'
@@ -307,6 +314,7 @@ def cmd_doctor(cfg, args):
     check(cfg['gateway_json'].exists(), f'gateway config {cfg["gateway_json"]}')
     linger = run(['loginctl', 'show-user', getpass.getuser(), '-p', 'Linger'], capture_output=True).stdout.strip()
     check(linger == 'Linger=yes', 'systemd linger on (services survive logout)')
+    for unit in cfg['stage_units']:check(systemctl('is-enabled', unit, check=False) != 'enabled', f'unit {unit} not started at boot (abctl stage starts it)')
     for unit in [*cfg['units'], cfg['tunnel_unit'], *cfg['timers']]:check(systemctl('is-enabled', unit, check=False) == 'enabled', f'unit {unit} enabled')
     check(has_remote(cfg), f'central repo has the remote {cfg["remote"]} (backups; merges from GitHub)')
     check(shutil.which('node') is not None, 'node (UI tests)')
@@ -465,6 +473,8 @@ class Lock:
 
 def busy(cfg):
     count, ids = workers()
+    staged = set(stage_busy(cfg))  # deploys never touch staging, so its runs do not hold a deploy up
+    if staged:ids = [i for i in ids if i not in staged];count = max(0, count - len(staged))
     cleaning, runs = cleanup_workers(cfg)
     return count + cleaning, f'{count} run worker(s) executing ({" ".join(ids)}); cleaning frames {cleaning} ({" ".join(runs)})'
 
@@ -500,7 +510,7 @@ def restart_and_check(cfg):
     deadline = time.time() + 120
     while time.time() < deadline:
         time.sleep(5)
-        missing = [f'port {p}' for p in cfg['ports'].values() if not listening(p)]
+        missing = [f'port {p}' for p in (cfg['ports']['campus'], cfg['ports']['gateway']) if not listening(p)]
         if not missing and not key_loaded(cfg):missing.append('PARCC key in campus harness')
         gw = cfg['ports']['gateway']
         if not missing:
@@ -567,7 +577,8 @@ def prune(cfg):
     live = cfg['live'].resolve()
     history = cfg['state']/'history.json'
     rows = json.loads(history.read_text()) if history.exists() else []
-    keep = {live, *(Path(rows[-1]['previous']).resolve() for _ in [0] if rows), *releases_in_use(cfg)}
+    keep = {live, *(Path(rows[-1]['previous']).resolve() for _ in [0] if rows), *releases_in_use(cfg),
+            *([cfg['stage'].resolve()] if stage_up(cfg) else [])}
     trees = sorted((p for p in cfg['releases'].iterdir() if p.is_dir() and p.resolve() not in keep), key=lambda p:p.stat().st_mtime)
     for old in trees[:max(0, len(trees) - max(0, cfg['keep_releases'] - len(keep)))]:
         if (old/'.git').is_file():git(cfg, 'worktree', 'remove', '--force', str(old))
@@ -716,6 +727,106 @@ def cmd_workspace(cfg, args):
     return 0
 
 
+# ---------- staging (11-22) ----------
+# Up only while someone tests a branch. Same settings and model key as the public site, its own data, accounts and
+# invites; it shares the simulator lock, the Codex login and the machine with the public site.
+STAGE_OWN = ('state_dir', 'upstream', 'ui_dir', 'host_id', 'listen_host', 'listen_port', 'cookie_secure', 'trusted_proxy', 'stop_files')
+
+
+def stage_state(cfg):
+    try:return json.loads(cfg['stage_state'].read_text())
+    except (OSError, ValueError):return {}
+
+
+def stage_up(cfg):
+    return bool(stage_state(cfg))
+
+
+def point_stage(cfg, tree):
+    link = cfg['stage'].with_name('.attentionbench-stage.next')
+    link.unlink(missing_ok=True);link.symlink_to(tree);os.replace(link, cfg['stage'])
+
+
+def write_stage_config(cfg):
+    """The public gateway's settings (limits, Lab Codex, disk floor, retention), with staging's own port, data and UI."""
+    value = {k: v for k, v in json.loads(cfg['gateway_json'].read_text()).items() if k not in STAGE_OWN}
+    state = cfg['test_data']/'gateway-state'
+    value.update(state_dir=str(state), upstream=f'http://127.0.0.1:{cfg["ports"]["test"]}',
+                 ui_dir=str(cfg['stage']/'benchmarks/attention_harness/ui'), host_id='stage', listen_port=cfg['ports']['stage'],
+                 cookie_secure=False,  # reached over plain http://127.0.0.1 through ssh -L, never through a tunnel
+                 stop_files=[str(cfg['test_data']/'stop-new-runs')])
+    cfg['test_data'].mkdir(parents=True, exist_ok=True)
+    cfg['stage_gateway_json'].write_text(json.dumps(value, indent=1) + '\n')
+    if not (state/'gateway.secret').exists():
+        state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        old = cfg['test_data']/'gateway.secret'
+        secret = old.read_bytes() if old.exists() else os.urandom(32).hex().encode()
+        fd = os.open(state/'gateway.secret', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as f:f.write(secret)
+
+
+def start_stage(cfg):
+    write_stage_config(cfg)
+    for unit in cfg['stage_units']:systemctl('restart', unit)
+    deadline, missing = time.time() + 90, ['no health check ran']
+    while time.time() < deadline:
+        time.sleep(3)
+        missing = [f'port {p}' for p in (cfg['ports']['test'], cfg['ports']['stage']) if not listening(p)]
+        if not missing and not http_ok(f'http://127.0.0.1:{cfg["ports"]["stage"]}/ui/'):missing = ['/ui/ on the staging gateway']
+        if not missing:return None
+    return 'not healthy after 90 s: ' + ', '.join(missing)
+
+
+def stop_stage(cfg):
+    for unit in reversed(cfg['stage_units']):systemctl('stop', unit, check=False)
+
+
+def stage_busy(cfg):
+    """Run workers executing on the staging harness (its runs live under the test data folder)."""
+    _, ids = workers()
+    mine = {p.name for root in (cfg['test_data']/'runs', cfg['test_data']/'harness/runs') if root.is_dir() for p in root.iterdir()}
+    return [i for i in ids if i in mine]
+
+
+def stage_line(cfg):
+    state = stage_state(cfg)
+    if not state:return 'down (abctl stage <branch> starts it)'
+    port = cfg['ports']['stage']
+    return (f'{state["ref"]} ({state.get("commit", "")[:12]}) by {state.get("by")} since {state.get("at")}: '
+            f'http://127.0.0.1:{port}/ through ssh -L {port}:127.0.0.1:{port}')
+
+
+def cmd_stage(cfg, args):
+    """Hand testing: start staging on a branch, stop it, or make a staging invite code. Never touches the public site."""
+    if args.target is None:say(f'staging {stage_line(cfg)}');return 0
+    if args.target == 'invite':
+        write_stage_config(cfg)
+        say(out([sys.executable, '-B', '-m', 'remote_gateway', '--config', str(cfg['stage_gateway_json']), 'invite', '--days', str(args.days)], cwd=cfg['live'].resolve()))
+        say(f'staging: ssh -L {cfg["ports"]["stage"]}:127.0.0.1:{cfg["ports"]["stage"]} <this host>, then open http://127.0.0.1:{cfg["ports"]["stage"]}/')
+        return 0
+    if args.target == 'live':raise SystemExit('staging no longer follows live: abctl stage down stops it, abctl stage <branch> starts it')
+    with Lock(cfg, args, 'stage'):
+        busy = stage_busy(cfg)
+        if busy and not (args.now and confirm(f'staging runs executing ({" ".join(busy)}); this stops them.')):
+            say(f'staging runs executing ({" ".join(busy)}); nothing changed (wait, or --now)');return 1
+        if args.target == 'down':
+            stop_stage(cfg);cfg['stage_state'].unlink(missing_ok=True)
+            log(cfg, action='stage', ref='down', result='ok', **who(args));say('staging down');return 0
+        before = stage_state(cfg)
+        commit, tree = release_for(cfg, args.target)
+        previous = cfg['stage'].resolve() if before and cfg['stage'].is_symlink() else None
+        point_stage(cfg, tree);say(f'staging -> {tree}')
+        problem = start_stage(cfg)
+        if problem:
+            if previous:say(f'!! {problem}; staging back on {before["ref"]}');point_stage(cfg, previous);start_stage(cfg)
+            else:say(f'!! {problem}; staging stays down');stop_stage(cfg)
+            log(cfg, action='stage', ref=args.target, commit=commit, result='failed', error=problem, **who(args));return 1
+        cfg['stage_state'].write_text(json.dumps(dict(ref=args.target, commit=commit, at=now(), **who(args))))
+        log(cfg, action='stage', ref=args.target, commit=commit, result='ok', **who(args))
+        say(f'staging {stage_line(cfg)}')
+    return 0
+
+
 def render_units(cfg, source):
     values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), TEST_DATA=str(cfg['test_data']), **{f'PORT_{k.upper()}': str(v) for k, v in cfg['ports'].items()})
     units = {}
@@ -747,6 +858,7 @@ def cmd_install(cfg, args):
         if name.endswith('.sh') or name == 'abctl':targets[name].chmod(0o755)
     systemctl('daemon-reload')
     for unit in [*cfg['units'], cfg['tunnel_unit']]:systemctl('enable', unit)
+    for unit in cfg['stage_units']:systemctl('disable', unit, check=False)  # staging runs only while someone tests
     for timer in cfg['timers']:systemctl('enable', '--now', timer)
     say('units installed and enabled; timers started. Start the services with: abctl restart-all (or systemctl --user start <unit>)')
     return cmd_doctor(cfg, args)
@@ -755,7 +867,7 @@ def cmd_install(cfg, args):
 def cmd_restart_all(cfg, args):
     with Lock(cfg, args, 'restart'):
         wait_idle(cfg, args)
-        for unit in [*cfg['units'], cfg['tunnel_unit']]:systemctl('restart', unit)
+        for unit in [*(cfg['stage_units'] if stage_up(cfg) else []), *cfg['units'], cfg['tunnel_unit']]:systemctl('restart', unit)
         say('restarted; the tunnel restart gives a NEW public URL in a few seconds (abctl url)')
     return 0
 
@@ -785,6 +897,10 @@ def main(argv=None):
     auto = sub.add_parser('autodeploy', help='deploy main when it moves (run by the ab-autodeploy timer)')
     auto.add_argument('action', choices=['run', 'status', 'on', 'off'], nargs='?', default='status')
     auto.add_argument('--reason', help='with off: why, shown in abctl status')
+    stage = sub.add_parser('stage', help='hand testing on the staging site: abctl stage <branch> | down | invite')
+    stage.add_argument('target', nargs='?', help="a branch or commit to start staging on, 'down', or 'invite'; nothing shows staging")
+    stage.add_argument('--days', type=int, default=7, help='with invite: days the code works')
+    stage.add_argument('--now', action='store_true', help='switch or stop although staging runs are executing (asks you to type yes)')
     workspace = sub.add_parser('workspace');workspace.add_argument('name');workspace.add_argument('--base', default='main')
     sub.add_parser('install').add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)

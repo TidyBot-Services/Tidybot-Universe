@@ -243,7 +243,9 @@ class DailyDevV2:
         fixture=selection.get('rules_profile')==PROFILE
         if selection.get('dev_mode')=='agent':
             from .dev_agent_config import normalize
-            normalize(selection)  # Refuse legacy/formal/matrices before any conversion or writes.
+            # Refuse legacy/formal/matrices before any conversion or writes. A new run with no version is v2 in
+            # experiments.create; check it as that, or New run's default help ('You first, then AI') is refused as v1 (11-22).
+            normalize(dict(selection,agent_policy_version=selection.get('agent_policy_version','agent-policy-v2')))
         if selection.get('mode')=='experiment' and not fixture:
             # Reject uncovered seeds before creating ledger files. New legacy
             # experiment manifests bind this reference to each config in create().

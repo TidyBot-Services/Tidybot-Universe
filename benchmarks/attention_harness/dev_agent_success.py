@@ -140,6 +140,11 @@ def redact(text, condition, final_observation=None, tol=.005):
 
 
 def dev_view(verdict, condition, final_observation=None):
+    # A fixture rule (R5) has no region and no scene geometry: its predicates and threshold are the
+    # task-level rule Dev already reads in docs/success_condition.json, and Eval never sees the seed
+    # (hide_seed). Nothing to hide, so extra-scene Evals keep their verdict instead of KeyError 'region'.
+    from . import dev_fixture_success as fixture
+    if condition.get('schema') == fixture.SCHEMA:return dict(verdict)
     hide = lambda text: redact(text, condition, final_observation)
     return dict(verdict, reason=hide(verdict['reason']), advice=hide(verdict['advice']),
                 evidence=[dict(r, claim=hide(r['claim']), source=hide(r['source'])) for r in verdict['evidence']])

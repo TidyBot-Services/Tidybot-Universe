@@ -29,6 +29,25 @@ abctl autodeploy off --reason "为什么"   # 暂停自动部署；abctl autodep
 abctl deploy main         # 不想等定时器时，手动部署 main（其他分支会被拒绝）
 ```
 
+## 手动测试（staging）
+
+staging 是测分支用的第二套网站：8860 harness 加它自己的网关 8862。设置和模型 key 和线上一样，数据、账号、邀请码是自己的一份（`~/ab-remote-data`），不影响线上。平时关着，测的时候才开。
+
+```bash
+abctl stage 你的分支        # 启动 staging，跑你的分支（约半分钟，不跑测试）
+abctl stage invite        # 第一次：拿一个 staging 邀请码（和线上的码不通用）
+abctl stage               # 看 staging 关着，还是谁的哪个分支在跑
+abctl stage down          # 测完关掉
+```
+
+在**你自己的电脑**上开一个终端把 8862 转发过来（终端开着转发就在），然后打开 http://127.0.0.1:8862/ ：
+
+```bash
+ssh -L 8862:127.0.0.1:8862 <run-host>
+```
+
+同一时间只有一个人能用，开之前先 `abctl stage` 看一眼。仿真和 Codex 额度和线上共用，测试时开小一点的 run。
+
 ## 常用
 
 ```bash

@@ -57,6 +57,33 @@ git push origin alice            # 推到 GitHub，提 PR 合进 main；合并�
 7. **放开**：恢复接新 run（如果部署前就是暂停状态，就保持暂停），写入部署日志。
 8. **记录**：打 tag `deploy/<时间>`（回滚是 `rollback/<时间>`），把 `live` 分支移到线上的提交，再把 main、`live` 和 tag 推到 GitHub。推送失败只报错，不影响线上。`live` 只由 abctl 移动，不要往上提交。
 
+## 2b. 手动测试：staging
+
+**staging** 是测分支用的第二套网站：8860 harness 加上它自己的网关 8862，代码来自另一个链接 `~/ab-remote-20261107/repos/attentionbench-stage`。**除了代码和数据，其他都和线上一样**：网关设置（限额、Lab Codex、磁盘下限等）每次启动时从线上的 `gateway.json` 生成，harness 用同一把模型 key（`secrets/parcc.key`）和同样的 run 名额。数据、账号、邀请码和登录是自己的一份（`~/ab-remote-data`）。平时关着，开机也不启动。
+
+```bash
+abctl stage alice             # 启动 staging，跑 alice 分支（约半分钟，不跑测试）；已经开着就切过去
+abctl stage invite --days 7   # staging 的邀请码（线上的码在 staging 不能用，反过来也一样）
+abctl stage                   # 关着，还是谁、哪个分支、从什么时候开始
+abctl stage down              # 测完关掉
+```
+
+**怎么访问**：staging 没有公开网址。在你自己的电脑上开一个终端：
+
+```bash
+ssh -L 8862:127.0.0.1:8862 <run-host>    # 这个终端开着，转发就在；需要 Penn VPN
+```
+
+然后用浏览器打开 **http://127.0.0.1:8862/**，用 `abctl stage invite` 给的码登录。
+
+几条规矩：
+
+- **同一时间只有一个人用。** 开之前先 `abctl stage` 看一眼，用完 `abctl stage down`。
+- **staging 上有 run 在跑时不能切换或关掉**，因为会中断它；确实要的话加 `--now`，并在终端输入 yes。
+- **和线上共用的**：仿真锁（同一时间只能跑一个仿真，staging 的 run 会和线上排队）、Codex 登录和额度、机器的 CPU/GPU/磁盘。测试时开小一点、短一点的 run。
+- **线上部署从不碰 staging**，staging 上的 run 也不会拖住线上部署。
+- staging 只换了 harness、网关和 UI 的代码；仿真配置这类按 `paths.json` 找的文件仍然来自线上版本。改了那些东西，要合进 main 才测得准。
+
 ## 3. 回滚
 
 ```bash
@@ -122,4 +149,5 @@ abctl restart-all         # 重启全部服务，包括隧道（网址会变）
 - Every switch is tagged `deploy/<time>` or `rollback/<time>`, the branch `live` points at what runs, and main, live and the tag are pushed to GitHub (a failed push is reported, never undoes the switch).
 - A deploy locks (one at a time), refuses a commit not on main or one that would drop live changes, runs gateway pytest (all must pass) and the UI node tests (no new failures versus the live release), then the page performance gate (`scripts/attentionbench/perf_check.py` on the candidate release: largest finished runs, fresh processes, budgets of standards/page-performance.md; over budget or a crashed check refuses; `abctl test` and autodeploy run the same gate), waits until no run is executing (`--now` asks for `yes`), pauses new runs, backs up the gateway DB, switches the live symlink, restarts the harnesses and the gateway (not the tunnel, so the URL stays), health-checks for 120 s and rolls back automatically on failure.
 - `abctl rollback [release]` goes back; `abctl releases` lists them; 3 are kept plus the `original-*` checkout.
+- Staging, for hand testing a branch: `abctl stage <branch>` starts the test harness (8860) and its own gateway (8862) on that branch, with the public site's gateway settings and model key but its own data, accounts and invites; `abctl stage invite`, `abctl stage`, `abctl stage down`. It is off otherwise, also at boot, and deploys never touch it. Reach it with `ssh -L 8862:127.0.0.1:8862 <run-host>` and http://127.0.0.1:8862/. One person at a time; it shares the simulator lock, the Codex quota and the machine with the public site.
 - Never edit `repos/attentionbench` directly, never kill or restart services by hand, never copy the secrets. Every deploy is logged with `--by` / `ABCTL_USER`.

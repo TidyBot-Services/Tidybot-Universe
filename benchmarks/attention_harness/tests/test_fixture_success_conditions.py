@@ -320,3 +320,23 @@ def test_worker_final_observation_contains_only_public_fixture_getters():
     exec(compile(ast.fix_missing_locations(ast.Module(body=[observe],type_ignores=[])),str(path),'exec'),ns)
     obs=ns['observe']()
     assert obs['fixtures']==rows and not FORBIDDEN.search(json.dumps(obs))
+
+
+def test_extra_scene_eval_with_fixture_rule_keeps_verdict(ws):
+    """11-22 smoke devexp-ea289d8601e12beb71d9cc1c: scene 2/3 Evals (redact=True) on turn_on_microwave
+    returned 'Eval unavailable for v0001: KeyError' because redaction read condition['region']."""
+    import time
+    from benchmarks.attention_harness.dev_agent_eval import Evaluator
+    from benchmarks.attention_harness.tests.test_dev_agent_d4 import eval_factory
+    condition=fixture.load('turn_on_microwave',110)
+    verdict=dict(passed=False,reason='The start button is 0.12 m from the right gripper; the rule needs more than 0.15 m.',
+                 evidence=[dict(claim='right gripper 0.12 m from microwave:start_button',source='final_observation.json')],
+                 advice='Retreat further after pressing.')
+    assert container.dev_view(verdict,condition)==verdict
+    execution=seed_record(ws)
+    ws.publish('executions/e000001/final_observation.json',dict(robot={},perception=dict(values={})))
+    ev=Evaluator(ws,command_factory=eval_factory(ws,json.dumps(verdict)),success_condition=condition,redact=True)
+    result=ev.evaluate(execution,deadline=time.monotonic()+30,hide_seed=True)
+    assert result['status']=='completed' and result['passed'] is False, result
+    assert '0.15 m' in result['reason']
+    assert not (ws.private/'eval/v0001/error.json').exists()
