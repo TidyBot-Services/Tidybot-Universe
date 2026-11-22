@@ -31,7 +31,7 @@ abctl deploy main         # 不想等定时器时，手动部署 main（其他�
 
 ## 手动测试（staging）
 
-staging 是测分支用的第二套网站：8860 harness 加它自己的网关 8862。设置和模型 key 和线上一样，数据、账号、邀请码是自己的一份（`~/ab-remote-data`），不影响线上。平时关着，测的时候才开。
+staging 是测分支用的第二套网站：8860 harness 加它自己的网关 8862。设置和模型 key 和线上一样，数据、账号、邀请码是自己的一份（`~/ab-stage-data`），不影响线上。平时关着，测的时候才开。
 
 ```bash
 abctl stage 你的分支        # 启动 staging，跑你的分支（约半分钟，不跑测试）
@@ -72,4 +72,4 @@ abctl rollback            # 退回上一版
 - 有 run 在跑时，deploy 会等它结束；自动部署不等，下一轮再试。
 - 测试失败或回滚过的提交不会被自动重试，要等 main 上的下一个提交。`abctl rollback` 会关掉自动部署，修好后 `abctl autodeploy on`。
 - 不要直接改 `~/ab-remote-20261107/repos/attentionbench`，也不要手动重启服务。
-- **改网关设置（限额、Lab Codex、磁盘下限等）要改仓库里的 `remote_gateway/deploy/host/gateway.json.in`**，合进 main 后随部署生效。直接改 `~/ab-campus-data/gateway.json` 会在下次部署时被覆盖（旧文件会备份到 `gateway-backups/config/`）。
+- **改网关设置（限额、Lab Codex、磁盘下限等）要改仓库里的 `remote_gateway/deploy/host/gateway.json.in`**，合进 main 后随部署生效。直接改 `~/ab-live-data/gateway.json` 会在下次部署时被覆盖（旧文件会备份到 `gateway-backups/config/`）。

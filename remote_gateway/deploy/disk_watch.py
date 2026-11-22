@@ -20,7 +20,7 @@ def default_data():
     # control program or probing its services.
     config = Path.home()/'.config/abctl.json'
     value = json.loads(config.read_text()) if config.is_file() else {}
-    return Path(os.environ.get('ATTENTIONBENCH_DATA', value.get('data', str(Path.home()/'ab-campus-data'))))
+    return Path(os.environ.get('ATTENTIONBENCH_DATA', value.get('data', str(Path.home()/'ab-live-data'))))
 
 
 def check(data, *, disk=None, low_bytes=130*GIB, stop_bytes=60*GIB, dry_run=False, usage=shutil.disk_usage):

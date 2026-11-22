@@ -70,7 +70,7 @@ For a separate campus harness, replace the unit's `__PORT__` and the gateway exa
 
 For the first trial, the coordinator instead points upstream at the existing `http://127.0.0.1:8860` harness. Do not start another harness on that port. The generic launcher retains its legacy 8860 default; the campus unit always passes its explicit port.
 
-Keep `__DATA__/gateway-state` mode **0700**, for the gateway database, secret and audit log. Harness data belongs in a separate `__HARNESS_DATA__`, for example `/home/qifei/ab-campus-data` (`~/ab-campus-data`), also mode 0700: `attention.sqlite3`, `artifacts/`, `runs/`, and the simulator lock queue. The queue lives beside `__SIM_LOCK__`: for example, `~/ab-campus-data/sim.lock.queue.sqlite3` beside `~/ab-campus-data/sim.lock`. Use the same lock path as every other simulator caller on the host, outside gateway-state. Set `disk_path` to that harness data directory, since that is what fills. The prune root is **`~/ab-campus-data/runs`**, never gateway-state. The launcher takes `--secret __DATA__/gateway-state/gateway.secret`; without `--secret`, existing callers still use `DATA/gateway.secret`. The secret must retain owner-only permissions and reaches the harness only through fd 3.
+Keep `__DATA__/gateway-state` mode **0700**, for the gateway database, secret and audit log. Harness data belongs in a separate `__HARNESS_DATA__`, for example `/home/qifei/ab-live-data` (`~/ab-live-data`), also mode 0700: `attention.sqlite3`, `artifacts/`, `runs/`, and the simulator lock queue. The queue lives beside `__SIM_LOCK__`: for example, `~/ab-live-data/sim.lock.queue.sqlite3` beside `~/ab-live-data/sim.lock`. Use the same lock path as every other simulator caller on the host, outside gateway-state. Set `disk_path` to that harness data directory, since that is what fills. The prune root is **`~/ab-live-data/runs`**, never gateway-state. The launcher takes `--secret __DATA__/gateway-state/gateway.secret`; without `--secret`, existing callers still use `DATA/gateway.secret`. The secret must retain owner-only permissions and reaches the harness only through fd 3.
 
 Campus launches must select a key source explicitly. `--key-source stdin` reads only the first stdin line; `credential` reads only `$CREDENTIALS_DIRECTORY/parcc-key` and refuses if `CREDENTIALS_DIRECTORY` is unset; `none` starts without a PARCC key. These modes set `ATTENTION_NO_HOME_LAB_KEY=1`, clear inherited PARCC/LiteLLM keys, and never consult `~/.litellm-key`. The selected key is put only in the child's `PARCC_API_KEY` environment, never in logs, argv or a launcher-created file. With no key, provider defaults report PARCC unavailable with a reason; the harness still starts. `--key-source home` permits the legacy home-file behavior. Omitting the option preserves existing callers, including `--key-stdin` as an alias for stdin.
 
@@ -79,7 +79,7 @@ The campus unit uses `--key-source credential` with `LoadCredential=parcc-key:__
 The first trial uses **`--key-source stdin`**, fed from the operator's machine over ssh as today. An illustrative command, run on the operator's machine after replacing paths (not a deployment step performed by S0):
 
 ```bash
-ssh RUN_HOST 'ATTENTION_PREFLIGHT_HIDDEN_PATHS=/path/to/gateway-state:/path/to/gateway-state/gateway.secret /path/to/python /path/to/src/remote_gateway/deploy/run_host_harness.py /path/to/workspace /home/qifei/ab-campus-data 8870 --secret /path/to/gateway-state/gateway.secret --key-source stdin --sim-lock /path/to/shared/sim.lock --run-slots 3' < /path/on/operator-machine/parcc-key
+ssh RUN_HOST 'ATTENTION_PREFLIGHT_HIDDEN_PATHS=/path/to/gateway-state:/path/to/gateway-state/gateway.secret /path/to/python /path/to/src/remote_gateway/deploy/run_host_harness.py /path/to/workspace /home/qifei/ab-live-data 8870 --secret /path/to/gateway-state/gateway.secret --key-source stdin --sim-lock /path/to/shared/sim.lock --run-slots 3' < /path/on/operator-machine/parcc-key
 ```
 
 For a manual stdin launch, set `ATTENTION_PREFLIGHT_HIDDEN_PATHS` on the run host to the absolute gateway-state and secret paths, separated by `:`, as above. The credential unit includes those paths and `%d/parcc-key` automatically. Preflight checks these paths with stat only and refuses launch if any is visible inside the agent sandbox; empty entries are ignored and relative paths are refused. Until the dedicated user from C9 exists (requires sudo), the harness itself runs as the same account as the gateway and **can still read gateway-state**. Only the agent sandbox is kept out; this is not account-level separation.
@@ -95,7 +95,7 @@ python -m remote_gateway --config gateway.json prune --runs-root /path/to/public
 python -m remote_gateway --config gateway.json prune --runs-root /path/to/public/runs --days 7 --delete
 ```
 
-For the campus example, pass `--runs-root "$HOME/ab-campus-data/runs"` to these commands.
+For the campus example, pass `--runs-root "$HOME/ab-live-data/runs"` to these commands.
 
 The default is a dry run: each candidate's absolute path, file size in bytes, age in days, and a total. Review the list and export anything wanted before using `--delete`; the first real deletion needs the owner's review. No timer is enabled. Run cleanup while the gateway is stopped and nobody else is changing the run root.
 

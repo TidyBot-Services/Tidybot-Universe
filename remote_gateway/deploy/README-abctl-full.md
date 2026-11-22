@@ -52,14 +52,14 @@ git push origin alice            # 推到 GitHub，提 PR 合进 main；合并�
 2. **防覆盖检查**：要部署的提交必须在 main 上，并且包含线上的 commit，否则会冲掉已经上线的改动，所以直接拒绝。
 3. **测试**：网关测试（pytest）必须全部通过；UI 测试（node）不能有"线上版本能过、你的版本过不了"的新失败。
 4. **等空闲**：有 run 正在执行就等，每 2 分钟查一次，最多等 6 小时。`--now` 可以不等，但必须在终端输入 `yes`，因为会打断别人的 run。
-5. **切换**：暂停接新 run → 备份网关数据库（`~/ab-campus-data/gateway-backups/`，保留最近 10 份）→ 把线上指向新版本 → 重启两个 harness 和网关。**隧道不重启，所以网址不变。**
+5. **切换**：暂停接新 run → 备份网关数据库（`~/ab-live-data/gateway-backups/`，保留最近 10 份）→ 把线上指向新版本 → 重启两个 harness 和网关。**隧道不重启，所以网址不变。**
 6. **健康检查**：3 个端口都在监听、校园 harness 带着 PARCC key、`/ui/` 和 `/api/lobby` 都返回 200。120 秒内不通过就**自动退回上一版**并报错。
 7. **放开**：恢复接新 run（如果部署前就是暂停状态，就保持暂停），写入部署日志。
 8. **记录**：打 tag `deploy/<时间>`（回滚是 `rollback/<时间>`），把 `live` 分支移到线上的提交，再把 main、`live` 和 tag 推到 GitHub。推送失败只报错，不影响线上。`live` 只由 abctl 移动，不要往上提交。
 
 ## 2b. 手动测试：staging
 
-**staging** 是测分支用的第二套网站：8860 harness 加上它自己的网关 8862，代码来自另一个链接 `~/ab-remote-20261107/repos/attentionbench-stage`。**除了代码和数据，其他都和线上一样**：网关设置（限额、Lab Codex、磁盘下限等）每次启动时从线上的 `gateway.json` 生成，harness 用同一把模型 key（`secrets/parcc.key`）和同样的 run 名额。数据、账号、邀请码和登录是自己的一份（`~/ab-remote-data`）。平时关着，开机也不启动。
+**staging** 是测分支用的第二套网站：8860 harness 加上它自己的网关 8862，代码来自另一个链接 `~/ab-remote-20261107/repos/attentionbench-stage`。**除了代码和数据，其他都和线上一样**：网关设置（限额、Lab Codex、磁盘下限等）每次启动时从线上的 `gateway.json` 生成，harness 用同一把模型 key（`secrets/parcc.key`）和同样的 run 名额。数据、账号、邀请码和登录是自己的一份（`~/ab-stage-data`）。平时关着，开机也不启动。
 
 ```bash
 abctl stage alice             # 启动 staging，跑 alice 分支（约半分钟，不跑测试）；已经开着就切过去
@@ -115,10 +115,11 @@ abctl rollback 1a2b3c4d5e6f   # 回到指定版本
 
 - **不要直接改** `~/ab-remote-20261107/repos/attentionbench`：它是线上版本的链接，改了会在下次部署时丢掉，也不会经过测试。
 - **不要手动** `kill` 或 `systemctl restart` 服务，用 `abctl`：它会等空闲、做备份和检查。
-- **网关设置在 git 里**：`remote_gateway/deploy/host/gateway.json.in`（限额、Lab Codex、磁盘下限、保留天数等）。改它、合进 main，部署时会写到 `~/ab-campus-data/gateway.json` 再重启网关；内容没变就不写。旧文件备份到 `~/ab-campus-data/gateway-backups/config/`，部署不健康回滚时连配置一起放回去。**不要直接改** `~/ab-campus-data/gateway.json`，下次部署会被覆盖。staging 的配置每次启动时从线上配置生成。
+- **数据目录**：线上 `~/ab-live-data`，staging `~/ab-stage-data`（11-22 前叫 `ab-campus-data` / `ab-remote-data`，旧名字留成了符号链接，因为旧 run 里记着旧路径）。
+- **网关设置在 git 里**：`remote_gateway/deploy/host/gateway.json.in`（限额、Lab Codex、磁盘下限、保留天数等）。改它、合进 main，部署时会写到 `~/ab-live-data/gateway.json` 再重启网关；内容没变就不写。旧文件备份到 `~/ab-live-data/gateway-backups/config/`，部署不健康回滚时连配置一起放回去。**不要直接改** `~/ab-live-data/gateway.json`，下次部署会被覆盖。staging 的配置每次启动时从线上配置生成。
 - **harness 的环境设置也在模板里**（`deploy/host/ab-harness-*.service.in`），比如 `ATTENTIONBENCH_RUN_COMPACT`、`ATTENTIONBENCH_FREE_VIEW_MIN_FREE_GB`。不要再往 `~/.config/systemd/user/*.service.d/` 里加手动设置，改模板后 `abctl install`。
-- **密钥**在 `~/ab-campus-data/secrets/` 和 `~/ab-campus-data/gateway-state/`，权限是 600/700，不要复制、打印，也不要放进仓库。agent 看不到这两个目录。
-- **run 数据**在 `~/ab-campus-data/harness/runs/`，按 7 天保留；删除前要先列清单并确认。磁盘剩余低于 100G 时，网关会自动拒绝新 run。
+- **密钥**在 `~/ab-live-data/secrets/` 和 `~/ab-live-data/gateway-state/`，权限是 600/700，不要复制、打印，也不要放进仓库。agent 看不到这两个目录。
+- **run 数据**在 `~/ab-live-data/harness/runs/`，按 7 天保留；删除前要先列清单并确认。磁盘剩余低于 100G 时，网关会自动拒绝新 run。
 - 每次部署都会记录谁、什么时候、哪个 commit、结果（`~/ab-remote-20261107/abctl/deploy.log`）。请用 `--by 你的名字` 或设置 `export ABCTL_USER=你的名字`。
 
 ## 6. 新机器或修复（很少用到）
@@ -152,5 +153,5 @@ abctl restart-all         # 重启全部服务，包括隧道（网址会变）
 - A deploy locks (one at a time), refuses a commit not on main or one that would drop live changes, runs gateway pytest (all must pass) and the UI node tests (no new failures versus the live release), then the page performance gate (`scripts/attentionbench/perf_check.py` on the candidate release: largest finished runs, fresh processes, budgets of standards/page-performance.md; over budget or a crashed check refuses; `abctl test` and autodeploy run the same gate), waits until no run is executing (`--now` asks for `yes`), pauses new runs, backs up the gateway DB, switches the live symlink, restarts the harnesses and the gateway (not the tunnel, so the URL stays), health-checks for 120 s and rolls back automatically on failure.
 - `abctl rollback [release]` goes back; `abctl releases` lists them; 3 are kept plus the `original-*` checkout.
 - Staging, for hand testing a branch: `abctl stage <branch>` starts the test harness (8860) and its own gateway (8862) on that branch, with the public site's gateway settings and model key but its own data, accounts and invites; `abctl stage invite`, `abctl stage`, `abctl stage down`. It is off otherwise, also at boot, and deploys never touch it. Reach it with `ssh -L 8862:127.0.0.1:8862 <run-host>` and http://127.0.0.1:8862/. One person at a time; it shares the simulator lock, the Codex quota and the machine with the public site.
-- The public gateway's settings are `remote_gateway/deploy/host/gateway.json.in` in git: a deploy writes them to `~/ab-campus-data/gateway.json` when the content changes (old file backed up to `gateway-backups/config/`, put back on a rollback). Do not edit the file by hand. Harness environment settings are in `deploy/host/ab-harness-*.service.in`, not in hand-made drop-ins.
+- The public gateway's settings are `remote_gateway/deploy/host/gateway.json.in` in git: a deploy writes them to `~/ab-live-data/gateway.json` when the content changes (old file backed up to `gateway-backups/config/`, put back on a rollback). Do not edit the file by hand. Harness environment settings are in `deploy/host/ab-harness-*.service.in`, not in hand-made drop-ins.
 - Never edit `repos/attentionbench` directly, never kill or restart services by hand, never copy the secrets. Every deploy is logged with `--by` / `ABCTL_USER`.

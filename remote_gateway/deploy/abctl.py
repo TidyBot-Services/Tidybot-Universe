@@ -38,8 +38,8 @@ import urllib.request
 HOME = Path.home()
 DEFAULTS = dict(
     ws=str(HOME/'ab-remote-20261107'),            # installed workspace: envs, tools, sim, deployments
-    data=str(HOME/'ab-campus-data'),              # campus gateway state, harness store, secrets
-    test_data=str(HOME/'ab-remote-data'),         # test harness (8860) store; holds the shared sim.lock
+    data=str(HOME/'ab-live-data'),                # public site: gateway state, harness store, secrets (was ab-campus-data, 11-22)
+    test_data=str(HOME/'ab-stage-data'),          # staging (8860/8862) store; holds the shared sim.lock (was ab-remote-data)
     keep_releases=3,
     ports=dict(test=8860, campus=8870, gateway=8871, stage=8862),
     units=['ab-harness-campus', 'ab-gateway-campus'],  # the public site: restarted by deploy, in this order
