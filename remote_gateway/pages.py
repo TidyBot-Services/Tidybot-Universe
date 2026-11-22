@@ -44,6 +44,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset
 strong{padding:9px 12px;border:1px solid #e2604f88;border-radius:10px;background:#e2604f22;color:#ffd0c9;font-size:14px;font-weight:500}strong:empty{display:none}
 .watch{display:flex;justify-content:space-between;gap:12px;margin-top:6px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
 .watch a{color:var(--ink);font-weight:700;text-decoration:none;white-space:nowrap}.watch a:hover{color:var(--acc)}
+/* 11-22 (user): a quiet, separate administrator entry; both forms stay script-free. */
+.switch{color:var(--muted);font:500 12px "IBM Plex Mono",monospace;text-decoration:none}.switch:hover{color:var(--ink)}
+form.admin{border-color:#e8b26a66}.admin-tag{color:#e8b26a;font:600 11px "IBM Plex Mono",monospace;letter-spacing:.16em}
 @keyframes scan{from{transform:translateY(-200px)}to{transform:translateY(100vh)}}
 @keyframes pulse{50%{opacity:.35}}@keyframes turn{to{transform:rotate(360deg)}}@keyframes breathe{50%{transform:scale(1.03);opacity:.7}}
 @media(max-width:1080px){body{grid-template-columns:minmax(0,1fr);align-content:center;gap:28px;padding:32px 16px}h1{font-size:clamp(38px,13.6vw,110px)}form{width:100%;max-width:460px}.eyebrow{font-size:12px;letter-spacing:.12em}.rings{right:50%;top:30%;width:520px;height:520px;margin:-260px -260px 0 0}.rings::before{inset:76px}.rings::after{inset:150px}.lead{font-size:17px}form{padding:22px}}
@@ -53,12 +56,23 @@ strong{padding:9px 12px;border:1px solid #e2604f88;border-radius:10px;background
 <section class="brand"><p class="eyebrow"><i aria-hidden="true"></i>LIVE ROBOT RUNS · IN SIMULATION</p>
 <h1><span>HAIL</span><span>Human Attention in the Loop</span></h1>
 <p class="lead">Watch an AI teach a robot to work, and step in when it asks for help.</p></section>
-<form method="post" action="/login"><h2>Invite only</h2><p>Enter your email and invite code to start a run.</p>
+__FORM__
+</body></html>
+'''
+INVITE_FORM = '''<form method="post" action="/login"><h2>Invite only</h2><p>Enter your email and invite code to start a run.</p>
 <label>Email<input name="email" type="email" autocomplete="email" maxlength="254" spellcheck="false" required autofocus></label>
 <label>Invite code<input name="code" autocomplete="off" spellcheck="false" required></label>
 <label>Your name <small>(optional, shown to others)</small><input name="name" autocomplete="nickname" maxlength="32" spellcheck="false" placeholder="e.g. Yifei"></label>
 <p class="note">Others see your name next to your runs; leave it blank to keep your current one. We keep your email only to reach you about your runs. Other people never see it.</p>
 <strong role="alert">__MESSAGE__</strong><button type="submit">Continue<span aria-hidden="true">→</span></button>
-<p class="watch">No code yet?<a href="/ui/">Watch the runs →</a></p></form>
-</body></html>
+<p class="watch">No code yet?<a href="/ui/">Watch the runs →</a></p>
+<a class="switch" href="/login?mode=admin">Administrator sign-in</a></form>
+'''
+ADMIN_FORM = '''<form class="admin" method="post" action="/login"><span class="admin-tag">ADMIN</span><h2>Administrator</h2>
+<p>For the shared manager account. Sign in with your own email so actions are recorded under it.</p>
+<input type="hidden" name="mode" value="admin">
+<label>Email<input name="email" type="email" autocomplete="email" maxlength="254" spellcheck="false" required autofocus></label>
+<label>Administrator code<input name="code" autocomplete="off" spellcheck="false" required></label>
+<strong role="alert">__MESSAGE__</strong><button type="submit">Sign in as administrator</button>
+<a class="switch" href="/login">← Invite sign-in</a></form>
 '''

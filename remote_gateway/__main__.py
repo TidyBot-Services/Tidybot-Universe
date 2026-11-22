@@ -23,7 +23,7 @@ def main():
     commands.add_parser('emails', help='list the email each person logged in with (operator only)')
     # 11-22 (user): manager membership can only be changed from the command line.
     manager = commands.add_parser('manager').add_subparsers(dest='manager_command', required=True)
-    for name in ('add', 'remove'):manager.add_parser(name).add_argument('user', help='email or user id')
+    for name in ('add', 'remove', 'code'):manager.add_parser(name).add_argument('user', help='email or user id')
     manager.add_parser('list')
     log = manager.add_parser('log');log.add_argument('--run');log.add_argument('-n', type=int, default=100)
     for name, field in (('revoke-invite', 'invite'), ('revoke-user', 'user')):commands.add_parser(name).add_argument(field)
@@ -62,8 +62,12 @@ def main():
                 except ValueError as error:parser.error(str(error))
                 if user is None:parser.error('Unknown user: ' + args.user)
                 if args.manager_command == 'add':store.add_manager(user)
-                else:store.remove_manager(user)
+                elif args.manager_command == 'remove':store.remove_manager(user)
+                # 11-22 (user): CLI-only administrator credentials are shown once; rotation ends admin sessions.
+                code = store.issue_manager_code(user) if args.manager_command in ('add', 'code') else None
+                if args.manager_command == 'code' and code is None:parser.error('Not a manager: ' + user)
                 print(f'{args.manager_command}: {user}')
+                if code:print(f'administrator code: {code}')
         elif args.command == 'prune':
             from .prune import prune
             try:prune(store, args.runs_root, days=config.retention_days if args.days is None else args.days, delete=args.delete)

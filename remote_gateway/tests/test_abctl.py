@@ -277,7 +277,7 @@ def test_an_unreadable_run_keeps_its_release(host):
 
 
 # 11-22 (user): manager commands run in the live release and must surface gateway CLI failures.
-@pytest.mark.parametrize('tail', [['add', 'shared@example.com'], ['remove', 'u-one'], ['list'], ['log', '--run', 'devexp-one', '-n', '7'], ['log']])
+@pytest.mark.parametrize('tail', [['add', 'shared@example.com'], ['code', 'shared@example.com'], ['remove', 'u-one'], ['list'], ['log', '--run', 'devexp-one', '-n', '7'], ['log']])
 def test_manager_subcommand_wiring(host, monkeypatch, capsys, tail):
     cfg, _ = host
     seen = []

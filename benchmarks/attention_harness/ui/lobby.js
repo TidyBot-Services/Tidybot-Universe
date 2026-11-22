@@ -265,7 +265,8 @@
     let chip = doc.querySelector('[data-lb-me]');
     if (!name || !bar) { chip?.remove(); return; }
     if (!chip) { chip = doc.createElement('span'); chip.className = 'lb-me'; chip.dataset.lbMe = ''; bar.insertBefore(chip, bar.querySelector('[data-sign-out]')); }
-    const html = `<span class="lb-me-k">You</span><span class="lb-me-v">${avatar({nickname: name, mine: true})}${esc(name)}</span>`;
+    // 11-22 (user): only an administrator session wears the badge.
+    const html = `<span class="lb-me-k">You</span><span class="lb-me-v">${avatar({nickname: name, mine: true})}${esc(name)}</span>${state.snap.me.manager ? '<span class="lb-me-admin" data-lb-admin>Administrator</span>' : ''}`;
     if (chip.innerHTML !== html) chip.innerHTML = html;
     chip.title = `Other people see you as ${name}`;
   }

@@ -15,9 +15,9 @@ const shared={demo:false,me:{nickname:'Fox-c'},clock:{speed:1},events:[],limits:
   queue:[card('d',{state:'queued',queue_position:1,robot:null})],counts:{running:3,queued:1,needs_you:0}};
 const old={demo:false,me:null,clock:{speed:1},events:[],limits:{help_wait_seconds:120},recent:[],robot:{running:card('a')},queue:[card('d',{state:'queued',queue_position:1,eta_start_seconds:600})],counts:{}};
 
-async function loadLobby(snap){
+async function loadLobby(snap,documentOverrides={}){
   const root={dataset:{remote:'1'},insertAdjacentHTML(){}};
-  const document={getElementById:()=>root,documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:()=>[],hidden:false};
+  const document={getElementById:()=>root,documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:()=>[],hidden:false,...documentOverrides};
   const window={document,localStorage:{getItem:()=>null,setItem(){}},fetch:async()=>({ok:true,json:async()=>snap}),setTimeout:()=>0,clearTimeout(){}};
   window.window=window;
   vm.runInNewContext(lobbySource,{window,Event:class{constructor(type){this.type=type;}},queueMicrotask,JSON,Map,Set,fetch:window.fetch,HumanReply:{}},{});
@@ -110,4 +110,24 @@ test('who is who: one avatar per person, own runs first as My runs, Other people
   assert.match(lobbySource,/c\.mine \? \['My runs', '0me'\]/);
   assert.match(lobbySource,/data-lb-divider>Other people/);
   assert.match(lobbySource,/<span class="lb-me-k">You<\/span>/,'the header names you');
+});
+
+// 11-22 (user): the header badge follows the session, including when manager power is lost.
+test('paintMe shows Administrator only for an administrator session',async()=>{
+  let chip=null;
+  const bar={querySelector:()=>null,insertBefore(node){chip=node;}};
+  const snap={...shared,me:{nickname:'Ada <Admin>',manager:true}};
+  const Lobby=await loadLobby(snap,{
+    querySelector:selector=>selector==='.op-top-actions'?bar:selector==='[data-lb-me]'?chip:null,
+    createElement:()=>({dataset:{},innerHTML:'',remove(){chip=null;}})
+  });
+  assert.equal(Lobby.enabled,true);
+  assert.match(chip.innerHTML,/<span class="lb-me-admin" data-lb-admin>Administrator<\/span>/);
+  assert.match(chip.innerHTML,/Ada &lt;Admin&gt;/);
+  snap.me.manager=false;
+  await Lobby.refresh();
+  assert.doesNotMatch(chip.innerHTML,/data-lb-admin|Administrator/);
+  const css=fs.readFileSync(path.join(__dirname,'../ui/index.html'),'utf8');
+  assert.match(css,/#attentionbench-clear \.lb-me-admin\{/);
+  assert.match(css,/#attentionbench-clear\[data-theme="dark"\] \.lb-me-admin\{/);
 });

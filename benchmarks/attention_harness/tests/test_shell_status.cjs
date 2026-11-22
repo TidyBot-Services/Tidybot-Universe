@@ -29,3 +29,22 @@ test('Memory recent run records label r3 only', () => {
   assert.match(render('r3-20261025'),/Execution settings r3 · not comparable with earlier runs/);
   assert.doesNotMatch(render(undefined),/Execution settings r3/);
 });
+
+// 11-22 (user): an administrator session says so in every shell page's header; other sessions show nothing.
+test('shell header shows Administrator only when the gateway marks the body', () => {
+  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+  const source = fs.readFileSync(path.join(__dirname, '../ui/shell.js'), 'utf8');
+  const run = admin => {
+    let html = '';
+    const actions = {querySelector: () => (html ? {} : null), insertAdjacentHTML: (_, value) => { html += value; }};
+    const document = {readyState: 'complete', body: {dataset: admin ? {admin: '1'} : {}}, documentElement: {dataset: {}, style: {setProperty() {}}},
+      querySelector: s => (s === '.ab-shell-actions' ? actions : null), querySelectorAll: () => [], getElementById: () => null, addEventListener() {}};
+    const window = {document, localStorage: {getItem: () => null, setItem() {}}, sessionStorage: {getItem: () => null, setItem() {}}, matchMedia: () => ({matches: false, addEventListener() {}})};
+    vm.runInNewContext(source, {window, document, console});
+    return html;
+  };
+  assert.match(run(true), /<span class="ab-shell-admin" data-shell-admin[^>]*>Administrator<\/span>/);
+  assert.equal(run(false), '');
+  const css = fs.readFileSync(path.join(__dirname, '../ui/shell.css'), 'utf8');
+  assert.match(css, /\.ab-shell-admin\{[^}]*var\(--sh-warnbg\)[^}]*var\(--sh-warnink\)/);
+});

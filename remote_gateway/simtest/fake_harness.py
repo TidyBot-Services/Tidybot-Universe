@@ -284,7 +284,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/run-options':return self.answer(TEMPLATES['options'])
         if path == '/api/runs':
             with world.lock:return self.answer(dict(runs=[], launches=[], dev_sessions=[world.row(r) for r in world.runs.values()]))
-        if path == '/api/home/status':return self.answer(dict(recent=[], readiness=dict(glm=dict(state='ready'), qwen=dict(state='ready'))))
+        if path == '/api/home/status':return self.answer(dict(running=[], today=dict(runs=0, solved=0, attempts=0), scenes=[], recent=[], readiness=dict(glm=dict(state='ready'), qwen=dict(state='ready'))))
         if path == '/api/provider/credentials':return self.answer([])
         if path == '/api/provider/presets':return self.answer([])
         if path == '/api/dev-v2/experiments' and self.command == 'POST':return self.create(owner, json.loads(body))

@@ -17,7 +17,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 from . import policy
-from .pages import AVAILABILITY_SCRIPT, LOGIN_PAGE
+from .pages import AVAILABILITY_SCRIPT, LOGIN_PAGE, INVITE_FORM, ADMIN_FORM
 from .store import Store
 from .upstream import Upstream, UpstreamError
 
@@ -138,9 +138,9 @@ class Gateway:
             if writes == self.listing_writes:self.listing_cache = (time.monotonic(), json.dumps(value))
             return value
 
-    def board(self, viewer, listing=None):
+    def board(self, viewer, listing=None, *, manager=False):
         listing = listing if listing is not None else self.listing()
-        board = policy.board(listing, owners=self.store.owners(), nicknames=self.store.nicknames(), queue=self.store.queue(), viewer=viewer, limits=self.config.limits, now=self.clock(), start_errors=self.store.start_failures(), run_order=self.store.run_order(), manager=self.store.is_manager(viewer), managed=self.store.last_manager_actions())
+        board = policy.board(listing, owners=self.store.owners(), nicknames=self.store.nicknames(), queue=self.store.queue(), viewer=viewer, limits=self.config.limits, now=self.clock(), start_errors=self.store.start_failures(), run_order=self.store.run_order(), manager=manager, managed=self.store.last_manager_actions())
         reason = self.unavailable(codex=self.config.lab_codex is not None or any(self.store.codex_run(row['experiment_id']) for row in board['queue']))
         board['availability'] = dict(code=reason.code, message=reason.message) if reason else None
         return board
@@ -294,6 +294,8 @@ class Handler(BaseHTTPRequestHandler):
         if session is None and not self.open_to_all(path):raise policy.Refused('login_required', 'Please log in.', 401)
         self.user = session['user_id'] if session else None
         self.login_email = session['email'] if session else None
+        # 11-22 (user): manager membership alone grants nothing to an invite session.
+        self.admin = bool(session and session['admin'] and self.gateway.store.is_manager(session['user_id']))
         # The page's own files are cheap and never reach the harness; losing one would break the page.
         if not path.startswith('/ui/') and not self.gateway.rate.take(self.user or self.client_ip(), live=path.endswith(('/live', '/live/frame'))):raise policy.Refused('too_many_requests', 'Too many requests. Wait a moment.', 429)
         if session and self.command != 'GET' and not secrets.compare_digest(self.headers.get('X-Attention-Token', ''), session['csrf']):
@@ -311,7 +313,7 @@ class Handler(BaseHTTPRequestHandler):
             status, value = self.gateway.upstream.json(PUBLIC, 'GET', path)
             return self.send_json(policy.filter_home(value) if status == 200 else policy.scrub(value), status)
         if path == '/api/home/scene' and self.command == 'GET':return self.relay(policy.home_scene(parts.query))
-        if path == '/api/lobby' and self.command == 'GET':return self.send_json(policy.scrub(self.gateway.board(self.user)))
+        if path == '/api/lobby' and self.command == 'GET':return self.send_json(policy.scrub(self.gateway.board(self.user, manager=self.admin)))
         if path == '/api/run-options' and self.command == 'GET':return self.options()
         if path == '/api/runs' and self.command == 'GET':return self.runs()
         if path == '/api/notices' and self.command == 'GET':return self.send_json(dict(generated_at=None, notices=[]))
@@ -328,34 +330,36 @@ class Handler(BaseHTTPRequestHandler):
 
     def login(self, parts):
         if self.command == 'GET':
-            failed = parse_qs(parts.query).get('failed', [''])[0]
-            message = {'1': 'That code is not valid.', 'email': 'Enter a valid email address.',
+            query = parse_qs(parts.query);failed = query.get('failed', [''])[0]
+            form = ADMIN_FORM if query.get('mode', [''])[0] == 'admin' else INVITE_FORM
+            message = {'1': 'That code is not valid.', 'admin': 'That email or administrator code is not valid.', 'email': 'Enter a valid email address.',
                        'name': 'Use up to 32 letters, numbers, spaces and . _ \' - for your name.',
                        'name_taken': 'Someone else already uses that name. Pick another.'}.get(failed, '')
-            return self.send_bytes(LOGIN_PAGE.replace('__MESSAGE__', message).encode(), 'text/html; charset=utf-8',
+            return self.send_bytes(LOGIN_PAGE.replace('__FORM__', form).replace('__MESSAGE__', message).encode(), 'text/html; charset=utf-8',
                                    headers={'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
         if self.command != 'POST':raise UNOWNED
         address = self.client_ip()
-        form = parse_qs(self.read_body(1024).decode(errors='replace'), max_num_fields=4)
+        form = parse_qs(self.read_body(1024).decode(errors='replace'), max_num_fields=5)
+        admin = form.get('mode', [''])[0] == 'admin'
         code = form.get('code', [''])[0].strip()
         # 11-09 (user): an email is required. It is checked before the code, so a code is never bound to a person without one.
         email = valid_email(form.get('email', [''])[0])
-        if email is None:return self.redirect('/login?failed=email')
+        if email is None:return self.redirect('/login?failed=email' + ('&mode=admin' if admin else ''))
         # 11-10 (user): an optional public name, so people know who is who. Blank keeps the current one.
-        name = valid_name(form.get('name', [''])[0])
+        name = '' if admin else valid_name(form.get('name', [''])[0])
         if name is None:return self.redirect('/login?failed=name')
         # Check and record together: concurrent guesses must not all pass the last available failure slot.
         with self.gateway.rate.login_lock:
             if not self.gateway.rate.login_allowed(address, code):raise policy.Refused('too_many_logins', 'Too many attempts. Try again later.', 429)
-            user = self.gateway.store.redeem(code) if code else None
+            user = (self.gateway.store.manager_by_code(code) if admin else self.gateway.store.redeem(code)) if code else None
             if user is None:self.gateway.rate.login_failed(address, code)
         if user is None:
-            return self.redirect('/login?failed=1')
+            return self.redirect('/login?failed=admin&mode=admin' if admin else '/login?failed=1')
         if name and not self.gateway.store.set_name(user, name):return self.redirect('/login?failed=name_taken')
         self.gateway.store.record_email(user, email)
         self.user = user
         config = self.gateway.config
-        token, _ = self.gateway.store.new_session(user, hours=config.session_hours, email=email)
+        token, _ = self.gateway.store.new_session(user, hours=config.session_hours, email=email, admin=admin)
         # 11-10 (user): signing in lands on Home; its New run then opens the form. (The Run page would open on
         # the newest run, often someone else's, which read as being dropped into a stranger's run.)
         self.redirect('/ui/home.html', cookie=self.cookie(token, config.session_hours * 3600))
@@ -365,7 +369,7 @@ class Handler(BaseHTTPRequestHandler):
         # The session's CSRF token stands where the operator page has its control token, so the page needs no second code path.
         marks = f'data-control-token="{session["csrf"]}"' if session else 'data-guest="1"'
         page = page.replace('data-mode="live"', f'data-mode="live" {marks} data-gateway="1" data-remote="1"', 1)
-        if name != 'index.html':page = page.replace('<body', f'<body data-gateway="1"{"" if session else " data-guest=" + chr(34) + "1" + chr(34)}', 1)
+        if name != 'index.html':page = page.replace('<body', f'<body data-gateway="1"{"" if session else " data-guest=" + chr(34) + "1" + chr(34)}{" data-admin=" + chr(34) + "1" + chr(34) if self.admin else ""}', 1)
         reason = self.gateway.unavailable(codex=self.gateway.config.lab_codex is not None)
         notice = f'<p id="gateway-availability" role="status" style="position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:1000;margin:0;padding:10px 18px;max-width:calc(100% - 32px);box-sizing:border-box;width:max-content;background:#242822;color:#f8f6f0;border-radius:999px;box-shadow:0 10px 24px -10px #000000aa;font:500 14px/1.4 DM Sans,system-ui,sans-serif;text-align:center"{"" if reason else " hidden"}>{escape(reason.message) if reason else ""}</p>'
         page = re.sub(r'(<body\b[^>]*>)', lambda match:match[0] + notice, page, count=1)
@@ -394,7 +398,7 @@ class Handler(BaseHTTPRequestHandler):
     def session_route(self, session, token):
         if self.command == 'GET':
             limits = self.gateway.config.limits
-            return self.send_json(dict(user=self.user, manager=self.gateway.store.is_manager(self.user), runs_today=self.gateway.store.runs_today(self.user), runs_per_day=limits.runs_per_day))
+            return self.send_json(dict(user=self.user, manager=self.admin, runs_today=self.gateway.store.runs_today(self.user), runs_per_day=limits.runs_per_day))
         if self.command != 'DELETE':raise UNOWNED
         self.gateway.store.end_session(token)
         self.send_json(dict(ok=True), headers={'Set-Cookie': self.cookie('', 0)})
@@ -406,7 +410,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def runs(self):
         listing = self.gateway.listing()
-        self.send_json(policy.filter_runs(listing, self.gateway.store.owners(), self.gateway.board(self.user, listing)))
+        self.send_json(policy.filter_runs(listing, self.gateway.store.owners(), self.gateway.board(self.user, listing, manager=self.admin)))
 
     def provider(self, parts):
         path = parts.path
@@ -478,7 +482,7 @@ class Handler(BaseHTTPRequestHandler):
         owner = self.gateway.store.owner(experiment_id)
         manager = owner != self.user
         if manager:
-            if not owner or self.command != 'POST' or suffix == 'help-reply' or not self.gateway.store.is_manager(self.user) or suffix not in policy.COMMANDS:raise UNOWNED
+            if not owner or self.command != 'POST' or suffix == 'help-reply' or not self.admin or suffix not in policy.COMMANDS:raise UNOWNED
             self.manager_action = (experiment_id, owner, self.user, self.login_email, {'pause':'pause', 'run':'resume', 'cancel':'stop'}[suffix])
         if self.command == 'POST' and suffix == 'help-reply' and not parts.query:
             # relay signs self.user; the harness records that login as replied_by.

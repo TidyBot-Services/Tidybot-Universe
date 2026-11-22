@@ -44,6 +44,10 @@ class Store:
             for name, kind in (('lab_codex', 'INTEGER NOT NULL DEFAULT 0'), ('started_at', 'REAL'), ('ended_at', 'REAL')):
                 if name not in columns:db.execute(f'ALTER TABLE runs ADD COLUMN {name} {kind}')
             if 'email' not in {r['name'] for r in db.execute('PRAGMA table_info(sessions)')}:db.execute('ALTER TABLE sessions ADD COLUMN email TEXT')
+            # 11-22 (user): administrator codes and sessions are separate from expiring invites.
+            if 'admin' not in {r['name'] for r in db.execute('PRAGMA table_info(sessions)')}:db.execute('ALTER TABLE sessions ADD COLUMN admin INTEGER NOT NULL DEFAULT 0')
+            if 'code_hash' not in {r['name'] for r in db.execute('PRAGMA table_info(managers)')}:db.execute('ALTER TABLE managers ADD COLUMN code_hash TEXT')
+            db.execute('CREATE UNIQUE INDEX IF NOT EXISTS managers_code ON managers(code_hash)')
         self.path.chmod(0o600)
 
     @contextmanager
@@ -101,16 +105,16 @@ class Store:
             db.execute('UPDATE users SET revoked_at=? WHERE id=?', (self.clock(), user_id))
             db.execute('DELETE FROM sessions WHERE user_id=?', (user_id,))
 
-    def new_session(self, user_id, *, hours, email=None):
+    def new_session(self, user_id, *, hours, email=None, admin=False):
         token = secrets.token_urlsafe(32);csrf = secrets.token_urlsafe(32)
-        with self.tx() as db:db.execute('INSERT INTO sessions(token_hash,user_id,csrf,expires_at,email) VALUES(?,?,?,?,?)', (digest(token), user_id, csrf, self.clock() + hours * 3600, email))
+        with self.tx() as db:db.execute('INSERT INTO sessions(token_hash,user_id,csrf,expires_at,email,admin) VALUES(?,?,?,?,?,?)', (digest(token), user_id, csrf, self.clock() + hours * 3600, email, int(admin)))
         return token, csrf
 
     def session(self, token):
         with self.tx() as db:
             db.execute('DELETE FROM sessions WHERE expires_at<=?', (self.clock(),))
-            row = db.execute('SELECT user_id,csrf,email FROM sessions WHERE token_hash=?', (digest(token),)).fetchone()
-            return dict(row) if row else None
+            row = db.execute('SELECT user_id,csrf,email,admin FROM sessions WHERE token_hash=?', (digest(token),)).fetchone()
+            return dict(row, admin=bool(row['admin'])) if row else None
 
     def end_session(self, token):
         with self.tx() as db:db.execute('DELETE FROM sessions WHERE token_hash=?', (digest(token),))
@@ -196,11 +200,26 @@ class Store:
     def add_manager(self, user_id):
         with self.tx() as db:
             if db.execute('SELECT 1 FROM users WHERE id=?', (user_id,)).fetchone() is None:return False
-            db.execute('INSERT OR IGNORE INTO managers VALUES(?,?)', (user_id, self.clock()))
+            db.execute('INSERT OR IGNORE INTO managers(user_id,added_at) VALUES(?,?)', (user_id, self.clock()))
             return True
 
+    def issue_manager_code(self, user_id):
+        code = secrets.token_urlsafe(24)
+        with self.tx() as db:
+            if not db.execute('UPDATE managers SET code_hash=? WHERE user_id=?', (digest(code), user_id)).rowcount:return None
+            db.execute('DELETE FROM sessions WHERE user_id=? AND admin=1', (user_id,))
+        return code
+
+    def manager_by_code(self, code):
+        with self.tx() as db:
+            row = db.execute('SELECT m.user_id FROM managers m JOIN users u ON u.id=m.user_id WHERE m.code_hash=? AND u.revoked_at IS NULL', (digest(code),)).fetchone()
+            return row['user_id'] if row else None
+
     def remove_manager(self, user_id):
-        with self.tx() as db:return db.execute('DELETE FROM managers WHERE user_id=?', (user_id,)).rowcount > 0
+        with self.tx() as db:
+            removed = db.execute('DELETE FROM managers WHERE user_id=?', (user_id,)).rowcount > 0
+            db.execute('DELETE FROM sessions WHERE user_id=? AND admin=1', (user_id,))
+            return removed
 
     def managers(self):
         with self.tx() as db:
