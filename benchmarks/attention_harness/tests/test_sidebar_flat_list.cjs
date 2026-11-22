@@ -19,6 +19,7 @@ test('sections, chips and card subline',()=>{
   assert.match(live,/<span class="ab-fcard-sub" data-run-sub>/,'mockup card: task · seed · time under the name');
   assert.match(live,/\(c\|\|customRunName\(r\)\)&&!sidebarTask\?taskTitle\(r\)/,'a picked task is not repeated on every card');
   assert.match(live,/list\.map\(flatCard\)/,'the flat list uses its own card');
+  assert.ok(live.includes("aria-label=\"Tasks\">${DEBUG_VIEW?'':window.Lobby?.simCardHtml?.()||''}"),'the Simulators card sits inside the task list, so the task-card styles apply (11-23)');
   assert.match(live,/data-flat-robot>\$\{esc\(simWord\)\}<\/p>/,'the robot box becomes one line');
   assert.match(live,/simulators · \$\{[^`]*runs open`:`One robot · /,'several simulators are counted; an older host keeps the one-robot line');
 });

@@ -40,15 +40,27 @@ test('the lobby lists every open run and where it stands with the one robot',asy
 const multi={...shared,robot:{...shared.robot,sim_slots:4,sim_in_use:2,sim_per_run:2,
   executing:[card('a',{robot:{state:'executing'}}),card('e',{robot:{state:'executing'}})],
   open:[card('a',{robot:{state:'executing'}}),card('e',{robot:{state:'executing'}}),card('b',{robot:{state:'waiting',ahead:0,reason:'gpu_memory'}}),card('f',{robot:{state:'waiting',ahead:0,reason:'run_cap'}})]}};
-test('several simulators: the lobby counts them and says why a run waits',async()=>{
+test('several simulators: a task-style Simulators card counts them and says why a run waits',async()=>{
   const Lobby=await loadLobby(multi);
-  const html=Lobby.pinnedHtml();
-  assert.match(html,/2\/4 simulators · 4\/3 runs open/);
-  assert.doesNotMatch(html,/One robot/);
-  assert.equal((html.match(/Executing<\/span>/g)||[]).length,2);
-  assert.match(html,/Waiting for GPU memory<\/span><b>Fox-b/);
-  assert.match(html,/Waiting · its other scenes are executing<\/span><b>Fox-f/);
+  // 11-23 (user: sidebar style): the old orange pin is gone on such a host; the card is built from the task-card parts.
+  assert.equal(Lobby.pinnedHtml(),'');
+  const html=Lobby.simCardHtml();
+  assert.match(html,/^<details class="ab-tr-task ab-tr-sims" data-sim-card open><summary><span class="ab-tr-chev"[^>]*>›<\/span><b>Simulators<\/b><span class="ab-tr-flag" data-o="live">2 executing<\/span><small[^>]*>2\/4<\/small><\/summary>/);
+  assert.doesNotMatch(html,/One robot|lb-pin|lb-pill/);
+  assert.equal((html.match(/class="ab-tr-person"/g)||[]).length,5,'four open runs and one in line, one person row each');
+  assert.equal((html.match(/<span class="ab-tr-flag" data-o="live">Executing<\/span>/g)||[]).length,2);
+  assert.match(html,/<b>Fox-b<\/b><span class="ab-tr-flag" data-o="wait" title="Waiting for GPU memory">Waiting · GPU memory<\/span><small>1\/3<\/small>/);
+  assert.match(html,/<b>Fox-f<\/b><span class="ab-tr-flag" data-o="wait" title="Waiting · its other scenes are executing">Waiting · 2 scenes<\/span>/);
+  assert.match(html,/<b>Fox-d<\/b><span class="ab-tr-pol">In line #1<\/span>/);
+  assert.match(html,/data-lb-open="a"/,'each row opens its run');
+  assert.match(html,/<p class="ab-tr-sims-foot">4\/3 runs open · 1 in line<\/p>/);
   assert.match(Lobby.outcomeHtml({lobby:Lobby.card('d')}),/Up to 3 runs are open at once; up to 4 of them execute at the same time\./);
+});
+
+test('an older host without sim_slots keeps the old pin and shows no Simulators card',async()=>{
+  const Lobby=await loadLobby(shared);
+  assert.equal(Lobby.simCardHtml(),'');
+  assert.match(Lobby.pinnedHtml(),/One robot · 3 of 3 runs open/);
 });
 
 test('a run in line waits for a slot, with no time estimate',async()=>{

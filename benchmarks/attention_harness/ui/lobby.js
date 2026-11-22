@@ -116,7 +116,30 @@
     const head = opened.length ? opened.map(openLine).join('') : `<p class="lb-idle">No run is open. ${sims ? 'All simulators are free.' : 'The robot is free.'}</p>`;
     return `<section class="lb-pin" data-lobby-pin data-lobby-shared aria-label="The simulators and the queue"><h3>${sims ? `${esc(sims)} · ${opened.length}/${esc(snap.robot.slots)} runs open` : `One robot · ${opened.length} of ${esc(snap.robot.slots)} runs open`}</h3>${head}${queue.slice(0, 4).map(c => row(c, 'in line')).join('')}${queue.length > 4 ? `<p class="lb-more">+ ${queue.length - 4} more waiting</p>` : ''}</section>`;
   }
+  // 11-23 (user: "左侧边栏样式也不对"): on a host that counts its simulators, the block is a task-style card inside the
+  // sidebar list (simCardHtml), built from the same parts as the task cards: card, bold title, count on the right,
+  // one row per run with its avatar, and the list's own pills. The old pin stays only for hosts without sim_slots.
+  const simCardOpen = () => state.simOpen !== false;
+  const SHORT_WAIT = {gpu_memory: 'Waiting · GPU memory', run_cap: 'Waiting · 2 scenes', host_lock: 'Waiting · host busy'};
+  function simPill(c) {
+    if (c.state === 'waiting_human') return `<span class="ab-tr-flag" data-o="wait">${c.mine ? 'Needs you' : 'Needs a person'}</span>`;
+    if (c.robot?.state === 'executing') return '<span class="ab-tr-flag" data-o="live">Executing</span>';
+    if (c.robot?.state === 'waiting') return `<span class="ab-tr-flag" data-o="wait" title="${esc(robotWord(c))}">${esc(SHORT_WAIT[c.robot.reason] || (c.robot.ahead > 0 ? `Waiting · ${c.robot.ahead} ahead` : 'Waiting'))}</span>`;
+    return '<span class="ab-tr-pol">Writing code</span>';
+  }
+  const simName = c => `${esc(c.nickname || personOf(c))}${c.mine ? ' (you)' : ''}`;
+  const simRow = (c, pill, count) => `<details class="ab-tr-person" data-sim-run="${esc(c.experiment_id)}"><summary ${open(c)}>${avatar(c, 'sm')}<b>${simName(c)}</b>${pill}<small>${count}</small></summary></details>`;
+  function simCardHtml() {
+    if (!state.enabled || !shared() || !state.snap.robot.sim_slots || state.mode === 'queue') return '';
+    const r = state.snap.robot, opened = r.open, queue = state.snap.queue || [];
+    const busy = r.sim_in_use ?? (r.executing || []).length, executing = opened.filter(c => c.robot?.state === 'executing').length;
+    const rows = opened.map(c => simRow(c, simPill(c), `${c.attempt.current}/${c.attempt.limit}`)).join('')
+      + queue.slice(0, 4).map(c => simRow(c, `<span class="ab-tr-pol">In line #${esc(c.queue_position)}</span>`, '')).join('');
+    const foot = `${opened.length}/${esc(r.slots)} runs open${queue.length ? ` · ${queue.length} in line` : ''}${opened.length ? '' : ' · all simulators are free'}`;
+    return `<details class="ab-tr-task ab-tr-sims" data-sim-card ${simCardOpen() ? 'open' : ''}><summary><span class="ab-tr-chev" aria-hidden="true">›</span><b>Simulators</b>${executing ? `<span class="ab-tr-flag" data-o="live">${executing} executing</span>` : ''}<small title="Simulators in use on this host / simulators it has">${esc(busy)}/${esc(r.sim_slots)}</small></summary><div class="ab-tr-body">${rows}<p class="ab-tr-sims-foot">${foot}</p></div></details>`;
+  }
   function pinned() {
+    if (shared() && state.snap.robot.sim_slots) return '';
     if (shared()) return sharedPinned();
     const snap = state.snap, running = snap.robot?.running, queue = snap.queue || [];
     const head = running ? `<div class="lb-line lb-run${running.mine ? ' me' : ''}" ${open(running)}><span class="lb-pill${running.state === 'waiting_human' ? ' wait' : ''}">${running.state === 'waiting_human' ? (running.mine ? 'Needs you' : 'Needs a person') : 'Running'}</span><b>${running.mine ? 'You' : esc(running.nickname)}</b><span class="lb-sub">${running.attempt.current} / ${running.attempt.limit}</span></div>` : '<p class="lb-idle">The robot is free.</p>';
@@ -152,6 +175,8 @@
     sidebar.dataset.lobbyMode = state.enabled ? state.mode : '';
     sidebar.querySelectorAll('[data-lb-mode]').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.lbMode; write('attention.lobby.mode', state.mode); rerender(); }));
     sidebar.querySelectorAll('[data-lb-group]').forEach(b => b.addEventListener('click', () => { state.group = b.dataset.lbGroup; write('attention.lobby.group', state.group); rerender(); }));
+    sidebar.querySelectorAll('[data-sim-card]').forEach(d => d.addEventListener('toggle', () => { state.simOpen = d.open; }));
+    sidebar.querySelectorAll('[data-sim-run]').forEach(d => d.addEventListener('toggle', () => { d.open = false; }));
     sidebar.querySelectorAll('[data-lb-speed]').forEach(b => b.addEventListener('click', async () => { await send('/api/lobby/clock', {speed: Number(b.dataset.lbSpeed)}); state.hooks.changed?.(false, true); }));
     sidebar.querySelectorAll('[data-lb-open]').forEach(b => { b.addEventListener('pointerdown', e => e.preventDefault()); const go = () => state.hooks.open?.(b.dataset.lbOpen); b.addEventListener('click', go); b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); });
   }
@@ -354,7 +379,7 @@
 
   global.Lobby = {
     get enabled() { return state.enabled; }, get grouped() { return state.enabled && state.mode !== 'queue' && state.group !== 'task'; }, get mode() { return state.mode; }, get snap() { return state.snap; }, card, isMine, tone, statusWord, isActive, visible, groupOf, personOf, avatar, groupAvatar, groupDivider,
-    newRunHtml, newRunNotice, newRunLimits, shapeNewRun, syncJoin, devSource, simAgo, open: experimentId => state.hooks.open?.(experimentId), setupForOthers, beforeRender, controlsHtml, pinnedHtml, bindSidebar, outcomeHtml, helpHtml, sharingHtml, resourcesHtml, bindHelp, markView, banner, bindBanner, send, errorText,
+    newRunHtml, newRunNotice, newRunLimits, shapeNewRun, syncJoin, devSource, simAgo, open: experimentId => state.hooks.open?.(experimentId), setupForOthers, beforeRender, controlsHtml, pinnedHtml, simCardHtml, bindSidebar, outcomeHtml, helpHtml, sharingHtml, resourcesHtml, bindHelp, markView, banner, bindBanner, send, errorText,
     fingerprintOf: experimentId => JSON.stringify(card(experimentId) ? [card(experimentId).state, card(experimentId).queue_position, card(experimentId).attempt, card(experimentId).share_replies, !!card(experimentId).waiting, card(experimentId).start_error] : null),
     start(hooks) { state.hooks = hooks || {}; if (!state.started) { state.started = true; next(); } },
     // A run made a moment ago has no card until the next poll (1.5 s, 5 s in a background tab); without it 02 greys out Stop.
