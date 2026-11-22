@@ -72,7 +72,7 @@ INVITE_FORM = '''<form method="post" action="/login"><h2>Invite only</h2><p>Ente
 ADMIN_FORM = '''<form class="admin" method="post" action="/login"><h2>Administrator</h2>
 <p>For the shared manager account. Actions are recorded as the manager account, not as a person.</p>
 <input type="hidden" name="mode" value="admin">
-<label>Administrator code<input name="code" autocomplete="off" spellcheck="false" required autofocus placeholder="HAIL-word-word-word-00"></label>
+<label>Administrator code<input name="code" autocomplete="off" spellcheck="false" required autofocus></label>
 <strong role="alert">__MESSAGE__</strong><button type="submit">Sign in as administrator</button>
 <div class="more"><p>Have an invite code?<a href="/login">Invite sign-in →</a></p></div></form>
 '''
