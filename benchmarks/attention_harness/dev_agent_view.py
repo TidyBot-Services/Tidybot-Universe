@@ -473,7 +473,59 @@ def _live_projection(store,cell,api):
         return copy.deepcopy(slot['value'])
 
 
+class _SignatureWalk:
+    def __init__(self):
+        self.started=None
+        self.done=False
+        self.value=None
+        self.error=None
+
+
+_SIGNATURE_CHANGED=threading.Condition()
+_SIGNATURE_WALKS={}
+
+
 def terminal_signature(store,cell,api):
+    """Share only a walk started at/after this call's arrival; never reuse a finished walk."""
+    arrived=time.monotonic_ns()
+    source=Path(getattr(store,'view_source_path',store.path))
+    # Keep the exact per-call JSON in the key: different cell snapshots cannot
+    # share a walk, even when they name the same ledger/cell/API.
+    # Preserve the original spelling too: a ledger symlink can select a
+    # different '<source>-wal' sidecar in the unchanged walk below.
+    key=(str(source.resolve()),cell['key'],api,json.dumps(cell,sort_keys=True,default=str),str(source))
+    with _SIGNATURE_CHANGED:
+        slot=_SIGNATURE_WALKS.setdefault(key,[_SignatureWalk(),None])
+        walk=slot[0]
+        if walk.started is not None and walk.started<arrived:
+            if slot[1] is None:slot[1]=_SignatureWalk()
+            walk=slot[1]
+        while not walk.done:
+            if slot[0] is walk and walk.started is None:
+                # Elect one waiting caller to run this generation. All its
+                # existing waiters arrived before this start marker.
+                walk.started=time.monotonic_ns()
+                break
+            _SIGNATURE_CHANGED.wait()
+        else:
+            if walk.error is not None:raise walk.error
+            return walk.value
+    try:
+        walk.value=_terminal_signature_walk(store,cell,api)
+    except BaseException as error:
+        # Wake every joined waiter even for an interrupted/failed leader.
+        walk.error=error
+    finally:
+        with _SIGNATURE_CHANGED:
+            walk.done=True
+            if slot[1] is None:del _SIGNATURE_WALKS[key]
+            else:slot[0],slot[1]=slot[1],None
+            _SIGNATURE_CHANGED.notify_all()
+    if walk.error is not None:raise walk.error
+    return walk.value
+
+
+def _terminal_signature_walk(store,cell,api):
     """The old memory key, using directory-only traversal, plus code and source identity."""
     from .view_cache import code_digest
     import os

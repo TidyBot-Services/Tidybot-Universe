@@ -885,3 +885,76 @@ AFTER 稳态均值 0.966–4.493 ms；`bc29f011` 单次最大 5.493 ms，其余�
 按第一任务指定 Python、MUJOCO_GL、PYTHONDONTWRITEBYTECODE、PYTHONPATH 与 pytest 参数运行四个指定文件：**113 passed / 111.95 s，exit 0**。新增测试覆盖第二次调用不再运行 `_version_evidence/recording`、五棵根目录 mtime／ledger／cell 失效、完整 TERMINAL 集与非终态绕过、异常不缓存、视频每 serve 调用 file_digest、structured 副本及 wire 分离、构建中变更不发布、项数／字节 LRU、并发核算和目录签名等价。[准确命令](outputs/page-perf-20261122/round3/test-command.txt)、[最终输出](outputs/page-perf-20261122/round3/pytest-final.log)、[结果说明](outputs/page-perf-20261122/round3/test-results.json)。首轮 111 passed / 2 failed 是两个新增测试断言错误，修正后重跑全部四文件；初始日志与单视频诊断日志保留。最终无遗留失败需归因主 checkout。`git diff --check` 通过。
 
 本轮固定本地工程验收包通过。qifei 1.113 s 热首屏属于任务提供的远端评审输入，**未在 qifei 复测，未声明线上问题验收通过**；真实 live CPU 仍未核实，暂停历史的轮询不作为真实 live 证明。未触碰 8769/qifei 服务、run 工件、sim.lock、模拟器，未提交或部署；M1–M6、正式实验准入及 `formal_eligible` 不变。增量 [patch](outputs/page-perf-20261122/round3/round3.patch) 与 [源 SHA](outputs/page-perf-20261122/round3/source-sha256.json)供审阅。
+
+## Round 4 — 验收完成（失败项定向复测通过；初测超限保留）（本地 handler 工程范围；未部署）
+
+按 [Round 4 任务](TASK-codex-page-perf-round4-20261122.md) 与 [固定验收包](outputs/page-perf-20261122/round4/ACCEPTANCE.md)执行。开始时分支 `attentionbench/page-perf-20261122`、HEAD `8e31035`，tracked 文件干净，已有未跟踪 task/openarm/outputs 保留。本轮 runtime 只改 `dev_agent_view.py`，另改该模块的测试、报告与两份状态索引；不改变验收范围或推进 M1–M6。
+
+### 严格新鲜度与调用覆盖
+
+原 `terminal_signature` 的完整计算体原样移到 `_terminal_signature_walk`，AST 比较（仅归一化函数名）相等；[源码审计](outputs/page-perf-20261122/round4/source-audit.json)。公共入口在第一条语句记录 `monotonic_ns` 到达时间，按 resolved 源 ledger、cell key、API、完整 canonical cell JSON 分组。直接用完整 JSON 区分调用快照，避免摘要碰撞；另保留源路径原始写法，因为相同 ledger 的文件 symlink 可能选中不同 `<source>-wal`，不能错误共享它们的 WAL 结果。
+
+每个 key 只保留当前和下一轮两个遍历对象。空闲调用选举自己开始；已开始遍历的 start marker 早于本调用到达时间时，本调用加入尚未开始的下一轮；只有 start marker 不早于到达时间的遍历才可共享。上一轮完成后在 condition 锁内推进等待组并通知，组内一个调用者执行下一轮，目录遍历不持全局锁。第二轮开始后新到的调用继续进入第三轮。无 TTL、无定时聚合延迟，已完成对象立即移出 registry，只有此前已加入的等待者持有它；无后续等待组时整个 key 删除。
+
+计算失败（包括 BaseException）记录到该遍历并唤醒全部已加入等待者，各自收到同一异常；下一轮与随后新调用重新计算。旧 ledger/WAL stat、cell JSON、所有 evidence 目录 mtime、trim stat、API、code digest 与返回 tuple 均保留。view projection 和 `_terminal_compat` 的构建前／构建后四个调用点仍调用公共入口；没有绕过任何检查，也没有改 `daily_dev_v2.py`、reader 清单、安全／来源／身份／封印／成功逻辑或 HTTP 响应构造。源码 digest 随代码变更正常变化；完整 tuple 对照在同一候选 code digest 下运行原／新函数。
+
+### 回归与字节一致性
+
+指定四文件 **122 passed / 95.44 s，exit 0**，[准确命令](outputs/page-perf-20261122/round4/test-command.txt)、[完整日志](outputs/page-perf-20261122/round4/pytest-final.log)。新增 9 个参数展开后的测试覆盖：受控事件阻塞首轮时，稍后请求必须得到第二轮结果；12 个并发等待者恰好共享一轮；第二轮异常传给全部 12 个等待者而随后调用重算；不同 cell JSON／API／ledger／WAL alias 隔离；包含原 ledger、WAL、目录、trim、cell、API、code 的完整 tuple；第二轮中到达者进入第三轮。同步使用 events 和 condition 等待观测，无固定 sleep 猜调度。原 scandir/symlink、cache invalidation、compat 构建后变更等回归仍通过。首批签名单测为 8 passed / 57 deselected，增加 alias 和第三轮测试后完整四文件通过，无遗留失败。
+
+重新采集 Round 3 同一九历史 URL 清单，修改前／后各使用每 run 新进程、真实 handler 与只读源 ledger 的临时快照。**238 compat URL × 冷／热 = 476 组响应，状态、长度和 SHA-256 全相等，0 mismatch**；[清单](outputs/page-perf-20261122/round4/compat-urls.json)、[BEFORE](outputs/page-perf-20261122/round4/compat-before.json)、[AFTER](outputs/page-perf-20261122/round4/compat-after.json)、[逐项对照](outputs/page-perf-20261122/round4/byte-parity.json)。九个真实历史原／新完整签名 tuple 逐项相等，[对照](outputs/page-perf-20261122/round4/signature-equivalence.json)。
+
+### 12 线程完整首屏基准
+
+重新只读盘点确认最大本地终态 run 仍是 `devexp-5400a7916007f4373810ecba`，3,803,587,601 文件字节（[inventory](outputs/page-perf-20261122/round4/inventory.json)）。复用 Round 3 首屏 batch **53 个请求，其中 36 个 compat URL**，通过真实 `perf_check.worker` 执行 12 线程池和 6 条 formal lane；bundle/camera 串行、trace 并行及 frames 等阶段依赖均不变。改前／后各 3 个独立新进程，每个先 cold 再 warm，取 warm 全批次 wall 与 process CPU（不是单请求 CPU 累加）。[脚本](outputs/page-perf-20261122/round4/benchmark.py)、[batch](outputs/page-perf-20261122/round4/benchmark-urls.json)、[BEFORE](outputs/page-perf-20261122/round4/benchmark-before.json)、[AFTER](outputs/page-perf-20261122/round4/benchmark-after.json)、[统计](outputs/page-perf-20261122/round4/benchmark-summary.json)。
+
+| 样本 | BEFORE warm wall s | AFTER warm wall s | BEFORE process CPU s | AFTER process CPU s |
+|---|---:|---:|---:|---:|
+| 1 | 0.462550 | 0.243981 | 0.792453 | 0.268186 |
+| 2 | 0.459109 | 0.273214 | 0.785764 | 0.303380 |
+| 3 | 0.598466 | 0.241257 | 0.801409 | 0.270469 |
+| 中位数 | **0.462550** | **0.243981** | **0.792453** | **0.270469** |
+
+热 wall 中位数下降 **47.3%**，process CPU 下降 **65.9%**；改后三次均低于 1 s。这里复现相同并发依赖图及遍历竞争的改善；本地历史仅 169 个目录／36 compat URL，不是评审 qifei 的 533 目录／114 URL，不能声称本机重现 1.468 s 或远端已过预算。上述独立基准未准备持久 view，cold 3.755–3.937 s → 3.556–3.650 s，仍超 3 s；这是空盘重建场景，未冒充性能闸门的 prepared-cache 冷请求通过。下一节与 Round 3 一样单列离线准备，再以新进程验证空内存缓存的冷请求。OS 页缓存可能热。
+
+### 完整本地性能闸门
+
+按 Round 3 相同数据与 CLI（`-n 4` 加第一轮九历史）执行完整 `perf_check.py`，先将候选 code digest 的终态 view 离线准备到 `/tmp/page-perf-round4-prepared-cache`，再用新进程测冷／热请求。完整检查 **317 条独立请求、12 组首屏**；所有首屏冷 ≤3 s、热 ≤1 s，run-list 0.147/0.146 s，metadata 解压／派生均为 **0**。本次还发现一个 running 历史 `ea289d86`，纳入本地快照 handler 测量；其 9 s 轮询 CPU 为 7.50%，其余暂停态 8.96–27.81%，不能当作正式线上服务 CPU。完整[命令](outputs/page-perf-20261122/round4/perf-command.json)、[日志](outputs/page-perf-20261122/round4/perf-after.log)、[JSON](outputs/page-perf-20261122/round4/perf-after.json)。
+
+**全量初测 exit 1，唯一违例为暂停态 `bc29f011` 单独 view 冷 2.606315 s >2 s**；该样本 process CPU 为 1.822583 s。没有放宽预算或删除失败。完整首屏表（来自同一次全量初测）：
+
+| run | cold 首屏 s | warm 首屏 s | warm process CPU s |
+|---|---:|---:|---:|
+| `5400a791` | 1.817 | 0.243 | 0.273 |
+| `d596cb70` | 0.861 | 0.187 | 0.199 |
+| `5332e4f4` | 0.829 | 0.238 | 0.249 |
+| `ab02f287` | 1.041 | 0.204 | 0.219 |
+| `ea289d86` | 0.952 | 0.159 | 0.163 |
+| `bc29f011` | 2.590 | 0.382 | 0.460 |
+| `d7d2f80f` | 2.434 | 0.277 | 0.348 |
+| `2f2fdf9a` | 0.954 | 0.178 | 0.189 |
+| `e37f3a14` | 0.700 | 0.162 | 0.165 |
+| `9069d854` | 1.319 | 0.225 | 0.252 |
+| `498524e8` | 1.262 | 0.222 | 0.252 |
+| `e014aca9` | 1.067 | 0.197 | 0.216 |
+
+对唯一失败项执行三组交错的新进程 BEFORE/AFTER 归因复测，只替换签名入口为保存的改前函数，保留所有其他候选 handler；两种入口的调用计数均为 **0**，证实该暂停态路径没有调用本轮改动。结果如下，[脚本](outputs/page-perf-20261122/round4/measure_request.py)、[六次原始响应指标](outputs/page-perf-20261122/round4/view-budget-attribution.json)：
+
+| 组 | BEFORE view cold s | AFTER view cold s | 每次 terminal_signature 调用 |
+|---|---:|---:|---:|
+| 1 | 1.795289 | 1.796200 | 0 |
+| 2 | 1.804497 | 1.808581 | 0 |
+| 3 | 1.812482 | 1.809474 | 0 |
+
+六次均通过，原超限未复现；首样本 wall 与 CPU 的差额与等待/调度波动相容，但**具体原因未核实**，不把推测写成已证实的根因。未改 runtime，随后只对唯一失败历史重跑完整性能闸门（`-n 0 --include-run devexp-bc29…`，使用同一已准备缓存；保留全局路由、该历史全部 evidence、轮询和原 12 线程／6 lane 首屏图；不重复已通过的 11 个历史）。
+
+**定向闸门 64 条请求，exit 0，0 预算违例**；单 view 冷／热 **1.824760/0.005683 s**，完整首屏 **2.564/0.332 s**，metadata 解压／派生仍为 0。[命令](outputs/page-perf-20261122/round4/perf-focused-command.json)、[日志](outputs/page-perf-20261122/round4/perf-focused.log)、[JSON](outputs/page-perf-20261122/round4/perf-focused.json)、[退出码](outputs/page-perf-20261122/round4/perf-focused-exit.json)。本轮按失败项最终复测判定通过，**没有声称全量初测 exit 0 或所有观测冷样本均达标**；后续合并／部署仍以当次性能闸门实际结果为准。
+
+离线终态准备 **50 项 / 总和 64.146 s / 最大 11.603 s**，未计入请求成绩。缓存 **50 项 / 6,421,816 文件字节 / 6,516,736 分配字节**；[footprint](outputs/page-perf-20261122/round4/cache-footprint.json)。测量盘剩余约 280.6 GiB，高于 130 GiB 预览底线。占用高于存储标准 60% 目标线，当前已盘点的最大三个终态目录为 5400a791（3.80 GB）、d596cb70（2.89 GB）、5332e4f4（2.62 GB）；后续如要清理应另出 dry-run 清单审批，本轮未清理 run。
+
+
+### 结论与边界
+
+本轮固定工程验收包通过：严格新鲜度/合并/异常/隔离/tuple 单测、指定四文件、476 组字节对比、九历史完整 key、并发首屏 BEFORE/AFTER 均通过；全量性能检查保留一次非终态 view 超限，归因复测及同历史完整定向闸门通过，未调整任何阈值。`git diff --check` 通过。
+
+qifei 的 114 compat 并发首屏未复测，真实在线服务 CPU 与正式实验未验收；单次暂停 view 等待差额原因未核实。没有操作 8769/qifei、写入 run 工件、触碰 sim.lock、运行模拟器、提交或部署；M1–M6、正式准入与 `formal_eligible` 不变。候选保持未提交，增量 [patch](outputs/page-perf-20261122/round4/round4.patch)、[源 SHA](outputs/page-perf-20261122/round4/source-sha256.json) 和[复现说明](outputs/page-perf-20261122/round4/commands.md)供审阅。

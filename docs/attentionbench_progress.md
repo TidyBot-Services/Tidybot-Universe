@@ -3095,6 +3095,8 @@ D3/独立scene contract与validator、真人动作批准和真实动作、真实
 <!-- page-perf-20261122 -->
 ## 页面性能（2026-11-22）：验收完成（本地 handler 工程范围，未部署）
 
+**Round 4（11-22）：验收完成（本地 handler 工程范围；唯一失败项复测通过）。** HEAD `8e31035` 上仅改公共 terminal_signature 入口，严格按到达时间合并当前／下一轮遍历，保留原 tuple、全部前后检查与 reader 字节。四文件 122 passed；238 URL 冷热 476 组响应零差异，九历史完整 tuple 相等。最大终态 12 线程／6 lane 热首屏中位数 0.463→0.244 s，process CPU 0.792→0.270 s。全量 perf_check 317 请求／12 首屏：所有首屏预算通过，但初次因暂停态 bc29f011 单 view 2.606 s exit 1（CPU 1.823 s）；改前／改后各三次复测 1.795–1.813 s、入口调用均为 0；同历史完整定向闸门 exit 0／0 违例，view 1.825 s。保留初测超限，具体等待原因未核实；未宣称全量初测无违例。详见报告 Round 4 和 `outputs/page-perf-20261122/round4/`。未在 qifei／真实在线服务复测，未提交／部署，M1–M6 与 formal_eligible 不变。
+
 **Round 3（11-22）：验收完成（本地 handler 工程范围，未部署）。** 终态 compat JSON 按原 terminal_signature 实现 2048 项／128 MiB 线程安全 LRU；签名每请求计算，九个真实历史新旧完整 key 相等，稳态均值 0.966–4.493 ms。238 URL 冷／热 476 组字节哈希、长度、状态一致，四文件 113 passed；perf_check 11 个历史（含第一轮全部九个）exit 0、预算违例 0。最大可服务 run `bc29f011…` 首屏 2.542/0.346 s，最大终态 `5400a791…` 2.238/0.443 s。qifei 未复测、真实 live CPU 未核实；没有部署／服务操作／run 写入／提交，M1–M6 与 formal_eligible 不变。证据见报告 Round 3 及 `outputs/page-perf-20261122/round3/`。
 
 **Round 2（11-22）：部分完成且被明确阻塞。** 第一项前置审计实际复现 `evidence → attempt_plan → snapshot_notes → _note_entry` 传播 AttributeError（manifest 的 `files` 为 list）；按任务 “if it can, stop and report” 停止，runtime 零修改，parity / 指定测试 / 新性能数值未执行。qifei 热首屏 1.113 s 超预算为任务提供的评审结果，尚未解决；下文“验收完成”仅指第一轮本地范围。证据见报告 Round 2 和 `outputs/page-perf-20261122/round2/`。

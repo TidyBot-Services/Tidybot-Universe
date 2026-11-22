@@ -500,3 +500,160 @@ def test_terminal_signature_scandir_equals_original_walk(durable):
     assert key[7]==tuple(sorted(expected))
     trims=tuple((str(p),p.stat().st_mtime_ns) for p in sorted((root/'private/executions').glob('e*/*/replay_trim/segments.json')))
     assert key[8]==trims
+
+
+@pytest.fixture
+def signature_waits(monkeypatch):
+    """Observe callers parking under the real condition lock, without timing sleeps."""
+    import queue
+    import threading
+    waits=queue.Queue()
+    class ObservedCondition(threading.Condition):
+        def wait(self,timeout=None):
+            waits.put(threading.get_ident())
+            return super().wait(timeout)
+    assert not view._SIGNATURE_WALKS
+    monkeypatch.setattr(view,'_SIGNATURE_CHANGED',ObservedCondition())
+    return waits
+
+
+def test_signature_arrival_during_walk_requires_a_later_walk(durable,monkeypatch,signature_waits):
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    store,cell,_=durable
+    entered=threading.Event();release=threading.Event();starts=[]
+    def walk(*args):
+        starts.append(time.monotonic_ns())
+        if len(starts)==1:
+            entered.set();assert release.wait(5)
+        return (len(starts),)
+    monkeypatch.setattr(view,'_terminal_signature_walk',walk)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first=pool.submit(view.terminal_signature,store,cell,'api')
+        assert entered.wait(5)
+        arrival=time.monotonic_ns()
+        later=pool.submit(view.terminal_signature,store,cell,'api')
+        try:
+            signature_waits.get(timeout=5)
+            assert not later.done() and len(starts)==1
+        finally:release.set()
+        assert first.result(timeout=5)==(1,)
+        assert later.result(timeout=5)==(2,)
+    assert starts[1]>=arrival
+    # Completed results are never retained, even for immediate serial calls.
+    assert view.terminal_signature(store,cell,'api')==(3,)
+    assert not view._SIGNATURE_WALKS
+
+
+@pytest.mark.parametrize('fail',[False,True])
+def test_signature_concurrent_arrivals_share_next_walk_and_error(durable,monkeypatch,signature_waits,fail):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    store,cell,_=durable
+    entered=threading.Event();release=threading.Event();calls=[]
+    error=ValueError('controlled walk failure')
+    def walk(*args):
+        calls.append(1);number=len(calls)
+        if number==1:
+            entered.set();assert release.wait(5)
+        if fail and number==2:raise error
+        return (number,)
+    monkeypatch.setattr(view,'_terminal_signature_walk',walk)
+    n=12
+    with ThreadPoolExecutor(max_workers=n+1) as pool:
+        first=pool.submit(view.terminal_signature,store,cell,'api')
+        assert entered.wait(5)
+        following=[pool.submit(view.terminal_signature,store,cell,'api') for _ in range(n)]
+        try:
+            # Each caller has selected the pending generation and parked while
+            # walk 1 is still blocked. No scheduler-speed assumption is needed.
+            for _ in range(n):signature_waits.get(timeout=5)
+            assert calls==[1]
+        finally:release.set()
+        assert first.result(timeout=5)==(1,)
+        if fail:
+            for future in following:
+                with pytest.raises(ValueError,match='controlled walk failure') as caught:future.result(timeout=5)
+                assert caught.value is error
+        else:assert [f.result(timeout=5) for f in following]==[(2,)]*n
+    assert len(calls)==2 and not view._SIGNATURE_WALKS
+    assert view.terminal_signature(store,cell,'api')==(3,)
+
+
+@pytest.mark.parametrize('different',['cell_json','api','ledger','wal_alias'])
+def test_signature_different_inputs_do_not_share(durable,monkeypatch,signature_waits,tmp_path,different):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    store,cell,_=durable
+    entered=threading.Event();release=threading.Event();calls=[]
+    def walk(*args):
+        calls.append(args)
+        if len(calls)==1:
+            entered.set();assert release.wait(5)
+        return (len(calls),)
+    monkeypatch.setattr(view,'_terminal_signature_walk',walk)
+    other_store,other_cell,api=store,dict(cell),'api'
+    if different=='cell_json':other_cell['reason']='different snapshot'
+    if different=='api':api='other-api'
+    if different=='ledger':other_store=SimpleNamespace(path=tmp_path/'another-ledger')
+    if different=='wal_alias':
+        alias=tmp_path/'alias.sqlite3';alias.symlink_to(store.path)
+        other_store=SimpleNamespace(path=alias)
+        Path(str(alias)+'-wal').write_text('distinct WAL')
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first=pool.submit(view.terminal_signature,store,cell,'api')
+        assert entered.wait(5)
+        try:assert pool.submit(view.terminal_signature,other_store,other_cell,api).result(timeout=5)==(2,)
+        finally:release.set()
+        first.result(timeout=5)
+    assert len(calls)==2 and not view._SIGNATURE_WALKS
+
+
+def test_signature_entire_tuple_equals_original(durable):
+    store,cell,_=durable
+    root=Path(cell['artifact_dir'])/'agent'
+    for name in ('ws/versions/v0001/source','ws/executions/e000001','private/versions/v0001',
+                 'private/help/v0001','private/public/a/b','private/executions/e000001/episode/replay_trim'):
+        (root/name).mkdir(parents=True)
+    (root/'private/executions/e000001/episode/replay_trim/segments.json').write_text('{}')
+    source=store.path;Path(str(source)+'-wal').write_text('wal')
+    stat=source.stat();ws=Path(str(source)+'-wal').stat();dirs=[]
+    for top in (root/'ws/versions',root/'ws/executions',root/'private/versions',root/'private/help',root/'private/public'):
+        dirs.append((str(top),top.stat().st_mtime_ns))
+        for parent,names,_ in os.walk(top):
+            for name in names:
+                path=Path(parent)/name;dirs.append((str(path),path.stat().st_mtime_ns))
+    trims=tuple((str(p),p.stat().st_mtime_ns) for p in sorted((root/'private/executions').glob('e*/*/replay_trim/segments.json')))
+    expected=(str(source.resolve()),cell['experiment_id'],cell['key'],'api',stat.st_size,stat.st_mtime_ns,
+              json.dumps(cell,sort_keys=True,default=str),tuple(sorted(dirs)),trims,
+              (ws.st_size,ws.st_mtime_ns),view_cache.code_digest())
+    assert view.terminal_signature(store,cell,'api')==expected
+
+
+def test_signature_arrival_during_following_walk_requires_third(durable,monkeypatch,signature_waits):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    store,cell,_=durable
+    entered=[threading.Event(),threading.Event()]
+    release=[threading.Event(),threading.Event()];calls=[]
+    def walk(*args):
+        calls.append(1);number=len(calls)
+        if number<=2:
+            entered[number-1].set();assert release[number-1].wait(5)
+        return (number,)
+    monkeypatch.setattr(view,'_terminal_signature_walk',walk)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        first=pool.submit(view.terminal_signature,store,cell,'api')
+        try:
+            assert entered[0].wait(5)
+            second=pool.submit(view.terminal_signature,store,cell,'api')
+            signature_waits.get(timeout=5);release[0].set()
+            assert entered[1].wait(5)
+            third=pool.submit(view.terminal_signature,store,cell,'api')
+            signature_waits.get(timeout=5)
+            assert not third.done() and len(calls)==2
+        finally:
+            for event in release:event.set()
+        assert [f.result(timeout=5) for f in (first,second,third)]==[(1,),(2,),(3,)]
+    assert not view._SIGNATURE_WALKS
