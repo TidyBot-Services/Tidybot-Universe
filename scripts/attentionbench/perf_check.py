@@ -337,10 +337,10 @@ def worker(args):
         print(json.dumps(dict(rows=rows,elapsed=elapsed,cpu_seconds=cpu_elapsed,client_graph=dict(parallel_experiment=parallel_experiment,blocks_orchestrator=blocks_orchestrator,formal_lanes=6)) if args.batch else rows[0]))
 
 
-def largest(root,n,finished_only=False):
+def largest(root,n,finished_only=False,exclude=()):
     rows=[]
     for ledger in sorted(root.glob('devexp-*/ledger.sqlite3')):
-        if not (ledger.parent/'authorization.json').is_file():continue
+        if not (ledger.parent/'authorization.json').is_file() or ledger.parent.name in exclude:continue
         with tempfile.TemporaryDirectory(prefix='ab-perf-inventory-') as directory:
             copy=Path(directory)/'ledger.sqlite3';backup(ledger,copy)
             with sqlite3.connect(copy) as db:
@@ -359,6 +359,12 @@ def largest(root,n,finished_only=False):
     live=[] if finished_only else pick(r for r in rows if r[2]['state']=='running')
     paused=[] if finished_only else pick(r for r in rows if r[2]['state']=='planned' and r[2].get('reason')=='operator_paused')
     return finished+live+paused
+
+
+def same_old_failure(candidate,baseline):
+    """Skip only when both releases fail this request with one and the same non-200 status, cold and warm."""
+    statuses={candidate['cold']['status'],candidate['warm']['status'],baseline['cold']['status'],baseline['warm']['status']}
+    return len(statuses)==1 and 200 not in statuses
 
 
 def server_cpu(pid):
@@ -386,7 +392,9 @@ def budget_violations(rows,totals,polling,*,network=False):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--code-root',required=True);p.add_argument('--runs-root');p.add_argument('--store');p.add_argument('--catalog')
+    p.add_argument('--code-root',required=True)
+    p.add_argument('--baseline-code-root',help='live release: a cell it cannot render either is recorded and skipped, not a refusal')
+    p.add_argument('--runs-root');p.add_argument('--store');p.add_argument('--catalog')
     p.add_argument('--include-run',action='append',default=[])
     p.add_argument('-n',type=int,default=3);p.add_argument('--finished-only',action='store_true');p.add_argument('--url')
     p.add_argument('--cache-dir',help='outside runs; default temporary empty cache per worker')
@@ -421,14 +429,21 @@ def main():
         if path and Path(path).resolve().is_relative_to(root):
             relative=Path(path).resolve().relative_to(root)
             if relative.parts and relative.parts[0].startswith('devexp-'):p.error('outputs/cache must be outside run directories')
-    picked=largest(root,args.n,args.finished_only)
-    for eid in args.include_run:
-        with tempfile.TemporaryDirectory(prefix='ab-perf-inventory-') as directory:
-            target=Path(directory)/'ledger.sqlite3';backup(root/eid/'ledger.sqlite3',target)
-            with sqlite3.connect(target) as db:cells=[json.loads(p) for p, in db.execute('SELECT payload FROM v2_cells')]
-        size=sum(p.stat().st_size for p in (root/eid).rglob('*') if p.is_file() and not p.is_symlink())
-        for cell in cells:
-            if not any(r[2]['key']==cell['key'] for r in picked):picked.append((size,eid,cell))
+    skipped=[]
+    def choose():
+        # Runs the live release cannot render either are left out; the next largest takes their place.
+        gone={s['run'] for s in skipped}
+        picked=largest(root,args.n,args.finished_only,exclude=gone)
+        for eid in args.include_run:
+            if eid in gone:continue
+            with tempfile.TemporaryDirectory(prefix='ab-perf-inventory-') as directory:
+                target=Path(directory)/'ledger.sqlite3';backup(root/eid/'ledger.sqlite3',target)
+                with sqlite3.connect(target) as db:cells=[json.loads(p) for p, in db.execute('SELECT payload FROM v2_cells')]
+            size=sum(p.stat().st_size for p in (root/eid).rglob('*') if p.is_file() and not p.is_symlink())
+            for cell in cells:
+                if not any(r[2]['key']==cell['key'] for r in picked):picked.append((size,eid,cell))
+        return picked
+    picked=choose()
     if not picked:p.error('no eligible runs: refusing an empty performance gate')
     # Capture the shared UI ledger once; all cold workers see the same data,
     # and no route measurement races its mutable journal sidecars.
@@ -442,6 +457,22 @@ def main():
     for key in ('store','catalog','url','cache_dir','server_pid'):
         if getattr(args,key):base+=['--'+key.replace('_','-'),str(getattr(args,key))]
     rows=[];fills=[];signatures=[]
+    def old_failure(url,run,row,value):
+        """True only when the live release returns the same non-200 status for this exact request:
+        a pre-existing data problem, recorded in the report, not a regression of the candidate."""
+        if not args.baseline_code_root or row['cold']['status']==200:return False
+        old=[sys.executable,'-B',str(Path(__file__).resolve()),'--code-root',args.baseline_code_root,'--runs-root',str(root)]
+        for key in ('store','catalog'):
+            if getattr(args,key):old+=['--'+key,str(getattr(args,key))]
+        done=subprocess.run(old+['--request',url,'--run-id',run,'--discover'],capture_output=True,text=True)
+        if done.returncode:return False
+        before=json.loads(done.stdout)
+        if not same_old_failure(row,before):return False
+        text=lambda v:(v.get('error') if isinstance(v,dict) else None) or ''
+        skipped.append(dict(run=run,request=url,status=row['cold']['status'],baseline_status=before['cold']['status'],
+            baseline_code_root=args.baseline_code_root,error=str(text(value))[:500],baseline_error=str(text(before.get('value')))[:500]))
+        print(f'{url}: skipped, live release also returns HTTP {before["cold"]["status"]}',file=sys.stderr,flush=True)
+        return True
     def measure(url,run='-',discover=False):
         done=subprocess.run(base+['--request',url,'--run-id',run]+(['--discover'] if discover else []),capture_output=True,text=True)
         if done.returncode:raise RuntimeError(f'{url}: worker failed\n{done.stderr[-4000:]}')
@@ -462,15 +493,29 @@ def main():
         prime=largest(root,10**9,True)
         for _,eid,cell in reversed(prime):
             if cell.get('dev_mode')!='agent':continue
+            if any(s['run']==eid for s in skipped):continue
             value=measure(f'/api/dev-v2/experiments/{eid}/cells/{cell["key"]}/view',eid,True)
             row=rows.pop()
-            if row['cold']['status']!=200:raise RuntimeError('cache preparation failed: '+row['request'])
+            if row['cold']['status']!=200:
+                if old_failure(row['request'],eid,row,value):continue
+                raise RuntimeError('cache preparation failed: '+row['request'])
             fills.append(dict(run=eid,cell=cell['key'],seconds=row['cold']['seconds']))
-    for size,eid,cell in picked:
+    if skipped:picked=choose()
+    if not picked:p.error('no eligible runs: refusing an empty performance gate')
+    index=0
+    while index<len(picked):
+        size,eid,cell=picked[index];index+=1
+        if any(s['run']==eid for s in skipped):continue
         prefix=f'/api/dev-v2/experiments/{eid}'
         measure(prefix,eid)
         view_url=prefix+'/cells/'+cell['key']+'/view'
         view=measure(view_url,eid,True)
+        if rows[-1]['cold']['status']!=200 and old_failure(view_url,eid,rows[-1],view):
+            rows[:]=[r for r in rows if r['run']!=eid]
+            signatures[:]=[s for s in signatures if s['run']!=eid]
+            done_ids={r[1] for r in picked[:index]}
+            picked=picked[:index]+[r for r in choose() if r[1] not in done_ids]
+            continue
         measure('/api/notices?exp='+eid,eid)
         rows[-1]['poll_only']=True
         done=subprocess.run(base+['--request',view_url,'--signature'],capture_output=True,text=True)
@@ -520,6 +565,8 @@ def main():
     # Execute the frontend request dependency graph in one fresh server process.
     global_rows=[r for r in rows if r['run']=='-' and not r['request'].startswith(('/login','gateway:','/api/home/')) and r['request'] not in {'/ui/home.html','/ui/home.js','/ui/home.css','/api/home/status'}]
     totals=[]
+    picked=[r for r in picked if not any(s['run']==r[1] for s in skipped)]
+    if not picked:p.error('no eligible runs: every candidate run is also broken on the live release')
     for size,eid,cell in picked:
         group=global_rows+[r for r in rows if r['run']==eid and not r.get('poll_only')]
         done=subprocess.run(base+['--batch',json.dumps([r['request'] for r in group]),'--run-id',eid],capture_output=True,text=True)
@@ -529,7 +576,7 @@ def main():
         total['batch_rows']=batch['rows']
         totals.append(total)
     violations=budget_violations(rows,totals,polling,network=bool(args.url))
-    payload=dict(source_store=original_store,cold_definition='first observed request; running-server caches cannot be reset' if args.url else 'fresh process and empty in-process caches',page_cache='may be warm',provider_probes='running server unchanged' if args.url else 'paid/provider and network health probes disabled; local quota reads real',polling=polling,signatures=signatures,cache_fills=fills,rows=rows,totals=totals,violations=violations)
+    payload=dict(source_store=original_store,cold_definition='first observed request; running-server caches cannot be reset' if args.url else 'fresh process and empty in-process caches',page_cache='may be warm',provider_probes='running server unchanged' if args.url else 'paid/provider and network health probes disabled; local quota reads real',polling=polling,signatures=signatures,cache_fills=fills,skipped_old_failures=skipped,rows=rows,totals=totals,violations=violations)
     if args.output:args.output.write_text(json.dumps(payload,indent=2)+'\n')
     if args.json:print(json.dumps(payload))
     else:

@@ -334,6 +334,8 @@ def test_candidate_performance_gate_before_switch(host, monkeypatch, result):
     assert status==(0 if result=='pass' else 1)
     assert bool(switched)==(result=='pass')
     assert '--finished-only' in seen[0][0] and str(candidate) in seen[0][0]
+    # Runs the live release cannot render either are skipped, so the live release is the baseline.
+    command=seen[0][0];assert command[command.index('--baseline-code-root')+1]==str(old)
     assert seen[0][1]['env']['ATTENTIONBENCH_WORKSPACE']==str(cfg['ws'])
 
 
