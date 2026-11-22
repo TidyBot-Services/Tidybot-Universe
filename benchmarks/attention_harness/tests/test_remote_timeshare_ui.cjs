@@ -43,7 +43,7 @@ const multi={...shared,robot:{...shared.robot,sim_slots:4,sim_in_use:2,sim_per_r
 test('several simulators: the lobby counts them and says why a run waits',async()=>{
   const Lobby=await loadLobby(multi);
   const html=Lobby.pinnedHtml();
-  assert.match(html,/2 of 4 simulators in use · 4 of 3 runs open/);
+  assert.match(html,/2\/4 simulators · 4\/3 runs open/);
   assert.doesNotMatch(html,/One robot/);
   assert.equal((html.match(/Executing<\/span>/g)||[]).length,2);
   assert.match(html,/Waiting for GPU memory<\/span><b>Fox-b/);

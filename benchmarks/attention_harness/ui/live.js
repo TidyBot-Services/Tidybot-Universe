@@ -640,8 +640,8 @@
   function flatNavHtml(rows){
     const active=rows.filter(recordIsActive),mine=rows.filter(r=>!recordIsActive(r)&&r.lobby?.mine),rest=rows.filter(r=>!recordIsActive(r)&&!r.lobby?.mine);
     const section=(key,title,list)=>list.length?`<p class="ab-flat-h" data-flat-section="${key}">${esc(title)}</p>${list.map(flatCard).join('')}`:'';
-    const sim=window.Lobby?.snap?.robot,simWord=sim?.sim_slots?`${sim.sim_in_use??(sim.executing||[]).length} of ${sim.sim_slots} simulators in use`:'One robot';
-    const robot=window.Lobby?.enabled&&sim?`<p class="ab-flat-robot" data-flat-robot>${esc(simWord)} · ${sim.open?.length||0} of ${sim.slots||1} runs open</p>`:'';
+    const sim=window.Lobby?.snap?.robot,simWord=sim?.sim_slots?`${sim.sim_in_use??(sim.executing||[]).length}/${sim.sim_slots} simulators · ${sim.open?.length||0}/${sim.slots||1} runs open`:`One robot · ${sim?.open?.length||0} of ${sim?.slots||1} runs open`;
+    const robot=window.Lobby?.enabled&&sim?`<p class="ab-flat-robot" data-flat-robot>${esc(simWord)}</p>`:'';
     const solved=rows.filter(r=>recordTone(r)==='success').length;
     const head=sidebarTask&&rows.length?`<p class="ab-flat-h ab-flat-task" data-flat-section="task"><span>${esc(taskTitle(rows[0]))} · ${rows.length} run${rows.length===1?'':'s'}</span>${solved?`<b>${solved} solved</b>`:''}</p>`:'';
     return robot+head+section('running','Running now',active)+section('mine','My runs',mine)+section('earlier','Earlier · newest first',rest);

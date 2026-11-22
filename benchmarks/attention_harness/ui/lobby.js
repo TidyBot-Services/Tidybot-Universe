@@ -106,14 +106,15 @@
   const WAIT_WORD = {gpu_memory: 'Waiting for GPU memory', run_cap: 'Waiting · its other scenes are executing', host_lock: 'Waiting · host busy'};
   const robotWord = c => c.state === 'waiting_human' ? (c.mine ? 'Needs you' : 'Needs a person') : c.robot?.state === 'executing' ? 'Executing'
     : c.robot?.state === 'waiting' ? (WAIT_WORD[c.robot.reason] || (c.robot.ahead > 0 ? `Waiting for a simulator · ${c.robot.ahead} ahead` : 'Waiting for a simulator')) : 'Writing code';
-  // "2 of 4 simulators in use"; an older host that does not say how many it has keeps the one-robot wording.
-  const simCount = r => r?.sim_slots ? `${r.sim_in_use ?? (r.executing || []).length} of ${r.sim_slots} simulators in use` : '';
+  // "2/4 simulators" (in use / host total); an older host that does not say how many it has keeps the one-robot wording.
+  // Short on purpose: the pin header is one line in the sidebar (11-23 staging check: the long form wrapped).
+  const simCount = r => r?.sim_slots ? `${r.sim_in_use ?? (r.executing || []).length}/${r.sim_slots} simulators` : '';
   const openLine = c => `<div class="lb-line lb-run${c.mine ? ' me' : ''}" ${open(c)} data-lb-robot="${esc(c.robot?.state || '')}"><span class="lb-pill${c.state === 'waiting_human' || c.robot?.state === 'waiting' ? ' wait' : ''}">${esc(robotWord(c))}</span><b>${c.mine ? 'You' : esc(c.nickname)}</b><span class="lb-sub">${c.attempt.current} / ${c.attempt.limit}</span></div>`;
   function sharedPinned() {
     const snap = state.snap, opened = snap.robot.open, queue = snap.queue || [];
     const sims = simCount(snap.robot);
     const head = opened.length ? opened.map(openLine).join('') : `<p class="lb-idle">No run is open. ${sims ? 'All simulators are free.' : 'The robot is free.'}</p>`;
-    return `<section class="lb-pin" data-lobby-pin data-lobby-shared aria-label="The simulators and the queue"><h3>${sims ? esc(sims) : 'One robot'} · ${opened.length} of ${esc(snap.robot.slots)} runs open</h3>${head}${queue.slice(0, 4).map(c => row(c, 'in line')).join('')}${queue.length > 4 ? `<p class="lb-more">+ ${queue.length - 4} more waiting</p>` : ''}</section>`;
+    return `<section class="lb-pin" data-lobby-pin data-lobby-shared aria-label="The simulators and the queue"><h3>${sims ? `${esc(sims)} · ${opened.length}/${esc(snap.robot.slots)} runs open` : `One robot · ${opened.length} of ${esc(snap.robot.slots)} runs open`}</h3>${head}${queue.slice(0, 4).map(c => row(c, 'in line')).join('')}${queue.length > 4 ? `<p class="lb-more">+ ${queue.length - 4} more waiting</p>` : ''}</section>`;
   }
   function pinned() {
     if (shared()) return sharedPinned();
