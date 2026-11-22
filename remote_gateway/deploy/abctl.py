@@ -417,6 +417,10 @@ def perf_tree(cfg, tree):
     if not script.is_file():return 'Performance gate refused deploy: candidate has no perf_check.py'
     say('page performance gate (candidate release, largest finished runs, fresh processes) …')
     env=dict(os.environ,ATTENTIONBENCH_WORKSPACE=str(cfg['ws']),PYTHONDONTWRITEBYTECODE='1')
+    # 11-23: declare a renamed data dir like run_host_harness does, or the gate's fresh harness processes cannot open
+    # old runs (their stored paths go through the old name) and the largest runs are skipped instead of measured.
+    given=Path(os.path.abspath(cfg['data']/'harness'))
+    if given.resolve()!=given:env['ATTENTIONBENCH_DATA_ROOT_ALIAS']=f'{given}={given.resolve()}'
     command=[str(cfg['ws']/'envs/ui/bin/python'),'-B',str(script),'--code-root',str(tree),
              '--runs-root',str(cfg['data']/'harness/runs'),'--store',str(cfg['data']/'harness/attention.sqlite3'),
              '--finished-only','-n','3','--prepare-cache','--cache-dir',str(cfg['data']/'harness/runs/.view-cache'),'--json']
