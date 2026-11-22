@@ -42,6 +42,7 @@ def test_templates_render_every_placeholder(host):
                           'ab-autodeploy.service', 'ab-autodeploy.timer', 'ab-gateway-stage.service'}
     assert f'{cfg["ws"]}/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py' in units['ab-harness-test.service'], 'staging runs its own link'
     assert f'--code {cfg["ws"]}/repos/attentionbench-stage' in units['ab-harness-test.service']
+    assert 'secrets/parcc.key' in units['ab-harness-test.service'] and '--run-slots 5' in units['ab-harness-test.service'], 'same key and slots as the public harness'
     assert f'{cfg["test_data"]}/gateway.json serve' in units['ab-gateway-stage.service'] and '8862' in units['ab-gateway-stage.service']
     assert f'{cfg["ws"]}/repos/attentionbench/remote_gateway/deploy/abctl.py autodeploy run' in units['ab-autodeploy.service']
     for name, text in units.items():
@@ -427,82 +428,106 @@ def test_sync_leaves_main_alone_while_a_worktree_has_it_checked_out(host, github
     assert 'checked out' in abctl.sync_main(cfg) and rev(cfg['bare'], 'main') == before
 
 
-# ---------- 11-22: staging (test harness 8860 + its gateway 8862) ----------
+# ---------- 11-22: staging (test harness 8860 + its gateway 8862), up only while someone tests ----------
+PUBLIC_GATEWAY = dict(state_dir='/data/gateway-state', upstream='http://127.0.0.1:8870', ui_dir='/ws/repos/attentionbench/ui', host_id='campus-qifei',
+                      listen_host='127.0.0.1', listen_port=8871, cookie_secure=True, trusted_proxy=False, disk_path='/data/harness', min_free_gb=20,
+                      retention_days=7, stop_files=['/data/stop-new-runs'],
+                      lab_codex=dict(model='gpt-6.1-sol', effort='high', runs_per_day=10, stop_percent=77), limits=dict(runs_per_day=10, active_runs=2))
+
+
 @pytest.fixture
 def staging(host, monkeypatch):
-    """Staging set up and following live; its restarts are recorded instead of run."""
+    """The public gateway's config in place; staging's units recorded instead of run."""
     cfg, src = host
     abctl.point_live(cfg, abctl.release_for(cfg, 'main~1')[1])
-    abctl.prepare_stage(cfg)
-    restarts = []
-    monkeypatch.setattr(abctl, 'restart_stage', lambda cfg:restarts.append(cfg['stage'].resolve()) and None)
+    cfg['gateway_json'].write_text(json.dumps(PUBLIC_GATEWAY))
+    calls = []
+    monkeypatch.setattr(abctl, 'systemctl', lambda *a, check=True:calls.append(a) or '')
+    monkeypatch.setattr(abctl, 'listening', lambda port:True)
+    monkeypatch.setattr(abctl, 'http_ok', lambda url:True)
+    monkeypatch.setattr(abctl.time, 'sleep', lambda s:None)
     monkeypatch.setattr(abctl, 'workers', lambda:(0, []))
-    return cfg, src, restarts
+    return cfg, src, calls
 
 
-def test_prepare_stage_sets_up_link_config_and_secret(host):
-    cfg, _ = host
-    abctl.point_live(cfg, abctl.release_for(cfg, 'main')[1])
+def started(calls):
+    return [a[1] for a in calls if a[0] == 'restart']
+
+
+def test_staging_uses_the_public_settings_with_its_own_port_and_data(staging):
+    cfg, src, _ = staging
     (cfg['test_data']).mkdir();(cfg['test_data']/'gateway.secret').write_bytes(b's'*64)
-    abctl.prepare_stage(cfg)
-    assert cfg['stage'].resolve() == cfg['live'].resolve(), 'staging starts on the live release'
-    secret = cfg['test_data']/'gateway-state/gateway.secret'
-    assert secret.read_bytes() == b's'*64 and (secret.stat().st_mode & 0o077) == 0, 'same secret, owner only'
+    abctl.write_stage_config(cfg)
     conf = json.loads(cfg['stage_gateway_json'].read_text())
-    assert conf['listen_port'] == 8862 and conf['upstream'] == 'http://127.0.0.1:8860' and conf['cookie_secure'] is False
-    assert conf['ui_dir'].startswith(str(cfg['stage'])), 'the staging UI comes from the staged release'
+    for key in ('lab_codex', 'limits', 'min_free_gb', 'disk_path', 'retention_days'):assert conf[key] == PUBLIC_GATEWAY[key], key
+    assert conf['listen_port'] == 8862 and conf['upstream'] == 'http://127.0.0.1:8860' and conf['host_id'] == 'stage' and conf['cookie_secure'] is False
+    assert conf['state_dir'] == str(cfg['test_data']/'gateway-state') and conf['stop_files'] == [str(cfg['test_data']/'stop-new-runs')]
+    assert conf['ui_dir'].startswith(str(cfg['stage'])), 'the staging UI comes from the staged code'
+    secret = cfg['test_data']/'gateway-state/gateway.secret'
+    assert secret.read_bytes() == b's'*64 and (secret.stat().st_mode & 0o077) == 0
     from remote_gateway import config as gateway_config
     gateway_config.load(cfg['stage_gateway_json'])  # a valid gateway configuration
-    abctl.prepare_stage(cfg)  # a second run changes nothing
+    public = json.loads(cfg['gateway_json'].read_text());public['limits']['runs_per_day'] = 3;cfg['gateway_json'].write_text(json.dumps(public))
+    abctl.write_stage_config(cfg)
+    assert json.loads(cfg['stage_gateway_json'].read_text())['limits']['runs_per_day'] == 3, 'a change on the public site reaches staging'
 
 
-def test_stage_a_branch_and_back_to_live(staging):
-    cfg, src, restarts = staging
+def test_staging_starts_on_a_branch_and_goes_down(staging):
+    cfg, src, calls = staging
+    assert abctl.stage_line(cfg).startswith('down')
     git('checkout', '-qb', 'feature', cwd=src);add_commit(src, 'feature');publish(src, cfg['bare'], 'feature')
     assert abctl.cmd_stage(cfg, options(target='feature', now=False)) == 0
-    feature = rev(cfg['bare'], 'feature')
-    assert cfg['stage'].resolve().name == feature[:12] and restarts[-1] == cfg['stage'].resolve()
-    assert abctl.stage_state(cfg)['ref'] == 'feature' and not abctl.stage_follows_live(cfg)
-    assert cfg['live'].resolve().name != feature[:12], 'the public site is untouched'
-    assert abctl.cmd_stage(cfg, options(target='live', now=False)) == 0
-    assert cfg['stage'].resolve() == cfg['live'].resolve() and abctl.stage_follows_live(cfg)
+    assert cfg['stage'].resolve().name == rev(cfg['bare'], 'feature')[:12] and started(calls) == ['ab-harness-test', 'ab-gateway-stage']
+    assert abctl.stage_up(cfg) and 'feature' in abctl.stage_line(cfg) and cfg['stage_gateway_json'].exists()
+    assert cfg['live'].resolve().name != rev(cfg['bare'], 'feature')[:12], 'the public site is untouched'
+    assert abctl.cmd_stage(cfg, options(target='down', now=False)) == 0
+    assert not abctl.stage_up(cfg) and [a[1] for a in calls if a[0] == 'stop'] == ['ab-gateway-stage', 'ab-harness-test']
+    with pytest.raises(SystemExit, match='stage down'):abctl.cmd_stage(cfg, options(target='live', now=False))
 
 
-def test_a_failed_staging_switch_goes_back(staging, monkeypatch):
-    cfg, src, _ = staging
-    before = cfg['stage'].resolve()
-    monkeypatch.setattr(abctl, 'restart_stage', lambda cfg:None if cfg['stage'].resolve() == before else 'not healthy after 90 s: port 8862')
+def test_a_staging_start_that_fails_goes_back(staging, monkeypatch):
+    cfg, src, calls = staging
+    monkeypatch.setattr(abctl, 'http_ok', lambda url:False)
+    monkeypatch.setattr(abctl.time, 'time', iter(range(0, 10**6, 100)).__next__)  # each health check is past the deadline
     assert abctl.cmd_stage(cfg, options(target='main', now=False)) == 1
-    assert cfg['stage'].resolve() == before and abctl.stage_follows_live(cfg)
+    assert not abctl.stage_up(cfg) and ('stop', 'ab-harness-test') in calls, 'it was down, so it stays down'
+    monkeypatch.setattr(abctl, 'http_ok', lambda url:True);monkeypatch.setattr(abctl.time, 'time', lambda:0.0)
+    assert abctl.cmd_stage(cfg, options(target='main~1', now=False)) == 0
+    up_on = cfg['stage'].resolve()
+    monkeypatch.setattr(abctl, 'start_stage', lambda cfg:None if cfg['stage'].resolve() == up_on else 'not healthy after 90 s: port 8862')
+    assert abctl.cmd_stage(cfg, options(target='main', now=False)) == 1
+    assert cfg['stage'].resolve() == up_on and abctl.stage_state(cfg)['ref'] == 'main~1', 'it was up, so it goes back'
 
 
-def test_staging_refuses_to_restart_over_its_own_runs(staging, monkeypatch, capsys):
-    cfg, src, restarts = staging
+def test_staging_will_not_stop_its_own_runs(staging, monkeypatch, capsys):
+    cfg, src, calls = staging
     (cfg['test_data']/'runs/devexp-stage').mkdir(parents=True)
     monkeypatch.setattr(abctl, 'workers', lambda:(1, ['devexp-stage']))
-    assert abctl.cmd_stage(cfg, options(target='main', now=False)) == 1 and not restarts
+    assert abctl.cmd_stage(cfg, options(target='down', now=False)) == 1 and not calls
     assert 'staging runs executing' in capsys.readouterr().out
 
 
-def test_a_deploy_carries_staging_along_only_when_it_follows_live(staging, quiet_switch, monkeypatch):
-    cfg, src, restarts = staging
-    monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
-    assert abctl.cmd_deploy(cfg, options()) == 0
-    assert cfg['stage'].resolve() == cfg['live'].resolve() and restarts, 'following live, staging moved with the deploy'
-    git('checkout', '-qb', 'feature', cwd=src);add_commit(src, 'feature');publish(src, cfg['bare'], 'feature')
-    assert abctl.cmd_stage(cfg, options(target='feature', now=False)) == 0
+def test_deploys_never_touch_staging_and_its_runs_never_hold_them_up(staging, quiet_switch, monkeypatch):
+    cfg, src, calls = staging
+    assert abctl.cmd_stage(cfg, options(target='main~1', now=False)) == 0
     staged = cfg['stage'].resolve()
-    git('checkout', '-q', 'main', cwd=src);add_commit(src, 'next');publish(src, cfg['bare'])
-    count = len(restarts)
-    assert abctl.cmd_deploy(cfg, options()) == 0
-    assert cfg['stage'].resolve() == staged and len(restarts) == count, 'a pinned staging is left alone'
-    abctl.prune(cfg);assert staged.exists(), 'the staged release is never pruned'
-
-
-def test_pinned_staging_runs_do_not_hold_up_a_deploy(staging, monkeypatch):
-    cfg, src, _ = staging
     (cfg['test_data']/'runs/devexp-stage').mkdir(parents=True)
     monkeypatch.setattr(abctl, 'workers', lambda:(1, ['devexp-stage']))
-    assert abctl.busy(cfg)[0] == 1, 'following live, a staging run is restarted by a deploy, so it counts'
-    cfg['state'].mkdir(parents=True, exist_ok=True);cfg['stage_state'].write_text(json.dumps(dict(ref='feature')))
-    assert abctl.busy(cfg)[0] == 0
+    assert abctl.busy(cfg)[0] == 0, 'a staging run does not count'
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
+    count = len(calls)
+    assert abctl.cmd_deploy(cfg, options()) == 0
+    assert cfg['stage'].resolve() == staged and not [a for a in calls[count:] if 'ab-harness-test' in a or 'ab-gateway-stage' in a]
+    abctl.prune(cfg);assert staged.exists(), 'the release staging runs is never pruned'
+
+
+def test_install_leaves_staging_off_at_boot(host, monkeypatch):
+    cfg, _ = host
+    abctl.point_live(cfg, abctl.release_for(cfg, 'main')[1])
+    calls = []
+    monkeypatch.setattr(abctl, 'systemctl', lambda *a, check=True:calls.append(a) or 'enabled')
+    monkeypatch.setattr(abctl, 'cmd_doctor', lambda cfg, args:0)
+    cfg['key_file'].parent.mkdir(parents=True);cfg['key_file'].write_text('k\n')  # install would ask for it
+    assert abctl.cmd_install(cfg, abctl.argparse.Namespace(dry_run=False)) == 0
+    assert ('disable', 'ab-harness-test') in calls and ('disable', 'ab-gateway-stage') in calls
+    assert not any(a[0] == 'enable' and a[1] in cfg['stage_units'] for a in calls)
