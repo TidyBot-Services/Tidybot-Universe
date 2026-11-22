@@ -66,6 +66,8 @@
 | 旧代码的票据排在新票据前面 | 旧票据没有 `mode`（NULL），新代码把它当"独占屏障"，排在它后面的新票据都等，旧的不会被饿死 |
 | 新票据排在旧票据前面 | 旧代码本来就等"所有比它早的票据走完"，新加的列它不读 |
 
+（这次在 qifei 上的实测没有用 staging，而是在私有环境里用了单独的锁，见第 4 节；所以下面这张表在 qifei 上还没实测，只有测试覆盖。）
+
 所以新旧混用时，两边的执行**不会重叠**：线上的执行和 staging 的执行在显存上不会叠加；staging 内部最多 N 个并行，并且有显存检查。代价：staging 实测期间，线上 run 的执行要等 staging 的执行做完（只延后，不出错）。有专门的测试（`test_legacy_ticket_is_exclusive_and_served_before_newer_shared_tickets`，用旧算法的副本和新代码一起跑）。
 
 队列表加的两列留在共享文件里，旧代码只按列名读写，不受影响。
@@ -96,9 +98,35 @@ qifei 上 `abctl` 还是旧版，`abctl test` 没跑性能闸门，我用新版 
 
 `/api/runs` 约 0.04 s。都在预算内，和 main 没有差别。两边都报同样的"违规"：这 3 个 run 的 cell view 返回 HTTP 409，**main 上一样**，不是这次造成的（列在第 6 节）。
 
-## 4. staging 实测
+## 4. qifei 实测（私有测试环境，不是 staging）
 
-（待补）
+staging（8860/8862）当时被 yishao 占着（分支 yifei，11-22 02:27 起），按要求没有抢。中控台改让我在 8880/8882 起一套私有测试环境：
+
+- 代码：`abctl test` 建的 release `debfe74b7652`（= sim-tokens 合入最新 main 后，比推上去的最新提交只少报告文档）。
+- harness 8880（`run_host_harness.py … --sim-slots 4 --sim-per-run 2`）、网关 8882；数据、邀请码、账号都在单独的 `~/simtok-test`；模型 key 按线上方式从 stdin 读。
+- **仿真锁用单独的 `~/simtok-test/sim.lock`**，不和线上、staging 互相卡。代价是测试中的执行可能和线上执行同时占显存，所以：开测前确认线上 0 个执行、没有部署进程；测试全程每 5 秒看线上队列，有真实执行就停（全程没有发生）。
+- 没改 systemd 单元、没改 gateway.json，没有 `abctl deploy`。
+
+做法：两个测试账号开 3 个 run（任务 pick_place_counter_to_sink，seed 102，Dev/Eval/Advisor 都是 parcc/GLM，cross-seed v3），qifei 上每 5 秒记录：我的队列里正在执行的票据数和名额号、等待数、线上队列执行数、显存。
+
+| 项 | 结果 |
+|---|---|
+| 时间 | qifei 12:35:53–12:58:07（约 22 分钟，267 次采样） |
+| 同时执行数分布 | 0 个 103 次、1 个 60 次、**2 个 67 次、3 个 37 次**；峰值 3，三个不同的 run 同时在名额 0、1、2 上 |
+| 线上队列执行数 | 全程 0 |
+| 显存（有执行时最高） | 16.5 GB / 32.6 GB。开测时筛查作业占约 20 GB，它看到 3 个 run 后自己从 9 个进程缩到 1 个 |
+| 执行结果 | 共 20 次执行，**没有一次是环境或并发问题**（`infrastructure_failure` 全空，无 env_error/timeout）：completed 9、completed_with_rejections 2、failed 9。9 个 failed 都是 GLM 写的代码自己报错（`AttributeError: 'DetectionValue' object has no attribute 'get'` 这类） |
+| harness 日志 | 没有 Traceback 或错误 |
+| 大厅数据 | `/api/lobby` 返回 `2 of 4 simulators in use · 3 of 5 runs open`，两个 run 显示 Executing、一个 Writing code；`sim-token.json` 写了 `slot`、`slots: 4` |
+| 收尾 | 3 个 run 通过网关正常停止（cancelled）；harness、网关、监控进程都关了，8880/8882 已释放；`~/simtok-test`（1.0 GB）已删；本机隧道和浏览器标签已关。`releases/debfe74b7652` 是 abctl 管的，没动 |
+
+**没在 qifei 上测到的：**
+- **场景 2、3 并行和每 run 上限 2**：约 20 分钟里 3 个 run 都没交出正式版本（GLM 一直在试），所以没触发 cross-seed。这部分只有单元测试和多进程测试覆盖。
+- **显存检查真的挡住发令牌**：测试中显存一直够，没触发 `gpu_memory` 等待。同上，只有测试覆盖。
+- **新旧代码共用同一把锁**：因为用的是单独的锁，qifei 上没实测，只有测试覆盖（第 2 节）。staging 空出来以后可以用 `abctl stage sim-tokens` 补测。
+- **页面截图（ui-style）**：现在默认的侧栏是按任务分组的平铺列表，不显示大厅顶部那块（`One robot …` / `N of 4 simulators in use …` 所在的位置），所以这次改的文字在默认页面上看不到，只在 Queue 视图和旧版分组侧栏里出现。我核对了 `Lobby.pinnedHtml()` 的输出，但没有截到浅色、深色对比图。
+
+另外，qifei 磁盘测试前 128 GB，测试后 120 GB。我的测试目录只有 1.0 GB，而且已经删了，下降的部分是同时在跑的其他作业占的。
 
 ## 5. 还没做的事
 
