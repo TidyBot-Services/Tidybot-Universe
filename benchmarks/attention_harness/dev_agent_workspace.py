@@ -156,7 +156,11 @@ def stat_beneath(root, name, *, shared=False):
     try:
         return _stat_raw_beneath(root, name, shared=shared)
     except FileNotFoundError:
-        from .run_storage import open_beneath
+        from .run_storage import open_beneath, stat_compacted_beneath
+        # 11-22: the compaction receipt records the original size; decompress only when it does not.
+        size = stat_compacted_beneath(root, name, PUBLIC_EVIDENCE_LIMIT, shared=shared)
+        if size is not None:
+            return size
         with open_beneath(root, name, PUBLIC_EVIDENCE_LIMIT, shared=shared) as stream:
             return sum(len(chunk) for chunk in iter(lambda: stream.read(65536), b''))
 

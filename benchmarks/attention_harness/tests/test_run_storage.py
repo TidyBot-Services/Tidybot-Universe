@@ -737,3 +737,79 @@ def test_compacted_scene_trace_remains_readable_to_diagnosis(run,monkeypatch):
     assert json.loads(read_beneath(run.ws.canonical,name,2*1024*1024))==trace
     diagnosis=build(run.ws.canonical,'versions/v0001/scenes/scene-2')
     assert diagnosis['first_failure']['result']['reason']=='base_path_rejected'
+
+
+# 11-22: sizes of compacted files come from the receipt; the safety checks give the same results.
+def _no_expand(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError('size lookup expanded a compacted file')
+    monkeypatch.setattr(storage, '_decompress', refuse)
+    monkeypatch.setattr(storage, '_derive', refuse)
+
+
+def _outcome(call):
+    try:
+        return ('ok', call())
+    except Exception as exc:
+        return (type(exc).__name__, str(exc))
+
+
+def test_compacted_size_from_receipt_without_expanding(run, monkeypatch):
+    different = write(run.ws.private/'eval/v0002/ws/state_log.json', run.state+b' ')
+    storage.compact(run.root)
+    name = 'executions/e000001/state_log.json'
+    physics = str(run.physics.relative_to(run.ws.private))
+    _no_expand(monkeypatch)
+    assert stat_beneath(run.ws.canonical, name, shared=True) == len(run.state)          # derive action
+    assert stat_beneath(run.ws.private, physics, shared=True) == len(PHYSICS*6500)      # zstd action
+    assert storage.logical_size(run.public) == len(run.state)
+    assert storage.logical_size(run.physics) == len(PHYSICS*6500)
+    assert storage.logical_size(different) == len(run.state)+1
+
+
+def test_uncovered_or_unfinished_receipt_falls_back_to_expansion(run, tmp_path):
+    raw = write(tmp_path/'root/file.json', b'x'*5000); pack(raw)
+    assert stat_beneath(tmp_path/'root', 'file.json') == 5000 and storage.logical_size(raw) == 5000
+    storage.compact(run.root)
+    receipt = run.root/'run-compact.json'
+    value = json.loads(receipt.read_bytes())
+    for action in value['actions']:
+        action['bytes'] += 7; action['status'] = 'in_progress'
+    receipt.write_bytes(encode(value))
+    physics = str(run.physics.relative_to(run.ws.private))
+    assert stat_beneath(run.ws.private, physics, shared=True) == len(PHYSICS*6500)
+    assert storage.logical_size(run.physics) == len(PHYSICS*6500)
+
+
+def test_receipt_size_keeps_safety_results(run, monkeypatch):
+    storage.compact(run.root)
+    physics = str(run.physics.relative_to(run.ws.private))
+    name = 'executions/e000001/state_log.json'
+    receipt = run.root/'run-compact.json'
+    cases = [lambda: stat_beneath(run.ws.private, physics),
+             lambda: storage.stat_compacted_beneath(run.ws.private, physics, 1000, shared=True),
+             lambda: storage.stat_compacted_beneath(run.ws.canonical, name, 1000, shared=True)]
+    with_receipt = [_outcome(c) for c in cases]
+    assert with_receipt[0] == ('ok', len(PHYSICS*6500)) and [o[0] for o in with_receipt[1:]] == ['ValueError']*2
+    def expanded(root, n, limit, shared):
+        with storage.open_beneath(root, n, limit, shared=shared) as stream:
+            return sum(len(chunk) for chunk in iter(lambda: stream.read(65536), b''))
+    assert with_receipt[1] == _outcome(lambda: expanded(run.ws.private, physics, 1000, True))
+    assert with_receipt[2] == _outcome(lambda: expanded(run.ws.canonical, name, 1000, True))
+    receipt.rename(receipt.with_suffix('.bak'))
+    assert with_receipt[0] == _outcome(cases[0])
+    receipt.with_suffix('.bak').rename(receipt)
+    side = Path(str(run.physics)+'.zst')
+    side.rename(run.root/'data'); side.symlink_to(run.root/'data')
+    with pytest.raises(OSError):
+        stat_beneath(run.ws.private, physics, shared=True)
+
+
+def test_derived_stub_disagreeing_with_receipt_uses_full_derivation(run):
+    storage.compact(run.root)
+    side = Path(str(run.public)+'.derived')
+    value = json.loads(side.read_bytes()); value['sha256'] = '0'*64
+    mode = side.stat().st_mode & 0o777
+    side.chmod(0o644); side.write_bytes(encode(value)); side.chmod(mode)
+    with pytest.raises(ValueError, match='sha256'):
+        stat_beneath(run.ws.canonical, 'executions/e000001/state_log.json', shared=True)
