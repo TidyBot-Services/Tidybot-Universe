@@ -169,7 +169,7 @@ class DailyDevV2:
         if sim_lock is not None and (not per_run_budget or memory is not None or type(run_slots) is not int or run_slots<1):
             raise ValueError('time-share needs per-run budgets, no Memory and a positive run_slots')
         if sim_lock is None and (sim_slots is not None or sim_per_run is not None):raise ValueError('sim slots require sim-lock')
-        self.sim_slots=4 if sim_slots is None else sim_slots;self.sim_per_run=2 if sim_per_run is None else sim_per_run
+        self.sim_slots=5 if sim_slots is None else sim_slots;self.sim_per_run=2 if sim_per_run is None else sim_per_run
         if type(self.sim_slots) is not int or type(self.sim_per_run) is not int or not 1 <= self.sim_per_run <= self.sim_slots <= 16:raise ValueError('invalid_sim_slots')
         self.sim_lock=None if sim_lock is None else str(Path(sim_lock).resolve());self.run_slots=run_slots
         if memory is not None:
@@ -615,7 +615,7 @@ def main():
     p.add_argument('--sim-lock',type=Path,help='Remote time-share: the host lock each execution takes in turn. The run then has no time limit.')
     p.add_argument('--sim-slots',type=int,default=None);p.add_argument('--sim-per-run',type=int,default=None);a=p.parse_args()
     if a.sim_lock is None and (a.sim_slots is not None or a.sim_per_run is not None):p.error('sim slots require --sim-lock')
-    sim_slots=4 if a.sim_slots is None else a.sim_slots;sim_per_run=2 if a.sim_per_run is None else a.sim_per_run
+    sim_slots=5 if a.sim_slots is None else a.sim_slots;sim_per_run=2 if a.sim_per_run is None else a.sim_per_run
     if not 1 <= sim_per_run <= sim_slots <= 16:p.error('invalid sim slots')
     if a.key_fd is not None:
         from .dev_agent_key_vault import harden_process,install_run_keys_from_fd

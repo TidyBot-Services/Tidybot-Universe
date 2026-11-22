@@ -234,7 +234,7 @@ def test_remote_opens_runs_up_to_the_slots_and_each_worker_gets_the_lock(tmp_pat
     a, b, c = started(bridge, 3)
     assert bridge.start(a)['worker_started'] and bridge.start(b)['worker_started']
     with pytest.raises(DevConflict, match='run slots are in use'):bridge.start(c)
-    assert all(argv[-6:] == ['--sim-lock', str((tmp_path / 'sim.lock').resolve()), '--sim-slots', '4', '--sim-per-run', '2'] for argv, _ in calls) and len(calls) == 2
+    assert all(argv[-6:] == ['--sim-lock', str((tmp_path / 'sim.lock').resolve()), '--sim-slots', '5', '--sim-per-run', '2'] for argv, _ in calls) and len(calls) == 2
 
 
 def test_local_still_runs_one_at_a_time_and_its_worker_has_no_lock(tmp_path, monkeypatch, materialize):
