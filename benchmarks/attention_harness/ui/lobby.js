@@ -116,27 +116,32 @@
     const head = opened.length ? opened.map(openLine).join('') : `<p class="lb-idle">No run is open. ${sims ? 'All simulators are free.' : 'The robot is free.'}</p>`;
     return `<section class="lb-pin" data-lobby-pin data-lobby-shared aria-label="The simulators and the queue"><h3>${sims ? `${esc(sims)} · ${opened.length}/${esc(snap.robot.slots)} runs open` : `One robot · ${opened.length} of ${esc(snap.robot.slots)} runs open`}</h3>${head}${queue.slice(0, 4).map(c => row(c, 'in line')).join('')}${queue.length > 4 ? `<p class="lb-more">+ ${queue.length - 4} more waiting</p>` : ''}</section>`;
   }
-  // 11-23 (user: "左侧边栏样式也不对"): on a host that counts its simulators, the block is a task-style card inside the
-  // sidebar list (simCardHtml), built from the same parts as the task cards: card, bold title, count on the right,
-  // one row per run with its avatar, and the list's own pills. The old pin stays only for hosts without sim_slots.
-  const simCardOpen = () => state.simOpen !== false;
-  const SHORT_WAIT = {gpu_memory: 'Waiting · GPU memory', run_cap: 'Waiting · 2 scenes', host_lock: 'Waiting · host busy'};
-  function simPill(c) {
-    if (c.state === 'waiting_human') return `<span class="ab-tr-flag" data-o="wait">${c.mine ? 'Needs you' : 'Needs a person'}</span>`;
-    if (c.robot?.state === 'executing') return '<span class="ab-tr-flag" data-o="live">Executing</span>';
-    if (c.robot?.state === 'waiting') return `<span class="ab-tr-flag" data-o="wait" title="${esc(robotWord(c))}">${esc(SHORT_WAIT[c.robot.reason] || (c.robot.ahead > 0 ? `Waiting · ${c.robot.ahead} ahead` : 'Waiting'))}</span>`;
-    return '<span class="ab-tr-pol">Writing code</span>';
+  // 11-23 (user): a fixed panel above the task list, set apart from the task cards by colour, saying what it is for
+  // without a footnote sentence, with one cell per simulator (lit when in use, with whose run it is). Two designs for
+  // the user to choose from, switched by attention.sim-panel = a|b (preview only; the one not chosen is removed).
+  const SIM_HELP = 'Shared simulators. Every run executes its attempts here; when all are busy, runs wait in line for the next free one.';
+  const simVariant = () => (read('attention.sim-panel') === 'b' ? 'b' : 'a');
+  const simName = c => `${c.nickname || personOf(c)}${c.mine ? ' (you)' : ''}`;
+  function simCells(r, opened, kind) {
+    const slots = Number(r.sim_slots) || 0, executing = opened.filter(c => c.robot?.state === 'executing');
+    const busy = Math.min(slots, Math.max(Number(r.sim_in_use) || 0, executing.length));
+    return Array.from({length: slots}, (_, i) => {
+      const c = i < busy ? executing[i] : null;
+      if (c) return `<span class="ab-simp-${kind} on" ${open(c)} title="${esc(simName(c))} · executing">${avatar(c, 'sm')}</span>`;
+      if (i < busy) return `<span class="ab-simp-${kind} on other" title="In use (a scene check, or a run on another page)"></span>`;
+      return `<span class="ab-simp-${kind}" title="Free"></span>`;
+    }).join('');
   }
-  const simName = c => `${esc(c.nickname || personOf(c))}${c.mine ? ' (you)' : ''}`;
-  const simRow = (c, pill, count) => `<details class="ab-tr-person" data-sim-run="${esc(c.experiment_id)}"><summary ${open(c)}>${avatar(c, 'sm')}<b>${simName(c)}</b>${pill}<small>${count}</small></summary></details>`;
-  function simCardHtml() {
+  function simPanelHtml() {
     if (!state.enabled || !shared() || !state.snap.robot.sim_slots || state.mode === 'queue') return '';
-    const r = state.snap.robot, opened = r.open, queue = state.snap.queue || [];
-    const busy = r.sim_in_use ?? (r.executing || []).length, executing = opened.filter(c => c.robot?.state === 'executing').length;
-    const rows = opened.map(c => simRow(c, simPill(c), `${c.attempt.current}/${c.attempt.limit}`)).join('')
-      + queue.slice(0, 4).map(c => simRow(c, `<span class="ab-tr-pol">In line #${esc(c.queue_position)}</span>`, '')).join('');
-    const foot = `${opened.length}/${esc(r.slots)} runs open${queue.length ? ` · ${queue.length} in line` : ''}${opened.length ? '' : ' · all simulators are free'}`;
-    return `<details class="ab-tr-task ab-tr-sims" data-sim-card ${simCardOpen() ? 'open' : ''}><summary><span class="ab-tr-chev" aria-hidden="true">›</span><b>Simulators</b>${executing ? `<span class="ab-tr-flag" data-o="live">${executing} executing</span>` : ''}<small title="Simulators in use on this host / simulators it has">${esc(busy)}/${esc(r.sim_slots)}</small></summary><div class="ab-tr-body">${rows}<p class="ab-tr-sims-foot">${foot}</p></div></details>`;
+    const r = state.snap.robot, opened = r.open || [], slots = Number(r.sim_slots);
+    const busy = Math.min(slots, Math.max(Number(r.sim_in_use) || 0, opened.filter(c => c.robot?.state === 'executing').length));
+    const waiting = opened.filter(c => c.robot?.state === 'waiting');
+    const status = busy === 0 ? `All ${slots} free` : busy >= slots ? `All ${slots} busy` : `${busy} of ${slots} in use`;
+    const wait = waiting.length ? `<p class="ab-simp-wait">${waiting.slice(0, 5).map(c => `<span ${open(c)} title="${esc(simName(c))} · ${esc(robotWord(c))}">${avatar(c, 'sm')}</span>`).join('')}<span>${waiting.length} waiting for a simulator</span></p>` : '';
+    const v = simVariant();
+    if (v === 'b') return `<section class="ab-simp" data-sim-panel data-variant="b" aria-label="Shared simulators"><div class="ab-simp-head"><b>Simulators</b><span class="ab-simp-info" tabindex="0" role="note" title="${esc(SIM_HELP)}" aria-label="${esc(SIM_HELP)}">i</span><span class="ab-simp-dots" aria-label="${esc(status)}">${simCells(r, opened, 'dot')}</span><span class="ab-simp-state">${esc(status)}</span></div>${wait}</section>`;
+    return `<section class="ab-simp" data-sim-panel data-variant="a" aria-label="Shared simulators"><div class="ab-simp-head"><b>Simulators</b><span class="ab-simp-state">${esc(status)}</span></div><p class="ab-simp-sub">Shared by every run · runs wait here when all are busy</p><div class="ab-simp-cells" style="grid-template-columns:repeat(${slots},1fr)" aria-label="${esc(status)}">${simCells(r, opened, 'cell')}</div>${wait}</section>`;
   }
   function pinned() {
     if (shared() && state.snap.robot.sim_slots) return '';
@@ -175,8 +180,6 @@
     sidebar.dataset.lobbyMode = state.enabled ? state.mode : '';
     sidebar.querySelectorAll('[data-lb-mode]').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.lbMode; write('attention.lobby.mode', state.mode); rerender(); }));
     sidebar.querySelectorAll('[data-lb-group]').forEach(b => b.addEventListener('click', () => { state.group = b.dataset.lbGroup; write('attention.lobby.group', state.group); rerender(); }));
-    sidebar.querySelectorAll('[data-sim-card]').forEach(d => d.addEventListener('toggle', () => { state.simOpen = d.open; }));
-    sidebar.querySelectorAll('[data-sim-run]').forEach(d => d.addEventListener('toggle', () => { d.open = false; }));
     sidebar.querySelectorAll('[data-lb-speed]').forEach(b => b.addEventListener('click', async () => { await send('/api/lobby/clock', {speed: Number(b.dataset.lbSpeed)}); state.hooks.changed?.(false, true); }));
     sidebar.querySelectorAll('[data-lb-open]').forEach(b => { b.addEventListener('pointerdown', e => e.preventDefault()); const go = () => state.hooks.open?.(b.dataset.lbOpen); b.addEventListener('click', go); b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); });
   }
@@ -379,7 +382,7 @@
 
   global.Lobby = {
     get enabled() { return state.enabled; }, get grouped() { return state.enabled && state.mode !== 'queue' && state.group !== 'task'; }, get mode() { return state.mode; }, get snap() { return state.snap; }, card, isMine, tone, statusWord, isActive, visible, groupOf, personOf, avatar, groupAvatar, groupDivider,
-    newRunHtml, newRunNotice, newRunLimits, shapeNewRun, syncJoin, devSource, simAgo, open: experimentId => state.hooks.open?.(experimentId), setupForOthers, beforeRender, controlsHtml, pinnedHtml, simCardHtml, bindSidebar, outcomeHtml, helpHtml, sharingHtml, resourcesHtml, bindHelp, markView, banner, bindBanner, send, errorText,
+    newRunHtml, newRunNotice, newRunLimits, shapeNewRun, syncJoin, devSource, simAgo, open: experimentId => state.hooks.open?.(experimentId), setupForOthers, beforeRender, controlsHtml, pinnedHtml, simPanelHtml, bindSidebar, outcomeHtml, helpHtml, sharingHtml, resourcesHtml, bindHelp, markView, banner, bindBanner, send, errorText,
     fingerprintOf: experimentId => JSON.stringify(card(experimentId) ? [card(experimentId).state, card(experimentId).queue_position, card(experimentId).attempt, card(experimentId).share_replies, !!card(experimentId).waiting, card(experimentId).start_error] : null),
     start(hooks) { state.hooks = hooks || {}; if (!state.started) { state.started = true; next(); } },
     // A run made a moment ago has no card until the next poll (1.5 s, 5 s in a background tab); without it 02 greys out Stop.

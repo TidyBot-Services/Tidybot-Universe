@@ -15,10 +15,10 @@ const shared={demo:false,me:{nickname:'Fox-c'},clock:{speed:1},events:[],limits:
   queue:[card('d',{state:'queued',queue_position:1,robot:null})],counts:{running:3,queued:1,needs_you:0}};
 const old={demo:false,me:null,clock:{speed:1},events:[],limits:{help_wait_seconds:120},recent:[],robot:{running:card('a')},queue:[card('d',{state:'queued',queue_position:1,eta_start_seconds:600})],counts:{}};
 
-async function loadLobby(snap,documentOverrides={}){
+async function loadLobby(snap,documentOverrides={},storage={}){
   const root={dataset:{remote:'1'},insertAdjacentHTML(){}};
   const document={getElementById:()=>root,documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:()=>[],hidden:false,addEventListener(){},...documentOverrides};
-  const window={document,localStorage:{getItem:()=>null,setItem(){}},fetch:async()=>({ok:true,json:async()=>snap}),setTimeout:()=>0,clearTimeout(){}};
+  const window={document,localStorage:{getItem:k=>storage[k]??null,setItem(){}},fetch:async()=>({ok:true,json:async()=>snap}),setTimeout:()=>0,clearTimeout(){}};
   window.window=window;
   vm.runInNewContext(lobbySource,{window,Event:class{constructor(type){this.type=type;}},queueMicrotask,JSON,Map,Set,fetch:window.fetch,HumanReply:{}},{});
   window.Lobby.start({});
@@ -40,26 +40,34 @@ test('the lobby lists every open run and where it stands with the one robot',asy
 const multi={...shared,robot:{...shared.robot,sim_slots:4,sim_in_use:2,sim_per_run:2,
   executing:[card('a',{robot:{state:'executing'}}),card('e',{robot:{state:'executing'}})],
   open:[card('a',{robot:{state:'executing'}}),card('e',{robot:{state:'executing'}}),card('b',{robot:{state:'waiting',ahead:0,reason:'gpu_memory'}}),card('f',{robot:{state:'waiting',ahead:0,reason:'run_cap'}})]}};
-test('several simulators: a task-style Simulators card counts them and says why a run waits',async()=>{
+test('several simulators: a fixed panel shows one lit cell per simulator in use, and who waits',async()=>{
   const Lobby=await loadLobby(multi);
-  // 11-23 (user: sidebar style): the old orange pin is gone on such a host; the card is built from the task-card parts.
-  assert.equal(Lobby.pinnedHtml(),'');
-  const html=Lobby.simCardHtml();
-  assert.match(html,/^<details class="ab-tr-task ab-tr-sims" data-sim-card open><summary><span class="ab-tr-chev"[^>]*>›<\/span><b>Simulators<\/b><span class="ab-tr-flag" data-o="live">2 executing<\/span><small[^>]*>2\/4<\/small><\/summary>/);
-  assert.doesNotMatch(html,/One robot|lb-pin|lb-pill/);
-  assert.equal((html.match(/class="ab-tr-person"/g)||[]).length,5,'four open runs and one in line, one person row each');
-  assert.equal((html.match(/<span class="ab-tr-flag" data-o="live">Executing<\/span>/g)||[]).length,2);
-  assert.match(html,/<b>Fox-b<\/b><span class="ab-tr-flag" data-o="wait" title="Waiting for GPU memory">Waiting · GPU memory<\/span><small>1\/3<\/small>/);
-  assert.match(html,/<b>Fox-f<\/b><span class="ab-tr-flag" data-o="wait" title="Waiting · its other scenes are executing">Waiting · 2 scenes<\/span>/);
-  assert.match(html,/<b>Fox-d<\/b><span class="ab-tr-pol">In line #1<\/span>/);
-  assert.match(html,/data-lb-open="a"/,'each row opens its run');
-  assert.match(html,/<p class="ab-tr-sims-foot">4\/3 runs open · 1 in line<\/p>/);
+  assert.equal(Lobby.pinnedHtml(),'');  // the old orange pin is gone on such a host
+  const html=Lobby.simPanelHtml();  // design A by default
+  assert.match(html,/^<section class="ab-simp" data-sim-panel data-variant="a" aria-label="Shared simulators"><div class="ab-simp-head"><b>Simulators<\/b><span class="ab-simp-state">2 of 4 in use<\/span><\/div><p class="ab-simp-sub">Shared by every run · runs wait here when all are busy<\/p>/);
+  assert.doesNotMatch(html,/runs open|all simulators are free|lb-pin|ab-tr-task/);
+  assert.equal((html.match(/class="ab-simp-cell on"/g)||[]).length,2,'two lit cells');
+  assert.equal((html.match(/class="ab-simp-cell"/g)||[]).length,2,'two free cells');
+  assert.match(html,/data-lb-open="a" title="Fox-a · executing"><span class="lb-av/);
+  assert.match(html,/<p class="ab-simp-wait">.*<span>2 waiting for a simulator<\/span><\/p>/);
+  assert.match(html,/title="Fox-b · Waiting for GPU memory"/);
   assert.match(Lobby.outcomeHtml({lobby:Lobby.card('d')}),/Up to 3 runs are open at once; up to 4 of them execute at the same time\./);
 });
 
-test('an older host without sim_slots keeps the old pin and shows no Simulators card',async()=>{
+test('design B: green-bar card with an info mark and dots; idle says All 4 free',async()=>{
+  const idle={...multi,robot:{...multi.robot,sim_in_use:0,executing:[],open:[]}};
+  const Lobby=await loadLobby(idle,{},{'attention.sim-panel':'b'});
+  const html=Lobby.simPanelHtml();
+  assert.match(html,/data-variant="b"/);
+  assert.match(html,/<span class="ab-simp-info" tabindex="0" role="note" title="Shared simulators\. Every run executes/);
+  assert.equal((html.match(/class="ab-simp-dot"/g)||[]).length,4);
+  assert.match(html,/<span class="ab-simp-state">All 4 free<\/span>/);
+  assert.doesNotMatch(html,/ab-simp-wait|ab-simp-sub/);
+});
+
+test('an older host without sim_slots keeps the old pin and shows no panel',async()=>{
   const Lobby=await loadLobby(shared);
-  assert.equal(Lobby.simCardHtml(),'');
+  assert.equal(Lobby.simPanelHtml(),'');
   assert.match(Lobby.pinnedHtml(),/One robot · 3 of 3 runs open/);
 });
 
