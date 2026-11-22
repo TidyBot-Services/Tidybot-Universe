@@ -555,7 +555,7 @@ def _terminal_signature_walk(store,cell,api):
     wal=Path(str(source)+'-wal')
     try:ws=wal.stat();wal_stat=(ws.st_size,ws.st_mtime_ns)
     except FileNotFoundError:wal_stat=None
-    return (str(source.resolve()),cell['experiment_id'],cell['key'],api,stat.st_size,stat.st_mtime_ns,
+    return (str(source.resolve()),cell.get('experiment_id'),cell['key'],api,stat.st_size,stat.st_mtime_ns,
             json.dumps(cell,sort_keys=True,default=str),tuple(sorted(dirs)),trims,wal_stat,code_digest())
 
 
