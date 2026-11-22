@@ -115,6 +115,24 @@ class DevV2Store:
                     if isinstance(json.loads(p).get('selection',{}).get('configuration'),dict)}
                 if len(legacy)==1:self.goal_id=next(iter(legacy))
 
+    @classmethod
+    def open_readonly(cls, path):
+        """Existing ledgers only: GETs never initialize schema or acquire a writer lock."""
+        self=object.__new__(cls);self.path=Path(path);self.goal_id=GOAL
+        with self.read() as db:
+            legacy={json.loads(p)['selection']['configuration']['goal_id']
+                for p, in db.execute('SELECT payload FROM v2_experiments')
+                if isinstance(json.loads(p).get('selection',{}).get('configuration'),dict)}
+            if len(legacy)==1:self.goal_id=next(iter(legacy))
+        return self
+
+    @contextmanager
+    def read(self):
+        db=sqlite3.connect(self.path.resolve().as_uri()+'?mode=ro',uri=True,timeout=30,isolation_level=None)
+        try:
+            db.execute('PRAGMA query_only=ON');db.execute('BEGIN');yield db
+        finally:db.rollback();db.close()
+
     @contextmanager
     def tx(self):
         db=sqlite3.connect(self.path,timeout=30,isolation_level=None)
@@ -127,7 +145,8 @@ class DevV2Store:
         r=db.execute('SELECT payload FROM v2_'+table+' WHERE id=?',(key,)).fetchone()
         if not r and table=='goals' and key==GOAL:
             value=dict(limits=task_goal_limits(),used={k:0 for k in RESOURCES},real_started_at=None,wall_limit=task_goal_wall_limit(),opening=[],budget_tier='dev')
-            db.execute('INSERT INTO v2_goals VALUES (?,?)',(GOAL,encoded(value)))
+            if not db.execute('PRAGMA query_only').fetchone()[0]:
+                db.execute('INSERT INTO v2_goals VALUES (?,?)',(GOAL,encoded(value)))
             return value
         if not r:raise DevConflict('unknown '+table+' record')
         return json.loads(r[0])
@@ -159,9 +178,9 @@ class DevV2Store:
                 self.event(db,'planner_clock_started',dict(cell=key,goal_id=gid,real_started_at=raw['real_started_at']))
             return self._goal(db,gid)
     def goal_for_cell(self,key):
-        with self.tx() as db:return self._goal(db,self.cell_goal(db,self.get(db,'cells',key)))
+        with self.read() as db:return self._goal(db,self.cell_goal(db,self.get(db,'cells',key)))
     def goal(self,goal_id=None):
-        with self.tx() as db:return self._goal(db,goal_id or self.goal_id)
+        with self.read() as db:return self._goal(db,goal_id or self.goal_id)
     def goal_jobs(self,db,goal_id):
         rows=db.execute("SELECT j.state,j.payload,e.payload FROM v2_jobs j JOIN v2_cells c ON j.cell=c.id JOIN v2_experiments e ON COALESCE(c.exp,json_extract(c.payload,'$.experiment_id'))=e.id ORDER BY j.rowid")
         return [(state,json.loads(p)) for state,p,e in rows if experiment_goal(json.loads(e))==goal_id]
@@ -354,7 +373,7 @@ class DevV2Store:
             n=db.execute("UPDATE v2_jobs SET state='released' WHERE id=? AND state='reserved'",(jid,)).rowcount
             if not n:raise DevConflict('claimed reservations cannot be refunded')
     def cell(self,key):
-        with self.tx() as db:
+        with self.read() as db:
             c=self.get(db,'cells',key)
             c['jobs']=[{**json.loads(p),'state':s} for s,p in db.execute('SELECT state,payload FROM v2_jobs WHERE cell=? ORDER BY version,kind',(key,))]
             c['versions']=[json.loads(p) for p, in db.execute('SELECT payload FROM v2_versions WHERE cell=? ORDER BY version',(key,))]
@@ -374,7 +393,7 @@ class DevV2Store:
             db.execute('INSERT INTO v2_versions VALUES (?,?,?)',(key,record['version'],encoded(record)))
     def reserve_check(self,key,reservation,*,unmetered_eval=False,model_name=None):
         cost(reservation)
-        with self.tx() as db:
+        with self.read() as db:
             c=self.get(db,'cells',key);g=self._goal(db,self.cell_goal(db,c))
             held={k:0 for k in RESOURCES}
             for state,p in db.execute("SELECT state,payload FROM v2_jobs WHERE cell=?",(key,)):
@@ -386,7 +405,7 @@ class DevV2Store:
             source=self.get(db,'experiments',c['experiment_id']).get('selection',{}).get('model_source','parcc')
             if g.get('real_finished_at') or g['wall_remaining']<=0 or any(v>g['remaining'][k] or metered[k]+held[k]+v>c['budget'].get(k,0) for k,v in charged_amount({'unmetered_eval':unmetered_eval,'unmetered_model':model_name if is_unmetered_model(model_name) else None,'model_source':source},reservation).items()):raise DevBudgetExhausted('goal/cell budget exhausted before dispatch')
     def export_ledger(self,goal_id=None):
-        with self.tx() as db:
+        with self.read() as db:
             ids=[r[0] for r in db.execute('SELECT id FROM v2_goals ORDER BY rowid')]
             groups={}
             for gid in ids:

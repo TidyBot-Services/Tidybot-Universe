@@ -231,6 +231,11 @@ class DevStoreMixin:
     @_dev_ledger
     def recover_dev_sessions(self,owner_alive):
         recovered=[]
+        # Most GET /api/runs calls have nothing to recover. Check without a writer
+        # lock, then re-check every owner under the original transaction if needed.
+        with self._connect() as db:
+            candidates=[json.loads(row[0]).get('owner') for row in db.execute('SELECT payload FROM dev_sessions')]
+        if not any(owner and not owner_alive(owner) for owner in candidates):return recovered
         with self._transaction() as db:
             for row in db.execute('SELECT payload FROM dev_sessions').fetchall():
                 s=json.loads(row[0]);owner=s['owner']

@@ -35,7 +35,7 @@
     if (!list.length) return;
     const urls = list.map(s => `/api/home/scene?run=${encodeURIComponent(s.experiment_id)}&view=${encodeURIComponent(s.view)}`);
     let index = 0, front = 0;
-    const show = url => { const img = new Image(); img.onload = () => {
+    const show = url => { if(document.hidden)return; const img = new Image(); img.onload = () => {
       const next = $(`bg${1 - front}`), prev = $(`bg${front}`); next.style.backgroundImage = `url("${url}")`; next.style.opacity = '1'; prev.style.opacity = '0'; front = 1 - front;
     }; img.src = url; };
     show(urls[0]);
@@ -97,15 +97,19 @@
 
   function showError(text) { const e = $('error'); e.textContent = text; e.hidden = !text; }
 
+  let loading=false,resumeRefresh=false;
   async function load(refresh) {
+    if(document.hidden || loading)return;
+    loading=true;
     try {
       const response = await fetch(`/api/home/status${refresh ? '?refresh=1' : ''}`, {cache: 'no-store'});
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
       status = body; render(); showError('');
-    } catch (error) { showError(`Could not read the current status: ${error.message}. Retrying every 10 seconds.`); }
+    } catch (error) { showError(`Could not read the current status: ${error.message}. Retrying every 10 seconds.`); } finally {loading=false;if(resumeRefresh&&!document.hidden){resumeRefresh=false;load(false);}}
   }
 
+  document.addEventListener('visibilitychange',()=>{resumeRefresh=false;if(!document.hidden){if(loading)resumeRefresh=true;else load(false);}});
   load(true);
   setInterval(() => load(false), 10000);
 })();

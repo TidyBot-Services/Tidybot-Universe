@@ -298,3 +298,36 @@ def test_manager_add_needs_exactly_one_of_user_or_name(host, monkeypatch):
     monkeypatch.setattr(abctl, 'run', lambda command, **kw:pytest.fail('must not run'))
     for tail in (['add'], ['add', 'x@example.com', '--name', 'HAIL admin']):
         with pytest.raises(SystemExit, match='either EMAIL/ID or --name'):abctl.main(['manager', *tail])
+
+
+@pytest.mark.parametrize('result', ['pass', 'over-budget', 'crash', 'bad-json', 'empty', 'wrong-shape', 'missing-violations'])
+def test_candidate_performance_gate_before_switch(host, monkeypatch, result):
+    cfg,_=host
+    _,old=abctl.release_for(cfg,'main~1');abctl.point_live(cfg,old)
+    _,candidate=abctl.release_for(cfg,'main')
+    script=candidate/'scripts/attentionbench/perf_check.py';script.parent.mkdir(parents=True);script.write_text('')
+    monkeypatch.setattr(abctl,'test_tree',lambda *a:None)
+    monkeypatch.setattr(abctl,'wait_idle',lambda *a:None)
+    original=abctl.run;seen=[];switched=[]
+    def run(command,**kw):
+        if str(script) not in command:return original(command,**kw)
+        seen.append((command,kw))
+        assert cfg['live'].resolve()==old
+        if result=='crash':raise OSError('check crashed')
+        report=[] if result=='wrong-shape' else {} if result=='empty' else dict(rows=[{}],totals=[{}],violations=[])
+        if result=='missing-violations':report.pop('violations')
+        body='invalid' if result=='bad-json' else json.dumps(report)
+        return subprocess.CompletedProcess(command,1 if result=='over-budget' else 0,stdout=body,stderr='')
+    monkeypatch.setattr(abctl,'run',run)
+    monkeypatch.setattr(abctl,'switch',lambda *a:switched.append(a))
+    status=abctl.cmd_deploy(cfg,abctl.argparse.Namespace(ref='main',allow_drop=False,now=False,wait_hours=None,by='t'))
+    assert status==(0 if result=='pass' else 1)
+    assert bool(switched)==(result=='pass')
+    assert '--finished-only' in seen[0][0] and str(candidate) in seen[0][0]
+    assert seen[0][1]['env']['ATTENTIONBENCH_WORKSPACE']==str(cfg['ws'])
+
+
+def test_missing_candidate_performance_script_refuses(host):
+    cfg,_=host
+    _,tree=abctl.release_for(cfg,'main')
+    assert 'refused deploy' in abctl.perf_tree(cfg,tree)

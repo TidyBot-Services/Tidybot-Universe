@@ -254,7 +254,9 @@ class AgentLedger:
                 run['progress_active_seconds']=self._active_seconds(run,self.clock()); self._put_run(db,run)
 
     def snapshot(self):
-        with self.tx() as db:
+        # This is a pure projection; reservations/settlements retain writer transactions.
+        with sqlite3.connect(Path(self.path).resolve().as_uri()+'?mode=ro',uri=True,timeout=30) as db:
+            db.execute('BEGIN')
             run=self._run(db); rows=self._jobs(db)
         used={k:sum(r['resources'].get(k,0) for r in rows if r['state'] not in ('reserved','released')) for k in self.limits}
         held={k:sum(r['resources'].get(k,0) for r in rows if r['state']=='reserved') for k in self.limits}

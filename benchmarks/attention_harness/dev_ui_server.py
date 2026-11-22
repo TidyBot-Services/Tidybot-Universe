@@ -98,10 +98,10 @@ def serve(store,artifact_root,port,budget_file=None,*,allow_custom=None,allow_pr
     token=secrets.token_urlsafe(32);workers={};worker_lock=threading.Lock()
     from .dev_planner import PlannerControl
     def planner():
-        with store.tx() as db:
+        with store.read() as db:
             exists=db.execute("SELECT 1 FROM sqlite_master WHERE name='v2_planner_requests'").fetchone()
         if not exists:raise FileNotFoundError('no planner requests in this ledger')
-        return PlannerControl(store)
+        return PlannerControl(store,initialize=False)
     human_token=__import__('os').getenv('ATTENTION_HUMAN_APPROVAL_TOKEN','')
     if human_token and (len(human_token)<24 or human_token==token):raise ValueError('independent human capability must have at least 24 characters')
     class Handler(BaseHTTPRequestHandler):

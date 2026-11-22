@@ -97,8 +97,12 @@ def advisor_scope(store,key,version,messages):
 
 
 class PlannerControl:
-    def __init__(self, store):
+    def __init__(self, store, *, initialize=True):
         self.store = store
+        if not initialize:return
+        with store.read() as db:
+            tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if {'v2_planner_requests','v2_planner_work'}<=tables:return
         with store.tx() as db:
             db.executescript('CREATE TABLE IF NOT EXISTS v2_planner_requests '
                             '(id TEXT PRIMARY KEY,cell TEXT,payload TEXT);'
@@ -171,11 +175,17 @@ class PlannerControl:
         return row
 
     def get(self, rid):
-        with self.store.tx() as db:
-            found = db.execute('SELECT payload FROM v2_planner_requests WHERE id=?', (rid,)).fetchone()
-            if not found:
-                raise DevConflict('unknown planner request')
-            return self.refresh(db, json.loads(found[0]))
+        import sqlite3
+        try:
+            with self.store.read() as db:return self._get(db,rid)
+        except sqlite3.OperationalError as error:
+            if getattr(error,'sqlite_errorcode',None)!=getattr(sqlite3,'SQLITE_READONLY',8) and 'readonly' not in str(error).lower():raise
+        with self.store.tx() as db:return self._get(db,rid)
+
+    def _get(self, db, rid):
+        found = db.execute('SELECT payload FROM v2_planner_requests WHERE id=?', (rid,)).fetchone()
+        if not found:raise DevConflict('unknown planner request')
+        return self.refresh(db, json.loads(found[0]))
 
     def reply(self, rid, *, scope, approved, actor, response_id):
         if type(approved) is not bool or not all(isinstance(x, str) and x.strip() for x in [actor, response_id]):
@@ -233,18 +243,30 @@ class PlannerControl:
                 self.save(db,row);self.store.event(db,'planner_guidance_associated',row)
 
     def snapshot(self, cell):
-        with self.store.tx() as db:
-            rows = [self.refresh(db, json.loads(p)) for p, in db.execute(
-                'SELECT payload FROM v2_planner_requests WHERE cell=? ORDER BY rowid', (cell,)).fetchall()]
-            work = [json.loads(p) for p, in db.execute('SELECT payload FROM v2_planner_work WHERE cell=? ORDER BY rowid', (cell,))]
-            for w in work:
-                if w['state']=='running' and not owner_alive(w.get('owner')):
-                    w.update(state='interrupted',ended_at=min(time.time(),w['deadline_epoch']),actual_seconds=max(0,min(time.time(),w['deadline_epoch'])-w['started_at']))
-                    db.execute('UPDATE v2_planner_work SET payload=? WHERE id=?',(encoded(w),w['work_id']))
-                    self.store.event(db,'planner_background_recovered',w)
-            events = [dict(at=at, kind=kind, detail=json.loads(p)) for at, kind, p in db.execute(
-                "SELECT at,kind,payload FROM v2_events WHERE kind LIKE 'planner_memory_%' ORDER BY seq")
-                      if json.loads(p).get('cell') == cell]
+        # A query-only attempt runs the SAME expiry/identity checks. If a check
+        # actually needs to persist recovery, SQLite refuses its write and we
+        # re-check under the original writer transaction. No invalidation is lost.
+        import sqlite3
+        try:
+            with self.store.read() as db:
+                return self._snapshot(db,cell)
+        except sqlite3.OperationalError as error:
+            if getattr(error,'sqlite_errorcode',None)!=getattr(sqlite3,'SQLITE_READONLY',8) and 'readonly' not in str(error).lower():raise
+        with self.store.tx() as db:return self._snapshot(db,cell)
+
+    def _snapshot(self, db, cell):
+        tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        rows = [self.refresh(db, json.loads(p)) for p, in db.execute(
+            'SELECT payload FROM v2_planner_requests WHERE cell=? ORDER BY rowid', (cell,)).fetchall()] if 'v2_planner_requests' in tables else []
+        work = [json.loads(p) for p, in db.execute('SELECT payload FROM v2_planner_work WHERE cell=? ORDER BY rowid', (cell,))] if 'v2_planner_work' in tables else []
+        for w in work:
+            if w['state']=='running' and not owner_alive(w.get('owner')):
+                w.update(state='interrupted',ended_at=min(time.time(),w['deadline_epoch']),actual_seconds=max(0,min(time.time(),w['deadline_epoch'])-w['started_at']))
+                db.execute('UPDATE v2_planner_work SET payload=? WHERE id=?',(encoded(w),w['work_id']))
+                self.store.event(db,'planner_background_recovered',w)
+        events = [dict(at=at, kind=kind, detail=json.loads(p)) for at, kind, p in db.execute(
+            "SELECT at,kind,payload FROM v2_events WHERE kind LIKE 'planner_memory_%' ORDER BY seq")
+                  if json.loads(p).get('cell') == cell]
         return dict(requests=rows, work=work, memory=events)
 
 

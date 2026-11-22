@@ -19,14 +19,34 @@ DROP = {'uri','artifact_dir','manifest','ledger_path','owner','runtime_root','pl
 
 
 def clean(value):
-    if isinstance(value,str):return SECRET.sub(r'\1[redacted]',HOST_PATH.sub('[host path]',value))
+    if isinstance(value,str):
+        # Most strings are labels, hashes or numbers. These predicates are necessary
+        # conditions for the unchanged patterns, so their output is exactly the same.
+        text=HOST_PATH.sub('[host path]',value) if '/' in value or '\\' in value else value
+        return SECRET.sub(lambda m:m[1]+'[redacted]',text) if '=' in text or ':' in text or 'bearer' in text.lower() else text
     if isinstance(value,list):return [clean(v) for v in value]
     if isinstance(value,dict):
         result={k:clean(v) for k,v in value.items() if k not in DROP}
-        from .dev_agent_config import display_source
-        if 'agent_provider' in value and 'model_source' in result:result['model_source']=display_source(value)
+        if 'agent_provider' in value and 'model_source' in result:
+            from .dev_agent_config import display_source
+            result['model_source']=display_source(value)
         return result
     return value
+
+
+# Without JSON escapes, keys and string values have their literal spelling in
+# the input. A C regex scan can prove that the recursive scrub is the identity.
+# Escaped input always takes the original recursive path (including Unicode escapes).
+_SCRUB_KEYS=re.compile(r'"(?:'+ '|'.join(re.escape(k) for k in sorted(DROP|{'agent_provider'})) +r')"\s*:')
+
+def clean_json(text):
+    value=json.loads(text)
+    lower=text.lower()
+    secret_possible=any(word in lower for word in ('bearer','api_key','api-key','apikey','token','password','secret'))
+    if (text.isascii() and '\\' not in text and not _SCRUB_KEYS.search(text)
+            and ('/' not in text or not HOST_PATH.search(text)) and (not secret_possible or not SECRET.search(text))):
+        return value
+    return clean(value)
 
 
 def is_agent(value):
@@ -73,12 +93,47 @@ def _public_name(name):
     return bool(re.fullmatch(r'(?:events/demo\.json|probes/p\d+\.json|rpc/responses/[A-Za-z0-9_-]{1,64}\.json|history/(?:versions|executions|probes)\.jsonl|history/version_history\.json|versions/v\d+/(?:policy\.py|bundle\.py|bundle-map\.json|submission\.json|eval\.json|help\.json|continue\.json|sources/[A-Za-z0-9_-]+\.py)|executions/e\d+/(?:policy\.py|stdout\.txt|stderr\.txt|trace\.json|state_log\.json|result\.json|initial_observation\.json|final_observation\.json|diagnostics/planner\.json))',name))
 
 
-def artifact(cell,name):
+# Keep only immutable, parsed public lists internally. Every request still reads
+# and compares BOTH safe public copies before consulting this content-addressed
+# cache. External callers always receive a copy. No seal/stat check is skipped.
+from collections import OrderedDict
+_PUBLIC_LISTS=OrderedDict()
+_PUBLIC_LIST_GUARD=threading.RLock()
+_PUBLIC_LIST_BYTES=64*1024*1024
+
+
+def public_list_wire(value):
+    """Canonical bytes of an internally borrowed, immutable public list only."""
+    with _PUBLIC_LIST_GUARD:
+        for entry in _PUBLIC_LISTS.values():
+            if entry['value'] is value:
+                if 'wire' not in entry:
+                    raw=json.dumps(value,ensure_ascii=False,sort_keys=True,allow_nan=False).encode()
+                    entry['wire']=raw;entry['bytes']+=len(raw)
+                    _bound_public_lists()
+                return entry['wire']
+    return None
+
+
+def _bound_public_lists():
+    while len(_PUBLIC_LISTS)>128 or sum(v['bytes'] for v in _PUBLIC_LISTS.values())>_PUBLIC_LIST_BYTES:
+        _PUBLIC_LISTS.popitem(last=False)
+
+
+def public_list_digest(value):
+    raw=public_list_wire(value)
+    if raw is not None:
+        import hashlib
+        return hashlib.sha256(raw).hexdigest()
+    return None
+
+
+def artifact(cell,name,*,_internal=False,wire_json=False):
     """Verified public copies and enumerated operator display evidence only."""
     if not is_agent(cell):raise FileNotFoundError('Not an agent public artifact')
     if name.startswith(('compat/','replays/')):
         from .dev_agent_ui_projection import evidence
-        return evidence(cell,name)
+        return evidence(cell,name,wire_json=wire_json)
     if name.startswith('free-view/'):
         # 3D replay of a finished attempt, for people only; built on first use (free_view.py).
         from .free_view import bundle_file
@@ -102,10 +157,24 @@ def artifact(cell,name):
         if not entry or hashlib.sha256(raw).hexdigest()!=entry.get('sha256'):
             raise FileNotFoundError('Agent frame digest mismatch')
         return raw,'image/png' if name.endswith('.png') else 'image/jpeg'
+    list_key=None
+    if name.endswith(('/frames.json','/state_log.json','/trace.json')):
+        import hashlib
+        cleanup_root,receipt=receipt_for(root) if name.endswith('/frames.json') else (None,None)
+        stamp=None
+        if receipt:
+            info=(cleanup_root/'frame-cleanup.json').stat();stamp=(str(cleanup_root),info.st_size,info.st_mtime_ns)
+        # An in-progress cleanup changes availability without a receipt rewrite.
+        if not receipt or receipt.get('status')!='in_progress':
+            list_key=(name,hashlib.sha256(raw).digest(),stamp)
+            with _PUBLIC_LIST_GUARD:
+                hit=_PUBLIC_LISTS.get(list_key)
+                if hit is not None:_PUBLIC_LISTS.move_to_end(list_key)
+            if hit is not None:return (hit['value'] if _internal else copy.deepcopy(hit['value'])),'application/json'
     text=raw.decode('utf-8')
     # Scrub any paths from text too. This endpoint cannot download private/raw logs.
     if name.endswith('.json'):
-        value = clean(json.loads(text))
+        value = clean_json(text)
         if name.endswith('/frames.json') and isinstance(value, list):
             folder = Path(name).parent
             cleanup_root, receipt = receipt_for(root)
@@ -123,6 +192,11 @@ def artifact(cell,name):
                 full = base/name
                 return full.is_relative_to(cleanup_root) and str(full.relative_to(cleanup_root)) in removed
             value = [dict(row, available=False, label=CLEANED) if gone(row) else row for row in value]
+        if list_key is not None and isinstance(value,list) and len(raw)<=_PUBLIC_LIST_BYTES:
+            with _PUBLIC_LIST_GUARD:
+                _PUBLIC_LISTS[list_key]=dict(value=value,bytes=len(raw))
+                _bound_public_lists()
+            return (value if _internal else copy.deepcopy(value)),'application/json'
         return value, 'application/json'
     return clean(text),'text/plain; charset=utf-8'
 
@@ -399,21 +473,53 @@ def _live_projection(store,cell,api):
         return copy.deepcopy(slot['value'])
 
 
-def projection(store,cell,*,api='/api/dev-v2',now=None):
-    """Terminal agent cells are immutable: reuse the projection while the ledger is unchanged."""
-    if now is not None:return _projection(store,cell,api=api,now=now)
-    if cell.get('state') not in TERMINAL:return _live_projection(store,cell,api)
-    stat=Path(store.path).stat()
-    # Publishing is atomic rename, so any rewrite of display evidence changes a
-    # directory mtime under these roots; include them all in the key.
+def terminal_signature(store,cell,api):
+    """The old memory key, using directory-only traversal, plus code and source identity."""
+    from .view_cache import code_digest
+    import os
+    source=Path(getattr(store,'view_source_path',store.path))
+    stat=source.stat()
     root=Path(cell.get('artifact_dir','/missing'))/'agent'
     dirs=[]
     for top in (root/'ws/versions',root/'ws/executions',root/'private/versions',root/'private/help',root/'private/public'):
-        if top.is_dir():dirs+=[(str(d),d.stat().st_mtime_ns) for d in [top,*sorted(p for p in top.rglob('*') if p.is_dir())]]
-    # Replay sidecars land in private/executions after settlement (backfill or the completion hook); their commit marker is part of the key.
+        if top.is_dir():
+            dirs.append((str(top),top.stat().st_mtime_ns))
+            pending=[str(top)]
+            while pending:
+                # Reuse DirEntry's type/stat information instead of constructing
+                # a Path and issuing another stat for every directory. As with
+                # os.walk, include directory symlinks but do not descend them.
+                try:entries=os.scandir(pending.pop())
+                except OSError:continue
+                with entries:
+                    for entry in entries:
+                        try:is_dir=entry.is_dir()
+                        except OSError:is_dir=False
+                        if is_dir:
+                            dirs.append((entry.path,entry.stat().st_mtime_ns))
+                            if not entry.is_symlink():pending.append(entry.path)
     trims=tuple((str(p),p.stat().st_mtime_ns) for p in sorted((root/'private/executions').glob('e*/*/replay_trim/segments.json')))
-    key=(cell['key'],api,stat.st_size,stat.st_mtime_ns,json.dumps(cell,sort_keys=True,default=str),tuple(dirs),trims)
+    # WAL changes matter before a checkpoint as well.
+    wal=Path(str(source)+'-wal')
+    try:ws=wal.stat();wal_stat=(ws.st_size,ws.st_mtime_ns)
+    except FileNotFoundError:wal_stat=None
+    return (str(source.resolve()),cell['experiment_id'],cell['key'],api,stat.st_size,stat.st_mtime_ns,
+            json.dumps(cell,sort_keys=True,default=str),tuple(sorted(dirs)),trims,wal_stat,code_digest())
+
+
+def projection(store,cell,*,api='/api/dev-v2',now=None):
+    """Terminal projections survive process restarts; live cells retain their bounded TTL."""
+    if now is not None:return _projection(store,cell,api=api,now=now)
+    if cell.get('state') not in TERMINAL:return _live_projection(store,cell,api)
+    from .view_cache import load,save
+    key=terminal_signature(store,cell,api)
     if key not in _CACHE:
         if len(_CACHE)>16:_CACHE.clear()
-        _CACHE[key]=_projection(store,cell,api=api)
+        value=load(store,key)
+        if not isinstance(value,dict) or value.get('key')!=cell['key'] or not isinstance(value.get('agent'),dict):value=None
+        if value is None:
+            value=_projection(store,cell,api=api)
+            # Do not publish a value if settlement/backfill changed its inputs mid-build.
+            if terminal_signature(store,cell,api)==key:save(store,key,value)
+        _CACHE[key]=value
     return copy.deepcopy(_CACHE[key])

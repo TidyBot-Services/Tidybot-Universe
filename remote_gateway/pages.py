@@ -2,15 +2,19 @@
 AVAILABILITY_SCRIPT = '''<script>
 (() => {
   const notice = document.getElementById('gateway-availability');
+  let inflight=false,resumeRefresh=false;
   async function refresh() {
+    if(document.hidden||inflight)return;
+    inflight=true;
     try {
       const response = await fetch('/api/lobby', {cache: 'no-store'});
       if (!response.ok) return;
       const board = await response.json();
       notice.textContent = board.availability?.message || '';
       notice.hidden = !notice.textContent;
-    } catch (_) {}
+    } catch (_) {} finally {inflight=false;if(resumeRefresh&&!document.hidden){resumeRefresh=false;refresh();}}
   }
+  document.addEventListener('visibilitychange',()=>{resumeRefresh=false;if(!document.hidden){if(inflight)resumeRefresh=true;else refresh();}});
   setInterval(refresh, 15000);
 })();
 </script>'''

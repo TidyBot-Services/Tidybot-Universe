@@ -211,8 +211,8 @@ test('Dev v2 refresh reads the real experiment state and reason beside its cell 
   });
   await update(session);
   assert.equal(paths.length,2);
-  assert.equal(paths[0],`/api/dev-v2/experiments/${reviewId}/cells/${cell.key}/view`);
-  assert.equal(paths[1],`/api/dev-v2/experiments/${reviewId}`);
+  assert.equal(paths[0],`/api/dev-v2/experiments/${reviewId}`);
+  assert.equal(paths[1],`/api/dev-v2/experiments/${reviewId}/cells/${cell.key}/view`);
   assert.equal(projected[0].e.state,'needs_review');
   assert.equal(projected[0].e.reason,experiment.reason);
   assert.match(projected[0].e.reason,/model_reserve_seconds/);

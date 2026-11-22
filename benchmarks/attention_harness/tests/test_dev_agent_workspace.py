@@ -208,7 +208,7 @@ def test_view_payload_is_slim_and_terminal_projection_cached(workspace_run, monk
     monkeypatch.setattr(dev_agent_view, '_projection', lambda *a, **kw: calls.append(1) or real(*a, **kw))
     dev_agent_view._CACHE.clear()
     second = projection(store, cell); third = projection(store, cell)
-    assert len(calls) == 1 and second == third == first
+    assert len(calls) == 0 and second == third == first  # durable cache survives the memory-cache reset
     third['agent']['timeline'].clear()
     assert projection(store, cell) == first
 

@@ -9,7 +9,7 @@ const live=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
 const snapshot=tasks=>({demo:true,demo_info:{recordings:7,history_limit:8,tasks},clock:{speed:20},me:{nickname:'Lynx-1'},robot:{state:'idle',running:null},queue:[],recent:[],counts:{},limits:{help_wait_seconds:300},events:[]});
 async function loadLobby(tasks){
   const root={dataset:{remote:'1'},insertAdjacentHTML(){}};
-  const document={getElementById:()=>root,documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:()=>[],hidden:false};
+  const document={getElementById:()=>root,documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:()=>[],hidden:false,addEventListener(){}};
   const window={document,localStorage:{getItem:()=>null,setItem(){}},fetch:async()=>({ok:true,json:async()=>snapshot(tasks)}),setTimeout:()=>0,clearTimeout(){}};
   window.window=window;
   vm.runInNewContext(lobbySource,{window,Event:class{constructor(type){this.type=type;}},queueMicrotask,JSON,Map,Set,fetch:window.fetch,HumanReply:{}} ,{});
@@ -18,7 +18,7 @@ async function loadLobby(tasks){
   return window.Lobby;
 }
 test('outside Remote the lobby hooks change nothing',()=>{
-  const root={dataset:{}},document={getElementById:()=>root,documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:()=>[],hidden:false};
+  const root={dataset:{}},document={getElementById:()=>root,documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:()=>[],hidden:false,addEventListener(){}};
   const window={document,localStorage:{getItem:()=>null,setItem(){}},fetch:async()=>({ok:false}),setTimeout:()=>0};window.window=window;
   vm.runInNewContext(lobbySource,{window,Event:class{},queueMicrotask,JSON,Map,Set},{});
   assert.equal(window.Lobby.newRunLimits(),null);assert.equal(window.Lobby.newRunNotice(),'');assert.equal(window.Lobby.newRunHtml(),'');
@@ -76,7 +76,7 @@ test('a run in line can be stopped the moment it is made: the page asks the lobb
   let made=false;
   const queued={experiment_id:id,mine:true,real:true,state:'queued',queue_position:1};
   const root={dataset:{remote:'1'},insertAdjacentHTML(){}};
-  const document={getElementById:()=>root,documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:()=>[],hidden:false};
+  const document={getElementById:()=>root,documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:()=>[],hidden:false,addEventListener(){}};
   const lobby=()=>({...snapshot(['x']),demo:false,robot:{state:'busy',running:{experiment_id:'devexp-'+'b'.repeat(24),state:'running'}},queue:made?[queued]:[]});
   const window={document,localStorage:{getItem:()=>null,setItem(){}},fetch:async()=>({ok:true,json:async()=>lobby()}),setTimeout:()=>0,clearTimeout(){}};
   window.window=window;

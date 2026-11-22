@@ -565,16 +565,16 @@ def verify_manifest(exp):
     return m
 
 def snapshot(store,exp_id):
-    with store.tx() as db:
+    with store.read() as db:
         e=store.get(db,'experiments',exp_id);keys=[r[0] for r in db.execute('SELECT id FROM v2_cells WHERE exp=? ORDER BY rowid',(exp_id,))]
     cells=[store.cell(k) for k in keys]
     if any(c.get('planner_features') for c in cells):
         from .dev_planner import PlannerControl
-        control=PlannerControl(store)
+        control=PlannerControl(store,initialize=False)
         cells=[{**c,'planner':control.snapshot(c['key'])} if c.get('planner_features') else c for c in cells]
     return {**e,'cells':cells,'resources':store.goal(experiment_goal(e))}
 def list_experiments(store):
-    with store.tx() as db:return [json.loads(r[0]) for r in db.execute('SELECT payload FROM v2_experiments ORDER BY rowid DESC')]
+    with store.read() as db:return [json.loads(r[0]) for r in db.execute('SELECT payload FROM v2_experiments ORDER BY rowid DESC')]
 def close_pause(store,db,e,now):
     """Close an open pause interval on the goal clock; returns its length in seconds."""
     gid=experiment_goal(e);g=store.get(db,'goals',gid)

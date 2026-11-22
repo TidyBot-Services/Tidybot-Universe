@@ -328,6 +328,31 @@ def test_tree(cfg, tree):
     return None
 
 
+def perf_tree(cfg, tree):
+    """Measure the candidate on this host before the live symlink or services change."""
+    script=Path(tree)/'scripts/attentionbench/perf_check.py'
+    if not script.is_file():return 'Performance gate refused deploy: candidate has no perf_check.py'
+    say('page performance gate (candidate release, largest finished runs, fresh processes) …')
+    env=dict(os.environ,ATTENTIONBENCH_WORKSPACE=str(cfg['ws']),PYTHONDONTWRITEBYTECODE='1')
+    command=[str(cfg['ws']/'envs/ui/bin/python'),'-B',str(script),'--code-root',str(tree),
+             '--runs-root',str(cfg['data']/'harness/runs'),'--store',str(cfg['data']/'harness/attention.sqlite3'),
+             '--finished-only','-n','3','--prepare-cache','--cache-dir',str(cfg['data']/'harness/runs/.view-cache'),'--json']
+    try:
+        done=run(command,capture_output=True,cwd=tree,env=env,timeout=1800)
+        if done.returncode:return 'Performance gate refused deploy (over budget or check failed):\n'+(done.stdout+done.stderr)[-3000:]
+        report=json.loads(done.stdout)
+        if (not isinstance(report,dict) or not isinstance(report.get('rows'),list) or not report['rows']
+                or not isinstance(report.get('totals'),list) or not report['totals']
+                or report.get('violations')!=[]):
+            return 'Performance gate refused deploy: missing measurements or budget violations'
+        cfg['state'].mkdir(parents=True,exist_ok=True)
+        (cfg['state']/('perf-'+Path(tree).name+'.json')).write_text(done.stdout)
+    except (OSError,subprocess.SubprocessError,ValueError,TypeError) as error:
+        return f'Performance gate refused deploy: check crashed: {error}'
+    say('page performance budgets passed')
+    return None
+
+
 def release_for(cfg, ref):
     commit = git(cfg, 'rev-parse', '--verify', f'{ref}^{{commit}}')
     tree = cfg['releases']/commit[:12]
@@ -479,7 +504,7 @@ def cmd_deploy(cfg, args):
             say('   Merge or rebase onto the live commit first (git merge main), or pass --allow-drop if that is intended.')
             if not args.allow_drop or not confirm('Deploy anyway and drop the live changes?'):return 1
         say(f'deploying {args.ref} = {commit[:12]} ({out(["git", "log", "-1", "--format=%s", commit], cwd=tree)})')
-        problem = test_tree(cfg, tree)
+        problem = test_tree(cfg, tree) or perf_tree(cfg, tree)
         if problem:
             log(cfg, action='deploy', commit=commit, result='tests failed', error=problem[:2000], **who(args))
             say(problem);say('not deployed');return 1

@@ -31,6 +31,7 @@
   async function poll() {
     // The lobby lives on the Remote page only; the Run and Replay pages keep their own runs.
     if (rootEl.dataset.remote !== '1') return stop();
+    if (doc.hidden) return;
     try {
       const response = await fetch('/api/lobby', {cache: 'no-store', credentials: 'same-origin'});
       if (!response.ok) { if (!state.enabled) return stop(); throw new Error(`lobby ${response.status}`); }
@@ -59,6 +60,7 @@
     global.clearTimeout(state.timer);
     return next();
   }
+  doc.addEventListener('visibilitychange',()=>{global.clearTimeout(state.timer);if(!doc.hidden)refresh();});
   const snapshot_demo = () => !!state.snap?.demo;
   function stop() { state.enabled = false; delete rootEl.dataset.lobby; delete doc.documentElement.dataset.lobby; }
 
