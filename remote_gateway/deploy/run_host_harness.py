@@ -3,7 +3,7 @@
 
 DATA holds the harness store, artifacts and runs. --secret defaults to DATA/gateway.secret;
 the secret is passed through a file descriptor, never in an environment or command line.
-Runs share N simulator slots (--sim-slots, default 4; --sim-per-run, default 2) using --sim-lock (default DATA/sim.lock), up to --run-slots
+Runs share N simulator slots (--sim-slots, default 5; --sim-per-run, default 2) using --sim-lock (default DATA/sim.lock), up to --run-slots
 (default 3) open at once. The legacy port default is 8860; campus units use 8870.
 --code is the checkout to run (default WS/repos/attentionbench, the live release); the staging
 harness passes WS/repos/attentionbench-stage (11-22, abctl stage).
@@ -45,7 +45,7 @@ def build_env(workspace, *, key_source=None, key=None, code=None):
     return env
 
 
-def main(workspace, data, port='8860', key=None, sim_lock=None, run_slots='3', secret=None, key_source=None, code=None, sim_slots='4', sim_per_run='2'):
+def main(workspace, data, port='8860', key=None, sim_lock=None, run_slots='3', secret=None, key_source=None, code=None, sim_slots='5', sim_per_run='2'):
     data_arg = data
     ws, data = Path(workspace).resolve(), Path(data).resolve()
     code = Path(code) if code else ws/'repos/attentionbench'  # not resolved: a release link, like the live one
@@ -75,7 +75,7 @@ def cli(argv=None):
     parser.add_argument('port', nargs='?', default='8860')
     parser.add_argument('--secret', help='gateway secret path (default: DATA/gateway.secret)')
     parser.add_argument('--sim-lock')
-    parser.add_argument('--sim-slots', default='4')
+    parser.add_argument('--sim-slots', default='5')
     parser.add_argument('--sim-per-run', default='2')
     parser.add_argument('--run-slots', default='3')
     parser.add_argument('--code', help='checkout to run (default: WORKSPACE/repos/attentionbench)')

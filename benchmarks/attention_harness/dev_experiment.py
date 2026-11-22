@@ -796,7 +796,7 @@ def acquire(store,exp_id,owner):
         e['recovered_human_waits']=recovery  # Run-local handoff; no new allocation.
         return e
 
-def run(store,exp_id,*,max_cells,budget_file=None,client=None,runner_factory=None,max_slots=None,outer_deadline_epoch=None,min_start_wall_seconds=None,allow_private_hosts=(),public_gateway_mode=False,sim_lock=None,sim_slots=4,sim_per_run=2):
+def run(store,exp_id,*,max_cells,budget_file=None,client=None,runner_factory=None,max_slots=None,outer_deadline_epoch=None,min_start_wall_seconds=None,allow_private_hosts=(),public_gateway_mode=False,sim_lock=None,sim_slots=5,sim_per_run=2):
     if snapshot(store,exp_id)['selection'].get('dev_mode')=='agent':
         from .dev_agent_loop import run_agent_experiment
         return run_agent_experiment(store,exp_id,max_cells=max_cells,client=client,runner_factory=runner_factory,

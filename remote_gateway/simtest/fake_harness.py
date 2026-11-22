@@ -2,7 +2,7 @@
 
 The real gateway and the real page sit in front of it, so everything between a browser and the harness is the real code.
 Its clock runs faster than the wall (--speed). It keeps the real host's time-share rules: up to --slots runs open at once,
-and --sim-slots simulator tokens (default 4), with --sim-per-run (default 2) per run, FIFO by execution.
+and --sim-slots simulator tokens (default 5), with --sim-per-run (default 2) per run, FIFO by execution.
 More open runs than slots, or too many executing simulators, is recorded as a violation, and the monitor
 shows it. Time waiting for the robot is not counted in a run's time. The stall fault makes a run stop progressing, and
 after --no-progress-seconds it ends itself with reason no_progress, as the real harness does.
@@ -58,7 +58,7 @@ class Run:
 
 
 class World:
-    def __init__(self, *, speed=1.0, secret=b'', tries=3, try_seconds=40, think_seconds=10, seed=1, slots=3, no_progress_seconds=7200, sim_slots=4, sim_per_run=2):
+    def __init__(self, *, speed=1.0, secret=b'', tries=3, try_seconds=40, think_seconds=10, seed=1, slots=3, no_progress_seconds=7200, sim_slots=5, sim_per_run=2):
         self.speed, self.secret, self.tries, self.try_seconds, self.think_seconds = speed, secret, tries, try_seconds, think_seconds
         self.slots, self.no_progress_seconds = slots, no_progress_seconds
         if type(sim_slots) is not int or type(sim_per_run) is not int or not 1 <= sim_per_run <= sim_slots <= 16:raise ValueError('invalid_sim_slots')
