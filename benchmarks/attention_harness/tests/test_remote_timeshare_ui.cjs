@@ -17,7 +17,7 @@ const old={demo:false,me:null,clock:{speed:1},events:[],limits:{help_wait_second
 
 async function loadLobby(snap,documentOverrides={}){
   const root={dataset:{remote:'1'},insertAdjacentHTML(){}};
-  const document={getElementById:()=>root,documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:()=>[],hidden:false,...documentOverrides};
+  const document={getElementById:()=>root,documentElement:{dataset:{}},querySelector:()=>null,querySelectorAll:()=>[],hidden:false,addEventListener(){},...documentOverrides};
   const window={document,localStorage:{getItem:()=>null,setItem(){}},fetch:async()=>({ok:true,json:async()=>snap}),setTimeout:()=>0,clearTimeout(){}};
   window.window=window;
   vm.runInNewContext(lobbySource,{window,Event:class{constructor(type){this.type=type;}},queueMicrotask,JSON,Map,Set,fetch:window.fetch,HumanReply:{}},{});

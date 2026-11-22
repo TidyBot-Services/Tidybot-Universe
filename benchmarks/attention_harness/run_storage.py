@@ -131,10 +131,102 @@ def exists(path):
     return any(p.is_file() for p in (path, _side(path, '.zst'), _side(path, '.derived')))
 
 
+_RECEIPT_SIZES = {}
+
+
+def _receipt_sizes(receipt):
+    """Relative logical path -> (action, bytes, sha256) of completed actions, cached per receipt file."""
+    info = os.lstat(receipt)
+    if not stat.S_ISREG(info.st_mode):
+        return {}
+    key = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+    hit = _RECEIPT_SIZES.get(str(receipt))
+    if hit is not None and hit[0] == key:
+        return hit[1]
+    sizes = {}
+    try:
+        value = json.loads(receipt.read_bytes())
+    except (OSError, ValueError):
+        value = None
+    if (isinstance(value, dict) and value.get('schema') == SCHEMA
+            and value.get('run') == os.path.abspath(receipt.parent)):
+        for action in value.get('actions') or []:
+            if (isinstance(action, dict) and action.get('status') == 'complete'
+                    and action.get('action') in ('zstd', 'derive') and type(action.get('bytes')) is int
+                    and action['bytes'] >= 0 and isinstance(action.get('sha256'), str)):
+                for name in action.get('paths') or []:
+                    if isinstance(name, str):
+                        sizes[name] = (action['action'], action['bytes'], action['sha256'])
+    _RECEIPT_SIZES[str(receipt)] = (key, sizes)
+    return sizes
+
+
+def recorded_size(path):
+    """(action, original bytes, sha256) that the nearest compaction receipt records for this logical path, or None.
+
+    11-22: lets availability/size callers skip decompressing a whole file just to count its bytes. Only
+    completed actions count; content readers keep verifying bytes and digests as before.
+    """
+    path = Path(os.path.abspath(path))
+    for parent in path.parents:
+        receipt = parent/'run-compact.json'
+        try:
+            sizes = _receipt_sizes(receipt)
+        except FileNotFoundError:
+            continue
+        return sizes.get(str(path.relative_to(parent)))
+    return None
+
+
+def stat_compacted_beneath(root, name, limit, *, shared=False):
+    """Logical size of a compacted file under the same sidecar checks as open_beneath, without expanding it.
+
+    Returns None when no completed receipt action covers the file (the caller then decompresses).
+    Raises the same errors as open_beneath would for an unsafe or oversize sidecar.
+    """
+    record = recorded_size(Path(root)/name)
+    if record is None:
+        return None
+    action, size, sha = record
+    if action == 'zstd':
+        try:
+            with _safe_source(root, name+'.zst', shared=shared):
+                pass
+        except FileNotFoundError:
+            return None
+        if size > limit:
+            raise ValueError(f'oversize_file:{name}:{limit+1}')
+        return size
+    try:
+        with _safe_source(root, name+'.zst', shared=shared):
+            return None     # open_beneath would prefer this zstd sidecar
+    except FileNotFoundError:
+        pass
+    try:
+        with _safe_source(root, name+'.derived', shared=shared) as (source, before):
+            if before.st_size > 16384:
+                raise ValueError('unsafe_file')
+            data = source.read(16385)
+            if len(data) != before.st_size:
+                raise ValueError('file_changed_or_oversize')
+    except FileNotFoundError:
+        return None
+    stub = json.loads(data)
+    if type(stub.get('bytes')) is not int or not 0 <= stub['bytes'] <= limit:
+        raise ValueError('file_changed_or_oversize')
+    if stub['bytes'] != size or stub.get('sha256') != sha:
+        return None         # stub and receipt disagree: let the full derivation decide
+    return size
+
+
 def logical_size(path):
     path = Path(path)
     if path.is_file():
         return path.stat().st_size
+    record = recorded_size(path)
+    if record is not None and _side(path, '.zst' if record[0] == 'zstd' else '.derived').is_file() and (
+            record[0] == 'zstd' or not _side(path, '.zst').is_file()):
+        return record[1]
     with open_binary(path) as stream:
         return sum(len(block) for block in iter(lambda: stream.read(65536), b''))
 

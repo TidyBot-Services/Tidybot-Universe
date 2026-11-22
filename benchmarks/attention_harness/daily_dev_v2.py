@@ -1,5 +1,6 @@
 """Daily UI bridge. Dedicated ledgers and immutable configurations, no formal admission."""
 import argparse,hashlib,json,os,re,sqlite3,subprocess,sys,threading,time
+from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
 from .frame_cleanup import was_cleaned, CleanedFrame, CLEANED
@@ -16,6 +17,40 @@ from openarm365_dev_v2.diag_budget import DEV_TIER_BUDGET_SCALE,task_limits
 # Five versions and five requests fit the visible defaults. The SDK and execution
 # ceilings come from the same Dev tier task limits used by the worker.
 DEFAULT_CELL=dict(dev_calls=5,advisor_calls=5,eval_calls=5,provider_tokens=1000000,input_tokens=850000,output_tokens=150000,executions=5,sdk_calls=5*task_limits()['sdk_calls'],control_steps=5*task_limits()['control_steps'],help_credits=5,help_count=5,help_wait_seconds=5*120+5*300,hint_human_seconds=7200,model_seconds=1800,execution_seconds=5*(task_limits()['attempt_seconds']+60*DEV_TIER_BUDGET_SCALE))
+
+_COMPAT_JSON=OrderedDict()
+_COMPAT_GUARD=threading.Lock()
+_COMPAT_BYTES=0
+_COMPAT_MAX_ENTRIES=2048
+_COMPAT_MAX_BYTES=128*1024*1024
+
+
+def _terminal_compat(store,cell,name,*,wire_json=False):
+    """Disposable JSON responses at the terminal projection's existing trust level."""
+    from .dev_agent_view import artifact,terminal_signature
+    global _COMPAT_BYTES
+    signature=terminal_signature(store,cell,'/api/dev-v2')
+    key=(signature,name,wire_json)
+    with _COMPAT_GUARD:
+        hit=_COMPAT_JSON.get(key)
+        if hit is not None:_COMPAT_JSON.move_to_end(key)
+    if hit is not None:
+        raw,kind,_=hit
+        return (raw if wire_json else json.loads(raw)),kind
+    # Exceptions propagate and never enter the cache. No artifact builder or
+    # recording verification is skipped on a miss.
+    value,kind=artifact(cell,name,wire_json=wire_json)
+    raw=value if wire_json else json.dumps(value,ensure_ascii=False).encode()
+    size=len(raw)+len(json.dumps(key,ensure_ascii=False).encode())
+    if size<=_COMPAT_MAX_BYTES and terminal_signature(store,cell,'/api/dev-v2')==signature:
+        with _COMPAT_GUARD:
+            previous=_COMPAT_JSON.pop(key,None)
+            if previous is not None:_COMPAT_BYTES-=previous[2]
+            _COMPAT_JSON[key]=(raw,kind,size);_COMPAT_BYTES+=size
+            while len(_COMPAT_JSON)>_COMPAT_MAX_ENTRIES or _COMPAT_BYTES>_COMPAT_MAX_BYTES:
+                _,old=_COMPAT_JSON.popitem(last=False);_COMPAT_BYTES-=old[2]
+    return value,kind
+
 
 def bind_daily_advisor(selection,previous_selection):
     """Freeze visual Advisor for new daily runs; preserve old daily manifests."""
@@ -162,15 +197,15 @@ class DailyDevV2:
     def paths(self,eid):
         if not re.fullmatch(r'devexp-[a-f0-9]{24}',eid):raise ValueError('invalid experiment ID')
         return self.root/eid,self.root/eid/'ledger.sqlite3',self.root/eid/'authorization.json'
-    def store(self,eid):
+    def store(self,eid,*,read_only=False):
         directory,path,budget=self.paths(eid)
         if not path.is_file() or not budget.is_file():raise FileNotFoundError('unknown daily experiment')
-        return DevV2Store(path)
+        return DevV2Store.open_readonly(path) if read_only else DevV2Store(path)
     def list(self):
         rows=[]
         for path in sorted(self.root.glob('devexp-*/ledger.sqlite3')):
-            for e in experiments.list_experiments(DevV2Store(path)):
-                rows.extend(self.sessions(experiments.snapshot(DevV2Store(path),e['experiment_id'])))
+            for e in experiments.list_experiments(DevV2Store.open_readonly(path)):
+                rows.extend(self.sessions(experiments.snapshot(DevV2Store.open_readonly(path),e['experiment_id'])))
         return rows
     def sessions(self,e):
         if e.get('validation_experiment'):return []
@@ -420,13 +455,21 @@ class DailyDevV2:
                             if c.get('owner'):
                                 c.update(owner=None,state='needs_review' if db.execute("SELECT 1 FROM v2_jobs WHERE cell=? AND state='needs_review'",(key,)).fetchone() else 'planned',reason='worker_lost_no_automatic_redispatch');s.put(db,'cells',key,c)
                         e.update(owner=None,state='needs_review' if unknown else 'planned');s.put(db,'experiments',e['experiment_id'],e)
-    def get(self,path):
+    def get_wire(self,path):
+        # The HTTP transport can forward already canonical virtual JSON bytes.
+        # Python readers keep the original structured get()/artifact() contract.
+        reader=self.get
+        if getattr(reader,'__func__',None) is __class__.get and '/agent/files/compat/' in urlsplit(path).path:
+            return reader(path,wire_json=True)
+        return reader(path)
+
+    def get(self,path,*,wire_json=False):
         parsed=urlsplit(path);path=parsed.path
         if path=='/api/dev-v2/options':return self.options(),'application/json'
         if path=='/api/dev-v2/experiments':return self.list(),'application/json'
         match=re.fullmatch(r'/api/dev-v2/experiments/(devexp-[a-f0-9]{24})(?:/(.*))?',path)
         if not match:raise FileNotFoundError('Unknown Dev v2 resource')
-        eid,suffix=match.groups();s=self.store(eid)
+        eid,suffix=match.groups();s=self.store(eid,read_only=True)
         if not suffix:
             value=experiments.snapshot(s,eid)
             if value['selection'].get('dev_mode')=='agent':
@@ -458,9 +501,12 @@ class DailyDevV2:
         key,kind,agent_name,name=cm.groups();c=s.cell(key)
         if c['experiment_id']!=eid:raise FileNotFoundError('Cell experiment mismatch')
         if c.get('dev_mode')=='agent':
-            from .dev_agent_view import projection,artifact
+            from .dev_agent_view import projection,artifact,TERMINAL
             if kind in ('view','agent/view'):return projection(s,c),'application/json'
-            if agent_name:return artifact(c,agent_name)
+            if agent_name:
+                if c.get('state') in TERMINAL and agent_name.startswith('compat/') and agent_name.endswith('.json'):
+                    return _terminal_compat(s,c,agent_name,wire_json=wire_json)
+                return artifact(c,agent_name,wire_json=wire_json)
             if kind.startswith('live'):
                 from .dev_live_monitor import agent_response
                 return agent_response(c,image=kind.endswith('/frame'),query=parse_qs(parsed.query))
@@ -506,7 +552,7 @@ class DailyDevV2:
     def run_controls(self,s,c):
         """Pause/Resume state for the operator UI, with every blocked state explained in plain words."""
         eid=c['experiment_id'];workers=getattr(self,'workers',{})
-        with s.tx() as db:e=s.get(db,'experiments',eid);cell_keys=[r[0] for r in db.execute('SELECT id FROM v2_cells WHERE exp=? ORDER BY rowid',(eid,))]
+        with s.read() as db:e=s.get(db,'experiments',eid);cell_keys=[r[0] for r in db.execute('SELECT id FROM v2_cells WHERE exp=? ORDER BY rowid',(eid,))]
         cells=[s.cell(k) for k in cell_keys] or [c];jobs=[j for row in cells for j in row.get('jobs',[])]
         try:g=s.goal(experiments.experiment_goal(e))
         except (KeyError,TypeError,DevConflict):g=None  # Records without a goal row (old fixtures): no clock-based reasons.

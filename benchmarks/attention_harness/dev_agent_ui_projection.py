@@ -1,4 +1,5 @@
 """Operator-only, virtual Dev v2 evidence. Reads never export into an agent workspace."""
+import copy
 import hashlib
 import json
 import math
@@ -14,22 +15,50 @@ TRIM_VIDEO = r'trim/(?:overview|side|top|left_wrist|right_wrist)\.mp4'
 
 def wire(value):
     # Both operator HTTP servers serialize this sorted object to these exact bytes.
+    if isinstance(value,list):
+        from .dev_agent_view import public_list_wire
+        cached=public_list_wire(value)
+        if cached is not None:return cached
+    if isinstance(value,dict) and all(isinstance(k,str) for k in value):
+        from .dev_agent_view import public_list_wire
+        lists={k:public_list_wire(v) for k,v in value.items() if isinstance(v,list)}
+        if any(raw is not None for raw in lists.values()):
+            # Same sorted JSON separators/escaping as json.dumps below; only
+            # splice bytes already encoded from a verified immutable list.
+            return b'{'+b', '.join(wire(k)+b': '+(lists[k] if lists.get(k) is not None else wire(value[k]))
+                                   for k in sorted(value))+b'}'
     return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False).encode()
 
 
 def ref(name, value):
-    raw = value if isinstance(value, bytes) else wire(value)
-    return dict(uri=ROOT+'/'+name, sha256=hashlib.sha256(raw).hexdigest())
+    from .dev_agent_view import public_list_digest
+    digest=public_list_digest(value) if isinstance(value,list) else None
+    raw = None if digest else value if isinstance(value, bytes) else wire(value)
+    return dict(uri=ROOT+'/'+name, sha256=digest or hashlib.sha256(raw).hexdigest())
 
 
 def public(cell, name, default=None):
     from .dev_agent_view import artifact
     try:
-        return artifact(cell, name)[0]
+        return artifact(cell, name, _internal=name.endswith(('/frames.json','/state_log.json')))[0]
     except FileNotFoundError as error:
         if 'digest' in str(error):
             raise
         return default
+
+
+_PUBLIC_READER=public
+
+
+def _trace_events(cell, name):
+    # Only pure internal consumers borrow this list; public API results are copied.
+    # Preserve replacement readers used by integrations and tests.
+    if public is not _PUBLIC_READER:return public(cell,name,[])
+    from .dev_agent_view import artifact
+    try:return artifact(cell,name,_internal=True)[0]
+    except FileNotFoundError as error:
+        if 'digest' in str(error):raise
+        return []
 
 
 EXTRA_ID = r'x(\d{4})-([1-9])'
@@ -66,6 +95,18 @@ def episode_file(cell, eid, name):
         return read_beneath(root, episodes[0].name+'/'+name, 512*1024*1024)
     except (OSError, ValueError):
         raise FileNotFoundError('Agent recording unavailable') from None
+
+
+def episode_digest(cell,eid,name):
+    """Hash every video byte through the original no-follow/link/size/change fences, without a whole-MP4 allocation."""
+    from .dev_agent_workspace import _digest_raw_beneath
+    if not re.fullmatch(VIDEO,name):raise FileNotFoundError('Not agent recording evidence')
+    root=episode_root(cell,eid)
+    episodes=[p for p in root.glob('openarm365-dev-*') if p.is_dir() and not p.is_symlink()]
+    if len(episodes)!=1:raise FileNotFoundError('Agent recording unavailable')
+    try:
+        return _digest_raw_beneath(root,episodes[0].name+'/'+name,512*1024*1024)
+    except (OSError,ValueError):raise FileNotFoundError('Agent recording unavailable') from None
 
 
 _DIGESTS = {}
@@ -129,10 +170,9 @@ def recording(cell, eid):
     videos = {}
     for name in ['advisor_replay.mp4']+[f'advisor_replay_{v}.mp4' for v in ('side','top','left_wrist','right_wrist')]:
         try:
-            raw = episode_file(cell, eid, name)
+            digest = episode_digest(cell, eid, name)
         except FileNotFoundError:
             continue
-        digest = hashlib.sha256(raw).hexdigest()
         videos[name] = dict(uri=f'{ROOT}/replays/{eid}/{digest}/{name}', sha256=digest)
     # The virtual directory also serves the original named camera files.
     return value, views, videos
@@ -290,19 +330,42 @@ def plain_sentence(text):
 def snapshot_notes(cell, number, cut='pre-submit'):
     root = Path(cell['artifact_dir'])/'agent/private/snapshots'
     try:
-        manifest = json.loads(read_beneath(root, f'{cut}-v{number}.json', 32*1024*1024))
-        entry = manifest['files'].get('work/notes.md')
-        if not entry:
+        raw_manifest = read_beneath(root, f'{cut}-v{number}.json', 32*1024*1024)
+        entry = _note_entry(raw_manifest)
+        if entry is None:
             return ''
-        digest = entry['sha256']
+        digest, size = entry
         if not re.fullmatch(r'[a-f0-9]{64}', digest):
             return None
         raw = read_beneath(root, 'objects/'+digest, 32*1024*1024)
-        if len(raw) != entry['bytes'] or hashlib.sha256(raw).hexdigest() != digest:
+        if len(raw) != size or hashlib.sha256(raw).hexdigest() != digest:
             return None
         return raw.decode('utf-8')
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+from collections import OrderedDict
+import threading
+_NOTE_ENTRIES=OrderedDict()
+_NOTE_GUARD=threading.RLock()
+
+
+def _note_entry(raw):
+    # Snapshot manifests can enumerate thousands of unrelated files. Still read
+    # every byte through read_beneath, then reuse only this exact content's tuple.
+    key=hashlib.sha256(raw).digest()
+    with _NOTE_GUARD:
+        hit=_NOTE_ENTRIES.get(key)
+        if hit is not None:
+            _NOTE_ENTRIES.move_to_end(key);return hit[0]
+    entry=json.loads(raw)['files'].get('work/notes.md')
+    value=(entry['sha256'],entry['bytes']) if entry else None
+    with _NOTE_GUARD:
+        _NOTE_ENTRIES[key]=(value,len(raw))
+        while len(_NOTE_ENTRIES)>128 or sum(v[1] for v in _NOTE_ENTRIES.values())>16*1024*1024:
+            _NOTE_ENTRIES.popitem(last=False)
+    return value
 
 
 def plan_paragraphs(note):
@@ -450,6 +513,11 @@ SCENE_FIELDS = ('scenes_passed', 'scenes_total', 'scenes_verdict')
 
 
 def version_evidence(cell, version, *, media=True, instruments=True):
+    # Public Python callers receive independent values, just as before memoization.
+    return copy.deepcopy(_version_evidence(cell,version,media=media,instruments=instruments))
+
+
+def _version_evidence(cell, version, *, media=True, instruments=True):
     """Bind public evidence to the same identities checked by devWorkspaceSnapshot."""
     from .dev_agent_view import clean
     native = native_of(version)
@@ -530,7 +598,7 @@ def version_evidence(cell, version, *, media=True, instruments=True):
         citations.append(entry)
     row['citations'] = citations
     outcome = public(cell, f'executions/{eid}/result.json', {})
-    events = public(cell, f'executions/{eid}/trace.json', [])
+    events = _trace_events(cell, f'executions/{eid}/trace.json')
     row['eval_stages'] = replay_stages(events, review, display_native is True)
     assets['trace.json'] = dict(identity, sdk_events=events, error=outcome.get('error'))
     frames = public(cell, f'executions/{eid}/frames.json', [])
@@ -628,7 +696,7 @@ def public_config(cell):
         return dict(task_id=cell.get('task_id'), seed=cell.get('seed'))
 
 
-def evidence(cell, name):
+def evidence(cell, name, *, wire_json=False):
     """Resolve only a formal version's virtual files or digest-addressed replay."""
     match = re.fullmatch(r'replays/(e\d+|x\d{4}-[1-9])/([a-f0-9]{64})/('+VIDEO+'|'+TRIM_VIDEO+r')', name)
     if match:
@@ -645,10 +713,12 @@ def evidence(cell, name):
         return path, 'video/mp4'
     match = re.fullmatch(r'compat/(x\d{4}-[1-9])/replay\.json', name)
     if match:
-        return json.loads(wire(scene_replay(cell, match[1]))), 'application/json'
+        raw=wire(scene_replay(cell,match[1]))
+        return (raw if wire_json else json.loads(raw)), 'application/json'
     match = re.fullmatch(r'compat/(e\d+)/replay\.json', name)
     if match:
-        return json.loads(wire(try_replay(cell, match[1]))), 'application/json'
+        raw=wire(try_replay(cell,match[1]))
+        return (raw if wire_json else json.loads(raw)), 'application/json'
     match = re.fullmatch(r'compat/(v\d+)/(policy\.py|sources/[A-Za-z0-9_-]+\.py|(?:bundle|trace|frames|state-log|eval|help|request-view|camera_views)\.json|'+VIDEO+r')', name)
     if not match:
         raise FileNotFoundError('Not agent display evidence')
@@ -656,7 +726,7 @@ def evidence(cell, name):
     version = next((v for v in cell.get('versions', []) if v.get('version_id', f'v{v["version"]:04d}') == vid), None)
     if version is None:
         raise FileNotFoundError('Unknown formal version')
-    _, assets = version_evidence(cell, version,
+    _, assets = _version_evidence(cell, version,
         media=filename in ('bundle.json','camera_views.json') or filename.endswith('.mp4'),
         instruments=filename=='state-log.json')
     if filename not in assets:
@@ -666,12 +736,13 @@ def evidence(cell, name):
         return evidence(cell, value['uri'].removeprefix(ROOT+'/'))
     if filename.endswith('.py'):
         return value, 'text/plain; charset=utf-8'
-    return json.loads(wire(value)), 'application/json'
+    raw=wire(value)
+    return (raw if wire_json else json.loads(raw)), 'application/json'
 
 
 def compat(cell, agent, ledger_jobs):
     from .dev_agent_view import clean
-    versions = [version_evidence(cell, v)[0] for v in cell.get('versions', [])]
+    versions = [_version_evidence(cell, v)[0] for v in cell.get('versions', [])]
     activity = activity_intervals(cell, agent['timeline'])
     for row in versions:
         row['before_attempt'] = next((i for i in activity if i['version_id'] == row['version_id']),

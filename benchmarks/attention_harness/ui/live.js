@@ -148,6 +148,7 @@
       camera_state_url:chosen.state_url||chosen.preview_url.replace('/preview-frame?','/preview-state?')} : snapshot.station;
   }
   let previewPolling = false;
+  let previewRefreshQueued = false;
   let previewController = null;
   let previewHiddenReadAt = 0;
   let previewReading = null;
@@ -219,11 +220,11 @@
   function startPreviewFrames(frame, station, key) {
     if (previewTransfers.has(frame)) return;
     frame.hidden = !frame.naturalWidth;
-    const transfer = {stopped:false, sequence:null, url:null, timer:null, controller:null, failures:0};
+    const transfer = {stopped:false, sequence:null, url:null, timer:null, controller:null, failures:0, resumeQueued:false};
     previewTransfers.set(frame, transfer);
     const current = () => !transfer.stopped && frame.isConnected && frame === view.querySelector('#ab-camera-frame') && key === previewKey(currentSnapshot);
     async function receive() {
-      if (!current()) return;
+      if (!current() || document.hidden) return;
       const startedAt = performance.now();
       transfer.controller = new AbortController();
       const timeout = setTimeout(() => transfer.controller?.abort(), 5000);
@@ -284,7 +285,8 @@
         }
       } finally {
         clearTimeout(timeout);transfer.controller=null;
-        if (current()) transfer.timer=setTimeout(receive,document.hidden?5000:Math.min(5000,200*Math.pow(2,Math.min(transfer.failures,5))));
+        const resumed=transfer.resumeQueued;transfer.resumeQueued=false;
+        if (current() && !document.hidden) transfer.timer=setTimeout(receive,resumed?0:Math.min(5000,200*Math.pow(2,Math.min(transfer.failures,5))));
       }
     }
     transfer.receive = receive;
@@ -295,7 +297,7 @@
     const frame = view.querySelector('#ab-camera-frame[data-live-stream-key]');
     const snapshot = currentSnapshot;
     if (previewPolling || !frame || !cameraStation(snapshot)?.camera_state_url) return;
-    if(document.hidden && performance.now()-previewHiddenReadAt<5000)return;
+    if(document.hidden)return;
     previewHiddenReadAt=performance.now();
     const key=previewKey(snapshot),controller=new AbortController();previewController=controller;
     const timeout=setTimeout(()=>controller.abort(),3000);previewPolling=true;
@@ -316,14 +318,19 @@
       if(view.querySelector('#ab-camera-frame')===frame && previewKey(currentSnapshot)===key) {
         previewReading={key,meta:{state:'error',error:error.message,phase:'unknown'},receivedAt:performance.now(),waitingAt:previewReading?.key===key?previewReading.waitingAt:performance.now()};showPreviewState();
       }
-    } finally {clearTimeout(timeout);previewPolling=false;if(previewController===controller)previewController=null;}
+    } finally {clearTimeout(timeout);previewPolling=false;if(previewController===controller)previewController=null;if(previewRefreshQueued&&!document.hidden){previewRefreshQueued=false;refreshPreview();}}
   }
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden){
+    if(document.hidden){
+      previewRefreshQueued=false;
+      previewController?.abort();
+      const frame=view.querySelector('#ab-camera-frame[data-live-stream-key]'),transfer=frame&&previewTransfers.get(frame);
+      if(transfer){transfer.resumeQueued=false;clearTimeout(transfer.timer);transfer.controller?.abort();}
+    }else{
       previewHiddenReadAt=0;
       const frame=view.querySelector('#ab-camera-frame[data-live-stream-key]'),transfer=frame&&previewTransfers.get(frame);
-      refreshPreview();
-      if(transfer && !transfer.controller){clearTimeout(transfer.timer);transfer.receive();}
+      if(previewPolling)previewRefreshQueued=true;else refreshPreview();
+      if(transfer){if(transfer.controller)transfer.resumeQueued=true;else{clearTimeout(transfer.timer);transfer.receive();}}
     }
   });
   function stored(key, value) {
@@ -8018,11 +8025,13 @@
     const ended=agentTerminalFetch.get(s.key);
     if(ended && !s.lobby && Date.now()-ended<30000 && currentSnapshot?.agent && currentSnapshot?.dev_v2?.key===s.key)return;
     const viewUrl=`${cellBase}/view`;
+    const experimentPending=fetch(`/api/dev-v2/experiments/${encodeURIComponent(s.experiment_id)}`,{cache:'no-store'});
+    experimentPending.catch(()=>{});
     const cell=await (typeof fetchCellView==='function'?fetchCellView(viewUrl):fetch(viewUrl,{cache:'no-store'}).then(async r=>{if(!r.ok)throw new Error(`Dev v2 HTTP ${r.status}`);return r.json();}));
     if(selectedDev!==s.session_id)return;
     if(cell.dev_mode==='agent' && ['completed','failed','cancelled','needs_review','stopped','condition_invalid','budget_exhausted','not_started'].includes(cell.state))agentTerminalFetch.set(s.key,Date.now());
     else agentTerminalFetch.delete(s.key);
-    const experimentResponse=await fetch(`/api/dev-v2/experiments/${encodeURIComponent(s.experiment_id)}`,{cache:'no-store'});
+    const experimentResponse=await experimentPending;
     if(!experimentResponse.ok)throw new Error(`Dev v2 experiment HTTP ${experimentResponse.status}`);
     const experiment=await experimentResponse.json();if(selectedDev!==s.session_id)return;
     if(cell.dev_mode==='agent'){
@@ -8069,7 +8078,12 @@
     }
   }
 
-  async function refreshOrchestrator() {
+  let orchestratorRefresh=null;
+  function refreshOrchestrator() {
+    if(!orchestratorRefresh)orchestratorRefresh=readOrchestrator().finally(()=>{orchestratorRefresh=null;});
+    return orchestratorRefresh;
+  }
+  async function readOrchestrator() {
     if(orchestratorExpectedUnavailable)return;
     try {
       const response = await fetch('/api/orchestrator/snapshot', {cache:'no-store'});
@@ -8095,11 +8109,12 @@
   }
 
   async function refresh() {
+    if (document.hidden) return;
     if (refreshing) { refreshQueued = true; return; }
     refreshing = true;
     let phase = 'read';
     try {
-      await refreshOrchestrator();
+      refreshOrchestrator().then(()=>{if(!document.hidden)renderSidebar();}).catch(error=>console.error('[attention] sidebar refresh failed:',error));
       if (!launchOptions && !launchOptionsLoading) {
         // Launch admission checks can be slow; browsing existing history does
         // not depend on them. Load choices once in the background.
@@ -8129,6 +8144,7 @@
         selectedDev=null;selectRun(null);currentSnapshot=null;lastRendered='';
       }
       renderSidebar();
+      bootDone();  // The rail and shell are usable while version evidence loads.
       if(selectedDev){
         const dev=devSessions.find(d=>d.session_id===selectedDev&&!d.history_deleted_at);
         if(dev){await updateDevSnapshot(dev);connectionState(true);return;}
@@ -8205,6 +8221,7 @@
   root.classList.add('ready');
   Lobby.start({changed:()=>{bootFromLobby();lastRendered='';renderSidebar();refresh();},open:experimentId=>{const go=n=>{const d=devSessions.find(x=>x.experiment_id===experimentId);if(d)navigateRecord(d.session_id);else if(n<10)setTimeout(()=>go(n+1),700);};go(0);},toast:(message,tone)=>toast(message,tone)});
   refresh();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
   setInterval(refresh, 3000);
   setInterval(refreshPreview, 1000);
   setInterval(updateReplyClock, 1000);

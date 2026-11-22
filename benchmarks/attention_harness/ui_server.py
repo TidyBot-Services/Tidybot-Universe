@@ -796,7 +796,7 @@ def create_server(
                         _log_failure(error, 'route')
                         self._json({'error': 'Memory monitor unavailable'}, HTTPStatus.BAD_GATEWAY)
                     return True
-                result=dev_v2_bridge.get(self.path)
+                result=getattr(dev_v2_bridge,'get_wire',dev_v2_bridge.get)(self.path)
                 value,content=result[:2];status=result[2] if len(result)>2 else 200;headers=result[3] if len(result)>3 else {}
                 if isinstance(value,Path):
                     # Reuse the existing range-aware evidence transport below.
@@ -811,7 +811,7 @@ def create_server(
                     headers['Accept-Ranges']='bytes'
                     with value.open('rb') as f:f.seek(start);raw=f.read(end-start+1)
                     self._send(raw,content,status,headers)
-                elif content.startswith('application/json'):self._send(json.dumps(value,ensure_ascii=False).encode(),content,status,headers)
+                elif content.startswith('application/json'):self._send(value if isinstance(value,bytes) else json.dumps(value,ensure_ascii=False).encode(),content,status,headers)
                 else:self._send(value.encode() if isinstance(value,str) else value,content,status,headers)
             except CleanedFrame as error:self._json({'error':str(error)},410)
             except FileNotFoundError as error:self._json({'error':str(error)},404)

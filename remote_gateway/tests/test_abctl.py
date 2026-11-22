@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import os
+import sys
+import time
 
 import pytest
 
@@ -308,6 +311,39 @@ def test_manager_add_needs_exactly_one_of_user_or_name(host, monkeypatch):
         with pytest.raises(SystemExit, match='either EMAIL/ID or --name'):abctl.main(['manager', *tail])
 
 
+@pytest.mark.parametrize('result', ['pass', 'over-budget', 'crash', 'bad-json', 'empty', 'wrong-shape', 'missing-violations'])
+def test_candidate_performance_gate_before_switch(host, monkeypatch, result):
+    cfg,_=host
+    _,old=abctl.release_for(cfg,'main~1');abctl.point_live(cfg,old)
+    _,candidate=abctl.release_for(cfg,'main')
+    script=candidate/'scripts/attentionbench/perf_check.py';script.parent.mkdir(parents=True);script.write_text('')
+    monkeypatch.setattr(abctl,'test_tree',lambda *a:None)
+    monkeypatch.setattr(abctl,'wait_idle',lambda *a:None)
+    original=abctl.run;seen=[];switched=[]
+    def run(command,**kw):
+        if str(script) not in command:return original(command,**kw)
+        seen.append((command,kw))
+        assert cfg['live'].resolve()==old
+        if result=='crash':raise OSError('check crashed')
+        report=[] if result=='wrong-shape' else {} if result=='empty' else dict(rows=[{}],totals=[{}],violations=[])
+        if result=='missing-violations':report.pop('violations')
+        body='invalid' if result=='bad-json' else json.dumps(report)
+        return subprocess.CompletedProcess(command,1 if result=='over-budget' else 0,stdout=body,stderr='')
+    monkeypatch.setattr(abctl,'run',run)
+    monkeypatch.setattr(abctl,'switch',lambda *a:switched.append(a))
+    status=abctl.cmd_deploy(cfg,abctl.argparse.Namespace(ref='main',allow_drop=False,now=False,wait_hours=None,by='t'))
+    assert status==(0 if result=='pass' else 1)
+    assert bool(switched)==(result=='pass')
+    assert '--finished-only' in seen[0][0] and str(candidate) in seen[0][0]
+    assert seen[0][1]['env']['ATTENTIONBENCH_WORKSPACE']==str(cfg['ws'])
+
+
+def test_missing_candidate_performance_script_refuses(host):
+    cfg,_=host
+    _,tree=abctl.release_for(cfg,'main')
+    assert 'refused deploy' in abctl.perf_tree(cfg,tree)
+
+
 # ---------- 11-22: only main goes live; tag, live branch, GitHub backup; autodeploy ----------
 def add_commit(src, message):
     (src/'f.txt').write_text(message)
@@ -356,6 +392,7 @@ def test_a_deploy_is_tagged_marked_live_and_pushed(host, github, quiet_switch, m
     cfg, src = host
     abctl.point_live(cfg, abctl.release_for(cfg, 'main~1')[1])
     monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
     assert abctl.cmd_deploy(cfg, options()) == 0
     main = rev(cfg['bare'], 'main')
     assert rev(cfg['bare'], 'live') == main == rev(github, 'live') == rev(github, 'main')
@@ -367,6 +404,7 @@ def test_rollback_moves_live_back_and_turns_autodeploy_off(host, github, quiet_s
     cfg, src = host
     abctl.point_live(cfg, abctl.release_for(cfg, 'main~1')[1])
     monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
     assert abctl.cmd_deploy(cfg, options()) == 0
     assert abctl.cmd_rollback(cfg, options()) == 0
     assert rev(github, 'live') == rev(cfg['bare'], 'main~1'), 'live may move back on the remote'
@@ -380,6 +418,7 @@ def test_autodeploy_takes_a_merge_from_github_and_deploys_it(host, github, quiet
     add_commit(src, 'merged on github');publish(src, github)
     tested = []
     monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
+    monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
     assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
     new = rev(github, 'main')
     assert rev(cfg['bare'], 'main') == new and abctl.live_commit(cfg) == new and len(tested) == 1
@@ -394,6 +433,7 @@ def test_autodeploy_waits_for_runs_and_never_retries_a_failed_commit(host, quiet
     old = abctl.release_for(cfg, 'main~1')[1];abctl.point_live(cfg, old)
     tested = []
     monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
+    monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
     monkeypatch.setattr(abctl, 'busy', lambda cfg:(1, '1 run worker(s) executing (devexp-a)'))
     assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
     assert cfg['live'].resolve() == old and abctl.autodeploy_state(cfg)['status'] == 'waiting'
@@ -427,6 +467,44 @@ def test_sync_leaves_main_alone_while_a_worktree_has_it_checked_out(host, github
     before = rev(cfg['bare'], 'main')
     git('--git-dir', str(cfg['bare']), 'worktree', 'add', '-q', str(tmp_path/'wt'), 'main', cwd=tmp_path)
     assert 'checked out' in abctl.sync_main(cfg) and rev(cfg['bare'], 'main') == before
+
+
+# ---------- 11-22: the page performance gate also guards abctl test and autodeploy ----------
+def over_budget_run(monkeypatch, cfg, tree, seen):
+    script = tree/'scripts/attentionbench/perf_check.py';script.parent.mkdir(parents=True, exist_ok=True);script.write_text('')
+    original = abctl.run
+    def run(command, **kw):
+        if str(script) not in command:return original(command, **kw)
+        seen.append(command)
+        report = dict(rows=[{}], totals=[{}], violations=['devexp-a first screen cold 3.5s / warm 1.2s exceeds 3s / 1s'])
+        return subprocess.CompletedProcess(command, 1, stdout=json.dumps(report), stderr='')
+    monkeypatch.setattr(abctl, 'run', run)
+
+
+def test_autodeploy_refuses_a_release_over_the_performance_budget(host, quiet_switch, monkeypatch):
+    cfg, src = host
+    old = abctl.release_for(cfg, 'main~1')[1];abctl.point_live(cfg, old)
+    commit, tree = abctl.release_for(cfg, 'main')
+    seen = []
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
+    over_budget_run(monkeypatch, cfg, tree, seen)
+    monkeypatch.setattr(abctl, 'busy', lambda cfg:(0, ''))
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 1
+    assert seen and str(tree) in seen[0], 'the perf gate ran on the candidate release'
+    assert cfg['live'].resolve() == old, 'live stays on the old release'
+    state = abctl.autodeploy_state(cfg)
+    assert state['status'] == 'failed' and 'Performance gate refused' in state['detail']
+    row = json.loads((cfg['state']/'deploy.log').read_text().splitlines()[-1])
+    assert row['action'] == 'autodeploy' and row['result'] == 'tests failed'
+
+
+def test_abctl_test_runs_the_performance_gate(host, monkeypatch):
+    cfg, _ = host
+    commit, tree = abctl.release_for(cfg, 'main')
+    seen = []
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
+    over_budget_run(monkeypatch, cfg, tree, seen)
+    assert abctl.cmd_test(cfg, abctl.argparse.Namespace(ref='main')) == 1 and seen
 
 
 # ---------- 11-22: staging (test harness 8860 + its gateway 8862), up only while someone tests ----------
@@ -510,6 +588,7 @@ def test_staging_will_not_stop_its_own_runs(staging, monkeypatch, capsys):
 
 def test_deploys_never_touch_staging_and_its_runs_never_hold_them_up(staging, quiet_switch, monkeypatch):
     cfg, src, calls = staging
+    monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)  # the page performance gate has its own tests
     assert abctl.cmd_stage(cfg, options(target='main~1', now=False)) == 0
     staged = cfg['stage'].resolve()
     (cfg['test_data']/'runs/devexp-stage').mkdir(parents=True)
@@ -532,3 +611,23 @@ def test_install_leaves_staging_off_at_boot(host, monkeypatch):
     assert abctl.cmd_install(cfg, abctl.argparse.Namespace(dry_run=False)) == 0
     assert ('disable', 'ab-harness-test') in calls and ('disable', 'ab-gateway-stage') in calls
     assert not any(a[0] == 'enable' and a[1] in cfg['stage_units'] for a in calls)
+
+
+# ---------- 11-23: the PARCC key check follows a symlinked data dir ----------
+@pytest.mark.parametrize('store_via', ['real path', 'symlink'])
+def test_key_check_finds_the_harness_when_the_data_dir_is_a_symlink(tmp_path, store_via):
+    # 11-22: ab-campus-data became a symlink to ab-live-data; the harness runs with the real path, the check
+    # looked for the link's spelling, so every deploy failed "PARCC key in campus harness" and rolled back.
+    real = tmp_path/'ab-live-data';(real/'harness').mkdir(parents=True)
+    link = tmp_path/'ab-campus-data';link.symlink_to(real.name)
+    store = (real if store_via == 'real path' else link)/'harness/attention.sqlite3'
+    env = dict(os.environ, PARCC_API_KEY='k'*20)
+    fake = subprocess.Popen([sys.executable, '-c', 'import time;time.sleep(60)', 'ui_server', '--store', str(store)], env=env)
+    try:
+        deadline = time.time() + 10
+        while time.time() < deadline and not abctl.key_loaded(dict(data=link)):time.sleep(0.2)
+        assert abctl.key_loaded(dict(data=link))
+        if store_via == 'real path':assert abctl.key_loaded(dict(data=real))
+    finally:
+        fake.kill();fake.wait()
+    assert not abctl.key_loaded(dict(data=link)), 'no harness, no key'

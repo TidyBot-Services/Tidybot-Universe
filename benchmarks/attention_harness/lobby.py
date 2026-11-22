@@ -328,7 +328,8 @@ class Lobby:
             return dict(speed=speed, sim_now=meta['sim_start'])
 
     def records(self):
-        with self.tx() as db:return self._rows(db)
+        with sqlite3.connect(Path(self.path).resolve().as_uri()+'?mode=ro',uri=True,timeout=30) as db:
+            db.execute('BEGIN');return self._rows(db)
 
     def find(self, eid):
         return next((r for r in self.records() if r['experiment_id'] == eid), None)
@@ -361,7 +362,8 @@ class Lobby:
                 'waiting':{k:waiting[k] for k in ('attempt','question','failure','asked_at')} if waiting else None}
 
     def card(self, run_id, viewer):
-        with self.tx() as db:
+        with sqlite3.connect(Path(self.path).resolve().as_uri()+'?mode=ro',uri=True,timeout=30) as db:
+            db.execute('BEGIN')
             run = next((r for r in self._rows(db) if r['run_id'] == run_id), None)
             if run is None:raise LobbyError('not_found', 404)
             return self._card(db, run, viewer, self.clock())

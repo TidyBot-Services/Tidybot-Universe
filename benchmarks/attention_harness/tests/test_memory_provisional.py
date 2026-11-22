@@ -173,7 +173,7 @@ def test_staged_proposal_displays_in_projection_daily_bridge_and_monitor(tmp_pat
     assert projection(store, cell)['queues'] == expected
 
     bridge = DailyDevV2(tmp_path / 'daily', [])
-    monkeypatch.setattr(bridge, 'store', lambda eid: store)
+    monkeypatch.setattr(bridge, 'store', lambda eid, **kw: store)
     path = '/api/dev-v2/experiments/' + cell['experiment_id']
     view, content_type = bridge.get(path + '/cells/' + cell['key'] + '/view')
     assert content_type == 'application/json'

@@ -28,7 +28,7 @@ test('vm bell hides zero, displays panel, captures and throttles client warnings
     setAttribute(k,v){this.attrs[k]=v}
     querySelector(k){return k==='b'?this.badge:k==='ol'?this.list:null}
   }
-  const context=vm.createContext({document:{createElement:()=>new Element(),hidden:false},fetch:async()=>({ok:true,json:async()=>({notices:[]})}),setTimeout:()=>1,clearTimeout:()=>{},Date,encodeURIComponent});
+  const context=vm.createContext({document:{createElement:()=>new Element(),hidden:false,addEventListener(){}},fetch:async()=>({ok:true,json:async()=>({notices:[]})}),setTimeout:()=>1,clearTimeout:()=>{},Date,encodeURIComponent});
   vm.runInContext(source,context);
   const mount=new Element(),banner=new Element();
   const controller=context.AttentionNotices.createNotices({mount,banner,experiment:()=>null});

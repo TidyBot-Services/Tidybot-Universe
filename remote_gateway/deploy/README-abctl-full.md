@@ -34,7 +34,7 @@ cd ~/ab-dev/alice
 # …改代码…
 git add -A
 git -c user.name="Alice" -c user.email=alice@upenn.edu commit -m "说清楚改了什么"
-abctl test alice                 # 跑和部署一样的检查，但不上线
+abctl test alice                 # 跑和部署一样的检查（含页面性能门禁：超预算就拒绝），但不上线
 git push origin alice            # 推到 GitHub，提 PR 合进 main；合并后自动上线
 ```
 
@@ -147,7 +147,7 @@ abctl restart-all         # 重启全部服务，包括隧道（网址会变）
 - Change code: `abctl workspace <you>` → edit in `~/ab-dev/<you>` → commit → `abctl test <you>` → `git push origin <you>` → pull request into main on GitHub (shaoyifei96/HAIL-Bench).
 - Only main goes live. The `ab-autodeploy` timer runs `abctl autodeploy run` every 5 min: it fast-forwards main from GitHub, tests a new main once, deploys it when no run is executing (never waits; next tick), and does not retry a commit that failed or was rolled back. `abctl autodeploy [status|off|on]`; `abctl rollback` turns it off. `abctl deploy main` deploys by hand; other refs are refused unless `--allow-branch` (type yes).
 - Every switch is tagged `deploy/<time>` or `rollback/<time>`, the branch `live` points at what runs, and main, live and the tag are pushed to GitHub (a failed push is reported, never undoes the switch).
-- A deploy locks (one at a time), refuses a commit not on main or one that would drop live changes, runs gateway pytest (all must pass) and the UI node tests (no new failures versus the live release), waits until no run is executing (`--now` asks for `yes`), pauses new runs, backs up the gateway DB, switches the live symlink, restarts the harnesses and the gateway (not the tunnel, so the URL stays), health-checks for 120 s and rolls back automatically on failure.
+- A deploy locks (one at a time), refuses a commit not on main or one that would drop live changes, runs gateway pytest (all must pass) and the UI node tests (no new failures versus the live release), then the page performance gate (`scripts/attentionbench/perf_check.py` on the candidate release: largest finished runs, fresh processes, budgets of standards/page-performance.md; over budget or a crashed check refuses; `abctl test` and autodeploy run the same gate), waits until no run is executing (`--now` asks for `yes`), pauses new runs, backs up the gateway DB, switches the live symlink, restarts the harnesses and the gateway (not the tunnel, so the URL stays), health-checks for 120 s and rolls back automatically on failure.
 - `abctl rollback [release]` goes back; `abctl releases` lists them; 3 are kept plus the `original-*` checkout.
 - Staging, for hand testing a branch: `abctl stage <branch>` starts the test harness (8860) and its own gateway (8862) on that branch, with the public site's gateway settings and model key but its own data, accounts and invites; `abctl stage invite`, `abctl stage`, `abctl stage down`. It is off otherwise, also at boot, and deploys never touch it. Reach it with `ssh -L 8862:127.0.0.1:8862 <run-host>` and http://127.0.0.1:8862/. One person at a time; it shares the simulator lock, the Codex quota and the machine with the public site.
 - Never edit `repos/attentionbench` directly, never kill or restart services by hand, never copy the secrets. Every deploy is logged with `--by` / `ABCTL_USER`.

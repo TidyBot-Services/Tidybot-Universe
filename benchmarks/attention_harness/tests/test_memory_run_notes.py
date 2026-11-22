@@ -251,7 +251,7 @@ def test_configuration_daily_binding_and_freeze(tmp_path):
 
 def bridge_for(store, cell):
     bridge = object.__new__(daily.DailyDevV2)
-    bridge.store = lambda eid: store
+    bridge.store = lambda eid, **kw: store
     bridge.root = store.path.parent
     return bridge
 

@@ -203,7 +203,7 @@ def agent_fixture(tmp_path,offline_dev_identity):return fixture_run(tmp_path,off
 
 def test_operator_endpoint_and_public_artifacts(agent_fixture):
     store,cell,ws=agent_fixture
-    bridge=object.__new__(daily_dev_v2.DailyDevV2);bridge.store=lambda eid:store
+    bridge=object.__new__(daily_dev_v2.DailyDevV2);bridge.store=lambda eid,**kw:store
     base=f'/api/dev-v2/experiments/{cell["experiment_id"]}/cells/{cell["key"]}'
     view,mime=bridge.get(base+'/view')
     assert view['agent']['counts']['formal_versions']==3 and view['agent']['counts']['moving_executions']==4

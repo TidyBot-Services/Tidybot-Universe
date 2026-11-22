@@ -387,7 +387,7 @@ def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__);commands=parser.add_subparsers(dest='command',required=True)
     batch=commands.add_parser('backfill');batch.add_argument('--root',required=True);batch.add_argument('--run',action='append',default=[])
     mode=batch.add_mutually_exclusive_group();mode.add_argument('--dry-run',action='store_true');mode.add_argument('--execute',action='store_true')
-    batch.add_argument('--force',action='store_true');batch.add_argument('--min-free-gb',type=float,default=130.);batch.add_argument('--report')
+    batch.add_argument('--force',action='store_true');batch.add_argument('--min-free-gb',type=float,default=20.);batch.add_argument('--report')
     single=commands.add_parser('build');single.add_argument('exec_dir');single.add_argument('--force',action='store_true')
     args=parser.parse_args(argv)
     if args.command=='build':build(args.exec_dir,force=args.force);return 0

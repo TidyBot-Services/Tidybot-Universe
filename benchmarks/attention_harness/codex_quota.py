@@ -66,6 +66,10 @@ def _read_quota(home=None,*,newest_session=False,now=None,include_observed_at=Fa
                 if recent_only and path.stat().st_mtime<cutoff:continue
                 with path.open() as stream:
                     for line in stream:
+                        # Exact prefilter: an ASCII key can only be represented
+                        # literally or using a Unicode escape in valid JSON.
+                        # Never skip escaped keys (or their enclosing payload).
+                        if 'rate_limits' not in line and '\\u' not in line:continue
                         try:
                             row = json.loads(line)
                             limits = row.get('payload', {}).get('rate_limits') or row.get('rate_limits')
