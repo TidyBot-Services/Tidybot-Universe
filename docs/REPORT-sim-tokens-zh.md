@@ -158,6 +158,28 @@ staging（8860/8862）当时被 yishao 占着（分支 yifei，11-22 02:27 起�
 
 仍然没测到：同时 4 个执行（只测到 3 个）、显存不够时排队（没触发）。这两项只有自动测试覆盖。
 
+### 4c. 3 个场景（cross-seed v3）在 Remote 上跑通
+
+run `devexp-42da977c0d13587772c85d06`（Simtok-A 的第 2 个 run，Dev 是 parcc/GLM）在 staging 上交了两个正式版本 v0001、v0002。依据是这个 run 的账本 `ledger.sqlite3` 表 `v2_versions`、`ws/versions/<v>/scenes.json`、`private/cross-seed/<v>.json`，以及每个加跑场景自己的执行目录。
+
+**v0001：完整走通 3 个场景**
+
+| 场景 | 种子 | 执行 | 仿真器判定 | Eval |
+|---|---|---|---|---|
+| 1（自己的场景） | 102 | `executions/e000011` | failed | failed："The run did not demonstrate successful pick-and-place…" |
+| 2 | 108 | `cross-seed/v0001/108`，46.5 s，`policy_error`（策略代码 `AttributeError`） | failed | failed（rule none）："Execution failed before any skill work…" |
+| 3 | 101 | `cross-seed/v0001/101`，69.1 s，`fatal_sdk_error` | failed | failed（rule container）："The printed execution evidence is empty…" |
+
+- 账本记录：`scenes_passed 0 / scenes_total 3`，`scenes_verdict failed`；cross_seed `required 3, extra 2, passed 0, failed 2, state failed`。也就是 **k/3 = 0/3**（Dev 写的代码在 3 个场景都没完成任务，这是模型的问题，不是环境问题：两个加跑场景都是 `infrastructure_failure: False`，`errors: []`）。
+- **场景 2、3 是并行跑的**：两个执行目录在 qifei 14:03:00.286 和 14:03:00.298 同时建立，分别在 14:03:46 和 14:04:07 结束；监控里 14:03:01–14:03:26 这个 run 同时占着名额 0 和 1。加跑部分总共 123.6 s（含两个场景的 Eval），两个场景顺序跑的话光执行就要 115.6 s。
+
+**v0002：执行完了，但两个加跑场景没有 Eval，原因是我停 run**
+
+- 场景 1 有 Eval（failed）；场景 2（108）、3（101）都执行完了（49.3 s、55.8 s，14:13:58 同时开始），但发布时报 `Scene publication failed: TimeoutError: recording_export_timeout`，所以 Eval 是 `unavailable`。账本记录 0/3。
+- 原因：我在 qifei **14:14:27** 通过网关停了这个 run（网关 audit 日志里的 cancel），而这两个场景 14:14:47–14:14:52 才跑完。发布录像的循环每一帧都会检查 run 是否在关闭（`dev_agent_broker.py` 第 502 行 `self.closing.is_set()`），发现在关闭就报这个错。所以是停 run 打断的，和并行无关；v0001 没被打断，Eval 都在。
+
+Codex（gpt-6.1-sol）那个 run 在 36 分钟里没有交出正式版本，所以 3 个场景都由 GLM 的 run 验证。
+
 ## 5. 还没做的事
 
 - **筛查作业的显存预留**（`~/task-screen-pp-20261122/tools/driver.py`，在 qifei 上、不在仓库里，按要求没改）：现在按 run 数预留（`abctl status` 的 "executing N worker(s)" 数的是开着的 run）。应改成按"正在执行的仿真数 + probe 常驻仿真数"各约 3 GB 预留。正在执行的仿真数可以直接读 `sim.lock.queue.sqlite3` 里 `granted_at` 非空的票据（只读，同 `sim_timeshare.in_use()`），probe 常驻数按开着的 run 数算。`standards/qifei-background-jobs.md` 里"每个 run 预留约 6 GB"也要跟着改（标准要用户点头）。
