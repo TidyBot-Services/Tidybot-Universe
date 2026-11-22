@@ -5,6 +5,8 @@ DATA holds the harness store, artifacts and runs. --secret defaults to DATA/gate
 the secret is passed through a file descriptor, never in an environment or command line.
 Runs time-share the robot using --sim-lock (default DATA/sim.lock), up to --run-slots
 (default 3) open at once. The legacy port default is 8860; campus units use 8870.
+--code is the checkout to run (default WS/repos/attentionbench, the live release); the staging
+harness passes WS/repos/attentionbench-stage (11-22, abctl stage).
 --key-source chooses home (~/.litellm-key), stdin (first line), credential (systemd's
 $CREDENTIALS_DIRECTORY/parcc-key), or none. Only home permits a home-file fallback.
 Without --key-source, the legacy home or --key-stdin behavior remains available.
@@ -15,12 +17,13 @@ from pathlib import Path
 import sys
 
 
-def build_env(workspace, *, key_source=None, key=None):
+def build_env(workspace, *, key_source=None, key=None, code=None):
     ws = Path(workspace).resolve()
-    sys.path.insert(0, str(ws/'repos/attentionbench/scripts/attentionbench'))
+    code = Path(code) if code else ws/'repos/attentionbench'
+    sys.path.insert(0, str(code/'scripts/attentionbench'))
     import hostenv
     env = hostenv.clean_env(ws)
-    env.update(ATTENTIONBENCH_WORKSPACE=str(ws), PYTHONPATH=str(ws/'repos/attentionbench'), PYTHONDONTWRITEBYTECODE='1',
+    env.update(ATTENTIONBENCH_WORKSPACE=str(ws), PYTHONPATH=str(code), PYTHONDONTWRITEBYTECODE='1',
                ATTENTION_ALLOW_CUSTOM_PROVIDER_URL='1')
     source = key_source or ('stdin' if key is not None else 'home')
     if source not in ('home', 'stdin', 'credential', 'none'):
@@ -42,16 +45,17 @@ def build_env(workspace, *, key_source=None, key=None):
     return env
 
 
-def main(workspace, data, port='8860', key=None, sim_lock=None, run_slots='3', secret=None, key_source=None):
+def main(workspace, data, port='8860', key=None, sim_lock=None, run_slots='3', secret=None, key_source=None, code=None):
     ws, data = Path(workspace).resolve(), Path(data).resolve()
+    code = Path(code) if code else ws/'repos/attentionbench'  # not resolved: a release link, like the live one
     secret = Path(secret).resolve() if secret is not None else data/'gateway.secret'
     if secret.stat().st_mode & 0o077:raise SystemExit(f'{secret} must be readable by its owner only')
-    env = build_env(ws, key_source=key_source, key=key)
+    env = build_env(ws, key_source=key_source, key=key, code=code)
     fd = os.open(secret, os.O_RDONLY)
     if fd != 3:
         os.dup2(fd, 3);os.close(fd)
     os.set_inheritable(3, True)
-    os.chdir(ws/'repos/attentionbench')
+    os.chdir(code)
     python = str(ws/'envs/ui/bin/python')
     os.execve(python, [python, '-B', '-u', '-m', 'benchmarks.attention_harness.ui_server', '--store', str(data/'attention.sqlite3'),
                        '--artifact-root', str(data/'artifacts'), '--dev-v2-root', str(data/'runs'), '--dev-v2-per-run-budget',
@@ -67,6 +71,7 @@ def cli(argv=None):
     parser.add_argument('--secret', help='gateway secret path (default: DATA/gateway.secret)')
     parser.add_argument('--sim-lock')
     parser.add_argument('--run-slots', default='3')
+    parser.add_argument('--code', help='checkout to run (default: WORKSPACE/repos/attentionbench)')
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument('--key-source', choices=('home', 'stdin', 'credential', 'none'))
     sources.add_argument('--key-stdin', dest='key_source', action='store_const', const='stdin', help='alias for --key-source stdin')

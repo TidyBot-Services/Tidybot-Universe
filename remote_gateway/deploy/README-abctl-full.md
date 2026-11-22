@@ -57,6 +57,33 @@ git push origin alice            # 推到 GitHub，提 PR 合进 main；合并�
 7. **放开**：恢复接新 run（如果部署前就是暂停状态，就保持暂停），写入部署日志。
 8. **记录**：打 tag `deploy/<时间>`（回滚是 `rollback/<时间>`），把 `live` 分支移到线上的提交，再把 main、`live` 和 tag 推到 GitHub。推送失败只报错，不影响线上。`live` 只由 abctl 移动，不要往上提交。
 
+## 2b. 手动测试：staging
+
+**staging** 是第二套网站：8860 harness 加上它自己的网关 8862。代码来自另一个链接 `~/ab-remote-20261107/repos/attentionbench-stage`，数据在 `~/ab-remote-data`，邀请码和登录也是单独的一套，和线上完全分开。没人用的时候它跟着线上版本走，每次部署都会跟着切换。
+
+```bash
+abctl stage alice          # staging 切到 alice 分支：重启 8860 和 8862，约半分钟，不跑测试
+abctl stage invite --days 7   # staging 的邀请码（线上的码在 staging 不能用，反过来也一样）
+abctl stage                # 现在是谁、哪个分支、从什么时候开始
+abctl stage live           # 测完切回线上版本
+```
+
+**怎么访问**：staging 不经过隧道，没有公开网址。在你自己的电脑上开一个终端：
+
+```bash
+ssh -L 8862:127.0.0.1:8862 <run-host>    # 这个终端开着，转发就在；需要 Penn VPN
+```
+
+然后用浏览器打开 **http://127.0.0.1:8862/**，用 `abctl stage invite` 给的码登录。
+
+几条规矩：
+
+- **同一时间只有一个人用。** 用之前先 `abctl stage` 看一眼，用完 `abctl stage live`。
+- **staging 上有 run 在跑时不能切换**，因为切换会中断它；确实要切可以加 `--now`，并在终端输入 yes。
+- **仿真只有一套。** staging 和线上共用 `sim.lock`，staging 上开的 run 会和线上用户排队，测试时开小一点的 run。
+- **线上部署不会动被占用的 staging**，staging 上的 run 也不会拖住线上部署。
+- staging 只换了 harness、网关和 UI 的代码；仿真配置这类按 `paths.json` 找的文件仍然来自线上版本。改了那些东西，要合进 main 才测得准。
+
 ## 3. 回滚
 
 ```bash
@@ -122,4 +149,5 @@ abctl restart-all         # 重启全部服务，包括隧道（网址会变）
 - Every switch is tagged `deploy/<time>` or `rollback/<time>`, the branch `live` points at what runs, and main, live and the tag are pushed to GitHub (a failed push is reported, never undoes the switch).
 - A deploy locks (one at a time), refuses a commit not on main or one that would drop live changes, runs gateway pytest (all must pass) and the UI node tests (no new failures versus the live release), waits until no run is executing (`--now` asks for `yes`), pauses new runs, backs up the gateway DB, switches the live symlink, restarts the harnesses and the gateway (not the tunnel, so the URL stays), health-checks for 120 s and rolls back automatically on failure.
 - `abctl rollback [release]` goes back; `abctl releases` lists them; 3 are kept plus the `original-*` checkout.
+- Staging: `abctl stage <branch>` points the test harness (8860) and its own gateway (8862) at a branch, with separate data, invites and logins; `abctl stage invite`, `abctl stage`, `abctl stage live`. Reach it from your own machine with `ssh -L 8862:127.0.0.1:8862 <run-host>` and open http://127.0.0.1:8862/. One person at a time; runs there share the one simulator with the public site. A deploy moves staging along only while it follows live.
 - Never edit `repos/attentionbench` directly, never kill or restart services by hand, never copy the secrets. Every deploy is logged with `--by` / `ABCTL_USER`.

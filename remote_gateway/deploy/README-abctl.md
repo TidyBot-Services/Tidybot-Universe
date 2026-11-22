@@ -29,6 +29,25 @@ abctl autodeploy off --reason "为什么"   # 暂停自动部署；abctl autodep
 abctl deploy main         # 不想等定时器时，手动部署 main（其他分支会被拒绝）
 ```
 
+## 手动测试（staging）
+
+staging 是第二套网站：8860 harness 加它自己的网关 8862，数据独立（`~/ab-remote-data`），不影响线上。平时它跟着线上版本走。
+
+```bash
+abctl stage 你的分支        # staging 切到你的分支（几十秒，不跑测试）
+abctl stage invite        # 第一次：拿一个 staging 的邀请码（和线上的码不通用）
+abctl stage               # 看 staging 现在是谁的哪个分支
+abctl stage live          # 测完切回线上版本，别人才能用
+```
+
+在**你自己的电脑**上开一个终端，把 8862 转发过来，然后用浏览器打开 http://127.0.0.1:8862/ ：
+
+```bash
+ssh -L 8862:127.0.0.1:8862 <run-host>       # 和登录服务器同一个地址；这个终端开着，转发就在
+```
+
+staging 没有公开网址，只能这样访问。同一时间只有一个人能用，用之前先 `abctl stage` 看一眼有没有别人在用。
+
 ## 常用
 
 ```bash

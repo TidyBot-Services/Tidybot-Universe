@@ -673,3 +673,11 @@ def test_paused_notice_says_why_when_the_stop_file_has_a_line(app):
     assert request(app, 'GET', '/api/lobby').value['availability']['message'] == 'Remote is updating. New runs open again in about a minute.'
     page = request(app, 'GET', '/ui/').raw
     assert b'Remote is updating.' in page and b'#211a0d' not in page and b'border-radius:999px' in page
+
+
+def test_launcher_runs_the_checkout_it_is_given(launcher_home, tmp_path, monkeypatch):
+    # 11-22: the staging harness runs WS/repos/attentionbench-stage; without --code it is the live link, as before.
+    monkeypatch.delenv('CREDENTIALS_DIRECTORY', raising=False)
+    assert launcher.build_env(tmp_path, key_source='none')['PYTHONPATH'] == str(tmp_path.resolve()/'repos/attentionbench')
+    stage = tmp_path/'repos/attentionbench-stage'
+    assert launcher.build_env(tmp_path, key_source='none', code=stage)['PYTHONPATH'] == str(stage)
