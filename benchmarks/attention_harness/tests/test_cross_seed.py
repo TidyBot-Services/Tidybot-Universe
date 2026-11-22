@@ -450,6 +450,8 @@ def test_pool_contract_accepts_the_other_hosts_fingerprint_for_seeds_that_differ
     ref = cs.contract_ref(pool)                                   # digest-pinned by the pool file
     sink = 'pick_place_counter_to_sink'
     for seed in pool['tasks'][sink]['seeds']:
+        if not cs.contract_covers(ref, sink, seed):
+            continue                    # 11-22: seeds without a fingerprint are in the pool and run unchecked
         ids = [v for v, _ in sc.accepted_fingerprints(ref, sink, seed)]
         assert ids[0] == 'reference' and (ids == ['reference', 'qifei-20261120']) is (seed in (102, 114))
     entry = sc.seed_entry(sc.load_contract(ref), sink, 102)
@@ -605,10 +607,20 @@ def test_shipped_pool_file_is_valid_and_keeps_the_sink_pool():
     assert pool['regression']['all_pass'] and not pool['regression']['failed']
     assert pool['screen']['standard'].endswith('v1.3') and pool['screen']['base_path_checked']
     sink = pool['tasks']['pick_place_counter_to_sink']                  # no base-path check yet: nothing is 'feasible', the 11-20 IK seeds are flagged
-    assert sink['feasible'] == [] and sink['seeds'] == sink['endpoint_ik_ok'] == [102, 104, 105, 114, 122, 123] and len(sink['unregistered']) == 19
+    assert sink['feasible'] == [] and sink['endpoint_ik_ok'] == [102, 104, 105, 114, 122, 123]
+    assert sink['seeds'] == list(range(101, 126)) and sink['unregistered'] == []      # 11-22: no fingerprint needed
     for task, row in pool['tasks'].items():
         assert row['seeds'] == sorted(set(row['seeds'])), task
         if 'feasible' in row:                                       # pool = feasible + pending, never an infeasible seed
             assert set(row['seeds']) == set(row['feasible']) | set(row['pending']), task
             assert not set(row['seeds']) & set(row['infeasible']), task
     assert cs.eligible(pool, 'weigh_ingredients', 102)              # a task with a real pool draws other seeds
+
+
+def test_seeds_without_a_fingerprint_join_pending_and_run_without_a_contract():
+    """11-22 (user: the fingerprint is not needed): unregistered seeds are drawable; their config has no scene contract."""
+    pool, _ = cs.load_pool()
+    sink = pool['tasks']['pick_place_counter_to_sink']
+    assert not sink['unregistered'] and 101 in sink['pending'] and 101 in sink['seeds'] and len(sink['seeds']) == 25
+    ref = cs.contract_ref(pool)
+    assert cs.contract_covers(ref, 'pick_place_counter_to_sink', 104) and not cs.contract_covers(ref, 'pick_place_counter_to_sink', 101)
