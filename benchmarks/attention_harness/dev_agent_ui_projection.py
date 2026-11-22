@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import os
 import math
 from pathlib import Path
 import re
@@ -116,7 +117,10 @@ def episode_path(cell, eid, name):
     """Enumerated display media as a verified local Path (range-capable transport)."""
     if not re.fullmatch(VIDEO+'|'+TRIM_VIDEO, name):
         raise FileNotFoundError('Not agent recording evidence')
-    root = episode_root(cell, eid)
+    # 11-23: old runs record paths under qifei's renamed data root; map only the host-declared alias (same rule as
+    # frame_cleanup.safe), then refuse any symlink left on the path as before.
+    from .frame_cleanup import _unalias
+    root = _unalias(Path(os.path.abspath(episode_root(cell, eid))))
     if any(p.is_symlink() for p in (root,*root.parents)):
         raise FileNotFoundError('Agent recording unavailable')
     root = root.resolve()
