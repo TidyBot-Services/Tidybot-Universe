@@ -48,14 +48,14 @@ test('the row itself may carry it too', () => {
 });
 test('tier labels use run flags and never expose tier lists to Dev', () => {
   const pending=run({state:'solved',extra:2,passed:2,failed:0,pending_seed_drawn:true});
-  assert.match(pending.cross,/抽到了待定 seed/);
+  assert.match(pending.cross,/drew a pending seed/);
   const unknown=run({state:'solved',extra:2,passed:2,failed:0,tiers_unknown:true});
-  assert.match(unknown.cross,/档位未知/);
+  assert.match(unknown.cross,/seed tier unknown|tier unknown/);
   const status=(marks)=>model.build({view:{experiment_id:'x',key:'k',state:'running',first_success:{version_id:'v0001'},
     best_scene:{passed_of:2,total:3},dev_v2_compat:{versions:[]},agent:{tries:[],timeline:[]},...marks},
     exp:{selection:{}},now:1e9}).status.label;
-  assert.match(status({pending_seed_drawn:true}),/抽到了待定 seed/);
-  assert.match(status({tiers_unknown:true}),/档位未知/);
+  assert.match(status({pending_seed_drawn:true}),/drew a pending seed/);
+  assert.match(status({tiers_unknown:true}),/seed tier unknown|tier unknown/);
 });
 test('lite scene rows use operator tier projection', () => {
   const v={version:1,version_id:'v0001',execution_id:'e000001',native_success:true,cross_seed:{state:'solved',extra:2,passed:2,failed:0,
@@ -63,22 +63,22 @@ test('lite scene rows use operator tier projection', () => {
   const a=model.build({view:{experiment_id:'x',key:'k',state:'running',dev_v2_compat:{versions:[v]},agent:{
     tries:[{number:1,execution_id:'e000001',submitted:true}],timeline:[],scenes:{v0001:[{number:1,tier:'feasible'},{number:2,tier:'pending'}]}}},
     exp:{selection:{}},now:1e9}).attempts[0];
-  assert.match(a.cross,/Scene 2 \(可行\)/);
-  assert.match(a.cross,/Scene 3 \(待定\)/);
+  assert.match(a.cross,/Scene 2 \(feasible\)/);
+  assert.match(a.cross,/Scene 3 \(pending\)/);
 });
 test('live page shows both run labels and private scene tiers', () => {
   const solvedWord=liveFunction('solvedWord','recordStatus');
   const base={first_success:{version_id:'v0001'},best_scene:{passed_of:2,total:3}};
-  assert.match(solvedWord({...base,pending_seed_drawn:true}),/抽到了待定 seed/);
-  assert.match(solvedWord({...base,tiers_unknown:true}),/档位未知/);
+  assert.match(solvedWord({...base,pending_seed_drawn:true}),/drew a pending seed/);
+  assert.match(solvedWord({...base,tiers_unknown:true}),/seed tier unknown|tier unknown/);
   const strip=liveFunction('operatorSceneStrip','operatorAttemptPills',{esc:String});
   const snapshot={rawCell:{seed:101},agent:{cross_seed:{extra:2,required:3}},scene_attempts:[
     {scene_of:'a1',attempt_id:'a2',seed:104,tier:'feasible',status:'succeeded'},
     {scene_of:'a1',attempt_id:'a3',seed:105,tier:'pending',status:'failed'}]};
   const html=strip(snapshot,{attempt_id:'a1'},null);
   // 11-22 (user): the chip shows only the seed; the tier is in the hover title
-  assert.match(html,/title="可行">seed 104 ✓</);
-  assert.match(html,/title="待定">seed 105 ✕</);
+  assert.match(html,/title="feasible">seed 104 ✓</);
+  assert.match(html,/title="pending">seed 105 ✕</);
   assert.doesNotMatch(html,/seed 10[45] · /);
 });
 test('test phase: solved with failed extras shows the count and the threshold, stays solved', () => {

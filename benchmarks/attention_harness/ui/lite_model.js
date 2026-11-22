@@ -79,10 +79,10 @@
     const need = c.required && c.required < total ? ` (needs ${c.required} of ${total})` : '';
     const line = c.state === 'unverified' ? 'Multi-scene check could not run on the other scenes (not verified).'
       : `Also tried on ${c.extra} other scenes: ${c.passed} of ${c.extra} passed${need}.`;
-    const tierNote = c.pending_seed_drawn ? ' 抽到了待定 seed' : c.tiers_unknown ? ' 档位未知' : '';
+    const tierNote = c.pending_seed_drawn ? ' · drew a pending seed' : c.tiers_unknown ? ' · seed tier unknown' : '';
     const details = Array.isArray(c.scenes) ? c.scenes.filter(s=>s.scene>1).map(s=> {
       const tier = operatorScenes.find(row=>row.number===s.scene-1)?.tier;
-      const tierText = tier==='feasible'?'可行':tier==='pending'?'待定':tier==='unknown'?'档位未知':'';
+      const tierText = tier==='feasible'?'feasible':tier==='pending'?'pending':tier==='unknown'?'tier unknown':'';
       return `Scene ${s.scene}${tierText?` (${tierText})`:''}: ${s.native}${s.failed_step?` at step ${s.failed_step} (${clean(s.operation)})`:''}${s.reason?` · ${clean(s.reason)}`:''} · Eval: ${s.eval||'unavailable'}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${clean(s.eval_reason)}`:''}`;
     }).join(' | ') : '';
     const partial = c.state === 'failed';
@@ -97,7 +97,7 @@
     if (view.first_success && !wait) {
       const b = view.best_scene;
       const label = b && b.passed_of < b.total ? `Solved · best ${b.passed_of}/${b.total} scenes` : 'Solved';
-      const tierNote = view.pending_seed_drawn ? ' · 抽到了待定 seed' : view.tiers_unknown ? ' · 档位未知' : '';
+      const tierNote = view.pending_seed_drawn ? ' · drew a pending seed' : view.tiers_unknown ? ' · seed tier unknown' : '';
       return {kind, label: label + tierNote, ended};
     }
     return {kind, label: kind === 'error' ? (REASONS[reason] || ['Stopped on error'])[0] : KIND_LABEL[kind], ended};

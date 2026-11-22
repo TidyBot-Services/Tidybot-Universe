@@ -432,7 +432,7 @@
     if(!item.first_success)return null;
     const b=item.best_scene;
     const label=b&&b.passed_of<b.total?`Solved · best ${b.passed_of}/${b.total} scenes`:'Solved';
-    return label+(item.pending_seed_drawn?' · 抽到了待定 seed':item.tiers_unknown?' · 档位未知':'');
+    return label+(item.pending_seed_drawn?' · drew a pending seed':item.tiers_unknown?' · seed tier unknown':'');
   }
   function recordStatus(item){
     if(item.lobby)return window.Lobby.statusWord(item);
@@ -5383,7 +5383,7 @@
     const button=(id,text,ok,on,tip='')=>`<button type="button" class="op-scene" data-history-select="${esc(id)}" data-tone="${ok?'ok':'fail'}" aria-pressed="${on}"${tip?` title="${tip}"`:''}>${text} ${mark(ok)}</button>`;
     const shown=attempt.scene_of?attempt:null;
     const detail=s=>s.eval?` · ${s.status==='succeeded'?'passed':'failed'}${s.failed_step?` at step ${esc(s.failed_step)} (${esc(s.operation||'unknown')})`:''}${s.reason?` · ${esc(s.reason)}`:''} · Eval: ${esc(s.eval)}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${esc(s.eval_reason)}`:''}`:'';
-    const tier=s=>s.tier==='feasible'?'可行':s.tier==='pending'?'待定':'档位未知';
+    const tier=s=>s.tier==='feasible'?'feasible':s.tier==='pending'?'pending':'tier unknown';
     return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,true,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id,`${tier(s)}${detail(s)}`)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
   }
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
