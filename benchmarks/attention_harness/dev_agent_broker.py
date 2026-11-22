@@ -78,7 +78,8 @@ class Broker:
     def __init__(self, workspace, *, executor, prober, evaluator, helper=None, budget=None,
                  agent_mode=False, timeouts=None, quota=None, on_cut=None, on_version=None,
                  on_execution=None, on_settled=None, quiesce=nullcontext, memory=None, before_step=lambda kind:True,
-                 agent_policy_version='agent-policy-v1', validation=False, sim_token=None, prespawn=False):
+                 agent_policy_version='agent-policy-v1', validation=False, sim_token=None, prespawn=False,
+                 cross_seed=None, scene_prober_factory=None, scene_executor_factory=None):
         if agent_mode is not True: raise ValueError('agent_mode_required')
         # Try speed-up 2: pre-starting the next execution's worker is opt-in, local runs only (never Remote).
         if prespawn and (sim_token is not None or validation):raise ValueError('prespawn is for local runs only')
@@ -103,6 +104,10 @@ class Broker:
         self.memory=memory
         self.before_step=before_step
         self.executor, self.prober, self.evaluator = executor, prober, evaluator
+        self.cross_seed=cross_seed
+        self.scene_prober_factory=scene_prober_factory
+        self.scene_executor_factory=scene_executor_factory
+        self.scene_probers={}
         self.helper, self.budget = (None if validation else helper or Helper()), budget or Budget()
         self.validation=validation
         self.timeouts = dict(TIMEOUTS)
@@ -215,11 +220,19 @@ class Broker:
             if op in ('submit','run') and not self.before_step('execute'):
                 self.stop_reason='operator_paused'
                 return reject('operator_paused')
-            allowed = ({'entry', 'reason', 'summary'} if op == 'submit' else {'entry', 'reason'} if op == 'run' else
+            allowed = ({'entry', 'reason', 'summary'} if op == 'submit' else {'entry', 'reason', 'scene'} if op == 'run' else
                        {'question'} if op == 'ask_help' else {'text_prompt', 'camera_id'} if op == 'segment_camera_3d' else
                        {'target', 'start_joints', 'base_offset', 'held_object', 'attachment'} if op == 'ik_check' else
                        {'action', 'start_joints', 'base_offset', 'held_object', 'attachment'} if op == 'plan_dry_run' else set())
+            if op in ('observe','segment_camera_3d','ik_check','plan_dry_run'):allowed=allowed|{'scene'}
             if set(payload) - allowed: return reject('invalid_payload')
+            scenes=payload.get('scene',[1] if op=='run' else 1)
+            if op=='run' and (not isinstance(scenes,list) or not scenes or any(type(k) is not int or k not in (1,2,3) for k in scenes)):
+                return reject('invalid_request')
+            if op in ('observe','segment_camera_3d','ik_check','plan_dry_run') and (type(scenes) is not int or scenes not in (1,2,3)):
+                return reject('invalid_request')
+            if (op=='run' or op in ('observe','segment_camera_3d','ik_check','plan_dry_run')) and (scenes!=[1] if op=='run' else scenes!=1) and not (self.cross_seed and self.cross_seed.v3):
+                return reject('invalid_request')
             if op == 'submit':
                 summary = payload.get('summary')
                 if not isinstance(summary, str) or not summary.strip() or len(summary) > 80 or '\n' in summary or '\r' in summary:
@@ -266,13 +279,17 @@ class Broker:
                         except MemoryRevoked:
                             response['result']=dict(ok=False,rejected=True,reason='memory_revoked')
                             return reject('memory_revoked')
+                    executions=len(scenes) if op=='run' and not invalid else int(not invalid)
                     self.budget.charge(**({'versions': 1} if op == 'submit' else {}),
-                                       **({'executions': 1} if not invalid else {}))
-                    response['charged'] = dict(versions=int(op=='submit'), executions=int(not invalid))
+                                       **({'executions': executions} if not invalid else {}))
+                    response['charged'] = dict(versions=int(op=='submit'), executions=executions)
                     if op == 'submit': response['version_id'] = 'v%04d' % self.budget.counts['versions']
-                    if not invalid: response['execution_id'] = 'e%06d' % self.budget.counts['executions']
+                    if not invalid:
+                        response['execution_id'] = 'e%06d' % (self.budget.counts['executions']-executions+1)
+                        if op=='run':response['execution_ids']=['e%06d'%(self.budget.counts['executions']-executions+i+1) for i in range(executions)]
                 elif op in PROBES:
-                    self.prober.validate(op, payload)
+                    target=self._scene_prober(scenes)
+                    target.validate(op, {k:v for k,v in payload.items() if k!='scene'})
                     self.budget.charge(probes=1)
                     response['probe_id'] = 'p%06d' % self.budget.counts['probes']
                     response['charged'] = {'probes':1}
@@ -326,6 +343,13 @@ class Broker:
                     sequence=response['sequence'],op=response['op'],
                     generation_id=generation,source_sha256=self.records[response['request_id']].get('source_sha256'),
                     execution_dispatched=dispatched,agent_policy_version=self.agent_policy_version)
+
+    def _scene_prober(self,number):
+        if number==1:return self.prober
+        if number not in self.scene_probers:
+            if not self.scene_prober_factory:raise ValueError('scene_prober_unavailable')
+            self.scene_probers[number]=self.scene_prober_factory(self.cross_seed.slots()['slots'][str(number)]['seed'])
+        return self.scene_probers[number]
 
     def _previous_formal_sha256(self):
         rows=[r for r in self.records.values() if r['request']['op']=='submit' and r['response'].get('version_id')
@@ -441,7 +465,7 @@ class Broker:
                       source_sha256=r.get('source_sha256'),source_bytes=r.get('source_bytes')) for r in self.histories['versions']]
         self.workspace.publish('history/version_history.json',bounded(entries))
 
-    def _execution(self, eid, source, result, *, base=None, history=True, scene=False):
+    def _execution(self, eid, source, result, *, base=None, history=True, scene=False, scene_number=None):
         base = base or 'executions/' + eid + '/'
         if scene:
             from .dev_agent_cross_seed import strip_seed
@@ -483,6 +507,7 @@ class Broker:
         from openarm365_dev_v2.scene_instruction import public_instruction
         outcome.update(public_instruction(result))
         if scene:outcome = strip_seed(outcome)
+        if scene_number is not None:outcome['scene']=scene_number
         artifacts['result.json'] = self.workspace.publish(base + 'result.json', outcome)
         # Try speed-up item 3: a few-KB first read built from the screened values above.
         from .dev_agent_exec_summary import build as build_summary
@@ -507,10 +532,13 @@ class Broker:
                 elif hasattr(self.budget,'claim'):self.budget.claim(rid)
                 response['status'] = 'running'; self._publish(response)
             if op in PROBES:
-                cold = getattr(self.prober, 'cold', False)
+                number=payload.get('scene',1)
+                selected_prober=self._scene_prober(number)
+                probe_payload={k:v for k,v in payload.items() if k!='scene'}
+                cold = getattr(selected_prober, 'cold', False)
                 timeout = self.timeouts[op] + (self.timeouts['probe_startup'] if cold else 0)
                 try:
-                    value = self._bounded(self.prober, self.prober.probe, op, payload, timeout=timeout, quarantine=False)
+                    value = self._bounded(selected_prober, selected_prober.probe, op, probe_payload, timeout=timeout, quarantine=False)
                     self.owner_start_failures = 0
                     from openarm365_dev_v2.perception_boundary import public_probe_reply
                     value = public_probe_reply(op, value)
@@ -518,9 +546,9 @@ class Broker:
                     # Read-only probes never touch the execution scene: report a charged
                     # probe error and restart the owner. Quarantine only if the owner
                     # cannot be started again after one restart.
-                    try:self.prober.cancel()
+                    try:selected_prober.cancel()
                     except Exception:pass
-                    if getattr(self.prober, 'start_failed', False) or (cold and isinstance(exc, TimeoutError)):self.owner_start_failures += 1
+                    if getattr(selected_prober, 'start_failed', False) or (cold and isinstance(exc, TimeoutError)):self.owner_start_failures += 1
                     detail = type(exc).__name__ + ': ' + str(exc)
                     atomic_write(self.workspace.private,'errors/'+rid+'.json',encode(dict(op=op,error='probe_error',detail=detail,cold=cold)))
                     if self.owner_start_failures >= 2:
@@ -530,6 +558,7 @@ class Broker:
                                  owner_restarted=True, state_basis='reset_scene', physics_steps=0)
                 if self.agent_policy_version=='agent-policy-v2':
                     value=dict(value,**self._metadata(response))
+                if self.cross_seed and self.cross_seed.v3:value=dict(value,scene=number)
                 artifact = self.workspace.publish('probes/' + response['probe_id'] + '.json', value)
                 self._history('probes', dict(probe_id=response['probe_id'], artifact=artifact))
             elif op in ('submit', 'run'):
@@ -544,26 +573,36 @@ class Broker:
                     if hasattr(self.helper,'capture'):step('help_capture',self.helper.capture,self.executor)
                 elif not invalid:
                     self.prober.close()
+                    if self.cross_seed and self.cross_seed.v3:
+                        for scene_prober in self.scene_probers.values():scene_prober.close()
+                    run_scenes=payload.get('scene',[1]) if op=='run' else [1]
+                    first_scene=run_scenes[0]
+                    active_executor=(self.executor if first_scene==1 else self.scene_executor_factory(
+                        self.cross_seed.slots()['slots'][str(first_scene)]['seed']))
                     eid = response['execution_id']
                     directory = self.workspace.private / 'executions' / eid
                     # A pre-started worker (try speed-up 2) already created exactly this folder.
-                    claim=getattr(self.executor,'claim_prespawn',None)
+                    claim=getattr(active_executor,'claim_prespawn',None) if first_scene==1 else None
                     claimed=bool(claim and claim(directory))
-                    if not claimed and hasattr(self.executor,'clear_stale_prespawn'):self.executor.clear_stale_prespawn(directory)
+                    if not claimed and first_scene==1 and hasattr(active_executor,'clear_stale_prespawn'):active_executor.clear_stale_prespawn(directory)
                     directory.mkdir(parents=True,exist_ok=claimed)
                     errored = None;not_dispatched=False;stopped_after_timeout=None
                     try:
                         if self.memory:self.memory.recheck()
-                        if hasattr(self.executor, 'bind_execution') and hasattr(self.budget, 'ledger'):
-                            self.executor.bind_execution(self.budget.ledger.cell,
+                        if hasattr(active_executor, 'bind_execution') and hasattr(self.budget, 'ledger'):
+                            active_executor.bind_execution(self.budget.ledger.cell,
                                 int(response['version_id'][1:]) if op == 'submit' else None, eid)
                         with self._robot() as robot:
                             try:
-                                result = self._bounded(self.executor, self.executor.execute, source, directory,
-                                                       timeout=self.timeouts[op], quarantine=False)
+                                side=self.budget.ledger if op=='submit' and self.cross_seed and self.cross_seed.v3 and hasattr(self.budget,'ledger') else None
+                                if side:side.side_begin()
+                                try:result = self._bounded(active_executor, active_executor.execute, source, directory,
+                                                           timeout=self.timeouts[op], quarantine=False)
+                                finally:
+                                    if side:side.side_end()
                             except TimeoutError:
                                 # The robot is handed on only once this simulator is known to have stopped.
-                                stopped_after_timeout=self._stopped(self.executor)
+                                stopped_after_timeout=self._stopped(active_executor)
                                 if not stopped_after_timeout and robot is not None:robot.keep()
                                 raise
                     except SimWaitCancelled:
@@ -577,7 +616,7 @@ class Broker:
                         result=dict(status='memory_revoked',error='memory_revoked',trace=[],
                                     stdout='',stderr='',memory_revoked=True)
                     except Exception as exc:
-                        if isinstance(exc, TimeoutError) and not (stopped_after_timeout if stopped_after_timeout is not None else self._stopped(self.executor)):
+                        if isinstance(exc, TimeoutError) and not (stopped_after_timeout if stopped_after_timeout is not None else self._stopped(active_executor)):
                             raise BrokerInvariant('execution_not_stopped_after_timeout') from exc
                         # Each execution owns a fresh simulator (stopped above on timeout);
                         # its failure is that execution's result, not an unknown run state.
@@ -592,20 +631,47 @@ class Broker:
                             result['memory_revoked']=True
                     if hasattr(self.budget,'ledger'):
                         usage=(dict(sdk_calls=0,control_steps=0,wall_seconds=0) if not_dispatched else
-                               getattr(self.executor,'execution_usage',None) if errored is None else None)
+                               getattr(active_executor,'execution_usage',None) if errored is None else None)
                         self.budget.ledger.record_execution('request:'+rid,usage)
-                    value = step('execution_artifacts', self._execution, eid, source, result)
-                    if self.agent_policy_version=='agent-policy-v2' and value is not None:
+                    value = step('execution_artifacts', self._execution, eid, source, result,
+                                 scene=first_scene!=1,scene_number=first_scene if op=='run' and self.cross_seed and self.cross_seed.v3 else None)
+                    if (self.agent_policy_version=='agent-policy-v2' or self.cross_seed and self.cross_seed.v3) and value is not None:
                         metadata=self._metadata(response,dispatched=not not_dispatched)
+                        if op=='run' and self.cross_seed and self.cross_seed.v3:metadata['scene']=first_scene
                         metadata['artifacts']=value['artifacts']
                         self.workspace.publish('executions/'+eid+'/execution.json',metadata)
-                        if not not_dispatched and self.helper:self.helper.register_execution(metadata)
+                        if not not_dispatched and hasattr(self.helper,'register_execution'):self.helper.register_execution(metadata)
                     if value is None:
                         value = dict(outcome=public_outcome('failed', [], error='artifacts_unavailable'), artifacts={})
                     if errored:value['execution_error']=errored
-                    elif not not_dispatched and hasattr(self.helper,'capture'):step('help_capture', self.helper.capture, self.executor)
+                    elif not not_dispatched and hasattr(self.helper,'capture') and first_scene==1:step('help_capture', self.helper.capture, active_executor)
                     # The trusted completion read; its failure only means "not completed".
                     if self.on_execution and errored is None:step('completion_read', self.on_execution, response, directory, result)
+                    if op=='run' and len(run_scenes)>1:
+                        value['scenes']=[dict(scene=first_scene,execution_id=eid,outcome=value.get('outcome'))]
+                        for number,extra_eid in zip(run_scenes[1:],response['execution_ids'][1:]):
+                            try:
+                                extra_executor=self.executor if number==1 else self.scene_executor_factory(
+                                    self.cross_seed.slots()['slots'][str(number)]['seed'])
+                                extra_dir=self.workspace.private/'executions'/extra_eid
+                                extra_dir.mkdir(parents=True,exist_ok=True)
+                                try:
+                                    with self._robot():extra_result=self._bounded(extra_executor,extra_executor.execute,source,extra_dir,
+                                                                                  timeout=self.timeouts['run'],quarantine=False)
+                                except Exception as exc:
+                                    if isinstance(exc,TimeoutError) and not self._stopped(extra_executor):
+                                        raise BrokerInvariant('execution_not_stopped_after_timeout') from exc
+                                    extra_result=dict(status='execution_error',error=type(exc).__name__,trace=[],stdout='',
+                                                      stderr='execution_error: '+type(exc).__name__+': '+str(exc)+'\n')
+                                extra_value=self._execution(extra_eid,source,extra_result,scene=number!=1,scene_number=number)
+                                extra_meta=dict(self._metadata(response,dispatched=True),execution_id=extra_eid,scene=number)
+                                self.workspace.publish('executions/'+extra_eid+'/execution.json',extra_meta)
+                                if hasattr(self.helper,'register_execution'):self.helper.register_execution(extra_meta)
+                                value['scenes'].append(dict(scene=number,execution_id=extra_eid,outcome=extra_value['outcome']))
+                            except BrokerInvariant:
+                                raise
+                            except Exception as exc:
+                                value['scenes'].append(dict(scene=number,execution_id=extra_eid,error=type(exc).__name__+': '+str(exc)))
                     if self.on_cut and op=='submit':step('cut_post_exec', self.on_cut, 'post-exec', response)
                 elif self.on_cut and op=='submit':step('cut_post_exec', self.on_cut, 'post-exec', response)
                 if op == 'submit':
@@ -754,6 +820,7 @@ class Broker:
         self.closing.set()
         self.pool.shutdown(wait=True)
         self.prober.close()
+        for scene_prober in self.scene_probers.values():scene_prober.close()
         discard=getattr(self.executor,'discard_prespawn',None)
         if discard:
             try:discard('run_closed')

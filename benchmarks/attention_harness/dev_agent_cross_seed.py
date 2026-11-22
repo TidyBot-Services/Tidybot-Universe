@@ -19,6 +19,11 @@ POOL_SCHEMA = 'attentionbench.cross-seed-pool.v1'
 SCENES_TEXT = ('This task is checked on this scene and on 2 other scenes with different objects and positions. '
                'After this scene succeeds, the full execution records and Eval reviews for the other scenes appear in '
                'versions/<version_id>/scenes/. Your code must work on all 3 scenes; use sensors to locate targets each time.')
+SCENES_V3_TEXT = ("This task is checked on 3 scenes with different objects and positions. Each scene's instruction and reset\n"
+                  "observation are in docs/scenes/scene-K/ (K = 1, 2, 3); scene 1 is the default. Practice on any of them with\n"
+                  "run --scene K (repeatable). Every submit runs your code on all 3 scenes, each with its own Eval; the task is\n"
+                  "solved only when all 3 pass. Use context['instruction'] and sensors to find targets in each scene; never\n"
+                  "hard-code one scene.")
 ENV_STATUSES = frozenset({'condition_invalid', 'cancelled'})
 EXTRA_SECONDS = 1920.
 
@@ -69,7 +74,8 @@ def public_error(value):
 
 def scenes_for(manifest, validation=False):
     """The task.json sentence, only for runs that really run extra scenes (a frozen block)."""
-    return SCENES_TEXT if manifest.get('cross_seed') and not validation else None
+    block = manifest.get('cross_seed')
+    return (SCENES_V3_TEXT if block.get('visibility') == 'scenes-v3' else SCENES_TEXT) if block and not validation else None
 
 
 def load_pool(path=POOL_FILE):
@@ -172,7 +178,21 @@ def failure_detail(diagnose, trace, status):
     return failed_step, operation, code, sentence, first or (bad or {}).get('error')
 
 
-def scene_message(scenes):
+def scene_message(scenes, *, v3=False):
+    if v3:
+        vid=scenes['version_id'];passed=scenes['scenes_passed']
+        lines=[f'{passed} of 3 scenes passed in version {vid}.']
+        for row in scenes['scenes']:
+            if row.get('publish_error'):lines.append(f"Scene {row['scene']} publication error: {row['publish_error']}")
+            if row['native']=='passed':continue
+            where=f"at step {row['failed_step']} ({row['operation']})" if row.get('failed_step') else 'before any robot step'
+            reason=(row.get('eval_reason') or 'No reason available').rstrip(' .')
+            advice=(row.get('eval_advice') or 'Inspect the scene files').rstrip(' .')
+            lines.append(f"- Scene {row['scene']}: {row['native']} {where}. {row.get('reason') or 'Scene verification unavailable.'} Eval: {row['eval']} — {reason}. Advice: {advice}. Files: {row['files']}")
+        for error in scenes.get('errors',[]):lines.append('Scene verification unavailable: '+str(error))
+        for number in scenes.get('replaced',[]):
+            lines.append(f'Scene {number} was replaced by a new scene; read docs/scenes/scene-{number}/ again.')
+        return '\n'.join(lines)
     vid=scenes['version_id'];rows=scenes['scenes'];passed=scenes['scenes_passed']
     names=', '.join('scene '+str(r['scene']) for r in rows if r['native']=='passed')
     conclusion=(f'Version {vid} passed all 3 scenes.' if passed==3 else
@@ -192,12 +212,15 @@ def scene_message(scenes):
     return '\n'.join(lines)
 
 
-def scenes_document(result, own_eval, own_eid):
+def scenes_document(result, own_eval, own_eid, *, own_native='passed', v3=False):
     vid=result['version_id']
-    own=dict(scene=1,native='passed',eval='passed' if own_eval.get('passed') is True else 'failed' if own_eval.get('passed') is False else 'unavailable',files=f'executions/{own_eid}/')
+    own=dict(scene=1,native=own_native,eval='passed' if own_eval.get('passed') is True else 'failed' if own_eval.get('passed') is False else 'unavailable',
+             eval_reason=own_eval.get('reason'),eval_advice=own_eval.get('advice'),files=f'executions/{own_eid}/')
+    if own_native!='passed':
+        own.update({k:result.get('own_failure',{}).get(k) for k in ('failed_step','operation','reason_code','reason','detail')})
     rows=[own]
     for index,run in enumerate(result['runs'],2):
-        scene=dict(scene=index,native='passed' if run['outcome']=='pass' else 'failed',
+        scene=dict(scene=index,native='passed' if run['outcome']=='pass' else 'unverified' if run['outcome']=='env_error' else 'failed',
                    eval=run.get('eval','unavailable'),eval_reason=run.get('eval_reason'),eval_advice=run.get('eval_advice'),
                    eval_rule=run.get('eval_rule','none'),files=f'versions/{vid}/scenes/scene-{index}/')
         if run['outcome']=='fail':
@@ -207,7 +230,8 @@ def scenes_document(result, own_eval, own_eid):
     count=sum(r['native']=='passed' for r in rows)
     return strip_seed(dict(version_id=vid,scenes_passed=count,scenes_total=3,
                 verdict='passed' if count==3 else 'failed' if any(r['native']=='failed' for r in rows) else 'unverified',scenes=rows,
-                errors=[public_error(r['error']) for r in result.get('env_errors',[]) if r.get('error')]))
+                errors=[public_error(r['error']) for r in result.get('env_errors',[]) if r.get('error')],
+                **({'replaced':result.get('replaced',[])} if v3 else {})))
 
 
 class Confirm:
@@ -216,6 +240,138 @@ class Confirm:
 
     def __init__(self, block, root, run_one, *, ledger=None, clock=time.monotonic):
         self.block, self.root, self.run_one, self.ledger, self.clock = block, Path(root), run_one, ledger, clock
+
+    @property
+    def v3(self):return self.block.get('visibility')=='scenes-v3'
+
+    def slots(self):
+        path=self.root.parent/'scenes.json'
+        if path.exists():return json.loads(path.read_bytes())
+        return {'next_candidate':2,'slots':{str(k):dict(seed=seed,tier=self.block.get('tiers',{}).get(str(seed),'unknown'),replaced=0,verified=False)
+                for k,seed in enumerate(self.block['candidates'][:2],2)}}
+
+    def save_slots(self,slots):
+        from .dev_agent_workspace import atomic_write,encode
+        atomic_write(self.root.parent,'scenes.json',encode(slots))
+
+    def bootstrap_scenes(self,workspace,own_config,prober,scene_prober_factory):
+        """Publish reset evidence before the first model turn; probes here are uncharged."""
+        from openarm365_dev_v2.perception_boundary import public_probe_reply
+        from openarm365_dev_v2.scene_instruction import public_instruction
+        slots=self.slots()
+        if (workspace.canonical/'docs/scenes/scene-1/initial_observation.json').exists():return
+        def observe(number,seed,owner,config):
+            try:
+                raw=owner.probe('observe',{},deadline=time.monotonic()+310)
+                if raw.get('status') in ENV_STATUSES or raw.get('infrastructure_failure'):
+                    raise ValueError('scene_reset_environment_error: '+str(raw.get('status')))
+                reply=strip_seed(public_probe_reply('observe',raw))
+                instruction=public_instruction(raw).get('instruction') or public_instruction(dict(
+                    instruction=config.get('task_prompt'),instruction_source='task_prompt')).get('instruction')
+                if not instruction:raise ValueError('scene_instruction_unavailable')
+                workspace.publish(f'docs/scenes/scene-{number}/instruction.txt',(instruction+'\n').encode())
+                workspace.publish(f'docs/scenes/scene-{number}/initial_observation.json',reply)
+                return True
+            finally:
+                owner.close()
+        observe(1,own_config.get('seed'),prober,own_config)
+        for number in (2,3):
+            while True:
+                slot=slots['slots'][str(number)]
+                try:
+                    owner=scene_prober_factory(slot['seed'])
+                    observe(number,slot['seed'],owner,self.block['configs'][str(slot['seed'])])
+                    slot['verified']=True;break
+                except Exception as exc:
+                    slot['error']=type(exc).__name__+': '+public_error(exc)
+                    if not self.replace_slot(number,slots):
+                        workspace.publish(f'docs/scenes/scene-{number}/instruction.txt',b'Scene unavailable.\n')
+                        workspace.publish(f'docs/scenes/scene-{number}/initial_observation.json',dict(unverified=True))
+                        break
+            self.save_slots(slots)
+
+    def publish_slot(self,workspace,number,scene_prober_factory):
+        from openarm365_dev_v2.perception_boundary import public_probe_reply
+        from openarm365_dev_v2.scene_instruction import public_instruction
+        slot=self.slots()['slots'][str(number)]
+        seed=slot['seed'];config=self.block['configs'][str(seed)]
+        owner=scene_prober_factory(seed)
+        try:
+            raw=owner.probe('observe',{},deadline=time.monotonic()+310)
+            if raw.get('status') in ENV_STATUSES or raw.get('infrastructure_failure'):
+                raise ValueError('scene_reset_environment_error: '+str(raw.get('status')))
+            reply=strip_seed(public_probe_reply('observe',raw))
+            instruction=public_instruction(raw).get('instruction') or public_instruction(dict(
+                instruction=config.get('task_prompt'),instruction_source='task_prompt')).get('instruction')
+            if not instruction:raise ValueError('scene_instruction_unavailable')
+            workspace.publish(f'docs/scenes/scene-{number}/instruction.txt',(instruction+'\n').encode())
+            workspace.publish(f'docs/scenes/scene-{number}/initial_observation.json',reply)
+            slots=self.slots();slots['slots'][str(number)]['verified']=True;self.save_slots(slots)
+        finally:owner.close()
+
+    def refresh_slot(self,workspace,number,scene_prober_factory):
+        while True:
+            try:
+                self.publish_slot(workspace,number,scene_prober_factory)
+                return True
+            except Exception as exc:
+                slots=self.slots();slots['slots'][str(number)]['error']=type(exc).__name__+': '+public_error(exc)
+                if not self.replace_slot(number,slots):return False
+
+    def replace_slot(self,number,slots):
+        slot=slots['slots'][str(number)]
+        if slot['replaced']>=REDRAWS or slots['next_candidate']>=len(self.block['candidates']):
+            slot['verified']=False;self.save_slots(slots);return False
+        seed=self.block['candidates'][slots['next_candidate']]
+        slots['next_candidate']+=1
+        slot.update(seed=seed,tier=self.block.get('tiers',{}).get(str(seed),'unknown'),replaced=slot['replaced']+1,verified=False)
+        self.save_slots(slots)
+        return True
+
+    def confirm_v3(self,vid,source,*,on_scene=None,evaluate_scenes=None,on_replace=None):
+        slots=self.slots();results=[];errors=[];replaced=[];started=self.clock()
+        for number in (2,3):
+            slot=slots['slots'][str(number)];seed=slot['seed']
+            try:
+                if not slot.get('verified'):
+                    row=dict(outcome='env_error',status='condition_invalid',trace=[],error='scene_unverified')
+                else:
+                    if self.ledger and not getattr(self.run_one,'charges_side',False):self.ledger.side_begin()
+                    try:row=self.run_one(self.block['configs'][str(seed)],source,self.root/vid/str(seed))
+                    finally:
+                        if self.ledger and not getattr(self.run_one,'charges_side',False):self.ledger.side_end()
+            except Exception as exc:
+                row=dict(outcome='env_error',status='exception',trace=[],error=type(exc).__name__+': '+str(exc))
+            row=dict(row,seed=seed,tier=slot['tier'])
+            if row['outcome']=='env_error':
+                errors.append(row)
+                if self.replace_slot(number,slots):
+                    if on_replace:
+                        try:
+                            if on_replace(number,slots['slots'][str(number)]['seed']):replaced.append(number)
+                            else:errors.append(dict(error='scene_replacement_unavailable: '+str(self.slots()['slots'][str(number)].get('error','no candidate'))))
+                        except Exception as exc:errors.append(dict(error='scene_replacement_publish: '+type(exc).__name__+': '+str(exc)))
+                    else:replaced.append(number)
+                row.update(eval='unavailable',eval_reason='Scene verification unavailable.',eval_advice='Read the scene files.',reason='Scene verification unavailable.')
+            else:
+                execution_result=row.pop('execution_result',None)
+                if on_scene:
+                    try:row['diagnose']=on_scene(vid,number,source,execution_result or row)
+                    except Exception as exc:row['publish_error']=type(exc).__name__+': '+str(exc)
+                if row['outcome']=='fail':
+                    step,operation,code,sentence,detail=failure_detail(row.get('diagnose'),row.get('trace'),row.get('status'))
+                    row.update(failed_step=step,operation=operation,reason_code=code,reason=sentence,detail=detail)
+            results.append(row)
+        if evaluate_scenes:
+            try:evaluate_scenes(vid,results)
+            except Exception as exc:
+                for row in results:
+                    row.setdefault('eval','unavailable');row.setdefault('eval_reason',type(exc).__name__+': '+public_error(exc))
+        passed=sum(r['outcome']=='pass' for r in results)
+        failed=sum(r['outcome']=='fail' for r in results)
+        return dict(state='solved' if passed==2 else 'failed' if failed else 'unverified',version_id=vid,runs=results,
+                    env_errors=errors,replaced=replaced,extra=2,required=3,passed=passed,failed=failed,seconds=self.clock()-started,
+                    pending_seed_drawn=any(r.get('tier')=='pending' for r in results),tiers_unknown=self.block.get('tier_source')=='untiered')
 
     def confirm(self, vid, source, *, on_scene=None, evaluate_scenes=None):
         results, redraws, errors = [], 0, []
@@ -285,7 +441,7 @@ def public_summary(result):
     return base
 
 
-def make_run_one(*, sim_python, runner_factory=None, sim_token=None, cancelled=lambda: False, seconds=EXTRA_SECONDS):
+def make_run_one(*, sim_python, runner_factory=None, sim_token=None, cancelled=lambda: False, seconds=EXTRA_SECONDS, ledger=None):
     """One confirmation execution on its own seed: own config, own executor, artifacts under private/cross-seed.
     Remote takes the host's simulator token for each one, like any execution."""
     from contextlib import nullcontext
@@ -299,7 +455,10 @@ def make_run_one(*, sim_python, runner_factory=None, sim_token=None, cancelled=l
         hold = sim_token.hold(cancelled=cancelled) if sim_token is not None else nullcontext()
         started = time.monotonic()
         with hold:
-            public = executor.execute(source, directory, deadline=time.monotonic() + seconds)
+            if ledger:ledger.side_begin()
+            try:public = executor.execute(source, directory, deadline=time.monotonic() + seconds)
+            finally:
+                if ledger:ledger.side_end()
         result = executor.result or {}
         episode = getattr(executor, 'episode', None)
         if episode:                                    # short replay for the operator page; a failure only goes to the log
@@ -317,6 +476,7 @@ def make_run_one(*, sim_python, runner_factory=None, sim_token=None, cancelled=l
         except Exception as exc:                       # no readable native result: the environment, not the code
             return dict(row, outcome='env_error', error=type(exc).__name__ + ': ' + str(exc))
         return dict(row, outcome='pass' if ok else 'fail', execution_result=public)
+    run_one.charges_side=ledger is not None
     return run_one
 
 
@@ -379,7 +539,7 @@ def build_block(configs, task, dev_seed, request_key, *, pool_path=None):
     row = pool['tasks'][task]
     tiered = 'feasible' in row or 'pending' in row
     feasible = set(row['feasible']) if tiered else set()
-    block = dict(extra=EXTRA, redraws=REDRAWS, required=REQUIRED, visibility='full-v2', pool_sha256=digest,
+    block = dict(extra=EXTRA, redraws=REDRAWS, required=REQUIRED, visibility='scenes-v3', pool_sha256=digest,
                 candidates=candidates, configs=out,
                 tiers={str(seed): ('feasible' if seed in feasible else 'pending' if tiered else 'unknown') for seed in candidates},
                 tier_source='pool' if tiered else 'untiered',
@@ -391,16 +551,19 @@ def build_block(configs, task, dev_seed, request_key, *, pool_path=None):
 
 
 def first_success_record(vid, snapshot, now):
-    """The run's first native success on its own scene: which version, when, and the human attention used up to then,
-    so the existing attention metrics still read the same moment. Written once."""
+    """Record the first success (all three scenes for v3; own scene for older runs) once."""
     return dict(version_id=vid, at=now, attention=snapshot.get('attention'), used=snapshot.get('used'),
                 active_seconds=snapshot.get('active_seconds'), help_count=(snapshot.get('used') or {}).get('help'))
 
 
 def best_scene(rows):
-    """Best k out of 1 + EXTRA reached by any attempt that succeeded on its own scene, and the version that reached it."""
+    """Best native k/3; v3 includes every version, older runs retain their own-scene gate."""
     best = None
     for row in sorted(rows, key=lambda r: r.get('version', 0)):
+        if 'scenes_passed' in row:
+            k=row['scenes_passed']
+            if best is None or k>best['passed_of']:best=dict(version_id=row['version_id'],passed_of=k,total=3)
+            continue
         if row.get('native_success') is not True:
             continue
         c = row.get('cross_seed')

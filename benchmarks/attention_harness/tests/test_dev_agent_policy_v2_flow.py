@@ -155,13 +155,14 @@ def test_retry_six_failures(tmp_path):
 
 
 @pytest.mark.parametrize('policy,failures', [('reactive_help',1),('retry_k_then_ask',2)])
-def test_cross_scene_failure_counts_for_help_when_own_eval_passes(tmp_path,policy,failures):
+@pytest.mark.parametrize('scene_verdict',['failed','unverified'])
+def test_cross_scene_failure_counts_for_help_when_own_eval_passes(tmp_path,policy,failures,scene_verdict):
     r=Rig(tmp_path,policy)
     class PassedEval:
         def evaluate(self,execution,*,deadline):return dict(passed=True,reason='Own scene passed.',evidence=[],advice='No repair needed.')
         def cancel(self):pass
     r.broker.evaluator=PassedEval()
-    r.broker.on_version=lambda response,value:value.update(scenes_verdict='failed')
+    r.broker.on_version=lambda response,value:value.update(scenes_verdict=scene_verdict)
     try:
         for _ in range(failures):
             response=r.submit()
