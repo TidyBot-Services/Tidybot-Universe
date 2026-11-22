@@ -5,6 +5,10 @@ After=network-online.target
 WorkingDirectory=@DATA@
 Environment=CODEX_HOME=@WS@/codex-home
 Environment=PATH=@WS@/tools/bin:@WS@/tools/codex/bin:@WS@/tools/conda/condabin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# 11-12 user (demo): 3D view build floor 50 -> 20 GB, same as the gateway disk line.
+Environment=ATTENTIONBENCH_FREE_VIEW_MIN_FREE_GB=20
+# 11-20 user: zstd-compress big run logs at run end (run_storage). qifei has no Memory service, so no ATTENTIONBENCH_MEMORY_STORES.
+Environment=ATTENTIONBENCH_RUN_COMPACT=1
 # Agents never see the gateway state or the key folder.
 Environment=ATTENTION_PREFLIGHT_HIDDEN_PATHS=@DATA@/gateway-state:@DATA@/gateway-state/gateway.secret:@DATA@/secrets:@DATA@/secrets/parcc.key
 ExecStart=/bin/bash -c 'exec /usr/bin/python3 @WS@/repos/attentionbench/remote_gateway/deploy/run_host_harness.py @WS@ @DATA@/harness @PORT_CAMPUS@ --secret @DATA@/gateway-state/gateway.secret --key-source stdin --sim-lock @TEST_DATA@/sim.lock --sim-slots 5 --run-slots 5 < @DATA@/secrets/parcc.key'

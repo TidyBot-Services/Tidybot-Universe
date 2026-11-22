@@ -14,6 +14,9 @@ Staging (11-22): for hand testing a branch. `abctl stage <branch>` starts the te
 (8862) on WS/repos/attentionbench-stage, a second link, with the public site's settings and key but its own data
 (reach it with ssh -L 8862:127.0.0.1:8862); `abctl stage down` stops both. Deploys never touch staging.
 
+The public gateway's settings live in git (deploy/host/gateway.json.in, 11-22): a deploy writes them to DATA/gateway.json
+before restarting (the old file is backed up) and puts the old file back if it rolls back. Edit the template, not the file.
+
 Paths come from ~/.config/abctl.json when present; the defaults are the qifei layout. Stdlib only.
 Read README-abctl.md (short) or README-abctl-full.md next to this file.
 """
@@ -532,6 +535,24 @@ def restart_and_check(cfg):
     return 'not healthy after 120 s: ' + ', '.join(missing)
 
 
+def apply_gateway_config(cfg, tree):
+    """Write the release's gateway.json (from its template) when it differs in content. Returns the old text to restore
+    on a rollback, or None when nothing changed. A release without the template leaves the file as it is."""
+    text = render_units(cfg, tree).get('gateway.json')
+    if text is None:return None
+    path = cfg['gateway_json']
+    old = path.read_text() if path.exists() else None
+    try:
+        if old is not None and json.loads(old) == json.loads(text):return None
+    except ValueError:pass  # an unreadable file is replaced
+    if old is not None:
+        folder = cfg['data']/'gateway-backups/config';folder.mkdir(parents=True, exist_ok=True)
+        (folder/f'gateway.json.{datetime.datetime.now():%Y%m%d-%H%M%S}').write_text(old)
+    tmp = path.with_name('.gateway.json.next');tmp.write_text(text);os.replace(tmp, path)
+    say(f'gateway.json updated from {Path(tree).name}' + (' (old one in gateway-backups/config/)' if old is not None else ''))
+    return old if old is not None else ''
+
+
 def switch(cfg, args, commit, tree, action):
     was_paused = cfg['stop_file'].exists()
     # The gateway shows this line to visitors while the switch runs (11-10: say why, not just "paused").
@@ -539,10 +560,12 @@ def switch(cfg, args, commit, tree, action):
     previous = cfg['live'].resolve()
     try:
         backup = backup_db(cfg);say(f'gateway database backed up: {backup}')
+        old_config = apply_gateway_config(cfg, tree)
         point_live(cfg, tree);say(f'live -> {tree}')
         problem = restart_and_check(cfg)
         if problem:
             say(f'!! {problem}; switching back to {previous}')
+            if old_config:cfg['gateway_json'].write_text(old_config);say('gateway.json put back')
             point_live(cfg, previous);again = restart_and_check(cfg)
             log(cfg, action=action, commit=commit, result='rolled back', error=problem, after_rollback=again or 'healthy', **who(args))
             raise SystemExit(f'deploy failed and was rolled back ({"healthy" if not again else again}): {problem}')
@@ -854,12 +877,14 @@ def cmd_install(cfg, args):
     """New host or repaired host: write the systemd units and tunnel script from the templates, check secrets."""
     source = Path(__file__).resolve().parents[2]
     units = render_units(cfg, source)
+    units.pop('gateway.json', None)  # written by deploys (apply_gateway_config), with a backup, not here
     targets = {name: (cfg['ws']/'tools/bin'/name if name == 'abctl' else cfg['data']/name if name.endswith('.sh') else HOME/'.config/systemd/user'/name) for name in units}
     changed = [name for name in units if not targets[name].exists() or targets[name].read_text() != units[name]]
     for name in units:say(f'{"changed" if name in changed else "same   "} {targets[name]}')
     if args.dry_run:
         for name in changed:say(f'--- {name}\n{units[name]}')
         return 0
+    if not cfg['gateway_json'].exists():apply_gateway_config(cfg, source)  # a new host: deploys keep it current
     if not cfg['key_file'].exists():
         cfg['key_file'].parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         key = getpass.getpass('PARCC key (not shown; Enter to skip, GLM then unavailable): ').strip()

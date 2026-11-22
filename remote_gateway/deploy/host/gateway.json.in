@@ -1,0 +1,31 @@
+{
+  "state_dir": "@DATA@/gateway-state",
+  "upstream": "http://127.0.0.1:@PORT_CAMPUS@",
+  "ui_dir": "@WS@/repos/attentionbench/benchmarks/attention_harness/ui",
+  "host_id": "campus-qifei",
+  "listen_host": "127.0.0.1",
+  "listen_port": @PORT_GATEWAY@,
+  "cookie_secure": true,
+  "trusted_proxy": false,
+  "disk_path": "@DATA@/harness",
+  "min_free_gb": 20,
+  "retention_days": 7,
+  "stop_files": [
+    "@DATA@/stop-new-runs"
+  ],
+  "lab_codex": {
+    "model": "gpt-6.1-sol",
+    "effort": "high",
+    "runs_per_day": 10,
+    "stop_percent": 77
+  },
+  "limits": {
+    "versions": 5,
+    "runs_per_day": 10,
+    "help_requests": 5,
+    "wall_seconds": 21600,
+    "run_slots": 5,
+    "logins_per_hour": 10,
+    "active_runs": 2
+  }
+}

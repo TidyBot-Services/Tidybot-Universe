@@ -5,6 +5,9 @@ After=network-online.target
 WorkingDirectory=@TEST_DATA@
 Environment=CODEX_HOME=@WS@/codex-home
 Environment=PATH=@WS@/tools/bin:@WS@/tools/codex/bin:@WS@/tools/conda/condabin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Same as the public harness (11-22: these were hand-made drop-ins; now in the templates).
+Environment=ATTENTIONBENCH_FREE_VIEW_MIN_FREE_GB=20
+Environment=ATTENTIONBENCH_RUN_COMPACT=1
 # Agents never see either gateway's state or the key folder.
 Environment=ATTENTION_PREFLIGHT_HIDDEN_PATHS=@TEST_DATA@/gateway-state:@TEST_DATA@/gateway-state/gateway.secret:@DATA@/gateway-state:@DATA@/gateway-state/gateway.secret:@DATA@/secrets:@DATA@/secrets/parcc.key
 # Same model key and run slots as the public harness (11-22: staging differs from it only in code and data).

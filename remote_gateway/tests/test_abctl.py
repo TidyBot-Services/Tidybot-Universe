@@ -42,7 +42,7 @@ def test_templates_render_every_placeholder(host):
     cfg, _ = host
     units = abctl.render_units(cfg, ROOT)
     assert set(units) == {'ab-gateway-campus.service', 'ab-harness-campus.service', 'ab-harness-test.service', 'ab-tunnel-campus.service', 'tunnel-run.sh', 'abctl',
-                          'ab-autodeploy.service', 'ab-autodeploy.timer', 'ab-gateway-stage.service'}
+                          'ab-autodeploy.service', 'ab-autodeploy.timer', 'ab-gateway-stage.service', 'gateway.json'}
     assert f'{cfg["ws"]}/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py' in units['ab-harness-test.service'], 'staging runs its own link'
     assert f'--code {cfg["ws"]}/repos/attentionbench-stage' in units['ab-harness-test.service']
     assert 'secrets/parcc.key' in units['ab-harness-test.service'] and '--run-slots 5' in units['ab-harness-test.service'], 'same key and slots as the public harness'
@@ -653,3 +653,56 @@ def test_perf_gate_declares_a_renamed_data_dir(tmp_path, monkeypatch, renamed):
     assert abctl.perf_tree(cfg, tree) is None
     alias = seen['env'].get('ATTENTIONBENCH_DATA_ROOT_ALIAS')
     assert alias == (f'{data}/harness={real}/harness' if renamed else None)
+
+
+# ---------- 11-22: hand-made settings and the public gateway config live in git ----------
+def test_harness_settings_that_were_drop_ins_are_in_the_templates(host):
+    cfg, _ = host
+    units = abctl.render_units(cfg, ROOT)
+    for name in ('ab-harness-campus.service', 'ab-harness-test.service'):
+        assert 'Environment=ATTENTIONBENCH_RUN_COMPACT=1' in units[name] and 'Environment=ATTENTIONBENCH_FREE_VIEW_MIN_FREE_GB=20' in units[name], name
+
+
+def test_the_gateway_config_template_is_a_valid_public_config(host):
+    cfg, _ = host
+    from remote_gateway import config as gateway_config
+    path = cfg['data']/'rendered.json';path.write_text(abctl.render_units(cfg, ROOT)['gateway.json'])
+    conf = gateway_config.load(path)
+    assert conf.listen_port == 8871 and conf.upstream == 'http://127.0.0.1:8870' and conf.cookie_secure is True
+    assert conf.state_dir == cfg['data']/'gateway-state' and conf.ui_dir == cfg['ws']/'repos/attentionbench/benchmarks/attention_harness/ui'
+
+
+def test_a_deploy_writes_the_gateway_config_only_when_its_content_changes(host):
+    cfg, _ = host
+    text = abctl.render_units(cfg, ROOT)['gateway.json']
+    cfg['gateway_json'].write_text(json.dumps(json.loads(text)))  # same content, other formatting
+    assert abctl.apply_gateway_config(cfg, ROOT) is None and not (cfg['data']/'gateway-backups').exists()
+    old = json.loads(text);old['limits']['runs_per_day'] = 99;cfg['gateway_json'].write_text(json.dumps(old))
+    assert json.loads(abctl.apply_gateway_config(cfg, ROOT))['limits']['runs_per_day'] == 99
+    assert cfg['gateway_json'].read_text() == text, 'the template wins'
+    backups = list((cfg['data']/'gateway-backups/config').iterdir())
+    assert len(backups) == 1 and json.loads(backups[0].read_text())['limits']['runs_per_day'] == 99
+
+
+def test_a_rolled_back_deploy_puts_the_old_gateway_config_back(host, quiet_switch, monkeypatch):
+    cfg, _ = host
+    abctl.point_live(cfg, abctl.release_for(cfg, 'main~1')[1])
+    old = json.loads(abctl.render_units(cfg, ROOT)['gateway.json']);old['limits']['runs_per_day'] = 99
+    cfg['gateway_json'].write_text(json.dumps(old))
+    monkeypatch.setattr(abctl, 'render_units', lambda cfg, tree:{'gateway.json': json.dumps(dict(old, min_free_gb=1))})
+    health = iter(['not healthy after 120 s: port 8871', None])
+    monkeypatch.setattr(abctl, 'restart_and_check', lambda cfg:next(health))
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
+    with pytest.raises(SystemExit, match='rolled back'):abctl.cmd_deploy(cfg, options())
+    assert json.loads(cfg['gateway_json'].read_text()) == old
+
+
+def test_install_leaves_an_existing_gateway_config_to_deploys(host, monkeypatch):
+    cfg, _ = host
+    abctl.point_live(cfg, abctl.release_for(cfg, 'main')[1])
+    cfg['gateway_json'].write_text('{"hand": "edited"}')
+    monkeypatch.setattr(abctl, 'systemctl', lambda *a, check=True:'enabled')
+    monkeypatch.setattr(abctl, 'cmd_doctor', lambda cfg, args:0)
+    cfg['key_file'].parent.mkdir(parents=True);cfg['key_file'].write_text('k\n')
+    assert abctl.cmd_install(cfg, abctl.argparse.Namespace(dry_run=False)) == 0
+    assert cfg['gateway_json'].read_text() == '{"hand": "edited"}'

@@ -72,3 +72,4 @@ abctl rollback            # 退回上一版
 - 有 run 在跑时，deploy 会等它结束；自动部署不等，下一轮再试。
 - 测试失败或回滚过的提交不会被自动重试，要等 main 上的下一个提交。`abctl rollback` 会关掉自动部署，修好后 `abctl autodeploy on`。
 - 不要直接改 `~/ab-remote-20261107/repos/attentionbench`，也不要手动重启服务。
+- **改网关设置（限额、Lab Codex、磁盘下限等）要改仓库里的 `remote_gateway/deploy/host/gateway.json.in`**，合进 main 后随部署生效。直接改 `~/ab-campus-data/gateway.json` 会在下次部署时被覆盖（旧文件会备份到 `gateway-backups/config/`）。
