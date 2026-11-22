@@ -7,8 +7,7 @@
     low: ['warn', 'Low'], checking: ['dim', 'Checking'], unknown: ['dim', 'Unknown']};
   const shell = window.AttentionShell;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const SCENE_SECONDS = 14;
-  let status = null, firstPaint = true, sceneKeys = '', sceneTimer = null;
+  let status = null, firstPaint = true;
 
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function dot(kind, pulse) { return el('span', `dot ${kind}${pulse ? ' pulse' : ''}`); }
@@ -16,31 +15,36 @@
   const notices = window.AttentionNotices?.createNotices({mount: $('home-notices'), experiment: () => status?.running?.[0]?.experiment_id || null});
   if (notices) window.AttentionNotices.installFetchCapture(notices);
 
-  // Title entrance: letters rise one by one, then the second line gets a slow light sweep.
+  // Title entrance: letters rise one by one. The first letter of Human, Attention, In and Loop is lit, so the
+  // second line reads as the spelling-out of HAIL (11-23, user picked this over a wider-tracked title).
   (function title() {
     let i = 0;
-    const lines = [...document.querySelectorAll('#headline [data-split]')];
-    for (const line of lines) {
+    for (const line of document.querySelectorAll('#headline [data-split]')) {
       const text = line.textContent; line.textContent = '';
-      for (const ch of text) { const s = el('span', 'ch', ch === ' ' ? '\u00a0' : ch); s.style.setProperty('--i', i++); line.append(s); }
+      const second = line.classList.contains('l2');
+      for (const [k, ch] of [...text].entries()) {
+        const s = el('span', 'ch', ch === ' ' ? '\u00a0' : ch); s.style.setProperty('--i', i++);
+        if (second && ch !== ' ' && (k === 0 || text[k - 1] === ' ') && !/^the /i.test(text.slice(k))) s.classList.add('cap');
+        line.append(s);
+      }
     }
-    setTimeout(() => { for (const line of lines) line.textContent = line.textContent; lines[1].classList.add('glint'); }, calm ? 0 : i * 42 + 1100);
   })();
 
-  // Background: recorded first frames (each task's overview, then other views), crossfading slowly.
-  function playScenes(list) {
-    const keys = list.map(s => `${s.experiment_id}:${s.view}`).join('|');
-    if (keys === sceneKeys) return;
-    sceneKeys = keys; clearInterval(sceneTimer);
-    if (!list.length) return;
-    const urls = list.map(s => `/api/home/scene?run=${encodeURIComponent(s.experiment_id)}&view=${encodeURIComponent(s.view)}`);
-    let index = 0, front = 0;
-    const show = url => { if(document.hidden)return; const img = new Image(); img.onload = () => {
-      const next = $(`bg${1 - front}`), prev = $(`bg${front}`); next.style.backgroundImage = `url("${url}")`; next.style.opacity = '1'; prev.style.opacity = '0'; front = 1 - front;
-    }; img.src = url; };
-    show(urls[0]);
-    if (urls.length > 1 && !calm) sceneTimer = setInterval(() => { index = (index + 1) % urls.length; show(urls[index]); }, SCENE_SECONDS * 1000);
-  }
+  // Background: the HAIL cover loop. The poster is part of the page; the video is fetched only after the page has loaded
+  // and the browser is idle, then fades in over it. Reduced motion keeps the poster only.
+  (function background() {
+    const video = $('bg-video');
+    if (calm || !video) return;
+    const start = () => {
+      if (video.src) return;
+      video.src = video.dataset.src;
+      video.addEventListener('playing', () => video.classList.add('on'), {once: true});
+      video.play().catch(() => {});
+    };
+    const later = () => (window.requestIdleCallback || (f => setTimeout(f, 400)))(start, {timeout: 2500});
+    document.readyState === 'complete' ? later() : addEventListener('load', later, {once: true});
+    document.addEventListener("visibilitychange", () => { if (video.src) document.hidden ? video.pause() : video.play().catch(() => {}); });
+  })();
 
   function instrument(label, state, value, detail) {
     const [kind, word] = WORDS[state] || WORDS.unknown;
@@ -93,7 +97,7 @@
     }
   }
 
-  function render() { if (!status) return; renderHero(status); renderInstruments(status); renderStats(status); playScenes(status.scenes); firstPaint = false; }
+  function render() { if (!status) return; renderHero(status); renderInstruments(status); renderStats(status); firstPaint = false; }
 
   function showError(text) { const e = $('error'); e.textContent = text; e.hidden = !text; }
 

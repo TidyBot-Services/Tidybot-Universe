@@ -57,6 +57,7 @@ UI_DIR = Path(__file__).with_name("ui")
 FREE_VIEW_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
                  "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 TASK_PICTURE_CACHE = "private, max-age=300"  # task picker JPEGs only; everything else stays no-store
+HOME_MEDIA = {"/ui/media/home-bg.mp4": "video/mp4", "/ui/media/home-bg-poster.jpg": "image/jpeg"}
 TASK_PICTURE = re.compile(r"/ui/tasks/(?:[a-z_]{1,64}-\d{3,4}-(?:start|done)\.jpg|manifest\.json)")
 GRAPH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}\Z")
 
@@ -897,6 +898,20 @@ def create_server(
                 # the manifest stays no-store so regenerated text shows at once.
                 self._send((UI_DIR / path[4:]).read_bytes(), "image/jpeg" if path.endswith(".jpg") else "application/json; charset=utf-8",
                            extra_headers={"Cache-Control": TASK_PICTURE_CACHE} if path.endswith(".jpg") else None)
+            elif path in HOME_MEDIA:
+                # Home background (home-bg-hail): a small poster and a muted loop. Ranges let Safari play the video.
+                body = (UI_DIR / path[4:]).read_bytes()
+                headers = {"Cache-Control": "public, max-age=3600", "Accept-Ranges": "bytes"}
+                match = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+                if match and (match[1] or match[2]):
+                    start = int(match[1]) if match[1] else max(0, len(body) - int(match[2]))
+                    end = min(int(match[2]) if match[1] and match[2] else len(body) - 1, len(body) - 1)
+                    if start > end or start >= len(body):
+                        self._send(b"", HOME_MEDIA[path], HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE, {"Content-Range": f"bytes */{len(body)}"})
+                    else:
+                        self._send(body[start:end + 1], HOME_MEDIA[path], HTTPStatus.PARTIAL_CONTENT, {**headers, "Content-Range": f"bytes {start}-{end}/{len(body)}"})
+                else:
+                    self._send(body, HOME_MEDIA[path], extra_headers=headers)
             elif path == "/api/codex-quota":
                 self._json(public_codex_quota())
             elif path in {"/ui/home.html", "/ui/home.js", "/ui/home.css"}:

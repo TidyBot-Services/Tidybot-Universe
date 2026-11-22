@@ -139,3 +139,34 @@ test('gateway availability overlay stops hidden requests and resumes after an in
   doc.hidden=false;listeners.visibilitychange();releases.shift()({ok:true,json:async()=>({availability:null})});await tick();assert.equal(calls,2);
   releases.shift()({ok:true,json:async()=>({availability:null})});await tick();
 });
+
+test('home background: poster in the page, video fetched only after load, none under reduced motion, no scene request',()=>{
+  const html=read('home.html'),js=read('home.js'),css=read('home.css');
+  assert.match(html,/<video[^>]*preload="none"[^>]*muted|<video[^>]*muted[^>]*preload="none"/);
+  assert.match(html,/<video[^>]*\bloop\b[^>]*playsinline|<video[^>]*playsinline[^>]*\bloop\b/);
+  assert.ok(!/<video[^>]*\ssrc=/.test(html),'video must not start loading with the page');
+  assert.match(html,/<img[^>]*home-bg-poster\.jpg/);
+  assert.ok(!js.includes('/api/home/scene'),'home must not request a run scene');
+  assert.match(css,/prefers-reduced-motion:reduce\)\{[^}]*\}[^@]*\.bgvid\{display:none\}|\.bgvid\{display:none\}/);
+  const run=reduced=>{
+    let started=0;const video={dataset:{src:'./media/home-bg.mp4'},classList:{add(){}},addEventListener(){},play(){started++;return Promise.resolve();}};
+    const idle=[];const document={readyState:'complete',hidden:false,addEventListener(){},getElementById:id=>id==='bg-video'?video:null};
+    const block=js.slice(js.indexOf('  (function background()'),js.indexOf('  function instrument('));
+    const ctx=vm.createContext({document,calm:reduced,$:id=>document.getElementById(id),window:{requestIdleCallback:f=>idle.push(f)},addEventListener(){},setTimeout});
+    vm.runInContext(block,ctx);
+    return {src:video.src,started,idle:idle.length,run:()=>idle.forEach(f=>f())};
+  };
+  const normal=run(false);assert.equal(normal.src,undefined);assert.equal(normal.idle,1);normal.run();
+  const calm=run(true);assert.equal(calm.idle,0);assert.equal(calm.started,0);
+});
+
+test('home title lights the first letter of Human, Attention, In and Loop only',()=>{
+  const js=read('home.js');
+  const block=js.slice(js.indexOf('  (function title()'),js.indexOf('  // Background: the HAIL cover loop'));
+  const mk=(cls,text)=>({classList:{contains:c=>c===cls},textContent:text,children:[],append(...n){this.children.push(...n);}});
+  const lines=[mk('l1','HAIL'),mk('l2','Human Attention in the Loop')];
+  const el=(tag,cls,text)=>{const s=new Set(cls.split(' '));return {text,cls:s,classList:{add:c=>s.add(c)},style:{setProperty(){}}};};
+  vm.runInContext(block,vm.createContext({el,document:{querySelectorAll:()=>lines}}));
+  const lit=lines[1].children.filter(c=>c.cls.has('cap')).map(c=>c.text).join('');
+  assert.equal(lit.toUpperCase(),'HAIL');assert.equal(lines[0].children.filter(c=>c.cls.has('cap')).length,0);
+});
