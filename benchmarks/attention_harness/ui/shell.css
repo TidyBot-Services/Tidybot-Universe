@@ -696,6 +696,8 @@ html body #attentionbench-clear .ab-sidebar nav .ab-tr-person>summary::-webkit-d
 html body #attentionbench-clear .ab-sidebar nav .ab-tr-person>summary:hover{background:var(--sh-chip)}
 html body #attentionbench-clear .ab-sidebar nav .ab-tr-person>summary b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 html body #attentionbench-clear .ab-sidebar nav .ab-tr-person>summary small{font:500 11.5px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);white-space:nowrap}
+/* 11-23 lobby-sim-style: the Simulators card reuses the task card; only its footnote line is new. */
+.ab-tr-sims .ab-tr-sims-foot{margin:2px 6px 0;font:500 11.5px "DM Sans",system-ui,sans-serif;color:var(--sh-mut)}
 .ab-tr-person .ab-tr-runs{margin-left:12px;border-left:1px solid var(--sh-line);padding-left:6px}
 html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run{position:relative;display:flex;align-items:center;margin:1px 0;padding:0!important;border:0!important;border-radius:8px;background:transparent!important;box-shadow:none!important}
 html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run:hover{background:var(--sh-chip)!important}
