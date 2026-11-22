@@ -635,3 +635,27 @@ def test_seeds_without_a_fingerprint_join_pending_and_run_without_a_contract():
     assert not sink['unregistered'] and 101 in sink['feasible'] and 101 in sink['seeds'] and 117 not in sink['seeds'] and len(sink['seeds']) == 24   # 22b pool: 101 feasible without a fingerprint, 117 proven infeasible
     ref = cs.contract_ref(pool)
     assert cs.contract_covers(ref, 'pick_place_counter_to_sink', 104) and not cs.contract_covers(ref, 'pick_place_counter_to_sink', 101)
+
+
+# ---- 11-23: old runs record paths under qifei's renamed data root (ab-campus-data -> ab-live-data) ----
+def test_replay_video_of_an_old_run_is_served_through_the_declared_alias_only(tmp_path, monkeypatch):
+    import pytest
+    from benchmarks.attention_harness import dev_agent_ui_projection as p
+    from benchmarks.attention_harness import frame_cleanup as cleanup
+    real = tmp_path/'ab-live-data'; real.mkdir()
+    make_scene_cell(real/'harness/runs/devexp-x')
+    alias = tmp_path/'ab-campus-data'; alias.symlink_to(real.name)
+    cell = {'artifact_dir': str(alias/'harness/runs/devexp-x')}   # the path the old run recorded
+    digest = p.scene_replay(cell, 'x0003-2')['replays']['advisor_replay.mp4']['sha256']
+    name = f'replays/x0003-2/{digest}/advisor_replay.mp4'
+    monkeypatch.delenv(cleanup.DATA_ROOT_ALIAS_ENV, raising=False)
+    with pytest.raises(FileNotFoundError, match='unavailable'):p.evidence(cell, name)   # 11-23: 404 on every old replay
+    monkeypatch.setenv(cleanup.DATA_ROOT_ALIAS_ENV, f'{alias}/harness={real}/harness')
+    path, mime = p.evidence(cell, name)
+    assert mime == 'video/mp4' and path.read_bytes() == b'video-122' and path.is_relative_to(real)
+    # Any other symlink is still refused: an undeclared link to the same data, and a link inside the run.
+    other = tmp_path/'other-link'; other.symlink_to(real.name)
+    with pytest.raises(FileNotFoundError, match='unavailable'):p.evidence({'artifact_dir': str(other/'harness/runs/devexp-x')}, name)
+    seed_dir = real/'harness/runs/devexp-x/agent/private/cross-seed/v0003/122'
+    moved = tmp_path/'moved'; seed_dir.rename(moved); seed_dir.symlink_to(moved)
+    with pytest.raises(FileNotFoundError, match='unavailable'):p.evidence(cell, name)
