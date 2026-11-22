@@ -5,12 +5,18 @@ motion check (openarm365_dev.base_motion.check_chassis_path, same collision dete
 the start, split into the executor's per-call limits; the end pose must be clear too. A seed whose chosen poses all pass is
 feasible (path_checked). A blocked pose only means this straight route fails: the seed stays pending (another pose or a
 multi-segment route might work), it is never judged infeasible from this check.
+
+Like the executor (NativeExecutor passes measured_robot_boxes), every check is made with the full robot boxes: chassis, body
+column openarm_body_link0 and both arms in their start pose (178 boxes, identical in every scene, seed_robot_boxes_start.json).
+A chassis-only check (the first version of this stage) passed seeds the executor would refuse (task-screen-pp, 11-22).
 """
 from __future__ import annotations
 
 import argparse
 import json
 from pathlib import Path
+
+ROBOT_BOXES = Path(__file__).resolve().parent/'seed_robot_boxes_start.json'
 
 
 def main(argv=None):
@@ -21,6 +27,11 @@ def main(argv=None):
     args = p.parse_args(argv)
     import yaml
     from . import reachability_map as reach
+    import openarm365_dev.base_motion as base_motion
+    boxes = json.loads(ROBOT_BOXES.read_text())
+    plain = base_motion.check_chassis_path
+    # reachability_map.chassis_check imports check_chassis_path when it runs, so the full boxes are supplied here, once.
+    base_motion.check_chassis_path = lambda world, binding, delta, robot_boxes=None: plain(world, binding, delta, robot_boxes or boxes)
     binding = yaml.safe_load(args.robot_config.read_text())['service']['native_chassis']
     for folder in args.ik:
         for path in sorted(Path(folder).glob('seed-*.json')):
@@ -37,7 +48,7 @@ def main(argv=None):
                         checks[delta] = (dict(path_clear=True, endpoint_clear=True, steps_required=0) if delta == (0., 0., 0.)
                                          else reach.chassis_check(world, binding, delta))
                 bad = {str(d): c for d, c in checks.items() if not (c['path_clear'] and c['endpoint_clear'])}
-                row['base_path'] = dict(checked=True, poses=[list(d) for d in checks], blocked=bad)
+                row['base_path'] = dict(checked=True, full_robot_boxes=len(boxes), poses=[list(d) for d in checks], blocked=bad)
                 row['path_verdict'] = 'path_clear' if not bad else 'path_blocked'
                 print(json.dumps(dict(task=row['task'], seed=row['seed'], path=row['path_verdict'], poses=len(checks),
                                       reasons=[(c.get('path_reason') or c.get('endpoint_reason') or '')[:90] for c in bad.values()]),

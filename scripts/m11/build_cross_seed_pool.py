@@ -23,7 +23,7 @@ DIAG = ROOT/'benchmarks/attention_harness/diagnostics'
 # Hard regression (v1.1/v1.2): every real-run native success, plus the 10-30 seeds whose make_env scene equals the real-run scene.
 SCENE_MATCH = {('close_blender_lid', 101), ('close_blender_lid', 102), ('close_blender_lid', 103), ('coffee_setup_mug', 101),
                ('prepare_coffee', 102), ('turn_off_stove', 101)}
-SOURCES = ('seed_jobs.py', 'seed_ik.py', 'scene_screen.py', 'reachability_map.py')
+SOURCES = ('seed_jobs.py', 'seed_ik.py', 'seed_path.py', 'seed_robot_boxes_start.json', 'scene_screen.py', 'reachability_map.py')
 
 
 def settings():
@@ -35,7 +35,7 @@ def settings():
     files.update({n: hashlib.sha256((DIAG/n).read_bytes()).hexdigest() for n in SOURCES})
     constants = dict(rules='stage2-v3.3-20261030 steps/base poses/orientations (10-30), endpoint IK instead of ik_path planning',
                      scene='worker create_env path: obj_instance_split=pretrain, layout (11,34), fixture profile r5-fixture-20261031 for fixture tasks',
-                     base='start-frame shifts -0.2..+0.15 m x +-1.6 m, plus RoboCasa stand-in-front-of-fixture pose +-0.4 m; placed directly, path not checked',
+                     base='start-frame shifts -0.2..+0.15 m x +-1.6 m, plus RoboCasa stand-in-front-of-fixture pose +-0.4 m; placed directly for IK; then the executor base-motion check (check_chassis_path, 2 cm clearance, full robot boxes: chassis + body column + both arms, 178) on the straight route from the start',
                      arm_long_action_m=0.30, base_step_limit_m=0.60, movable_objects_exempt=True, fixture_interaction_parts_exempt=True,
                      j7_margin_rad='not used', step_seconds=seed_ik.STEP_SECONDS, seed_seconds=seed_ik.SEED_SECONDS,
                      planner='cuRobo v2 official IK (deployment-05 lock)', dev_seeds=[101, 125])
@@ -111,7 +111,7 @@ def main(argv=None):
         p.error('refusing to overwrite')
     old = json.loads(args.old_pool.read_text())
     rows = load(args.ik)
-    rows[SINK] = sink_rows(args.sink_reset, old)
+    rows[SINK] = {**sink_rows(args.sink_reset, old), **rows[SINK]}      # the 11-22 IK rows (all 25 seeds) win over the 11-20 record
     for path in sorted(args.jobs.glob('*.json')):     # seeds the IK stage did not reach: judged from the job alone
         task, _, seed = path.stem.rpartition('-')
         if int(seed) in rows[task]:
@@ -148,20 +148,12 @@ def main(argv=None):
             if r['verdict'] == 'feasible' or r.get('endpoint_ik_ok'):    # incl. the path-checked ones
                 tiers['endpoint_ik_ok'].append(seed)
         pool = sorted(tiers['feasible'] + tiers['pending'])
-        unregistered = []
-        if task == SINK:        # a sink seed can only run with its scene fingerprint in the contract (both machines): the 11-20 six
-            registered = set(old['tasks'][SINK]['seeds'])
-            unregistered = [x for x in pool if x not in registered]
-            pool = [x for x in pool if x in registered]
-            tiers['pending'] = [x for x in tiers['pending'] if x in registered]
         tasks[task] = dict(seeds=pool, feasible=tiers['feasible'], pending=tiers['pending'], infeasible=tiers['infeasible'],
                            endpoint_ik_ok=sorted(tiers['endpoint_ik_ok']),
-                           **(dict(unregistered=unregistered, unregistered_note='pending seeds with no scene fingerprint in the contract: not usable until built on both machines') if unregistered else {}),
                            **({} if len(pool) >= 2 else dict(note='fewer than 2 usable seeds: no cross-seed confirmation')))
         lay = layouts(args.jobs, task)
         lines += [f'## {task}', '', f'可行 {len(tiers["feasible"])}（端点 IK 通过且底座直线路径通畅）、待定 {len(tiers["pending"])}（也进池子；其中端点 IK 通过 {len(tiers["endpoint_ik_ok"])} 个：{sorted(tiers["endpoint_ik_ok"])}）、确定不可行 {len(tiers["infeasible"])}。池子 {pool}'
                   + ('' if len(pool) >= 2 else '（不足 2 个：不开多场景确认）'),
-                  *([f'待定但没有场景指纹、暂不能用（要先在两台机器上建指纹）：{unregistered}'] if unregistered else []),
                   f'同一厨房检查（世界坐标，{lay[0]} 个 seed）：固定装置位置与多数 seed 一致的比例，平均 {lay[1]:.0%}，最低 {lay[2]:.0%}。', '',
                   '| Seed | 档 | 结论 | 主机 | 卡在哪一步 / 原因 |', '| ---: | --- | --- | --- | --- |']
         for seed, r in sorted(rows[task].items()):

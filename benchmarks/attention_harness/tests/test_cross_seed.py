@@ -599,13 +599,13 @@ def test_legacy_cross_seed_block_keeps_v1_workspace_shape(ws):
     assert not (ws.ws/'versions/v0001/scenes').exists()
 
 
-def test_shipped_pool_file_is_valid_and_keeps_the_sink_pool():
-    pool, digest = cs.load_pool(cs.POOL_FILE.with_name('cross-seed-pool-20261122.json'))   # not the live pool yet; load_pool checks schema and the 101-125 range
+def test_shipped_pool_file_is_valid_and_has_no_sink_fingerprint_restriction():
+    pool, digest = cs.load_pool(cs.POOL_FILE.with_name('cross-seed-pool-20261122b.json'))   # not the live pool yet; load_pool checks schema and the 101-125 range
     assert len(digest) == 64 and pool['screen']['settings_sha256'] == pool['screen']['settings']['sha256']
-    assert pool['regression']['all_pass'] and not pool['regression']['failed']
-    assert pool['screen']['standard'].endswith('v1.3') and pool['screen']['base_path_checked']
-    sink = pool['tasks']['pick_place_counter_to_sink']                  # no base-path check yet: nothing is 'feasible', the 11-20 IK seeds are flagged
-    assert sink['feasible'] == [] and sink['seeds'] == sink['endpoint_ik_ok'] == [102, 104, 105, 114, 122, 123] and len(sink['unregistered']) == 19
+    assert pool['regression']['all_pass'] and not pool['regression']['failed'] and pool['regression']['total'] == 15
+    assert pool['screen']['base_path_checked']
+    sink = pool['tasks']['pick_place_counter_to_sink']                  # 11-22: no fingerprint concept; every seed is tiered by the standard
+    assert 'unregistered' not in sink and sink['seeds'] == sorted(sink['feasible'] + sink['pending']) and len(sink['seeds']) >= 20
     for task, row in pool['tasks'].items():
         assert row['seeds'] == sorted(set(row['seeds'])), task
         if 'feasible' in row:                                       # pool = feasible + pending, never an infeasible seed

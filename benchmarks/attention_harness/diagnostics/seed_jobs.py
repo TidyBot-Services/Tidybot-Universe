@@ -85,18 +85,44 @@ def real_env(task, official, seed, cache):
     for key, folder in (('XDG_CACHE_HOME', 'cache'), ('NUMBA_CACHE_DIR', 'numba-cache')):
         (cache/folder).mkdir(parents=True, exist_ok=True)
         os.environ[key] = str((cache/folder).resolve())
+    scene_kwargs = {} if official == 'PickPlaceCounterToSink' else {'scene_reset_seed': seed}
     env = create_env(official, fixture_profile=PROFILE if task in FIXTURE_TASKS else None, robots='OpenArm365', seed=seed,
                      obj_instance_split='pretrain', layout_and_style_ids=[(11, 34)], camera_widths=128, camera_heights=128,
-                     randomize_cameras=False, generative_textures=None, control_freq=20, horizon=2400, scene_reset_seed=seed)
+                     randomize_cameras=False, generative_textures=None, control_freq=20, horizon=2400, **scene_kwargs)
     with writable_mjcf_assets(cache):
         env.reset()
     return env
+
+
+def _install_above_region(cl, v3):
+    """Open basin (sink): release 8 cm above its rim, not 10 cm above the basin floor, which makes the hand reach into the basin
+    (11-22, task-screen-pp: PickPlaceCounterToSink 102, a Remote native success, had no IK solution for the place step). The
+    vendored 10-30 files stay unchanged; the wrappers are installed at run time."""
+    import numpy as np
+    if getattr(cl, '_above_region_installed', False):
+        return
+    plain_point, plain_fixture = cl.place_point, v3.step_fixture
+
+    def place_point(env, to, dz, mount):
+        if to[0] == 'above_region':
+            pts = np.array(getattr(env, to[1]).get_int_sites(all_points=True, relative=False)[to[2]])
+            c = pts.mean(axis=0)
+            return np.array([c[0], c[1], pts[:, 2].max() + .08 + dz])
+        return plain_point(env, to, dz, mount)
+
+    def step_fixture(env, task, step):
+        if step['type'] == 'place' and step['to'][0] == 'above_region':
+            return step['to'][1]
+        return plain_fixture(env, task, step)
+    cl.place_point, v3.step_fixture, cl._above_region_installed = place_point, step_fixture, True
 
 
 def job_for(task, official, seed, robot_config, cache):
     import screen_plan as sp
     import screen_v3 as v3
     import checklists as cl
+    _install_above_region(cl, v3)
+    v3.NARROW_LIMIT = 0.0805      # standard v1.2/1.3: the hard line is the 80.5 mm gripper opening; 10-30 kept a 70 mm margin (a wrongly strict kill)
     import basepose as bp
     from openarm365_dev_v2.environment import mount_pose
     started = time.monotonic()
@@ -112,7 +138,10 @@ def job_for(task, official, seed, robot_config, cache):
         q0 = {k: float(home[a]) for k, a in bp.mobile(env)[1].items()}
         bp.set_base(env, home, q0)
         start = bp.pivot(env)
-        steps = cl.steps_for(env, official)
+        # Keep the hash-locked 10-30 checklist unchanged; sink uses its existing
+        # grasp and basin-region primitives, also used by PreSoakPan.
+        steps = ([cl.grasp('obj'), cl.place('above_region', 'sink', 'basin')]
+                 if official == 'PickPlaceCounterToSink' else cl.steps_for(env, official))
         job['steps'] = []
         for step in steps:
             row = dict(step=step, pairs=[])
