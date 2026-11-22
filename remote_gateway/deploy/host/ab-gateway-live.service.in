@@ -1,6 +1,6 @@
 [Unit]
-Description=AttentionBench campus gateway @PORT_GATEWAY@ (qifei, loopback only)
-After=ab-harness-campus.service
+Description=AttentionBench live gateway @PORT_LIVE@ (qifei, loopback only)
+After=ab-harness-live.service
 [Service]
 WorkingDirectory=@WS@/repos/attentionbench
 Environment=PYTHONDONTWRITEBYTECODE=1

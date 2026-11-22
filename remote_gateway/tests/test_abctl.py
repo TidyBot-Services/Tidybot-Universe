@@ -33,7 +33,7 @@ def host(tmp_path, monkeypatch):
     git('clone', '-q', '--bare', str(src), str(ws/'git/attentionbench.git'), cwd=tmp_path)
     git('--git-dir', str(ws/'git/attentionbench.git'), 'remote', 'remove', 'origin', cwd=tmp_path)  # tests that want one add it
     monkeypatch.setattr(abctl, 'HOME', tmp_path)
-    monkeypatch.setattr(abctl, 'DEFAULTS', dict(abctl.DEFAULTS, ws=str(ws), data=str(data), test_data=str(tmp_path/'test')))
+    monkeypatch.setattr(abctl, 'DEFAULTS', dict(abctl.DEFAULTS, ws=str(ws), data=str(data), stage_data=str(tmp_path/'test')))
     monkeypatch.setattr(abctl, '_processes', lambda: iter(()))
     return abctl.config(), src
 
@@ -41,18 +41,25 @@ def host(tmp_path, monkeypatch):
 def test_templates_render_every_placeholder(host):
     cfg, _ = host
     units = abctl.render_units(cfg, ROOT)
-    assert set(units) == {'ab-gateway-campus.service', 'ab-harness-campus.service', 'ab-harness-test.service', 'ab-tunnel-campus.service', 'tunnel-run.sh', 'abctl',
+    assert set(units) == {'ab-gateway-live.service', 'ab-harness-live.service', 'ab-harness-stage.service', 'ab-tunnel-live.service', 'tunnel-run.sh', 'abctl',
                           'ab-autodeploy.service', 'ab-autodeploy.timer', 'ab-gateway-stage.service', 'gateway.json'}
+<<<<<<< HEAD
     assert f'{cfg["ws"]}/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py' in units['ab-harness-test.service'], 'staging runs its own link'
     assert f'--code {cfg["ws"]}/repos/attentionbench-stage' in units['ab-harness-test.service']
     assert 'secrets/parcc.key' in units['ab-harness-test.service'] and '--run-slots 5' in units['ab-harness-test.service'], 'same key and slots as the public harness'
     assert all('--sim-slots 5' in units[name] for name in ('ab-harness-test.service', 'ab-harness-campus.service'))
     assert f'{cfg["test_data"]}/gateway.json serve' in units['ab-gateway-stage.service'] and '8862' in units['ab-gateway-stage.service']
+=======
+    assert f'{cfg["ws"]}/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py' in units['ab-harness-stage.service'], 'staging runs its own link'
+    assert f'--code {cfg["ws"]}/repos/attentionbench-stage' in units['ab-harness-stage.service']
+    assert 'secrets/parcc.key' in units['ab-harness-stage.service'] and '--run-slots 5' in units['ab-harness-stage.service'], 'same key and slots as the public harness'
+    assert f'{cfg["stage_data"]}/gateway.json serve' in units['ab-gateway-stage.service'] and '8862' in units['ab-gateway-stage.service']
+>>>>>>> 6f38b3b (Services are named live and stage)
     assert f'{cfg["ws"]}/repos/attentionbench/remote_gateway/deploy/abctl.py autodeploy run' in units['ab-autodeploy.service']
     for name, text in units.items():
         assert not re.search(r'@[A-Z_]+@', text), name
-    assert '--key-source stdin' in units['ab-harness-campus.service'] and 'secrets/parcc.key' in units['ab-harness-campus.service']
-    assert 'secrets' in units['ab-harness-campus.service'].split('ATTENTION_PREFLIGHT_HIDDEN_PATHS=')[1].splitlines()[0], 'agents never see the key folder'
+    assert '--key-source stdin' in units['ab-harness-live.service'] and 'secrets/parcc.key' in units['ab-harness-live.service']
+    assert 'secrets' in units['ab-harness-live.service'].split('ATTENTION_PREFLIGHT_HIDDEN_PATHS=')[1].splitlines()[0], 'agents never see the key folder'
     assert f'{cfg["ws"]}/repos/attentionbench/remote_gateway/deploy/abctl.py' in units['abctl'], 'abctl runs from the live release'
 
 
@@ -134,7 +141,7 @@ def test_prune_never_removes_the_rollback_target(host):
     assert prev.exists() and live.exists() and not extra.exists(), 'a newer test-only release goes first'
 
 
-@pytest.mark.parametrize('store', ['campus', 'test', 'daily-experiments'])
+@pytest.mark.parametrize('store', ['live', 'stage', 'daily-experiments'])
 @pytest.mark.parametrize('layout', [
     'frame-cleanup.json',
     'cells/'+'b'*64+'/frame-cleanup.json',
@@ -147,7 +154,7 @@ def test_cleanup_receipts_and_processes_count_as_busy(host, monkeypatch, store, 
         runs_root = cfg['ws']/'daily-experiments'
         cfg['runs_roots'] = [runs_root]
     else:
-        runs_root = cfg['data']/'harness/runs' if store == 'campus' else cfg['test_data']/'runs'
+        runs_root = cfg['data']/'harness/runs' if store == 'live' else cfg['stage_data']/'runs'
     receipt = runs_root/'devexp-one'/layout;receipt.parent.mkdir(parents=True)
     receipt.write_text(json.dumps(dict(status='in_progress')))
     assert abctl.cleanup_workers(cfg) == (1,['devexp-one'])
@@ -162,7 +169,7 @@ def test_cleanup_receipts_and_processes_count_as_busy(host, monkeypatch, store, 
 
 def test_wait_idle_waits_for_receipt_without_process(host, monkeypatch, capsys):
     cfg, _ = host
-    receipt=cfg['test_data']/('runs/devexp-interrupted/artifacts/devexp-interrupted/cells/'+'b'*64+'/frame-cleanup.json');receipt.parent.mkdir(parents=True)
+    receipt=cfg['stage_data']/('runs/devexp-interrupted/artifacts/devexp-interrupted/cells/'+'b'*64+'/frame-cleanup.json');receipt.parent.mkdir(parents=True)
     receipt.write_text(json.dumps(dict(status='in_progress')))
     monkeypatch.setattr(abctl, 'workers', lambda:(0,[]))
     monkeypatch.setattr(abctl, 'run', lambda *a,**kw:subprocess.CompletedProcess([],1,stdout='',stderr=''))
@@ -187,7 +194,7 @@ def test_now_mentions_cleanup_and_requires_confirmation(host, monkeypatch):
 @pytest.mark.parametrize('contents', ['{', '[]'])
 def test_cleanup_scan_does_not_ignore_bad_receipt(host,monkeypatch,contents):
     cfg,_=host
-    receipt=cfg['test_data']/('runs/devexp-bad/artifacts/devexp-bad/cells/'+'b'*64+'/frame-cleanup.json')
+    receipt=cfg['stage_data']/('runs/devexp-bad/artifacts/devexp-bad/cells/'+'b'*64+'/frame-cleanup.json')
     receipt.parent.mkdir(parents=True);receipt.write_text(contents)
     monkeypatch.setattr(abctl,'run',lambda *a,**kw:subprocess.CompletedProcess([],1,stdout='',stderr=''))
     assert abctl.cleanup_workers(cfg)==(1,['devexp-bad:unreadable-cleanup'])
@@ -241,19 +248,19 @@ def test_cleanup_process_argv(tmp_path, monkeypatch, argv, busy):
     (proc/'789').mkdir();(proc/'789/cmdline').write_bytes(b'')
     processes = abctl._processes
     monkeypatch.setattr(abctl, '_processes', lambda: processes(proc))
-    cfg = dict(data=tmp_path/'data', test_data=tmp_path/'test')
+    cfg = dict(data=tmp_path/'data', stage_data=tmp_path/'test')
     expected = ['devexp-one' if any('devexp-one' in arg for arg in argv) else 'pid:123'] if busy else []
     assert abctl.cleanup_workers(cfg) == (len(expected), expected)
 
 
 def test_cleanup_process_without_run_id_reports_pid(tmp_path, monkeypatch):
     monkeypatch.setattr(abctl, '_processes', lambda: iter([(Path('/proc/123'), ['python', 'frame_cleanup_backfill.py'])]))
-    assert abctl.cleanup_workers(dict(data=tmp_path, test_data=tmp_path)) == (1, ['pid:123'])
+    assert abctl.cleanup_workers(dict(data=tmp_path, stage_data=tmp_path)) == (1, ['pid:123'])
 
 
 def _run(cfg, name, release, state, *, test=False):
     import sqlite3
-    run = (cfg['test_data'] if test else cfg['data'])/'harness/runs'/name
+    run = (cfg['stage_data'] if test else cfg['data'])/'harness/runs'/name
     (run/'artifacts'/name).mkdir(parents=True)
     (run/'artifacts'/name/'identity-lock.json').write_text(json.dumps(dict(source_root=str(release))))
     db = sqlite3.connect(run/'ledger.sqlite3');db.execute('CREATE TABLE v2_experiments (id TEXT, payload TEXT)')
@@ -537,14 +544,14 @@ def started(calls):
 
 def test_staging_uses_the_public_settings_with_its_own_port_and_data(staging):
     cfg, src, _ = staging
-    (cfg['test_data']).mkdir();(cfg['test_data']/'gateway.secret').write_bytes(b's'*64)
+    (cfg['stage_data']).mkdir();(cfg['stage_data']/'gateway.secret').write_bytes(b's'*64)
     abctl.write_stage_config(cfg)
     conf = json.loads(cfg['stage_gateway_json'].read_text())
     for key in ('lab_codex', 'limits', 'min_free_gb', 'disk_path', 'retention_days'):assert conf[key] == PUBLIC_GATEWAY[key], key
     assert conf['listen_port'] == 8862 and conf['upstream'] == 'http://127.0.0.1:8860' and conf['host_id'] == 'stage' and conf['cookie_secure'] is False
-    assert conf['state_dir'] == str(cfg['test_data']/'gateway-state') and conf['stop_files'] == [str(cfg['test_data']/'stop-new-runs')]
+    assert conf['state_dir'] == str(cfg['stage_data']/'gateway-state') and conf['stop_files'] == [str(cfg['stage_data']/'stop-new-runs')]
     assert conf['ui_dir'].startswith(str(cfg['stage'])), 'the staging UI comes from the staged code'
-    secret = cfg['test_data']/'gateway-state/gateway.secret'
+    secret = cfg['stage_data']/'gateway-state/gateway.secret'
     assert secret.read_bytes() == b's'*64 and (secret.stat().st_mode & 0o077) == 0
     from remote_gateway import config as gateway_config
     gateway_config.load(cfg['stage_gateway_json'])  # a valid gateway configuration
@@ -558,11 +565,11 @@ def test_staging_starts_on_a_branch_and_goes_down(staging):
     assert abctl.stage_line(cfg).startswith('down')
     git('checkout', '-qb', 'feature', cwd=src);add_commit(src, 'feature');publish(src, cfg['bare'], 'feature')
     assert abctl.cmd_stage(cfg, options(target='feature', now=False)) == 0
-    assert cfg['stage'].resolve().name == rev(cfg['bare'], 'feature')[:12] and started(calls) == ['ab-harness-test', 'ab-gateway-stage']
+    assert cfg['stage'].resolve().name == rev(cfg['bare'], 'feature')[:12] and started(calls) == ['ab-harness-stage', 'ab-gateway-stage']
     assert abctl.stage_up(cfg) and 'feature' in abctl.stage_line(cfg) and cfg['stage_gateway_json'].exists()
     assert cfg['live'].resolve().name != rev(cfg['bare'], 'feature')[:12], 'the public site is untouched'
     assert abctl.cmd_stage(cfg, options(target='down', now=False)) == 0
-    assert not abctl.stage_up(cfg) and [a[1] for a in calls if a[0] == 'stop'] == ['ab-gateway-stage', 'ab-harness-test']
+    assert not abctl.stage_up(cfg) and [a[1] for a in calls if a[0] == 'stop'] == ['ab-gateway-stage', 'ab-harness-stage']
     with pytest.raises(SystemExit, match='stage down'):abctl.cmd_stage(cfg, options(target='live', now=False))
 
 
@@ -571,7 +578,7 @@ def test_a_staging_start_that_fails_goes_back(staging, monkeypatch):
     monkeypatch.setattr(abctl, 'http_ok', lambda url:False)
     monkeypatch.setattr(abctl.time, 'time', iter(range(0, 10**6, 100)).__next__)  # each health check is past the deadline
     assert abctl.cmd_stage(cfg, options(target='main', now=False)) == 1
-    assert not abctl.stage_up(cfg) and ('stop', 'ab-harness-test') in calls, 'it was down, so it stays down'
+    assert not abctl.stage_up(cfg) and ('stop', 'ab-harness-stage') in calls, 'it was down, so it stays down'
     monkeypatch.setattr(abctl, 'http_ok', lambda url:True);monkeypatch.setattr(abctl.time, 'time', lambda:0.0)
     assert abctl.cmd_stage(cfg, options(target='main~1', now=False)) == 0
     up_on = cfg['stage'].resolve()
@@ -582,7 +589,7 @@ def test_a_staging_start_that_fails_goes_back(staging, monkeypatch):
 
 def test_staging_will_not_stop_its_own_runs(staging, monkeypatch, capsys):
     cfg, src, calls = staging
-    (cfg['test_data']/'runs/devexp-stage').mkdir(parents=True)
+    (cfg['stage_data']/'runs/devexp-stage').mkdir(parents=True)
     monkeypatch.setattr(abctl, 'workers', lambda:(1, ['devexp-stage']))
     assert abctl.cmd_stage(cfg, options(target='down', now=False)) == 1 and not calls
     assert 'staging runs executing' in capsys.readouterr().out
@@ -593,13 +600,13 @@ def test_deploys_never_touch_staging_and_its_runs_never_hold_them_up(staging, qu
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)  # the page performance gate has its own tests
     assert abctl.cmd_stage(cfg, options(target='main~1', now=False)) == 0
     staged = cfg['stage'].resolve()
-    (cfg['test_data']/'runs/devexp-stage').mkdir(parents=True)
+    (cfg['stage_data']/'runs/devexp-stage').mkdir(parents=True)
     monkeypatch.setattr(abctl, 'workers', lambda:(1, ['devexp-stage']))
     assert abctl.busy(cfg)[0] == 0, 'a staging run does not count'
     monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
     count = len(calls)
     assert abctl.cmd_deploy(cfg, options()) == 0
-    assert cfg['stage'].resolve() == staged and not [a for a in calls[count:] if 'ab-harness-test' in a or 'ab-gateway-stage' in a]
+    assert cfg['stage'].resolve() == staged and not [a for a in calls[count:] if 'ab-harness-stage' in a or 'ab-gateway-stage' in a]
     abctl.prune(cfg);assert staged.exists(), 'the release staging runs is never pruned'
 
 
@@ -611,7 +618,7 @@ def test_install_leaves_staging_off_at_boot(host, monkeypatch):
     monkeypatch.setattr(abctl, 'cmd_doctor', lambda cfg, args:0)
     cfg['key_file'].parent.mkdir(parents=True);cfg['key_file'].write_text('k\n')  # install would ask for it
     assert abctl.cmd_install(cfg, abctl.argparse.Namespace(dry_run=False)) == 0
-    assert ('disable', 'ab-harness-test') in calls and ('disable', 'ab-gateway-stage') in calls
+    assert ('disable', 'ab-harness-stage') in calls and ('disable', 'ab-gateway-stage') in calls
     assert not any(a[0] == 'enable' and a[1] in cfg['stage_units'] for a in calls)
 
 
@@ -659,7 +666,7 @@ def test_perf_gate_declares_a_renamed_data_dir(tmp_path, monkeypatch, renamed):
 def test_harness_settings_that_were_drop_ins_are_in_the_templates(host):
     cfg, _ = host
     units = abctl.render_units(cfg, ROOT)
-    for name in ('ab-harness-campus.service', 'ab-harness-test.service'):
+    for name in ('ab-harness-live.service', 'ab-harness-stage.service'):
         assert 'Environment=ATTENTIONBENCH_RUN_COMPACT=1' in units[name] and 'Environment=ATTENTIONBENCH_FREE_VIEW_MIN_FREE_GB=20' in units[name], name
 
 

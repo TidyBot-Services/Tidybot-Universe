@@ -10,7 +10,7 @@ Only main goes live (11-22): every successful switch is tagged deploy/<time> or 
 points at what runs, and main, live and the tag are pushed to the remote `origin` (GitHub) when it exists.
 `abctl autodeploy run` (a systemd timer, every 5 min) fast-forwards main from origin and deploys it when it moves.
 
-Staging (11-22): for hand testing a branch. `abctl stage <branch>` starts the test harness (8860) and its own gateway
+Staging (11-22): for hand testing a branch. `abctl stage <branch>` starts the staging harness (8860) and its own gateway
 (8862) on WS/repos/attentionbench-stage, a second link, with the public site's settings and key but its own data
 (reach it with ssh -L 8862:127.0.0.1:8862); `abctl stage down` stops both. Deploys never touch staging.
 
@@ -39,12 +39,12 @@ HOME = Path.home()
 DEFAULTS = dict(
     ws=str(HOME/'ab-remote-20261107'),            # installed workspace: envs, tools, sim, deployments
     data=str(HOME/'ab-live-data'),                # public site: gateway state, harness store, secrets (was ab-campus-data, 11-22)
-    test_data=str(HOME/'ab-stage-data'),          # staging (8860/8862) store; holds the shared sim.lock (was ab-remote-data)
+    stage_data=str(HOME/'ab-stage-data'),          # staging (8860/8862) store; holds the shared sim.lock (was ab-remote-data)
     keep_releases=3,
-    ports=dict(test=8860, campus=8870, gateway=8871, stage=8862),
-    units=['ab-harness-campus', 'ab-gateway-campus'],  # the public site: restarted by deploy, in this order
-    stage_units=['ab-harness-test', 'ab-gateway-stage'],  # staging: started by abctl stage, stopped by abctl stage down; never at boot
-    tunnel_unit='ab-tunnel-campus',
+    ports=dict(live=8871, live_harness=8870, stage=8862, stage_harness=8860),
+    units=['ab-harness-live', 'ab-gateway-live'],  # the public site: restarted by deploy, in this order
+    stage_units=['ab-harness-stage', 'ab-gateway-stage'],  # staging: started by abctl stage, stopped by abctl stage down; never at boot
+    tunnel_unit='ab-tunnel-live',
     timers=['ab-autodeploy.timer'],               # enabled and started by install
     idle_wait_hours=6,
     deploy_branch='main',                         # the only branch that goes live
@@ -58,12 +58,12 @@ def config():
     path = HOME/'.config/abctl.json'
     if path.exists():cfg.update(json.loads(path.read_text()))
     ws, data = Path(cfg['ws']), Path(cfg['data'])
-    cfg.update(ws=ws, data=data, test_data=Path(cfg['test_data']), bare=ws/'git/attentionbench.git', releases=ws/'releases',
+    cfg.update(ws=ws, data=data, stage_data=Path(cfg['stage_data']), bare=ws/'git/attentionbench.git', releases=ws/'releases',
                live=ws/'repos/attentionbench', state=ws/'abctl', gateway_json=data/'gateway.json', stop_file=data/'stop-new-runs',
                url_file=data/'public-url.txt', key_file=data/'secrets/parcc.key', secret=data/'gateway-state/gateway.secret',
                gateway_db=data/'gateway-state/gateway.sqlite3', autodeploy_off=ws/'abctl/autodeploy-off',
                autodeploy_state=ws/'abctl/autodeploy.json', stage=ws/'repos/attentionbench-stage', stage_state=ws/'abctl/stage.json',
-               stage_gateway_json=Path(cfg['test_data'])/'gateway.json')
+               stage_gateway_json=Path(cfg['stage_data'])/'gateway.json')
     return cfg
 
 
@@ -134,7 +134,7 @@ def cleanup_workers(cfg):
         if not _is_cleanup_process(args): continue
         run_ids = {match[0] for arg in args for match in re.finditer(r'devexp-[A-Za-z0-9_-]+', arg)}
         ids.update(run_ids or {'pid:'+proc.name})
-    roots = cfg.get('runs_roots', [cfg['data']/'harness/runs', cfg['test_data']/'runs'])
+    roots = cfg.get('runs_roots', [cfg['data']/'harness/runs', cfg['stage_data']/'runs'])
     budget = 100000
     def entries(path):
         nonlocal budget
@@ -183,7 +183,7 @@ def http_ok(url):
 
 
 def key_loaded(cfg):
-    """True when the campus harness process carries the PARCC key (counted, never shown)."""
+    """True when the live harness process carries the PARCC key (counted, never shown)."""
     # The data dir may be a symlink (11-22: ab-campus-data -> ab-live-data) and the harness runs with the real
     # path, so match either spelling; a mismatch here failed every deploy's health check and rolled it back.
     roots = sorted({str(Path(cfg['data'])), str(Path(cfg['data']).resolve())})
@@ -287,7 +287,7 @@ def cmd_status(cfg, args):
     for unit in [*cfg['units'], cfg['tunnel_unit'], *cfg['stage_units']]:
         say(f'{unit:20s} {systemctl("is-active", unit, check=False)}')
     for name, port in cfg['ports'].items():say(f'port {port} ({name}) {"listening" if listening(port) else "DOWN"}')
-    say(f'PARCC key in campus harness: {"yes" if key_loaded(cfg) else "NO"}')
+    say(f'PARCC key in live harness: {"yes" if key_loaded(cfg) else "NO"}')
     count, ids = workers()
     say(f'executing {count} worker(s) {" ".join(ids)}')
     cleaning, runs = cleanup_workers(cfg)
@@ -367,7 +367,7 @@ def cmd_resume(cfg, args):
 
 
 def cmd_logs(cfg, args):
-    unit = {'test': 'ab-harness-test', 'campus': 'ab-harness-campus', 'gateway': 'ab-gateway-campus', 'tunnel': cfg['tunnel_unit']}.get(args.service, args.service)
+    unit = {'live': 'ab-harness-live', 'gateway': 'ab-gateway-live', 'tunnel': cfg['tunnel_unit'], 'stage': 'ab-harness-stage', 'stage-gateway': 'ab-gateway-stage'}.get(args.service, args.service)
     env = dict(os.environ, XDG_RUNTIME_DIR=f'/run/user/{os.getuid()}')
     return run(['journalctl', '--user', '-u', unit, '-n', str(args.lines), '--no-pager'], env=env).returncode
 
@@ -526,9 +526,9 @@ def restart_and_check(cfg):
     deadline = time.time() + 120
     while time.time() < deadline:
         time.sleep(5)
-        missing = [f'port {p}' for p in (cfg['ports']['campus'], cfg['ports']['gateway']) if not listening(p)]
-        if not missing and not key_loaded(cfg):missing.append('PARCC key in campus harness')
-        gw = cfg['ports']['gateway']
+        missing = [f'port {p}' for p in (cfg['ports']['live_harness'], cfg['ports']['live']) if not listening(p)]
+        if not missing and not key_loaded(cfg):missing.append('PARCC key in live harness')
+        gw = cfg['ports']['live']
         if not missing:
             missing = [path for path in ('/ui/', '/api/lobby') if not http_ok(f'http://127.0.0.1:{gw}{path}')]
         if not missing:return None
@@ -585,12 +585,12 @@ RUN_ENDED = {'completed', 'failed', 'cancelled', 'condition_invalid', 'stopped',
 
 
 def releases_in_use(cfg):
-    """Releases that an unfinished run (running, paused, not started) is frozen on, on the campus and the test harness.
+    """Releases that an unfinished run (running, paused, not started) is frozen on, on the live and the staging harness.
     11-18: a paused run could not resume after three deploys pruned its release ("frozen experiment runtime missing").
     A run whose state cannot be read counts as unfinished: keeping a release is cheap, losing one strands a run."""
     import sqlite3
     used = set()
-    for runs in (cfg['data']/'harness/runs', cfg['test_data']/'harness/runs'):
+    for runs in (cfg['data']/'harness/runs', cfg['stage_data']/'harness/runs'):
         if not runs.is_dir():continue
         for run_dir in runs.glob('devexp-*'):
             for lock in run_dir.glob('artifacts/devexp-*/identity-lock.json'):
@@ -786,16 +786,16 @@ def point_stage(cfg, tree):
 def write_stage_config(cfg):
     """The public gateway's settings (limits, Lab Codex, disk floor, retention), with staging's own port, data and UI."""
     value = {k: v for k, v in json.loads(cfg['gateway_json'].read_text()).items() if k not in STAGE_OWN}
-    state = cfg['test_data']/'gateway-state'
-    value.update(state_dir=str(state), upstream=f'http://127.0.0.1:{cfg["ports"]["test"]}',
+    state = cfg['stage_data']/'gateway-state'
+    value.update(state_dir=str(state), upstream=f'http://127.0.0.1:{cfg["ports"]["stage_harness"]}',
                  ui_dir=str(cfg['stage']/'benchmarks/attention_harness/ui'), host_id='stage', listen_port=cfg['ports']['stage'],
                  cookie_secure=False,  # reached over plain http://127.0.0.1 through ssh -L, never through a tunnel
-                 stop_files=[str(cfg['test_data']/'stop-new-runs')])
-    cfg['test_data'].mkdir(parents=True, exist_ok=True)
+                 stop_files=[str(cfg['stage_data']/'stop-new-runs')])
+    cfg['stage_data'].mkdir(parents=True, exist_ok=True)
     cfg['stage_gateway_json'].write_text(json.dumps(value, indent=1) + '\n')
     if not (state/'gateway.secret').exists():
         state.mkdir(mode=0o700, parents=True, exist_ok=True)
-        old = cfg['test_data']/'gateway.secret'
+        old = cfg['stage_data']/'gateway.secret'
         secret = old.read_bytes() if old.exists() else os.urandom(32).hex().encode()
         fd = os.open(state/'gateway.secret', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'wb') as f:f.write(secret)
@@ -807,7 +807,7 @@ def start_stage(cfg):
     deadline, missing = time.time() + 90, ['no health check ran']
     while time.time() < deadline:
         time.sleep(3)
-        missing = [f'port {p}' for p in (cfg['ports']['test'], cfg['ports']['stage']) if not listening(p)]
+        missing = [f'port {p}' for p in (cfg['ports']['stage_harness'], cfg['ports']['stage']) if not listening(p)]
         if not missing and not http_ok(f'http://127.0.0.1:{cfg["ports"]["stage"]}/ui/'):missing = ['/ui/ on the staging gateway']
         if not missing:return None
     return 'not healthy after 90 s: ' + ', '.join(missing)
@@ -820,7 +820,7 @@ def stop_stage(cfg):
 def stage_busy(cfg):
     """Run workers executing on the staging harness (its runs live under the test data folder)."""
     _, ids = workers()
-    mine = {p.name for root in (cfg['test_data']/'runs', cfg['test_data']/'harness/runs') if root.is_dir() for p in root.iterdir()}
+    mine = {p.name for root in (cfg['stage_data']/'runs', cfg['stage_data']/'harness/runs') if root.is_dir() for p in root.iterdir()}
     return [i for i in ids if i in mine]
 
 
@@ -864,7 +864,7 @@ def cmd_stage(cfg, args):
 
 
 def render_units(cfg, source):
-    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), TEST_DATA=str(cfg['test_data']), **{f'PORT_{k.upper()}': str(v) for k, v in cfg['ports'].items()})
+    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), STAGE_DATA=str(cfg['stage_data']), **{f'PORT_{k.upper()}': str(v) for k, v in cfg['ports'].items()})
     units = {}
     for path in sorted((source/'remote_gateway/deploy/host').glob('*.in')):
         text = path.read_text()
@@ -921,7 +921,7 @@ def main(argv=None):
     manager.add_parser('list')
     log = manager.add_parser('log');log.add_argument('--run');log.add_argument('-n', type=int, default=100)
     sub.add_parser('invite').add_argument('--days', type=int, default=1)
-    logs = sub.add_parser('logs');logs.add_argument('service', help='test | campus | gateway | tunnel');logs.add_argument('-n', '--lines', type=int, default=80)
+    logs = sub.add_parser('logs');logs.add_argument('service', help='live | gateway | tunnel | stage | stage-gateway');logs.add_argument('-n', '--lines', type=int, default=80)
     sub.add_parser('test').add_argument('ref')
     deploy = sub.add_parser('deploy');deploy.add_argument('ref')
     rollback = sub.add_parser('rollback');rollback.add_argument('release', nargs='?')

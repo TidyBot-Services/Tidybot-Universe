@@ -1,10 +1,10 @@
 {
   "state_dir": "@DATA@/gateway-state",
-  "upstream": "http://127.0.0.1:@PORT_CAMPUS@",
+  "upstream": "http://127.0.0.1:@PORT_LIVE_HARNESS@",
   "ui_dir": "@WS@/repos/attentionbench/benchmarks/attention_harness/ui",
   "host_id": "campus-qifei",
   "listen_host": "127.0.0.1",
-  "listen_port": @PORT_GATEWAY@,
+  "listen_port": @PORT_LIVE@,
   "cookie_secure": true,
   "trusted_proxy": false,
   "disk_path": "@DATA@/harness",
