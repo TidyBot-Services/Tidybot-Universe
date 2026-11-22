@@ -159,3 +159,14 @@ test('home background: poster in the page, video fetched only after load, none u
   const normal=run(false);assert.equal(normal.src,undefined);assert.equal(normal.idle,1);normal.run();
   const calm=run(true);assert.equal(calm.idle,0);assert.equal(calm.started,0);
 });
+
+test('home title lights the first letter of Human, Attention, In and Loop only',()=>{
+  const js=read('home.js');
+  const block=js.slice(js.indexOf('  (function title()'),js.indexOf('  // Background: the HAIL cover loop'));
+  const mk=(cls,text)=>({classList:{contains:c=>c===cls},textContent:text,children:[],append(...n){this.children.push(...n);}});
+  const lines=[mk('l1','HAIL'),mk('l2','Human Attention in the Loop')];
+  const el=(tag,cls,text)=>{const s=new Set(cls.split(' '));return {text,cls:s,classList:{add:c=>s.add(c)},style:{setProperty(){}}};};
+  vm.runInContext(block,vm.createContext({el,document:{querySelectorAll:()=>lines}}));
+  const lit=lines[1].children.filter(c=>c.cls.has('cap')).map(c=>c.text).join('');
+  assert.equal(lit.toUpperCase(),'HAIL');assert.equal(lines[0].children.filter(c=>c.cls.has('cap')).length,0);
+});

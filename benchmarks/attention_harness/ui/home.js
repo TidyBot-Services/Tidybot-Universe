@@ -15,15 +15,19 @@
   const notices = window.AttentionNotices?.createNotices({mount: $('home-notices'), experiment: () => status?.running?.[0]?.experiment_id || null});
   if (notices) window.AttentionNotices.installFetchCapture(notices);
 
-  // Title entrance: letters rise one by one, then the second line gets a slow light sweep.
+  // Title entrance: letters rise one by one. The first letter of Human, Attention, In and Loop is lit, so the
+  // second line reads as the spelling-out of HAIL (11-23, user picked this over a wider-tracked title).
   (function title() {
     let i = 0;
-    const lines = [...document.querySelectorAll('#headline [data-split]')];
-    for (const line of lines) {
+    for (const line of document.querySelectorAll('#headline [data-split]')) {
       const text = line.textContent; line.textContent = '';
-      for (const ch of text) { const s = el('span', 'ch', ch === ' ' ? '\u00a0' : ch); s.style.setProperty('--i', i++); line.append(s); }
+      const second = line.classList.contains('l2');
+      for (const [k, ch] of [...text].entries()) {
+        const s = el('span', 'ch', ch === ' ' ? '\u00a0' : ch); s.style.setProperty('--i', i++);
+        if (second && ch !== ' ' && (k === 0 || text[k - 1] === ' ') && !/^the /i.test(text.slice(k))) s.classList.add('cap');
+        line.append(s);
+      }
     }
-    setTimeout(() => { for (const line of lines) line.textContent = line.textContent; lines[1].classList.add('glint'); }, calm ? 0 : i * 42 + 1100);
   })();
 
   // Background: the HAIL cover loop. The poster is part of the page; the video is fetched only after the page has loaded
