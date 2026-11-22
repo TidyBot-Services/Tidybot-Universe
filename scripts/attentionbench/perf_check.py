@@ -77,6 +77,9 @@ def make_handler(args, tmp, stack):
     bridge.mutex = threading.Lock()
     original=daily.DevV2Store
     bridge.root=bridge.root.resolve()
+    try:  # what DailyDevV2.__init__ does in a real server (the release under test may predate run_paths)
+        from benchmarks.attention_harness import run_paths;run_paths.register_runs_root(bridge.root)
+    except ImportError:pass
     requested=json.loads(args.batch) if args.batch else [args.request]
     # Paused-run controls and poll schedules can inspect other runs too. Map
     # every ledger up front, rather than copying lazily inside request timers.

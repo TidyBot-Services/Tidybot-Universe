@@ -3,7 +3,7 @@
 Planning never mutates a run. Only enumerated RGB producers are disposable;
 unknown producers, missing manifests and undecodable videos retain their frames.
 """
-from . import run_storage
+from . import run_paths, run_storage
 from collections import defaultdict
 from datetime import datetime, timezone
 import fcntl
@@ -71,7 +71,7 @@ def _unalias(path):
 
 
 def safe(path):
-    path = _unalias(Path(os.path.abspath(path)))
+    path = run_paths.anchored(path)
     if any(p.is_symlink() for p in (path, *path.parents)):
         raise ValueError('frame cleanup refuses symlink: '+str(path))
     return path

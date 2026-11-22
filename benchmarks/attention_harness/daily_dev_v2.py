@@ -176,6 +176,7 @@ class DailyDevV2:
             from .dev_planner import configuration as planner_configuration
             planner_configuration({'memory':memory,'human_wait_seconds':0,'background_seconds':0,'approval_rule':'none'})
         self.root=Path(root).resolve();self.root.mkdir(parents=True,exist_ok=True)
+        from .run_paths import register_runs_root;register_runs_root(self.root)
         self.profiles=profiles;self.authorization=authorization;self.per_run_budget=per_run_budget;self.memory=memory;self.mutex=threading.Lock();self.workers={}
         self.recover()
     def options(self):

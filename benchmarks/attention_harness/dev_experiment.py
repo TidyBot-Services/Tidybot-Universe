@@ -568,6 +568,8 @@ def snapshot(store,exp_id):
     with store.read() as db:
         e=store.get(db,'experiments',exp_id);keys=[r[0] for r in db.execute('SELECT id FROM v2_cells WHERE exp=? ORDER BY rowid',(exp_id,))]
     cells=[store.cell(k) for k in keys]
+    from .run_paths import reanchor
+    if e.get('artifact_dir'):e={**e,'artifact_dir':str(reanchor(e['artifact_dir']))}
     if any(c.get('planner_features') for c in cells):
         from .dev_planner import PlannerControl
         control=PlannerControl(store,initialize=False)
