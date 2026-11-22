@@ -1,4 +1,4 @@
-"""Read-only recorder for the real time-share test: the robot token's line, GPU memory, disk and Codex quota.
+"""Read-only recorder for the real time-share test: the simulator slots and queue, GPU memory, disk and Codex quota.
 
   python -m remote_gateway.simtest.timeshare_probe --lock <sim.lock> --run-root <runs> --out probe.jsonl
 
@@ -23,7 +23,10 @@ import time
 def tickets(queue):
     try:
         db = sqlite3.connect(f'file:{queue}?mode=ro', uri=True, timeout=2)
-        try:return {seq: dict(label=label, requested_at=r, granted_at=g) for seq, label, r, g in db.execute('SELECT seq, label, requested_at, granted_at FROM tickets')}
+        try:
+            columns = {r[1] for r in db.execute('PRAGMA table_info(tickets)')}
+            extra = 'mode, slot' if 'slot' in columns else 'NULL, NULL'
+            return {seq: dict(label=label, requested_at=r, granted_at=g, mode=mode, slot=slot) for seq, label, r, g, mode, slot in db.execute('SELECT seq, label, requested_at, granted_at, ' + extra + ' FROM tickets')}
         finally:db.close()
     except sqlite3.Error:return None
 
@@ -37,12 +40,14 @@ def gpu():
 
 
 def record(args):
+    from .monitor import lock_holder
     queue = Path(args.lock).with_name(Path(args.lock).name + '.queue.sqlite3')
     out = open(args.out, 'a', encoding='utf-8', buffering=1)
     write = lambda **row:out.write(json.dumps(dict(at=round(time.time(), 3), **row)) + '\n')
     known = {};last_gpu = last_slow = 0
     while True:
         now = time.time();line = tickets(queue)
+        write(kind='locks', **lock_holder(args.lock))
         if line is not None:
             for seq, row in line.items():
                 if seq not in known:write(kind='token', event='asked', seq=seq, **row)

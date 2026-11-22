@@ -30,10 +30,25 @@ test('the lobby lists every open run and where it stands with the one robot',asy
   const Lobby=await loadLobby(shared);
   const html=Lobby.pinnedHtml();
   assert.match(html,/One robot · 3 of 3 runs open/);
-  assert.match(html,/On the robot<\/span><b>Fox-a/);
-  assert.match(html,/Waiting for robot · 1 ahead<\/span><b>Fox-b/);
+  assert.match(html,/Executing<\/span><b>Fox-a/);
+  assert.match(html,/Waiting for a simulator · 1 ahead<\/span><b>Fox-b/);
   assert.match(html,/Writing code<\/span><b>You/);
   assert.equal(Lobby.card('b').robot.state,'waiting');  // Open runs are cards too, so their pages find them.
+});
+
+// 11-23 sim-tokens: a host with several simulators says how many are in use, and why a run waits.
+const multi={...shared,robot:{...shared.robot,sim_slots:4,sim_in_use:2,sim_per_run:2,
+  executing:[card('a',{robot:{state:'executing'}}),card('e',{robot:{state:'executing'}})],
+  open:[card('a',{robot:{state:'executing'}}),card('e',{robot:{state:'executing'}}),card('b',{robot:{state:'waiting',ahead:0,reason:'gpu_memory'}}),card('f',{robot:{state:'waiting',ahead:0,reason:'run_cap'}})]}};
+test('several simulators: the lobby counts them and says why a run waits',async()=>{
+  const Lobby=await loadLobby(multi);
+  const html=Lobby.pinnedHtml();
+  assert.match(html,/2\/4 simulators · 4\/3 runs open/);
+  assert.doesNotMatch(html,/One robot/);
+  assert.equal((html.match(/Executing<\/span>/g)||[]).length,2);
+  assert.match(html,/Waiting for GPU memory<\/span><b>Fox-b/);
+  assert.match(html,/Waiting · its other scenes are executing<\/span><b>Fox-f/);
+  assert.match(Lobby.outcomeHtml({lobby:Lobby.card('d')}),/Up to 3 runs are open at once; up to 4 of them execute at the same time\./);
 });
 
 test('a run in line waits for a slot, with no time estimate',async()=>{

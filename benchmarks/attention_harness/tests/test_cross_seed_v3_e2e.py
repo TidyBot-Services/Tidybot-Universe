@@ -185,3 +185,38 @@ def test_own_scene_failure_still_evaluates_other_scenes(tmp_path):
     assert CountingOwnEval.count==1 and Eval.count==2
     assert .04<=ledger.snapshot()['side_seconds']<.8   # 3 executions; 2 scene Evals would add >=1 s
     assert not (ws.private/'first-success.json').exists() and result['reason']!='native_success'
+
+
+def test_remote_scene_executions_overlap_but_publication_stays_in_scene_order(tmp_path):
+    import threading
+    for parallel in (False,True):
+        active=[];overlap=[];published=[];gate=threading.Barrier(2);lock=threading.Lock()
+        block=dict(visibility='scenes-v3',candidates=[104,105],configs={str(s):dict(seed=s) for s in (104,105)})
+        def run_one(config,source,directory):
+            seed=config['seed']
+            with lock:active.append(seed);overlap.append(len(active))
+            if parallel:gate.wait(5)
+            time.sleep(.04 if seed==104 else .01)  # Scene 3 finishes first on Remote.
+            with lock:active.remove(seed)
+            return dict(outcome='fail',status='completed',trace=[])
+        confirm=Confirm(block,tmp_path/str(parallel),run_one)
+        slots=confirm.slots()
+        for slot in slots['slots'].values():slot['verified']=True
+        confirm.save_slots(slots)
+        result=confirm.confirm_v3('v1',b'code',parallel=parallel,on_scene=lambda vid,number,*args:published.append(number))
+        assert max(overlap)==(2 if parallel else 1)
+        assert published==[2,3] and [r['seed'] for r in result['runs']]==[104,105]
+        assert all(r['reason']=='The task was not completed in this scene.' for r in result['runs'])
+
+
+def test_remote_thread_exceptions_redraw_in_scene_order(tmp_path):
+    replaced=[]
+    block=dict(visibility='scenes-v3',candidates=[104,105,106,107],configs={str(s):dict(seed=s) for s in (104,105,106,107)})
+    def run_one(*args):raise RuntimeError('reset failed')
+    confirm=Confirm(block,tmp_path,run_one)
+    slots=confirm.slots()
+    for slot in slots['slots'].values():slot['verified']=True
+    confirm.save_slots(slots)
+    result=confirm.confirm_v3('v1',b'code',parallel=True,on_replace=lambda number,seed:replaced.append((number,seed)) or True)
+    assert replaced==[(2,106),(3,107)] and result['replaced']==[2,3]
+    assert all(r['outcome']=='env_error' and r['error']=='RuntimeError: reset failed' for r in result['runs'])

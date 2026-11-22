@@ -84,7 +84,7 @@ class Broker:
         # Try speed-up 2: pre-starting the next execution's worker is opt-in, local runs only (never Remote).
         if prespawn and (sim_token is not None or validation):raise ValueError('prespawn is for local runs only')
         self.prespawn_enabled=prespawn is True
-        # Remote time-share only (sim_timeshare.SimToken): each execution waits its turn for the host's one robot.
+        # Remote time-share only (sim_timeshare.SimToken): each execution waits its turn for the host's simulator slots.
         self.sim_token=sim_token
         if agent_policy_version not in ('agent-policy-v1','agent-policy-v2'):
             raise ValueError('unsupported agent policy version')
@@ -389,19 +389,21 @@ class Broker:
         from .sim_timeshare import write_state
         from .dev_loop import process_identity
         private=self.workspace.private;owner=process_identity()
-        ledger=getattr(self.budget,'ledger',None)
+        ledger=getattr(self.budget,'ledger',None);waiting_active=False
         def waiting(ahead):
-            if ledger:ledger.sim_wait_begin()
-            write_state(private,dict(state='waiting',ahead=ahead,since=time.time(),owner=owner))
+            nonlocal waiting_active
+            if ledger and not waiting_active:ledger.sim_wait_begin();waiting_active=True
+            write_state(private,dict(state='waiting',ahead=ahead,reason=self.sim_token.wait_reason,slots=self.sim_token.slots,since=time.time(),owner=owner))
         def granted(waited):
-            if ledger:ledger.sim_wait_end()
-            write_state(private,dict(state='executing',since=time.time(),waited_seconds=round(waited,1),owner=owner))
+            nonlocal waiting_active
+            if ledger and waiting_active:ledger.sim_wait_end();waiting_active=False
+            write_state(private,dict(state='executing',slot=self.sim_token.slot,slots=self.sim_token.slots,since=time.time(),waited_seconds=round(waited,1),owner=owner))
         @contextmanager
         def hold():
             try:
                 with self.sim_token.hold(cancelled=self.closing.is_set,on_wait=waiting,on_granted=granted) as grant:yield grant
             finally:
-                if ledger:ledger.sim_wait_end()
+                if ledger and waiting_active:ledger.sim_wait_end()
                 write_state(private,None)
         return hold()
 

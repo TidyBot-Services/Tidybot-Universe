@@ -538,7 +538,7 @@ def create_server(
     dev_v2_per_run_budget: bool = False, dev_v2_memory: dict | None = None,
     memory_view: MemoryView | None = None,
     vault=None, allow_custom: bool | None = None, allow_private_hosts: tuple = (), lobby=None,
-    gateway_secret=None, gateway_clock=time.time, sim_lock: Path | None = None, run_slots: int | None = None,
+    gateway_secret=None, gateway_clock=time.time, sim_lock: Path | None = None, run_slots: int | None = None, sim_slots: int = 4, sim_per_run: int = 2,
 ) -> ThreadingHTTPServer:
     # These adapters own different ledgers. Never silently replace an explicitly
     # injected shared-goal bridge with an independent daily experiment budget.
@@ -547,6 +547,8 @@ def create_server(
     if dev_v2_root is None and (dev_v2_authorization is not None or dev_v2_per_run_budget or dev_v2_memory is not None):
         raise ValueError('Dev v2 authorization/budget options require --dev-v2-root')
     # Remote time-share is for the public gateway's harness only; a local console keeps one run at a time.
+    if type(sim_slots) is not int or type(sim_per_run) is not int or not 1 <= sim_per_run <= sim_slots <= 16:raise ValueError('invalid_sim_slots')
+    if sim_lock is None and (sim_slots != 4 or sim_per_run != 2):raise ValueError('sim slots require --sim-lock')
     if (sim_lock is None) != (run_slots is None) or (sim_lock is not None and (gateway_secret is None or dev_v2_root is None)):
         raise ValueError('--sim-lock and --run-slots go together, on a --public-gateway-mode instance with --dev-v2-root')
     if store is not None:
@@ -625,7 +627,7 @@ def create_server(
         from .daily_dev_v2 import DailyDevV2
         authorization = json.loads(dev_v2_authorization.read_bytes()) if dev_v2_authorization else None
         dev_v2_bridge = DailyDevV2(dev_v2_root, profiles, authorization,
-                                  per_run_budget=dev_v2_per_run_budget,memory=dev_v2_memory,sim_lock=sim_lock,run_slots=run_slots)
+                                  per_run_budget=dev_v2_per_run_budget,memory=dev_v2_memory,sim_lock=sim_lock,run_slots=run_slots,sim_slots=sim_slots if sim_lock is not None else None,sim_per_run=sim_per_run if sim_lock is not None else None)
     from .frame_cleanup import startup_sweep
     startup_sweep(artifact_root, getattr(dev_v2_bridge, 'root', None))
     if lobby is not None:
@@ -957,6 +959,9 @@ def create_server(
             elif path == "/api/runs" and store is not None:
                 dev_loop.recover_sessions(store)
                 listing = {"runs": history.project_many('run',list_runs(store)), "launches": store.list_launches(), "dev_sessions": history.project_many('dev',store.list_dev_sessions()) + (dev_v2_bridge.list() if dev_v2_bridge else [])}
+                if sim_lock is not None:
+                    from .sim_timeshare import in_use as sim_in_use
+                    listing['sim']=dict(slots=sim_slots,per_run=sim_per_run,in_use=sim_in_use(sim_lock))
                 if lobby is not None:listing['dev_sessions'] += lobby.sessions(lobby_http.viewer_of(self,lobby))
                 self._json(listing)
             elif path == "/api/run-options" and store is not None:
@@ -1549,6 +1554,8 @@ def main() -> None:
     parser.add_argument("--gateway-secret-fd", type=int, help="file descriptor holding the gateway secret")
     parser.add_argument("--sim-lock", type=Path,
                         help="public gateway only: this host's simulator lock. Several runs stay open; each execution takes it in turn, and runs have no time limit")
+    parser.add_argument("--sim-slots", type=int, default=None, help="with --sim-lock: simulator slots (default 4)")
+    parser.add_argument("--sim-per-run", type=int, default=None, help="with --sim-lock: slots per run (default 2)")
     parser.add_argument("--run-slots", type=int, help="with --sim-lock: how many runs may be open at once")
     parser.add_argument("--dev-v2-authorization", type=Path,
                         help="explicit time-bounded daily run authorization")
@@ -1572,6 +1579,7 @@ def main() -> None:
     parser.add_argument("--memory-local-operator", action="store_true",
                         help="allow disable/enable/rollback/expiry on the local Memory (development)")
     args = parser.parse_args()
+    if args.sim_lock is None and (args.sim_slots is not None or args.sim_per_run is not None):parser.error('--sim-slots and --sim-per-run require --sim-lock')
     if args.public_gateway_mode != (args.gateway_secret_fd is not None):
         parser.error("--public-gateway-mode requires --gateway-secret-fd and vice versa")
     if args.public_gateway_mode and (args.lobby_config or args.memory_service_url or args.memory_local):
@@ -1636,7 +1644,7 @@ def main() -> None:
                            dev_v2_authorization=args.dev_v2_authorization,
                            dev_v2_per_run_budget=args.dev_v2_per_run_budget,dev_v2_memory=daily_memory,
                            gateway_secret=read_gateway_secret(args.gateway_secret_fd) if args.public_gateway_mode else None,
-                           sim_lock=args.sim_lock, run_slots=args.run_slots,
+                           sim_lock=args.sim_lock, run_slots=args.run_slots, sim_slots=4 if args.sim_slots is None else args.sim_slots, sim_per_run=2 if args.sim_per_run is None else args.sim_per_run,
                            lobby=json.loads(args.lobby_config.read_text()) if args.lobby_config else None)
     print(f"AttentionBench UI: http://{args.host}:{server.server_port}/ui/", flush=True)
     try:

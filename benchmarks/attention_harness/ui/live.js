@@ -628,7 +628,7 @@
     const target=r.development?`data-dev-session="${esc(r.session_id)}"`:`data-view-run="${esc(r.run_id)}"`;
     const c=r.lobby,active=recordIsActive(r),tone=recordTone(r);
     const name=c?`${c.nickname}${c.mine?' (you)':''}`:customRunName(r)||taskTitle(r);
-    const robot=c?.robot?.state==='executing'?'On the robot':c?.state==='waiting_human'?(c.mine?'Needs you':'Needs a person'):'Running';
+    const robot=c?.robot?.state==='executing'?'Executing':c?.state==='waiting_human'?(c.mine?'Needs you':'Needs a person'):'Running';
     const status=active?`<span class="ab-fcard-status live">● ${esc(robot)}</span>`:`<span class="ab-fcard-status" data-outcome="${outcomeKind(recordStatus(r))}">${esc(recordStatus(r))}</span>`;
     const when=r.lobby?Lobby.simAgo(relativeTime(r.created_at??r.started_at,shortRecordTime(r))):relativeTime(r.created_at??r.started_at,shortRecordTime(r));
     const sub=[(c||customRunName(r))&&!sidebarTask?taskTitle(r).replace(/^Pick Place:\s*/,''):'',r.seed!=null?`seed ${r.seed}`:'',active?'':when].filter(Boolean).join(' · ');
@@ -640,7 +640,8 @@
   function flatNavHtml(rows){
     const active=rows.filter(recordIsActive),mine=rows.filter(r=>!recordIsActive(r)&&r.lobby?.mine),rest=rows.filter(r=>!recordIsActive(r)&&!r.lobby?.mine);
     const section=(key,title,list)=>list.length?`<p class="ab-flat-h" data-flat-section="${key}">${esc(title)}</p>${list.map(flatCard).join('')}`:'';
-    const robot=window.Lobby?.enabled&&window.Lobby.snap?.robot?`<p class="ab-flat-robot" data-flat-robot>One robot · ${window.Lobby.snap.robot.open?.length||0} of ${window.Lobby.snap.robot.slots||1} runs open</p>`:'';
+    const sim=window.Lobby?.snap?.robot,simWord=sim?.sim_slots?`${sim.sim_in_use??(sim.executing||[]).length}/${sim.sim_slots} simulators · ${sim.open?.length||0}/${sim.slots||1} runs open`:`One robot · ${sim?.open?.length||0} of ${sim?.slots||1} runs open`;
+    const robot=window.Lobby?.enabled&&sim?`<p class="ab-flat-robot" data-flat-robot>${esc(simWord)}</p>`:'';
     const solved=rows.filter(r=>recordTone(r)==='success').length;
     const head=sidebarTask&&rows.length?`<p class="ab-flat-h ab-flat-task" data-flat-section="task"><span>${esc(taskTitle(rows[0]))} · ${rows.length} run${rows.length===1?'':'s'}</span>${solved?`<b>${solved} solved</b>`:''}</p>`:'';
     return robot+head+section('running','Running now',active)+section('mine','My runs',mine)+section('earlier','Earlier · newest first',rest);
@@ -889,7 +890,7 @@
     if(rec){  // same fields as the run card (sidebarFlatCard): who, status, seed, when, versions used/limit, policy
       const c=rec.lobby,active=recordIsActive(rec);
       const who=c?`${c.nickname}${c.mine?' (you)':''}`:customRunName(rec)||'';
-      const status=active?(c?.robot?.state==='executing'?'On the robot':c?.state==='waiting_human'?(c.mine?'Needs you':'Needs a person'):'Running'):recordStatus(rec);
+      const status=active?(c?.robot?.state==='executing'?'Executing':c?.state==='waiting_human'?(c.mine?'Needs you':'Needs a person'):'Running'):recordStatus(rec);
       layer.querySelector('.ab-run-switch-who').textContent=[who,status].filter(Boolean).join(' · ');
       const ids=(rec.development?rec.policy_ids||[]:[rec.initial_policy]).filter(Boolean);
       const used=Number(rec.attempts_used)||0,limit=Number(rec.attempts_limit)||0;
@@ -1036,7 +1037,9 @@
     if (!bootEl || !snap) return;
     bootLine('session', 'ok', snap.me?.nickname ? `session · ${snap.me.nickname}` : 'session · watching as a guest');
     const open = snap.robot?.open?.length || 0, slots = snap.robot?.slots || 1;
-    bootLine('robot', 'ok', `robot · ${snap.robot?.running ? 'busy' : 'free'} · ${open} of ${slots} runs open`);
+    const sims = snap.robot?.sim_slots;
+    bootLine('robot', 'ok', sims ? `simulators · ${snap.robot.sim_in_use ?? (snap.robot.executing || []).length} of ${sims} in use · ${open} of ${slots} runs open`
+      : `robot · ${snap.robot?.running ? 'busy' : 'free'} · ${open} of ${slots} runs open`);
   }
   let bootStarted = Date.now();
   // Surface a slow start instead of a silent screen.

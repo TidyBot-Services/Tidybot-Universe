@@ -1,4 +1,4 @@
-"""Remote time-share: several runs open, one simulator token taken per execution, no time limit, a no-progress stop.
+"""Remote time-share: several runs open, N simulator slots taken per execution, no time limit, a no-progress stop.
 
 Each test that changes Remote behaviour has a twin showing the local (8769) path is unchanged. No simulator, model or
 network: the token is a real flock on a file in tmp_path, the session is d2's fake Codex, the executor is a fake.
@@ -36,7 +36,7 @@ def locked_elsewhere(path):
 
 def test_one_execution_at_a_time_first_come_first_served_and_a_returning_run_goes_to_the_back(tmp_path):
     lock = tmp_path / 'sim.lock';order = [];inside = [];most = [0];lock_held = []
-    a, b, c = (SimToken(lock, label=name, poll=.01) for name in 'abc')
+    a, b, c = (SimToken(lock, label=name, slots=1, per_run=1, poll=.01) for name in 'abc')
     release_a = threading.Event();b_waiting = threading.Event();c_waiting = threading.Event()
 
     def use(token, name, hold=0., waiting=None):
@@ -64,7 +64,7 @@ def test_one_execution_at_a_time_first_come_first_served_and_a_returning_run_goe
 
 
 def test_waiting_says_how_many_are_ahead_and_a_stop_while_waiting_runs_nothing(tmp_path):
-    lock = tmp_path / 'sim.lock';holder = SimToken(lock, label='holder', poll=.01);waiter = SimToken(lock, label='waiter', poll=.01)
+    lock = tmp_path / 'sim.lock';holder = SimToken(lock, label='holder', slots=1, per_run=1, poll=.01);waiter = SimToken(lock, label='waiter', slots=1, per_run=1, poll=.01)
     seen = [];stop = threading.Event();ran = []
     with holder.hold():
         def wait():
@@ -74,7 +74,7 @@ def test_waiting_says_how_many_are_ahead_and_a_stop_while_waiting_runs_nothing(t
         thread = threading.Thread(target=wait);thread.start()
         while not seen:time.sleep(.01)
         stop.set();thread.join(5)
-    assert seen == [1] and ran == [False] and [row['label'] for row in holder.line()] == []
+    assert seen == [0] and ran == [False] and [row['label'] for row in holder.line()] == []
 
 
 def test_a_dead_runs_ticket_never_blocks_the_line_and_another_tool_holding_the_lock_does(tmp_path):
@@ -169,7 +169,7 @@ def test_each_execution_holds_the_robot_and_a_wait_for_it_is_not_counted(ws, tmp
     threading.Thread(target=release, daemon=True).start()
     result, ledger, executor = run(ws, ["tool('observe'); tool('run','--no-eval')", "pass"], lock=lock)
     snap = ledger.snapshot()
-    assert executor.held == [True] and seen[0]['state'] == 'waiting' and seen[0]['ahead'] == 1
+    assert executor.held == [True] and seen[0]['state'] == 'waiting' and seen[0]['ahead'] == 0 and seen[0]['reason'] == 'host_lock' and seen[0]['slots'] == 4
     assert snap['sim_wait_seconds'] >= .9 and snap['used']['moving_executions'] == 1 and snap['used']['read_only_probes'] == 1
     assert read_state(ws.private) is None and not locked_elsewhere(lock) and result['reason'] == 'agent_idle'
     assert 'no wall-clock limit' in (ws.private / 'turns/t000001/input.json').read_text()
@@ -234,7 +234,7 @@ def test_remote_opens_runs_up_to_the_slots_and_each_worker_gets_the_lock(tmp_pat
     a, b, c = started(bridge, 3)
     assert bridge.start(a)['worker_started'] and bridge.start(b)['worker_started']
     with pytest.raises(DevConflict, match='run slots are in use'):bridge.start(c)
-    assert all(argv[-2:] == ['--sim-lock', str((tmp_path / 'sim.lock').resolve())] for argv, _ in calls) and len(calls) == 2
+    assert all(argv[-6:] == ['--sim-lock', str((tmp_path / 'sim.lock').resolve()), '--sim-slots', '4', '--sim-per-run', '2'] for argv, _ in calls) and len(calls) == 2
 
 
 def test_local_still_runs_one_at_a_time_and_its_worker_has_no_lock(tmp_path, monkeypatch, materialize):
@@ -277,7 +277,216 @@ def test_a_timed_out_execution_hands_the_robot_on_only_once_its_simulator_has_st
             assert not locked_elsewhere(lock) and len(sim_timeshare.KEPT) == kept
         else:
             assert receipt['status'] == 'needs_review' and b.quarantined
-            assert locked_elsewhere(lock) and len(sim_timeshare.KEPT) == kept + 1  # Held until this process exits.
+            assert locked_elsewhere(lock) and len(sim_timeshare.KEPT) == kept + 2  # Held until this process exits.
     finally:
         gate.set();b.close()
         while len(sim_timeshare.KEPT) > kept:sim_timeshare.KEPT.pop().close()
+
+
+def until(check, seconds=5):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        if check():return
+        time.sleep(.005)
+    assert check(), 'condition did not become true'
+
+
+def waiter(token, seen, entered, release):
+    def use():
+        with token.hold(on_wait=lambda ahead:seen.append((ahead,token.wait_reason))):
+            entered.set();release.wait(5)
+    thread=threading.Thread(target=use);thread.start()
+    return thread
+
+
+def test_gpu_memory_first_grant_cannot_starve_and_recent_grants_reserve_warmup(tmp_path):
+    from benchmarks.attention_harness.sim_timeshare import WARMUP_RESERVE_MB, MIN_FREE_MB
+    memory=[0];now=[1000.]
+    token=SimToken(tmp_path/'sim.lock',label='run',poll=.005,clock=lambda:now[0],free_vram_mb=lambda:memory[0])
+    entered=threading.Event();release=threading.Event();seen=[]
+    with token.hold():  # Even zero free memory cannot starve the first execution.
+        thread=waiter(token,seen,entered,release)
+        try:
+            until(lambda:seen)
+            assert seen[-1]==(0,'gpu_memory') and not entered.is_set()
+            memory[0]=MIN_FREE_MB+WARMUP_RESERVE_MB-1
+            time.sleep(.03);assert not entered.is_set()
+            memory[0]+=1
+            assert entered.wait(5)
+            assert len([r for r in token.line() if r['granted_at'] is not None])==2
+        finally:release.set();thread.join(5)
+    # Once warm-up has elapsed, free memory alone is enough.
+    now[0]=2000.;memory[0]=MIN_FREE_MB
+    with token.hold():
+        now[0]+=91;entered.clear();release.clear();seen.clear()
+        thread=waiter(token,seen,entered,release)
+        try:assert entered.wait(5) and seen==[]
+        finally:release.set();thread.join(5)
+
+
+def test_capped_run_is_skipped_so_another_label_can_use_a_free_slot(tmp_path):
+    lock=tmp_path/'sim.lock';a=SimToken(lock,label='a',slots=3,per_run=2,poll=.005,free_vram_mb=lambda:None)
+    b=SimToken(lock,label='b',slots=3,per_run=2,poll=.005,free_vram_mb=lambda:None)
+    seen=[];entered=threading.Event();release=threading.Event()
+    with a.hold(), a.hold():
+        thread=waiter(a,seen,entered,release)
+        try:
+            until(lambda:seen)
+            assert seen[-1]==(0,'run_cap')
+            with b.hold() as grant:
+                assert grant.slot==2 and not entered.is_set()
+                assert [r['mode'] for r in b.line()]==['shared']*4
+        finally:release.set()
+    thread.join(5);assert entered.is_set() and not thread.is_alive()
+
+
+def test_outside_exclusive_blocks_every_slot_and_shared_holders_block_outside(tmp_path):
+    lock=tmp_path/'sim.lock';token=SimToken(lock,label='a',poll=.005)
+    seen=[];entered=threading.Event();release=threading.Event()
+    with open(lock,'a') as outside:
+        fcntl.flock(outside,fcntl.LOCK_EX)
+        thread=waiter(token,seen,entered,release)
+        try:
+            until(lambda:seen)
+            assert seen==[(0,'host_lock')] and not entered.is_set()
+            fcntl.flock(outside,fcntl.LOCK_UN)
+            assert entered.wait(5)
+            with pytest.raises(BlockingIOError):fcntl.flock(outside,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        finally:release.set();thread.join(5)
+
+
+def test_keep_preserves_base_and_slot_locks(tmp_path):
+    from benchmarks.attention_harness.sim_timeshare import KEPT
+    lock=tmp_path/'sim.lock';token=SimToken(lock,label='a');count=len(KEPT)
+    try:
+        with token.hold() as grant:grant.keep();slot=grant.slot
+        assert len(KEPT)==count+2 and locked_elsewhere(lock) and locked_elsewhere(tmp_path/f'sim.lock.{slot}')
+        assert token.line()[0]['slot']==slot  # Kept simulators still count towards capacity.
+    finally:
+        while len(KEPT)>count:KEPT.pop().close()
+    assert not locked_elsewhere(lock) and not locked_elsewhere(tmp_path/f'sim.lock.{slot}')
+
+
+@pytest.mark.parametrize('interval', ['side','sim_wait'])
+def test_overlapping_ledger_intervals_close_only_on_the_last_end(tmp_path,interval):
+    ledger,now=clocked(tmp_path,wall_unlimited=True)
+    begin,end=getattr(ledger,interval+'_begin'),getattr(ledger,interval+'_end')
+    now[0]+=10;begin();now[0]+=20
+    thread=threading.Thread(target=begin);thread.start();thread.join(5)
+    now[0]+=30;end();now[0]+=40
+    snap=ledger.snapshot()
+    assert snap['active_seconds']==10
+    end();now[0]+=50
+    snap=ledger.snapshot()
+    assert snap[interval+'_seconds']==90 and snap['active_seconds']==60
+    end()  # Cancellation cleanup must not close a future interval.
+
+
+@pytest.mark.parametrize('slots,per_run', [(0,1),(17,2),(3,4),(True,1),(4,0),(4,1.5)])
+def test_sim_capacity_is_validated(tmp_path,slots,per_run):
+    with pytest.raises(ValueError):SimToken(tmp_path/'sim.lock',label='a',slots=slots,per_run=per_run)
+
+
+def test_default_gpu_reader_caches_minimum_and_skips_failures(monkeypatch):
+    from benchmarks.attention_harness import sim_timeshare as sim
+    from types import SimpleNamespace
+    calls=[];now=[10.]
+    def read(argv,**kw):
+        calls.append((argv,kw));return SimpleNamespace(stdout='12000\n9000\n')
+    monkeypatch.setattr(sim,'_VRAM_CACHE',(None,None));monkeypatch.setattr(sim.time,'monotonic',lambda:now[0])
+    monkeypatch.setattr(sim.subprocess,'run',read)
+    assert sim.free_vram_mb()==9000 and sim.free_vram_mb()==9000 and len(calls)==1
+    assert calls[0][1]['timeout']==5
+    now[0]+=2
+    monkeypatch.setattr(sim.subprocess,'run',lambda *a,**k:SimpleNamespace(stdout='broken'))
+    assert sim.free_vram_mb() is None
+
+
+def test_listing_sim_capacity_is_remote_only(tmp_path,monkeypatch):
+    from benchmarks.attention_harness import ui_server
+    from benchmarks.attention_harness.core.store import AttentionStore
+    from benchmarks.attention_harness.tests.fakes.byok_http import MemoryServer,exchange
+    from benchmarks.attention_harness.dev_agent_secret import Secret
+    monkeypatch.setattr(ui_server,'ThreadingHTTPServer',MemoryServer)
+    for remote in (False,True):
+        root=tmp_path/str(remote);root.mkdir()
+        options=dict(sim_lock=root/'sim.lock',run_slots=3,sim_slots=3,sim_per_run=1,gateway_secret=Secret('s'*48)) if remote else {}
+        server=ui_server.create_server(store=AttentionStore(root/'store.sqlite'),port=0,dev_v2_root=root/'daily',dev_v2_per_run_budget=True,**options)
+        # Signed gateway mode uses the same handler; authenticate the listing as the gateway does.
+        headers={}
+        if remote:
+            import hashlib,hmac
+            from remote_gateway.upstream import control_token
+            now=str(int(time.time()));target='/api/runs';owner='public'
+            mac=hmac.new(b's'*48,'\n'.join((owner,now,'GET',target,hashlib.sha256(b'').hexdigest())).encode(),hashlib.sha256).hexdigest()
+            headers={'X-Attention-Owner':owner,'X-Attention-Gateway-Auth':f'v1.{now}.{mac}','X-Attention-Token':control_token(b's'*48)}
+        status,raw,_=exchange(server,'GET','/api/runs',headers=headers)
+        assert status==200
+        value=json.loads(raw)
+        assert value.get('sim')==(dict(slots=3,per_run=1,in_use=0) if remote else None)
+        assert not (root/'sim.lock.queue.sqlite3').exists()  # Listing reads the queue read-only (never creates it) and never reads the GPU.
+        server.server_close()
+
+
+def test_wait_callback_reports_reason_changes_even_when_ahead_does_not_change(tmp_path):
+    lock=tmp_path/'sim.lock'
+    a=SimToken(lock,label='a',slots=2,per_run=1,poll=.005,free_vram_mb=lambda:0)
+    b=SimToken(lock,label='b',slots=2,per_run=1,poll=.005,free_vram_mb=lambda:None)
+    first=a.hold();first.__enter__();closed=False
+    seen=[];entered=threading.Event();release=threading.Event();thread=waiter(a,seen,entered,release)
+    try:
+        until(lambda:seen)
+        assert seen==[(0,'run_cap')]
+        with b.hold():
+            first.__exit__(None,None,None);closed=True
+            until(lambda:len(seen)==2)
+            assert seen==[(0,'run_cap'),(0,'gpu_memory')]
+            time.sleep(.03);assert len(seen)==2
+            a.free_vram_mb=lambda:None
+            assert entered.wait(5)
+    finally:
+        release.set()
+        if not closed:first.__exit__(None,None,None)
+        thread.join(5)
+
+
+@pytest.mark.parametrize('remote',[False,True])
+def test_worker_passes_custom_capacity_only_with_sim_lock(tmp_path,monkeypatch,remote):
+    import sys
+    from benchmarks.attention_harness import memory_auto_import
+    budget=tmp_path/'budget.json';budget.write_text(json.dumps(dict(deadline_epoch=time.time()+60)))
+    calls=[]
+    monkeypatch.setattr(daily,'DevV2Store',lambda path:object())
+    monkeypatch.setattr(daily.experiments,'snapshot',lambda *a:dict(resources=dict(paused_seconds_total=0),cells=[{}]))
+    monkeypatch.setattr(daily.experiments,'run',lambda *a,**kw:calls.append(kw))
+    monkeypatch.setattr(memory_auto_import,'launch_after_run',lambda path:None)
+    args=['daily','--worker','run','--root',str(tmp_path),'--budget',str(budget)]
+    if remote:args+=['--sim-lock',str(tmp_path/'sim.lock'),'--sim-slots','3','--sim-per-run','1']
+    monkeypatch.setattr(sys,'argv',args);daily.main()
+    assert {k:v for k,v in calls[0].items() if k.startswith('sim_')}==(dict(sim_lock=str(tmp_path/'sim.lock'),sim_slots=3,sim_per_run=1) if remote else {})
+
+
+@pytest.mark.parametrize('slots,per_run',[(0,1),(17,2),(3,4),(True,1),(4,0),(4,1.5)])
+def test_server_and_daily_validate_capacity_before_opening_anything(tmp_path,slots,per_run):
+    from benchmarks.attention_harness import ui_server
+    options=dict(sim_lock=tmp_path/'sim.lock',run_slots=2,sim_slots=slots,sim_per_run=per_run)
+    with pytest.raises(ValueError,match='invalid_sim_slots'):
+        daily.DailyDevV2(tmp_path,[],per_run_budget=True,**options)
+    with pytest.raises(ValueError,match='invalid_sim_slots'):
+        ui_server.create_server(port=0,dev_v2_root=tmp_path,**options)
+
+
+def test_host_wide_in_use_counts_granted_tickets_read_only(tmp_path):
+    # 11-23 sim-tokens: the lobby's "N of 4 simulators in use" counts every holder on the host (both harnesses,
+    # cross-seed scenes, an old exclusive ticket), read without writing or creating the queue.
+    from benchmarks.attention_harness.sim_timeshare import in_use
+    lock = tmp_path / 'sim.lock'
+    assert in_use(lock) == 0 and not lock.with_name('sim.lock.queue.sqlite3').exists()
+    a, b = SimToken(lock, label='a', poll=.01, slots=3, per_run=2), SimToken(lock, label='b', poll=.01, slots=3, per_run=2)
+    with a.hold(), b.hold():
+        assert in_use(lock) == 2
+        with SimToken(lock, label='w', poll=.01).tx() as db:  # a dead holder no longer counts
+            db.execute("INSERT INTO tickets (label, owner, requested_at, granted_at, mode) VALUES ('x', ?, 0, 0, 'shared')",
+                       (json.dumps(dict(pid=999999999, start_ticks='1', boot_id='gone')),))
+        assert in_use(lock) == 2
+    assert in_use(lock) == 0

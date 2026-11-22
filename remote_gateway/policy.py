@@ -91,10 +91,10 @@ def active_runs(listing, owned):
 
 
 def robot_state(row):
-    """Where an open run stands with the one robot: on it, waiting for it (with how many ahead), or not needing it now."""
+    """An open run is executing, waiting for simulator capacity, or thinking."""
     robot = row.get('robot') if isinstance(row.get('robot'), dict) else {}
     if robot.get('state') == 'executing':return dict(state='executing')
-    if robot.get('state') == 'waiting':return dict(state='waiting', ahead=robot.get('ahead') if type(robot.get('ahead')) is int else None)
+    if robot.get('state') == 'waiting':return dict(state='waiting', ahead=robot.get('ahead') if type(robot.get('ahead')) is int else None, reason=robot.get('reason'))
     return dict(state='thinking')
 
 
@@ -113,8 +113,8 @@ def _card(row, *, nickname, mine, position, eta, limits, now=0, start_error=None
 
 
 def board(listing, *, owners, nicknames, queue, viewer, limits, busy_seconds=0, now=0, start_errors=None, run_order=None, manager=False, managed=None):
-    """What the lobby shows: the open runs (up to run_slots) and which of them is on the one robot, who is next, and what finished.
-    Real runs only. robot.running is the run executing on the robot right now, if any."""
+    """What the lobby shows: the open runs (up to run_slots) and which of them are executing, who is next, and what finished.
+    Real runs only. robot.running keeps the first executing card for older clients."""
     rows = {row['experiment_id']: row for row in listing.get('dev_sessions', []) if row.get('experiment_id') in owners}
     order = run_order if run_order is not None else [r['experiment_id'] for r in sorted(rows.values(), key=lambda r:(r.get('created_at') or 0, r['experiment_id']))]
     counts, names = {}, {}
@@ -131,13 +131,15 @@ def board(listing, *, owners, nicknames, queue, viewer, limits, busy_seconds=0, 
         if eid in (managed or {}):card['managed'] = {k:managed[eid][k] for k in ('action', 'at')}
         return card
     opened = sorted((make(row) for row in rows.values() if running(row)), key=lambda c:c['started_at'] or 0)
-    live = next((c for c in opened if c['robot']['state'] == 'executing'), None)
+    executing = [c for c in opened if c['robot']['state'] == 'executing']
+    live = next(iter(executing), None)
+    sim = listing.get('sim') or {}
     waiting = [row['experiment_id'] for row in queue if row['experiment_id'] in rows]
     # No time limit, so no honest start estimate: a place in line is all the lobby says.
     line = [make(rows[eid], i + 1, None) for i, eid in enumerate(waiting)]
     done = sorted((row for eid, row in rows.items() if not running(row) and eid not in waiting), key=lambda r:r.get('created_at') or 0, reverse=True)
     recent = [make(row) for row in done[:40]]
-    return dict(demo=False, robot=dict(running=live, open=opened, slots=limits.run_slots, waiting=sum(c['robot']['state'] == 'waiting' for c in opened)), queue=line, recent=recent,
+    return dict(demo=False, robot=dict(running=live, executing=executing, sim_slots=sim.get('slots'), sim_per_run=sim.get('per_run'), sim_in_use=sim['in_use'] if type(sim.get('in_use')) is int else len(executing), open=opened, slots=limits.run_slots, waiting=sum(c['robot']['state'] == 'waiting' for c in opened)), queue=line, recent=recent,
                 me=dict(nickname=nicknames.get(viewer), manager=manager) if viewer else None, clock=dict(speed=1), events=[],
                 counts=dict(needs_you=sum(c['mine'] and c['state'] == 'waiting_human' for c in opened), queued=len(line), running=len(opened)), limits=dict(help_wait_seconds=limits.human_reply_seconds, active_runs=limits.active_runs))
 

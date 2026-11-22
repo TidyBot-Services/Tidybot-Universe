@@ -239,7 +239,7 @@ def test_the_lobby_shows_every_open_run_and_which_one_is_on_the_robot():
     rows = [dict(experiment_id='devexp-' + c * 24, state='running', experiment_state='running', created_at=n, robot=robot)
             for n, (c, robot) in enumerate([('a', dict(state='executing')), ('b', dict(state='waiting', ahead=1, since=5)), ('c', None)])]
     board = policy.board(dict(dev_sessions=rows), owners={r['experiment_id']: 'u-1' for r in rows}, nicknames={'u-1': 'Fox-1'}, queue=[], limits=Limits(run_slots=3), viewer='u-1')
-    assert [c['robot'] for c in board['robot']['open']] == [dict(state='executing'), dict(state='waiting', ahead=1), dict(state='thinking')]
+    assert [c['robot'] for c in board['robot']['open']] == [dict(state='executing'), dict(state='waiting', ahead=1, reason=None), dict(state='thinking')]
     assert board['robot']['running']['experiment_id'] == 'devexp-' + 'a' * 24 and board['robot']['slots'] == 3 and board['robot']['waiting'] == 1
     assert board['counts']['running'] == 3
 
@@ -298,3 +298,23 @@ def test_board_manager_permissions_and_public_action(viewer, manager, manage):
     assert board['me'] == (dict(nickname='Fox-1' if viewer == 'u-1' else None, manager=manager) if viewer else None)
     plain = _board(dict(experiment_id=eid, state='planned'))['recent'][0]
     assert plain['manage'] is True and 'managed' not in plain
+
+
+def test_three_executing_runs_and_sim_capacity_are_all_listed():
+    rows=[dict(experiment_id='devexp-'+c*24,state='running',created_at=i,robot=dict(state='executing')) for i,c in enumerate('abc')]
+    board=policy.board(dict(dev_sessions=rows,sim=dict(slots=4,per_run=2)),owners={r['experiment_id']:'u-1' for r in rows},nicknames={},queue=[],viewer='u-1',limits=Limits())
+    robot=board['robot']
+    assert [c['experiment_id'] for c in robot['executing']]==[r['experiment_id'] for r in rows]
+    assert robot['running']==robot['executing'][0]
+    assert (robot['sim_slots'],robot['sim_per_run'],robot['sim_in_use'])==(4,2,3)
+    assert policy.robot_state(dict(robot=dict(state='waiting',ahead=0,reason='gpu_memory')))==dict(state='waiting',ahead=0,reason='gpu_memory')
+    assert _board(rows[0])['robot']['sim_slots'] is None
+
+
+def test_sim_in_use_is_the_hosts_count_when_the_harness_gives_it():
+    # Cross-seed scenes and the other harness hold simulators without an executing card of their own.
+    rows=[dict(experiment_id='devexp-'+'a'*24,state='running',created_at=0,robot=dict(state='executing'))]
+    board=policy.board(dict(dev_sessions=rows,sim=dict(slots=4,per_run=2,in_use=3)),owners={rows[0]['experiment_id']:'u-1'},nicknames={},queue=[],viewer='u-1',limits=Limits())
+    assert board['robot']['sim_in_use']==3
+    board=policy.board(dict(dev_sessions=rows,sim=dict(slots=4,per_run=2,in_use=None)),owners={rows[0]['experiment_id']:'u-1'},nicknames={},queue=[],viewer='u-1',limits=Limits())
+    assert board['robot']['sim_in_use']==1

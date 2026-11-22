@@ -519,7 +519,7 @@ async def returns_later(p):
 async def overstepper(p):
     await p.overstep();await p.new_run(policy='autonomous');await p.second_run();await p.wait_robot();await p.finish()
 
-# Time-share (TESTPLAN-remote-sim-timeshare-20261108, offline section): six people, three run slots, one robot.
+# Time-share (TESTPLAN-remote-sim-timeshare-20261108, offline section): six people, three run slots, no more than N simultaneous Tries.
 async def plain(p):
     await p.new_run();await p.wait_robot();await p.watch_live();await p.finish()
 
@@ -528,7 +528,7 @@ async def slow_writer(p):
 
 async def eager(p):
     await p.new_run();await p.pace(think=0);await p.wait_robot()
-    await p.page_says('等机器人时 02 写“前面还有 k 个”', ('Waiting for the robot', 'ahead'), 600)
+    # With spare simulator slots an eager run need not wait; capacity is checked in the host timeline.
     await p.finish()
 
 async def stalls(p):
@@ -543,7 +543,7 @@ async def one_too_many(p):
     await p.wait_robot(seconds=3600);await p.finish()
 
 # Time-share on real runs: each owner answers help from the page (Codex writes the words) and stops the run once it has
-# executed `executions` times, so three runs share the robot and a fourth waits for a slot.
+# executed `executions` times, so open runs share simulator slots and the next run waits for a run slot.
 async def executions(p):
     """How many Tries and formal versions this run has finished, from its own run page's data."""
     exp = await p.page.evaluate("async (id) => (await (await fetch('/api/dev-v2/experiments/' + id, {credentials: 'same-origin'})).json())", p.run_id)
@@ -564,7 +564,8 @@ async def until_executed(p, wanted):
                 p.problem('run 自己结束了', f'执行了 {count} 次就结束：{now["card"]}', 'notice');return False
             if now['reply'] and now['question'] not in answered:
                 answered.add(now['question']);await p.answer('reply')
-            if not saw_wait and 'waiting for the robot' in (await p.page.evaluate('() => document.body.innerText')).lower():
+            text = (await p.page.evaluate('() => document.body.innerText')).lower()
+            if not saw_wait and any(word in text for word in ('waiting for a simulator','waiting for gpu memory')):
                 saw_wait = True;p.check('等机器人时 02 写明在等', True)
             count, clock = await executions(p)
             p.emit('state', executions=count, clock=clock)
