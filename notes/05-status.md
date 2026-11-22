@@ -7,7 +7,7 @@ Overwrite this file when something here stops being true. Keep the date on each 
 | Where | Version |
 |---|---|
 | GitHub HAIL-Bench `main` | this commit (`shared-notes`), on top of `2dea8a8` (page-perf) and `83a7dec` (newrun-help-default) |
-| qifei live (Remote) | autodeploy is taking the new `main` (it was testing `83a7dec` at 11:39 EST 11-22); check `live` / `deploy/*` |
+| qifei live (Remote) | `07df76f` until the manual deploy of the deploy-key-check fix (11-23); autodeploy kept failing its health check after the data-dir rename |
 | qifei staging (8860 + 8862) | up on yishao's branch `yifei` since 02:27 EST 11-22 (`abctl stage` to check); off unless someone is testing |
 | truares 8769 | `2dea8a8`, restarted 00:49 CST 11-23 |
 

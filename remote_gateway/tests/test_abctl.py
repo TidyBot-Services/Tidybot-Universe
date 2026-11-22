@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import os
+import sys
+import time
 
 import pytest
 
@@ -607,3 +610,23 @@ def test_install_leaves_staging_off_at_boot(host, monkeypatch):
     assert abctl.cmd_install(cfg, abctl.argparse.Namespace(dry_run=False)) == 0
     assert ('disable', 'ab-harness-test') in calls and ('disable', 'ab-gateway-stage') in calls
     assert not any(a[0] == 'enable' and a[1] in cfg['stage_units'] for a in calls)
+
+
+# ---------- 11-23: the PARCC key check follows a symlinked data dir ----------
+@pytest.mark.parametrize('store_via', ['real path', 'symlink'])
+def test_key_check_finds_the_harness_when_the_data_dir_is_a_symlink(tmp_path, store_via):
+    # 11-22: ab-campus-data became a symlink to ab-live-data; the harness runs with the real path, the check
+    # looked for the link's spelling, so every deploy failed "PARCC key in campus harness" and rolled back.
+    real = tmp_path/'ab-live-data';(real/'harness').mkdir(parents=True)
+    link = tmp_path/'ab-campus-data';link.symlink_to(real.name)
+    store = (real if store_via == 'real path' else link)/'harness/attention.sqlite3'
+    env = dict(os.environ, PARCC_API_KEY='k'*20)
+    fake = subprocess.Popen([sys.executable, '-c', 'import time;time.sleep(60)', 'ui_server', '--store', str(store)], env=env)
+    try:
+        deadline = time.time() + 10
+        while time.time() < deadline and not abctl.key_loaded(dict(data=link)):time.sleep(0.2)
+        assert abctl.key_loaded(dict(data=link))
+        if store_via == 'real path':assert abctl.key_loaded(dict(data=real))
+    finally:
+        fake.kill();fake.wait()
+    assert not abctl.key_loaded(dict(data=link)), 'no harness, no key'

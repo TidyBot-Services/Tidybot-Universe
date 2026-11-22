@@ -181,7 +181,11 @@ def http_ok(url):
 
 def key_loaded(cfg):
     """True when the campus harness process carries the PARCC key (counted, never shown)."""
-    done = run(['pgrep', '-f', f'[u]i_server --store {cfg["data"]}/harness'], capture_output=True)
+    # The data dir may be a symlink (11-22: ab-campus-data -> ab-live-data) and the harness runs with the real
+    # path, so match either spelling; a mismatch here failed every deploy's health check and rolled it back.
+    roots = sorted({str(Path(cfg['data'])), str(Path(cfg['data']).resolve())})
+    alternatives = '|'.join(root.replace('.', r'\.') for root in roots)
+    done = run(['pgrep', '-f', f'[u]i_server --store ({alternatives})/harness'], capture_output=True)
     for pid in done.stdout.split():
         try:
             if any(item.startswith(b'PARCC_API_KEY=') and len(item) > 14 for item in Path(f'/proc/{pid}/environ').read_bytes().split(b'\0')):return True
