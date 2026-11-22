@@ -277,7 +277,7 @@ def test_an_unreadable_run_keeps_its_release(host):
 
 
 # 11-22 (user): manager commands run in the live release and must surface gateway CLI failures.
-@pytest.mark.parametrize('tail', [['add', 'shared@example.com'], ['remove', 'u-one'], ['list'], ['log', '--run', 'devexp-one', '-n', '7'], ['log']])
+@pytest.mark.parametrize('tail', [['add', 'shared@example.com'], ['add', '--name', 'HAIL admin'], ['code', 'shared@example.com'], ['remove', 'u-one'], ['list'], ['log', '--run', 'devexp-one', '-n', '7'], ['log']])
 def test_manager_subcommand_wiring(host, monkeypatch, capsys, tail):
     cfg, _ = host
     seen = []
@@ -292,3 +292,9 @@ def test_manager_cli_errors_are_not_swallowed(host, monkeypatch):
     monkeypatch.setattr(abctl, 'run', lambda command, **kw:subprocess.CompletedProcess(command, 2, stdout='', stderr='Ambiguous email; use a user id: u-a, u-b'))
     with pytest.raises(SystemExit, match='Ambiguous email; use a user id: u-a, u-b'):
         abctl.main(['manager', 'add', 'shared@example.com'])
+
+
+def test_manager_add_needs_exactly_one_of_user_or_name(host, monkeypatch):
+    monkeypatch.setattr(abctl, 'run', lambda command, **kw:pytest.fail('must not run'))
+    for tail in (['add'], ['add', 'x@example.com', '--name', 'HAIL admin']):
+        with pytest.raises(SystemExit, match='either EMAIL/ID or --name'):abctl.main(['manager', *tail])

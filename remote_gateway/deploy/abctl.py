@@ -262,7 +262,10 @@ def cmd_emails(cfg, args):
 def cmd_manager(cfg, args):
     # 11-22 (user): keep membership and the private audit on the service host; propagate CLI errors.
     command = [sys.executable, '-B', '-m', 'remote_gateway', '--config', str(cfg['gateway_json']), 'manager', args.manager_command]
-    if args.manager_command in ('add', 'remove'):command.append(args.user)
+    if args.manager_command == 'add':
+        if (args.user is None) == (args.name is None):raise SystemExit('abctl manager add: give either EMAIL/ID or --name, not both')
+        command.extend([args.user] if args.user is not None else ['--name', args.name])
+    elif args.manager_command in ('remove', 'code'):command.append(args.user)
     elif args.manager_command == 'log':
         if args.run:command.extend(['--run', args.run])
         command.extend(['-n', str(args.n)])
@@ -582,7 +585,8 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command', required=True)
     for name in ('status', 'doctor', 'url', 'pause', 'resume', 'releases', 'emails'):sub.add_parser(name)
     manager = sub.add_parser('manager').add_subparsers(dest='manager_command', required=True)
-    for name in ('add', 'remove'):manager.add_parser(name).add_argument('user', help='email or user id')
+    add = manager.add_parser('add');add.add_argument('user', nargs='?', help='email, user id or public name');add.add_argument('--name', help='create a new administrator account')
+    for name in ('remove', 'code'):manager.add_parser(name).add_argument('user', help='email, user id or public name')
     manager.add_parser('list')
     log = manager.add_parser('log');log.add_argument('--run');log.add_argument('-n', type=int, default=100)
     sub.add_parser('invite').add_argument('--days', type=int, default=1)

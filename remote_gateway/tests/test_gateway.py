@@ -90,8 +90,8 @@ class Browser:
         response = connection.getresponse();content = response.read();connection.close()
         return response.status, content, response
 
-    def login(self, code, email='tester@upenn.edu', name=None):
-        form = dict(code=code, email=email, **({'name': name} if name is not None else {}))
+    def login(self, code, email='tester@upenn.edu', name=None, *, mode=None):
+        form = dict(code=code, mode='admin') if mode == 'admin' else dict(code=code, email=email, **({'name': name} if name is not None else {}), **({'mode': mode} if mode else {}))
         status, _, response = self.send('POST', '/login', raw=urlencode(form).encode(), headers={'Content-Type': 'application/x-www-form-urlencoded'})
         cookie = response.getheader('Set-Cookie')
         if cookie:
@@ -157,6 +157,7 @@ def world(tmp_path, transport):
         def person(self):
             browser = Browser(port);_, code = gateway.gateway.store.create_invite()
             assert browser.login(code)[0] == 303
+            browser.invite_code = code
             return browser
     value = World();value.harness, value.gateway, value.config, value.now, value.port = harness, gateway, config, now, port
     # Upstream signatures use the gateway's clock; the stand-in does not check freshness, the real harness test does.
@@ -823,11 +824,118 @@ def test_the_owner_can_resume_their_own_paused_run(world):
 
 
 # 11-22 (user): shared managers control runs, never their owner's keys or help replies.
+def test_administrator_page_is_separate_and_keeps_the_login_policy(world):
+    browser = Browser(world.port)
+    _, invite, response = browser.send('GET', '/login')
+    assert b'href="/login?mode=admin">Administrator sign-in</a>' in invite
+    status, admin, admin_response = browser.send('GET', '/login?mode=admin')
+    assert status == 200 and b'<script' not in admin
+    for text in (b'<h2>Administrator</h2>', b'name="mode" value="admin"', b'Administrator code',
+                 b'For the shared manager account. Actions are recorded as the manager account, not as a person.',
+                 b'Sign in as administrator', 'href="/login">← Invite sign-in'.encode()):
+        assert text in admin
+    assert b'name="name"' not in admin and b'Invite only' not in admin
+    assert b'name="email"' not in admin and b'spellcheck="false" required autofocus' in admin
+    assert admin_response.getheader('Content-Security-Policy') == response.getheader('Content-Security-Policy') == "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+
+
+def test_administrator_login_failures_share_the_invite_rate_limit(world):
+    browser = Browser(world.port);store = world.gateway.gateway.store
+    # 11-22 (user): an invite is identity, never an administrator credential.
+    ordinary = world.person()
+    assert browser.login(ordinary.invite_code, mode='admin')[1].getheader('Location') == '/login?failed=admin&mode=admin'
+    assert store.session(ordinary.cookie.split('=', 1)[1])['admin'] is False
+    for _ in range(world.config.limits.logins_per_hour - 1):
+        status, response = browser.login('wrong-admin-code', mode='admin')
+        assert status == 303 and response.getheader('Location') == '/login?failed=admin&mode=admin'
+    status, content, _ = browser.send('GET', '/login?failed=admin&mode=admin')
+    assert status == 200 and b'That administrator code is not valid.' in content
+    assert browser.login('wrong-admin-code', mode='admin')[0] == 429
+    assert browser.login(ordinary.invite_code)[0] == 429
+
+
+def test_administrator_sign_in_needs_only_code_and_audits_the_session(world, monkeypatch):
+    from remote_gateway.store import digest
+    a, b, m, owner, manager = manager_people(world)
+    store = world.gateway.gateway.store;browser = Browser(world.port)
+    emails = store.emails()
+    def no_email(*args):pytest.fail('administrator login called record_email')
+    monkeypatch.setattr(store, 'record_email', no_email)
+    assert browser.login(m.admin_code, mode='admin')[1].getheader('Location') == '/ui/home.html'
+    token = browser.cookie.split('=', 1)[1]
+    assert store.session(token) == dict(user_id=manager, csrf=browser.csrf, email=None, admin=True)
+    assert browser.json('GET', '/api/session')[1]['manager'] is True
+    # 11-22 (user): the pages say which mode this is; Home is where signing in lands.
+    assert b'<body data-gateway="1" data-admin="1"' in browser.send('GET', '/ui/home.html')[1]
+    assert b'data-admin' not in a.send('GET', '/ui/home.html')[1] and b'data-admin' not in Browser(world.port).send('GET', '/ui/home.html')[1]
+    path = f'/api/dev-v2/experiments/{OTHER}/pause'
+    assert m.send('POST', path, {})[0] == 200
+    assert browser.send('POST', path, {})[0] == 200
+    audit = manager_log(store, 2)
+    tags = [digest(t)[:12] for t in (token, m.cookie.split('=', 1)[1])]
+    assert tags[0] != tags[1] and [r['session_tag'] for r in audit] == tags
+    assert all(r['email'] is None and re.fullmatch('[0-9a-f]{12}', r['session_tag']) for r in audit)
+    # 11-22 (user): even submitted email and name fields are ignored, without recording them.
+    for email in ('bad', 'never-seen@example.com'):
+        form = dict(mode='admin', code=m.admin_code, email=email, name='<invalid>')
+        status, _, response = browser.send('POST', '/login', raw=urlencode(form).encode(), headers={'Content-Type':'application/x-www-form-urlencoded'})
+        assert status == 303 and response.getheader('Location') == '/ui/home.html'
+        assert store.session(response.getheader('Set-Cookie').split(';')[0].split('=', 1)[1])['email'] is None
+    assert store.emails() == emails
+
+
+def test_manager_invite_session_has_no_administrator_power(world):
+    a, b, m, owner, manager = manager_people(world)
+    browser = Browser(world.port);store = world.gateway.gateway.store
+    assert browser.login(m.invite_code)[0] == 303
+    assert browser.json('GET', '/api/session')[1]['manager'] is False
+    assert b'data-admin' not in browser.send('GET', '/ui/home.html')[1]
+    world.harness.rows = [row(OTHER, 'running')]
+    board = browser.json('GET', '/api/lobby')[1]
+    assert board['me']['manager'] is False and board['robot']['open'][0]['manage'] is False
+    assert browser.json('GET', '/api/runs')[1]['dev_sessions'][0]['lobby']['manage'] is False
+    calls = list(world.harness.calls)
+    assert browser.json('POST', f'/api/dev-v2/experiments/{OTHER}/pause', {}) == (404, dict(error='Not found.', code='not_found'))
+    assert store.manager_actions() == [] and world.harness.calls == calls
+
+
+def test_manager_code_rotation_and_removal_end_only_admin_sessions(world):
+    a, b, m, owner, manager = manager_people(world)
+    store = world.gateway.gateway.store;old_code = m.admin_code;old_token = m.cookie.split('=', 1)[1]
+    ordinary = Browser(world.port);assert ordinary.login(m.invite_code)[0] == 303
+    token = ordinary.cookie.split('=', 1)[1]
+    assert store.issue_manager_code(owner) is None
+    code = store.issue_manager_code(manager)
+    assert code != old_code and store.manager_by_code(old_code) is None and store.manager_by_code(code) == manager
+    assert store.session(old_token) is None and store.session(token)['admin'] is False
+    assert m.send('GET', '/api/session')[0] == 401
+    assert m.login(old_code, mode='admin')[1].getheader('Location') == '/login?failed=admin&mode=admin'
+    assert m.login(code, mode='admin')[0] == 303
+    admin_token = m.cookie.split('=', 1)[1]
+    assert store.remove_manager(manager)
+    assert store.manager_by_code(code) is None and store.session(admin_token) is None and store.session(token) is not None
+    assert m.send('GET', '/api/session')[0] == 401
+
+
+def test_manager_code_outlives_invite_but_requires_a_live_user(world):
+    a, b, m, owner, manager = manager_people(world)
+    store = world.gateway.gateway.store
+    with store.tx() as db:db.execute('UPDATE invites SET expires_at=? WHERE user_id=?', (world.now[0] - 1, manager))
+    assert store.redeem(m.invite_code) is None and store.manager_by_code(m.admin_code) == manager
+    assert m.login(m.admin_code, mode='admin')[0] == 303
+    store.revoke_user(manager)
+    assert store.manager_by_code(m.admin_code) is None
+    with store.tx() as db:db.execute('DELETE FROM users WHERE id=?', (manager,))
+    assert store.manager_by_code(m.admin_code) is None
+
+
 def manager_people(world):
     a, b, m = world.person(), world.person(), world.person()
     store = world.gateway.gateway.store
     owner = owned(world, b, OTHER);manager = m.json('GET', '/api/session')[1]['user']
     assert store.add_manager(manager)
+    m.admin_code = store.issue_manager_code(manager)
+    assert m.login(m.admin_code, mode='admin')[0] == 303
     return a, b, m, owner, manager
 
 
@@ -845,7 +953,7 @@ def test_manager_controls_are_signed_as_owner_and_publish_only_action_time(world
     a, b, m, owner, manager = manager_people(world)
     gateway = world.gateway.gateway;store = gateway.store;path = f'/api/dev-v2/experiments/{OTHER}'
     session = store.session(m.cookie.split('=', 1)[1]);email = session['email']
-    assert email and m.json('GET', '/api/session')[1]['manager'] is True
+    assert email is None and m.json('GET', '/api/session')[1]['manager'] is True
     assert b.json('GET', '/api/session')[1]['manager'] is False
     store.started(OTHER);world.harness.rows = [row(OTHER, 'paused')]
     assert m.send('POST', path + '/pause', {})[0] == 200
@@ -871,7 +979,7 @@ def test_manager_controls_are_signed_as_owner_and_publish_only_action_time(world
         assert set(card['managed']) == {'action', 'at'}
         runs = viewer.json('GET', '/api/runs')[1]
         assert runs['dev_sessions'][0]['lobby'] == card
-        assert email not in json.dumps(board) and manager not in json.dumps(runs)
+        assert 'email' not in json.dumps(board) and manager not in json.dumps(runs)
     assert m.json('GET', '/api/lobby')[1]['me']['manager'] is True
 
 
@@ -931,7 +1039,7 @@ def test_manager_body_csrf_and_old_session_email(world):
     assert store.manager_actions() == []
     assert m.send('POST', path, dict(extra=True))[0] == 400
     assert manager_log(store, 1)[0]['status'] == 400
-    token, m.csrf = store.new_session(manager, hours=1);m.cookie = gateway_server.COOKIE + '=' + token
+    token, m.csrf = store.new_session(manager, hours=1, admin=True);m.cookie = gateway_server.COOKIE + '=' + token
     assert m.send('POST', path, {})[0] == 200
     assert manager_log(store, 2)[0]['email'] is None
 
@@ -943,8 +1051,18 @@ def test_manager_store_migrates_sessions_and_resolves_shared_emails(tmp_path):
     with sqlite3.connect(path) as db:
         db.execute('CREATE TABLE sessions(token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, csrf TEXT NOT NULL, expires_at REAL NOT NULL)')
         db.execute('INSERT INTO sessions VALUES(?,?,?,?)', (digest('old'), 'old-user', 'csrf', time.time() + 3600))
+        db.execute('CREATE TABLE managers(user_id TEXT PRIMARY KEY, added_at REAL NOT NULL)')
+        db.execute('INSERT INTO managers VALUES(?,?)', ('old-user', time.time()))
+        db.execute('CREATE TABLE manager_actions(id INTEGER PRIMARY KEY AUTOINCREMENT, experiment_id TEXT NOT NULL, owner_id TEXT NOT NULL, manager_id TEXT NOT NULL, email TEXT, action TEXT NOT NULL, status INTEGER NOT NULL, at REAL NOT NULL)')
+        db.execute('INSERT INTO manager_actions(experiment_id,owner_id,manager_id,email,action,status,at) VALUES(?,?,?,?,?,?,?)', (OTHER, 'owner', 'old-user', 'old@example.com', 'pause', 200, time.time()))
     store = Store(path)
-    assert store.session('old')['email'] is None
+    assert store.session('old') == dict(user_id='old-user', csrf='csrf', email=None, admin=False)
+    assert store.manager_by_code('old') is None
+    assert store.manager_actions()[0]['session_tag'] is None and store.manager_actions()[0]['email'] == 'old@example.com'
+    store.record_manager_action(OTHER, 'owner', 'old-user', None, 'pause', 200, '012345abcdef')
+    assert store.manager_actions()[0]['session_tag'] == '012345abcdef'
+    assert Store(path).manager_actions() == store.manager_actions()
+    assert store.remove_manager('old-user')
     users = [store.redeem(store.create_invite()[1]) for _ in range(2)]
     for user in users:store.record_email(user, 'shared@example.com')
     with pytest.raises(ValueError) as error:store.resolve_user('shared@example.com')
@@ -968,13 +1086,23 @@ def test_manager_cli_membership_and_log_errors(tmp_path, monkeypatch, capsys):
     def cli(*args):
         monkeypatch.setattr(sys, 'argv', ['remote_gateway', '--config', str(config), 'manager', *args]);main()
     cli('add', 'one@example.com');assert store.is_manager(user)
-    capsys.readouterr();cli('list')
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2 and lines[0] == f'add: {user}' and lines[1].startswith('administrator code: ')
+    code = lines[1].removeprefix('administrator code: ')
+    assert store.manager_by_code(code) == user
+    cli('code', user)
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2 and lines[0] == f'code: {user}' and lines[1].startswith('administrator code: ')
+    assert store.manager_by_code(code) is None and store.manager_by_code(lines[1].removeprefix('administrator code: ')) == user
+    cli('list')
     assert json.loads(capsys.readouterr().out)['emails'] == ['one@example.com']
-    store.record_manager_action(OTHER, 'owner', user, 'login@example.com', 'pause', 200)
+    store.record_manager_action(OTHER, 'owner', user, None, 'pause', 200, '012345abcdef')
     cli('log', '--run', OTHER, '-n', '1')
-    assert json.loads(capsys.readouterr().out)['email'] == 'login@example.com'
+    audit = json.loads(capsys.readouterr().out)
+    assert audit['email'] is None and audit['session_tag'] == '012345abcdef'
     cli('remove', user);assert not store.is_manager(user)
-    for args, message in [(('add', 'missing'), 'Unknown user'), (('log', '-n', '0'), '-n must be positive')]:
+    assert capsys.readouterr().out == f'remove: {user}\n'
+    for args, message in [(('add', 'missing'), 'Unknown user'), (('code', user), 'Not a manager'), (('log', '-n', '0'), '-n must be positive')]:
         with pytest.raises(SystemExit) as error:cli(*args)
         assert error.value.code != 0 and message in capsys.readouterr().err
     other = store.redeem(store.create_invite()[1]);store.record_email(other, 'one@example.com')
@@ -983,13 +1111,14 @@ def test_manager_cli_membership_and_log_errors(tmp_path, monkeypatch, capsys):
     assert error.value.code != 0 and 'Ambiguous email' in stderr and user in stderr and other in stderr
 
 
-def test_manager_audit_keeps_each_logins_email_and_owner_actions_are_not_manager_actions(world):
+def test_manager_audit_keeps_session_email_and_owner_actions_are_not_manager_actions(world):
     a, b, m, owner, manager = manager_people(world)
     store = world.gateway.gateway.store;path = f'/api/dev-v2/experiments/{OTHER}/pause'
     first_email = store.session(m.cookie.split('=', 1)[1])['email']
-    _, code = store.create_invite()
-    with store.tx() as db:db.execute('UPDATE invites SET user_id=? WHERE code_hash=?', (manager, hashlib.sha256(code.encode()).hexdigest()))
-    second = Browser(world.port);assert second.login(code, 'second@example.com')[0] == 303
+    # 11-22 (user): old sessions retain their email; code-only logins have none.
+    second = Browser(world.port)
+    token, second.csrf = store.new_session(manager, hours=1, email='second@example.com', admin=True)
+    second.cookie = gateway_server.COOKIE + '=' + token
     assert m.send('POST', path, {})[0] == 200
     assert second.send('POST', path, {})[0] == 200
     assert [r['email'] for r in manager_log(store, 2)] == ['second@example.com', first_email]
@@ -1007,3 +1136,65 @@ def test_managers_own_active_runs_do_not_consume_owners_resume_limit(world):
     world.harness.rows = [row(OWN, 'running'), row(OTHER, 'planned')]
     assert m.send('POST', f'/api/dev-v2/experiments/{OTHER}/run', {})[0] == 200
     assert store.queue() == [dict(experiment_id=OTHER, user_id=owner)]
+
+
+# 11-22 (user): memorable administrator codes, case- and space-tolerant, stored only as a salted scrypt.
+def test_administrator_code_format_storage_and_forgiving_input(world):
+    from remote_gateway.store import ADMIN_WORDS
+    words = (Path(gateway_server.__file__).with_name('admin_words.txt')).read_bytes()
+    assert hashlib.sha256(words).hexdigest() == '2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda'
+    assert len(ADMIN_WORDS) == len(set(ADMIN_WORDS)) == 2048 and all(re.fullmatch('[a-z]+', w) for w in ADMIN_WORDS)
+    store = world.gateway.gateway.store
+    manager = store.create_manager('HAIL admin')
+    codes = {store.issue_manager_code(manager) for _ in range(20)}
+    assert len(codes) == 20
+    for code in codes:
+        parts = code.split('-')
+        assert re.fullmatch(r'HAIL-[a-z]+-[a-z]+-[a-z]+-\d\d', code) and all(w in ADMIN_WORDS for w in parts[1:4])
+    code = store.issue_manager_code(manager)
+    with store.tx() as db:stored = db.execute('SELECT code_hash FROM managers WHERE user_id=?', (manager,)).fetchone()[0]
+    assert stored.startswith('scrypt$') and code.lower() not in stored.lower() and hashlib.sha256(code.encode()).hexdigest() not in stored
+    variants = [code.lower(), code.upper(), '  ' + code.replace('-', ' ') + ' ', code.replace('-', ' - '), 'hail ' + ' '.join(code.split('-')[1:])]
+    for variant in variants:
+        browser = Browser(world.port)
+        assert browser.login(variant, mode='admin')[1].getheader('Location') == '/ui/home.html', variant
+        assert browser.json('GET', '/api/session')[1]['manager'] is True
+    for wrong in (code[:-1], code.replace('HAIL', 'HALL'), ''.join(code.split('-'))):
+        assert store.manager_by_code(wrong) is None
+
+
+def test_administrator_guesses_do_not_share_one_rate_bucket(world):
+    store = world.gateway.gateway.store;manager = store.create_manager('HAIL admin');code = store.issue_manager_code(manager)
+    keys = lambda guess:world.gateway.gateway.rate.login_keys('1.2.3.4', guess)[1]
+    # Guesses for the shared HAIL- prefix land in buckets keyed by their words, like any invite code's own prefix.
+    from remote_gateway.server import admin_code_key
+    bucket = lambda c:re.sub('^hail-', '', admin_code_key(c))
+    assert bucket(code) == code.lower().removeprefix('hail-') == bucket(code.lower().replace('-', ' '))
+    assert keys(bucket('HAIL-abandon-zoo-zone-01')) != keys(bucket('HAIL-zoo-abandon-zone-01'))
+
+
+def test_cli_creates_the_shared_administrator_without_an_invite(tmp_path, monkeypatch, capsys):
+    import sys
+    from remote_gateway.__main__ import main
+    from remote_gateway.store import Store
+    config = tmp_path/'gateway.json';state = tmp_path/'state'
+    config.write_text(json.dumps(dict(state_dir=str(state), ui_dir=str(UI), upstream='http://127.0.0.1:1')))
+    store = Store(state/'gateway.sqlite3')
+    def cli(*args):
+        monkeypatch.setattr(sys, 'argv', ['remote_gateway', '--config', str(config), 'manager', *args]);main()
+    cli('add', '--name', 'HAIL admin')
+    first, second = capsys.readouterr().out.splitlines()
+    user = first.removeprefix('add: ').split(' ')[0]
+    assert first == f'add: {user} (HAIL admin)' and store.is_manager(user) and store.invites() == []
+    assert store.nicknames()[user] == 'HAIL admin' and store.resolve_user('hail ADMIN') == user
+    code = second.removeprefix('administrator code: ')
+    assert re.fullmatch(r'HAIL-[a-z]+-[a-z]+-[a-z]+-\d\d', code) and store.manager_by_code(code) == user
+    cli('code', 'HAIL admin')
+    rotated = capsys.readouterr().out.splitlines()[1].removeprefix('administrator code: ')
+    assert store.manager_by_code(code) is None and store.manager_by_code(rotated) == user
+    with store.tx() as db:before = [db.execute(f'SELECT count(*) FROM {t}').fetchone()[0] for t in ('users', 'user_names', 'managers')]
+    for args, message in [(('add', '--name', 'hail Admin'), 'already taken'), (('add', '--name', '<bad>'), 'for the name'),
+                          (('add',), 'either a user or --name'), (('add', user, '--name', 'Other'), 'either a user or --name')]:
+        with pytest.raises(SystemExit) as error:cli(*args)
+        assert error.value.code != 0 and message in capsys.readouterr().err, args
+    with store.tx() as db:assert [db.execute(f'SELECT count(*) FROM {t}').fetchone()[0] for t in ('users', 'user_names', 'managers')] == before

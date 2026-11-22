@@ -28,12 +28,16 @@ abctl status              # 看状态
 abctl url                 # 网址
 abctl invite --days 7     # 邀请码
 abctl emails              # 用户登录时填的邮箱
-abctl manager add EMAIL   # 标记已登录的普通账号（也可用 user id；共用邮箱有歧义时必须用 id）
+abctl manager add --name "HAIL admin"  # 第一次：直接建共用管理员账号（不需要邀请码），打印一次管理员码
+abctl manager add EMAIL   # 或者标记已有的普通账号（也可用 user id 或公开名字；共用邮箱有歧义时必须用 id）
+abctl manager code "HAIL admin"  # 轮换管理员码，旧码和已有的管理员会话立即失效
 abctl manager remove EMAIL
 abctl manager list
 abctl manager log --run devexp-... -n 20  # 管理操作记录，含当次登录邮箱；省略 --run 看全部
 abctl rollback            # 退回上一版
 ```
+
+11-22 (user): 管理员码形如 `HAIL-word-word-word-NN`，只在 `manager add` / `manager code` 时显示一次；输入不分大小写，空格等同于连字符。它独立于邀请码：在登录页点 Administrator sign-in，只填这个码，才有管理权限；操作记录只记到共用账号和会话标记（session_tag），分不出是哪个人。
 
 ## 注意
 

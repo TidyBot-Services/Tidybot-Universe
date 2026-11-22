@@ -1,7 +1,9 @@
 """Who may log in and who owns which run. The gateway keeps no keys and no run data, only these rows."""
 from contextlib import contextmanager
 import hashlib
+import hmac
 import math
+import re
 from pathlib import Path
 import secrets
 import sqlite3
@@ -15,12 +17,12 @@ CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id TEXT NO
 CREATE TABLE IF NOT EXISTS runs(experiment_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, host_id TEXT NOT NULL, created_at REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS runs_user ON runs(user_id);
 CREATE TABLE IF NOT EXISTS queue(experiment_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, queued_at REAL NOT NULL);
--- 11-09 (user): every login gives an email; each address a person used is kept with when it was first and last used.
+-- 11-09 (user): invite logins give an email; keep when each address was first and last used.
 CREATE TABLE IF NOT EXISTS user_emails(user_id TEXT NOT NULL, email TEXT NOT NULL, first_seen REAL NOT NULL, last_seen REAL NOT NULL, PRIMARY KEY(user_id, email));
 -- 11-10 (user): a person may pick the name others see; name_key keeps it unique regardless of case.
 CREATE TABLE IF NOT EXISTS user_names(user_id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT UNIQUE NOT NULL, updated_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS start_failures(experiment_id TEXT PRIMARY KEY, message TEXT NOT NULL, failed_at REAL NOT NULL);
--- 11-22 (user): manager flags are CLI-only; shared logins are distinguished by session email in the audit.
+-- 11-22 (user): manager flags are CLI-only; shared logins are distinguished by session tag in the audit.
 CREATE TABLE IF NOT EXISTS managers(user_id TEXT PRIMARY KEY, added_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS manager_actions(id INTEGER PRIMARY KEY AUTOINCREMENT, experiment_id TEXT NOT NULL, owner_id TEXT NOT NULL, manager_id TEXT NOT NULL, email TEXT, action TEXT NOT NULL, status INTEGER NOT NULL, at REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS manager_actions_run ON manager_actions(experiment_id);
@@ -34,6 +36,29 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+# 11-22 (user): administrator codes are HAIL-<word>-<word>-<word>-<NN>. The words are the BIP39 English list
+# (2048 words, sha256 2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda): 3*11 + log2(100) ~ 39.6 bits,
+# so the stored value is a salted scrypt, not a fast hash.
+ADMIN_WORDS = tuple((Path(__file__).with_name('admin_words.txt')).read_text(encoding='utf-8').split())
+assert len(ADMIN_WORDS) == len(set(ADMIN_WORDS)) == 2048
+
+
+def admin_code_key(code):
+    """Case does not matter and spaces count as hyphens: 'hail river orbit table 07' is HAIL-river-orbit-table-07."""
+    return re.sub(r'[\s-]+', '-', code.strip().lower()).strip('-')
+
+
+def admin_code_hash(code, salt=None):
+    salt = salt if salt is not None else secrets.token_bytes(16)
+    return 'scrypt$' + salt.hex() + '$' + hashlib.scrypt(admin_code_key(code).encode(), salt=salt, n=2**14, r=8, p=1, dklen=32).hex()
+
+
+def admin_code_matches(code, stored):
+    try:kind, salt, _ = stored.split('$')
+    except (AttributeError, ValueError):return False
+    return kind == 'scrypt' and hmac.compare_digest(admin_code_hash(code, bytes.fromhex(salt)), stored)
+
+
 class Store:
     def __init__(self, path, *, clock=time.time):
         self.path = Path(path);self.clock = clock;self.lock = threading.Lock()
@@ -44,6 +69,11 @@ class Store:
             for name, kind in (('lab_codex', 'INTEGER NOT NULL DEFAULT 0'), ('started_at', 'REAL'), ('ended_at', 'REAL')):
                 if name not in columns:db.execute(f'ALTER TABLE runs ADD COLUMN {name} {kind}')
             if 'email' not in {r['name'] for r in db.execute('PRAGMA table_info(sessions)')}:db.execute('ALTER TABLE sessions ADD COLUMN email TEXT')
+            # 11-22 (user): administrator codes and sessions are separate from expiring invites.
+            if 'admin' not in {r['name'] for r in db.execute('PRAGMA table_info(sessions)')}:db.execute('ALTER TABLE sessions ADD COLUMN admin INTEGER NOT NULL DEFAULT 0')
+            if 'code_hash' not in {r['name'] for r in db.execute('PRAGMA table_info(managers)')}:db.execute('ALTER TABLE managers ADD COLUMN code_hash TEXT')
+            if 'session_tag' not in {r['name'] for r in db.execute('PRAGMA table_info(manager_actions)')}:db.execute('ALTER TABLE manager_actions ADD COLUMN session_tag TEXT')
+            db.execute('CREATE UNIQUE INDEX IF NOT EXISTS managers_code ON managers(code_hash)')
         self.path.chmod(0o600)
 
     @contextmanager
@@ -101,16 +131,16 @@ class Store:
             db.execute('UPDATE users SET revoked_at=? WHERE id=?', (self.clock(), user_id))
             db.execute('DELETE FROM sessions WHERE user_id=?', (user_id,))
 
-    def new_session(self, user_id, *, hours, email=None):
+    def new_session(self, user_id, *, hours, email=None, admin=False):
         token = secrets.token_urlsafe(32);csrf = secrets.token_urlsafe(32)
-        with self.tx() as db:db.execute('INSERT INTO sessions(token_hash,user_id,csrf,expires_at,email) VALUES(?,?,?,?,?)', (digest(token), user_id, csrf, self.clock() + hours * 3600, email))
+        with self.tx() as db:db.execute('INSERT INTO sessions(token_hash,user_id,csrf,expires_at,email,admin) VALUES(?,?,?,?,?,?)', (digest(token), user_id, csrf, self.clock() + hours * 3600, email, int(admin)))
         return token, csrf
 
     def session(self, token):
         with self.tx() as db:
             db.execute('DELETE FROM sessions WHERE expires_at<=?', (self.clock(),))
-            row = db.execute('SELECT user_id,csrf,email FROM sessions WHERE token_hash=?', (digest(token),)).fetchone()
-            return dict(row) if row else None
+            row = db.execute('SELECT user_id,csrf,email,admin FROM sessions WHERE token_hash=?', (digest(token),)).fetchone()
+            return dict(row, admin=bool(row['admin'])) if row else None
 
     def end_session(self, token):
         with self.tx() as db:db.execute('DELETE FROM sessions WHERE token_hash=?', (digest(token),))
@@ -196,11 +226,41 @@ class Store:
     def add_manager(self, user_id):
         with self.tx() as db:
             if db.execute('SELECT 1 FROM users WHERE id=?', (user_id,)).fetchone() is None:return False
-            db.execute('INSERT OR IGNORE INTO managers VALUES(?,?)', (user_id, self.clock()))
+            db.execute('INSERT OR IGNORE INTO managers(user_id,added_at) VALUES(?,?)', (user_id, self.clock()))
             return True
 
+    def issue_manager_code(self, user_id):
+        # 11-22 (user): the code alone identifies the account; words from secrets, shown once, kept only as a salted scrypt.
+        code = 'HAIL-' + '-'.join(secrets.choice(ADMIN_WORDS) for _ in range(3)) + f'-{secrets.randbelow(100):02d}'
+        with self.tx() as db:
+            if not db.execute('UPDATE managers SET code_hash=? WHERE user_id=?', (admin_code_hash(code), user_id)).rowcount:return None
+            db.execute('DELETE FROM sessions WHERE user_id=? AND admin=1', (user_id,))
+        return code
+
+    def manager_by_code(self, code):
+        with self.tx() as db:
+            rows = db.execute('SELECT m.user_id,m.code_hash FROM managers m JOIN users u ON u.id=m.user_id WHERE m.code_hash IS NOT NULL AND u.revoked_at IS NULL').fetchall()
+        # Check every row, so the time taken does not say which manager (if any) came close.
+        found = [r['user_id'] for r in rows if admin_code_matches(code, r['code_hash'])]
+        return found[0] if found else None
+
+    def create_manager(self, name):
+        """11-22 (user): the shared administrator account needs no invite: a new user with this public name, flagged manager."""
+        key = name.casefold();now = self.clock()
+        with self.tx() as db:
+            if any(n.casefold() == key for n in self._nicknames(db).values()):return None
+            user_id = 'u-' + secrets.token_hex(8)
+            db.execute('INSERT INTO users VALUES(?,?,NULL)', (user_id, now))
+            # The new user takes the next animal default; the chosen name must not collide with that either.
+            db.execute('INSERT INTO user_names VALUES(?,?,?,?)', (user_id, name, key, now))
+            db.execute('INSERT INTO managers(user_id,added_at) VALUES(?,?)', (user_id, now))
+            return user_id
+
     def remove_manager(self, user_id):
-        with self.tx() as db:return db.execute('DELETE FROM managers WHERE user_id=?', (user_id,)).rowcount > 0
+        with self.tx() as db:
+            removed = db.execute('DELETE FROM managers WHERE user_id=?', (user_id,)).rowcount > 0
+            db.execute('DELETE FROM sessions WHERE user_id=? AND admin=1', (user_id,))
+            return removed
 
     def managers(self):
         with self.tx() as db:
@@ -211,12 +271,14 @@ class Store:
     def resolve_user(self, email_or_id):
         with self.tx() as db:
             if db.execute('SELECT 1 FROM users WHERE id=?', (email_or_id,)).fetchone():return email_or_id
+            named = db.execute('SELECT user_id FROM user_names WHERE name_key=?', (email_or_id.strip().casefold(),)).fetchone()
+            if named:return named['user_id']
             ids = [r[0] for r in db.execute('SELECT DISTINCT user_id FROM user_emails WHERE email=? ORDER BY user_id', (email_or_id.strip().lower(),))]
             if len(ids) > 1:raise ValueError('Ambiguous email; use a user id: ' + ', '.join(ids))
             return ids[0] if ids else None
 
-    def record_manager_action(self, experiment_id, owner_id, manager_id, email, action, status):
-        with self.tx() as db:db.execute('INSERT INTO manager_actions(experiment_id,owner_id,manager_id,email,action,status,at) VALUES(?,?,?,?,?,?,?)', (experiment_id, owner_id, manager_id, email, action, status, self.clock()))
+    def record_manager_action(self, experiment_id, owner_id, manager_id, email, action, status, session_tag=None):
+        with self.tx() as db:db.execute('INSERT INTO manager_actions(experiment_id,owner_id,manager_id,email,action,status,at,session_tag) VALUES(?,?,?,?,?,?,?,?)', (experiment_id, owner_id, manager_id, email, action, status, self.clock(), session_tag))
 
     def manager_actions(self, experiment_id=None, limit=100):
         with self.tx() as db:return [dict(r) for r in db.execute('SELECT * FROM manager_actions' + (' WHERE experiment_id=?' if experiment_id is not None else '') + ' ORDER BY id DESC LIMIT ?', ((experiment_id, limit) if experiment_id is not None else (limit,)))]
