@@ -1,0 +1,113 @@
+# 报告：Remote 仿真令牌从 1 个改成 N 个（分支 sim-tokens）
+
+2026-11-23。分支 `sim-tokens`（从 HAIL-Bench main 拉出，已合入最新 main c0f8c1b）。**没有合进 main，没有推 main，没有动线上。**
+依据：`docs/REPORT-qifei-sim-capacity-20261122.md` 第 3 节（所有"同一时间只有一个仿真"的地方）和第 7、8 节（实测）。
+遵守的标准：git-workflow v1.2、codex-usage v1（后端由 Codex 写，我审）、page-performance v1、ui-style v1（页面文案我自己改）。
+
+## 1. 改了什么
+
+### 1.1 令牌：`benchmarks/attention_harness/sim_timeshare.py`
+
+- 每个执行拿到令牌时持有两把锁：`sim.lock` 的**共享锁**，加上 `sim.lock.0 … sim.lock.<N-1>` 里空闲一个的**独占锁**。
+- 外部工具（测量脚本等）对 `sim.lock` 加独占锁时，所有名额都拿不到；反过来，只要有一个名额被占，外部独占锁也拿不到。
+- 排队还是同一个 SQLite 文件（`sim.lock.queue.sqlite3`、`tickets` 表），新增两列 `mode`、`slot`（迁移在 `BEGIN IMMEDIATE` 里先查 `PRAGMA table_info` 再加，多进程同时启动也安全）。
+- 先来先发（按执行）。一个 run 用完再要，排到队尾，和原来一样。
+- `ahead` 的新含义：排在你前面、还能拿名额的人数，减去空闲名额（最小 0）。旧含义把持有者也算 1 个。
+- 等待原因写进状态：`slots_full`（满了）、`line`（前面有人）、`run_cap`（本 run 已占满上限）、`gpu_memory`（显存不够）、`host_lock`（外部工具或旧代码独占着）。
+- `Grant.keep()` 语义不变：执行超时、仿真器可能还在跑时，两把锁都留到进程退出；票据也保留，所以这个名额在队列里一直算"占用"，直到进程退出。
+
+### 1.2 显存检查
+
+- 只在"已经有名额被占"时检查：`空闲显存 − 2.8 GB × 最近 90 秒内发出的名额数 ≥ 3 GB` 才发。
+- 减去最近发出的名额，是因为仿真器拿到令牌后约 40 秒才占满约 2.8 GB，否则连着发的几个会看到同一个空闲值。
+- **主机上一个名额都没占时，不查显存，直接发**（我的提议，依据容量报告第 4 节"第 1 个永远发"）：保证不会比现在的"一次一个"差；后台作业吃显存时也不会让所有人永远排着。
+- 读 `nvidia-smi --query-gpu=memory.free`，多块卡取最小值，缓存 2 秒；读不到（没有 nvidia-smi 等）就不查，不挡执行。
+
+### 1.3 名额数和每个 run 的上限
+
+- `--sim-slots`（默认 **4**）、`--sim-per-run`（默认 **2**），加在 `ui_server.py`、`daily_dev_v2.py`（worker 参数）、`remote_gateway/deploy/run_host_harness.py`；两个 unit 模板 `ab-harness-campus.service.in`、`ab-harness-test.service.in` 都显式写 `--sim-slots 4`，并加了测试保证两边一样。
+- 没有 `--sim-lock` 时传这两个参数会报错。
+- **每个 run 最多同时占 2 个**，理由：
+  - cross-seed v3 一次提交跑 3 个场景。场景 1 先跑完（broker 里那次执行），场景 2、3 现在**在 Remote 上并行跑**，正好 2 个；
+  - 上限 2、名额 4，至少能同时容纳 2 个 run 在执行，一次提交占不满全部名额；
+  - 被上限挡住的票据不挡后面别的 run（跳过它，后面的人能用空闲名额）。
+- 为了场景 2、3 并行，`dev_agent_ledger` 的 `side_begin/side_end`、`sim_wait_begin/sim_wait_end` 改成可重入（内存里计数，最外层才写数据库），两段重叠的时间只算一次。
+
+### 1.4 页面和网关
+
+- harness 的 `/api/runs` 多一个 `sim`：`slots`、`per_run`、`in_use`。`in_use` 是整台主机正在跑的仿真数（两个 harness、cross-seed 场景、旧代码的独占票据都算），用只读 SQLite 连接读队列，不建文件、不写、不读 GPU。
+- `remote_gateway/policy.py`：`board()` 的 `robot` 多了 `executing`（所有正在执行的 run）、`sim_slots`、`sim_per_run`、`sim_in_use`；`running` 保留（第一个正在执行的），给旧页面用；`robot_state()` 带上等待原因。
+- 页面文案（英文，复用现有样式，只改字和数字）：
+  - 侧栏标题 `One robot · 3 of 5 runs open` → `2 of 4 simulators in use · 3 of 5 runs open`；
+  - 状态牌 `On the robot` → `Executing`；`Waiting for robot · 1 ahead` → `Waiting for a simulator · 1 ahead`；显存不够时 `Waiting for GPU memory`；本 run 占满上限时 `Waiting · its other scenes are executing`；
+  - 排队说明 `… take turns on the robot` → `Up to 5 runs are open at once; up to 4 of them execute at the same time.`；
+  - 启动行、平铺列表的 `One robot` 行同样改；
+  - 旧网关没有 `sim_slots` 时，页面保持原来的 `One robot` 写法；本机 8769 / demo 大厅的写法不变。
+- `dev_agent_broker.py`：去掉 "the host's one robot"；`sim-token.json` 等待时写 `reason`、`slots`，执行时写 `slot`、`slots`。run 页的阶段文字：`waiting for a simulator` / `waiting for GPU memory`。
+
+### 1.5 模拟测试工具
+
+- `remote_gateway/simtest/fake_harness.py`：N 个令牌（`--sim-slots`）、每 run 上限（`--sim-per-run`）；违规改成"同时执行数超过 N"或"一个 run 超过上限"。
+- `run_sim.py`：断言改为"同时执行不超过 N"，并要求真的看到并发（峰值 > 1）。
+- `monitor.py`、`timeshare_probe.py`：能列出 `sim.lock.<i>` 的持有者，仍然只读不加锁。
+
+### 1.6 本机 8769
+
+不用 `--sim-lock`，不会构造 SimToken；场景 2、3 仍按顺序跑；页面走非共享大厅。行为不变（有测试）。
+
+## 2. 新旧代码共用一把锁怎么处理
+
+线上 8870 跑旧代码（一个 `sim.lock` 独占锁），staging 8860 跑新代码，**两者用的是同一个 `/home/qifei/ab-remote-data/sim.lock` 和同一个队列文件**（qifei 上已装的 unit 确认过）。新设计本来就兼容，所以**没有给 staging 单独的锁路径**：
+
+| 情况 | 结果 |
+|---|---|
+| 旧代码在执行（持 `sim.lock` 独占） | 新代码拿不到共享锁，等待，原因 `host_lock` |
+| 新代码有任何名额在用（持共享锁） | 旧代码拿不到独占锁，等待 |
+| 旧代码的票据排在新票据前面 | 旧票据没有 `mode`（NULL），新代码把它当"独占屏障"，排在它后面的新票据都等，旧的不会被饿死 |
+| 新票据排在旧票据前面 | 旧代码本来就等"所有比它早的票据走完"，新加的列它不读 |
+
+所以新旧混用时，两边的执行**不会重叠**：线上的执行和 staging 的执行在显存上不会叠加；staging 内部最多 N 个并行，并且有显存检查。代价：staging 实测期间，线上 run 的执行要等 staging 的执行做完（只延后，不出错）。有专门的测试（`test_legacy_ticket_is_exclusive_and_served_before_newer_shared_tickets`，用旧算法的副本和新代码一起跑）。
+
+队列表加的两列留在共享文件里，旧代码只按列名读写，不受影响。
+
+## 3. 测试
+
+只跑覆盖改动的测试，和 main 比较**失败测试的名字**。
+
+| 测试 | main（基线） | sim-tokens（合入最新 main 后） |
+|---|---|---|
+| pytest：sim_timeshare ×2、remote_gateway simtest/policy/abctl/gateway/campus、prespawn、cross_seed*、ledger*、dev_agent_view*、ui_projection*、daily_dev_v2* | 4 个失败 | 596 通过，4 个失败，**名字和 main 完全相同** |
+| node UI 测试（全部 `tests/*.cjs`） | 399 通过 / 43 失败 | 400 通过 / 43 失败，**失败名字和 main 完全相同**（多的 1 个是新测试） |
+| qifei `abctl test sim-tokens` | — | 网关测试 444 通过；UI 测试没有新的失败 |
+
+main 上原有的 4 个失败（不是这次造成的）：`test_the_probe_owner_has_no_six_hour_limit_on_remote_and_keeps_it_locally`、`test_the_agent_loop_passes_the_switch_from_prespawn_allowed`、`test_memory_cross_seed.py` 里 2 个。
+
+新加的测试：N 个并发、第 N+1 个等待且 ahead 正确；显存不够不发（但主机空闲时第 1 个照发）、预热预留；外部独占锁挡住全部名额、名额在用时外部独占锁拿不到；每 run 上限（被挡的不挡别人）；新旧代码混用；keep() 两把锁都保留；10 个进程同时要令牌不超过容量、都轮到；场景 2、3 在 Remote 并行、在本机不并行、结果按场景顺序处理；账本时间可重入；主机占用数只读统计；大厅列出 3 个正在执行的 run；页面文案（多名额、等待原因、旧网关兼容）。
+
+### 页面性能（page-performance v1）
+
+qifei 上 `abctl` 还是旧版，`abctl test` 没跑性能闸门，我用新版 abctl 的同一条命令手动跑了 `perf_check.py`（最大的 3 个已结束 run，临时缓存目录，用完删掉）：
+
+| run | main c0f8c1b 冷 / 热 | sim-tokens 冷 / 热 |
+|---|---|---|
+| devexp-58d9ee52… | 0.49 / 0.24 s | 0.45 / 0.25 s |
+| devexp-238af89a… | 0.48 / 0.30 s | 0.47 / 0.30 s |
+| devexp-1e6b2134… | 0.52 / 0.29 s | 0.52 / 0.28 s |
+
+`/api/runs` 约 0.04 s。都在预算内，和 main 没有差别。两边都报同样的"违规"：这 3 个 run 的 cell view 返回 HTTP 409，**main 上一样**，不是这次造成的（列在第 6 节）。
+
+## 4. staging 实测
+
+（待补）
+
+## 5. 还没做的事
+
+- **筛查作业的显存预留**（`~/task-screen-pp-20261122/tools/driver.py`，在 qifei 上、不在仓库里，按要求没改）：现在按 run 数预留（`abctl status` 的 "executing N worker(s)" 数的是开着的 run）。应改成按"正在执行的仿真数 + probe 常驻仿真数"各约 3 GB 预留。正在执行的仿真数可以直接读 `sim.lock.queue.sqlite3` 里 `granted_at` 非空的票据（只读，同 `sim_timeshare.in_use()`），probe 常驻数按开着的 run 数算。`standards/qifei-background-jobs.md` 里"每个 run 预留约 6 GB"也要跟着改（标准要用户点头）。
+- **qifei 的 systemd 单元**：仓库里的模板加了 `--sim-slots 4`，但 qifei 上装着的单元没改（用户说可以之前不改）。不改也能用：`run_host_harness.py` 默认就是 4。
+- **合进 main 之后**：线上 8870 也换成新代码，两边都是 4 个名额。届时最坏显存账（5 个 run 都有常驻 probe + 4 个执行）约 28.6 GB / 32.6 GB；筛查作业在跑时靠显存检查兜底。
+- cross-seed 场景 2、3 执行时，run 自己的 `sim-token.json` 不写"executing"（和原来一样），所以这个 run 在大厅里显示 "Writing code"；但侧栏的 "N of 4 simulators in use" 用主机队列统计，数字是对的。
+
+## 6. 顺带发现（不在本次范围）
+
+- `perf_check.py` 在 qifei 上对最大的 3 个已结束 run 的 cell view 都得到 HTTP 409，main 上一样。可能和容量报告第 6 节的"已结束 run 的 config 指向已清理的 release"有关，没查。这会让部署性能闸门一直拒绝部署。
+- qifei 自动部署 11-22 11:45 部署 83a7dec 失败并回滚（"PARCC key in campus harness"）。
