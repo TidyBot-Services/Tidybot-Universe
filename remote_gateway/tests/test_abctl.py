@@ -715,3 +715,20 @@ def test_the_live_harness_declares_the_old_data_name_for_old_runs(host):
     unit = abctl.render_units(cfg, ROOT)['ab-harness-live.service']
     # the launcher only derived it when started through the old name; the unit now starts through the new one
     assert f'Environment=ATTENTIONBENCH_DATA_ROOT_ALIAS={cfg["old_data"]}/harness={cfg["data"]}/harness' in unit
+
+
+def test_perf_gate_declares_the_old_data_name_when_data_is_the_real_dir(tmp_path, monkeypatch):
+    real = tmp_path/'ab-live-data'; (real/'harness').mkdir(parents=True)
+    old = tmp_path/'ab-campus-data'; old.symlink_to(real.name)
+    tree = tmp_path/'release'; script = tree/'scripts/attentionbench/perf_check.py'
+    script.parent.mkdir(parents=True); script.write_text('')
+    seen = {}
+    def run(command, **kw):
+        seen.update(kw)
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(dict(rows=[{}], totals=[{}], violations=[])), stderr='')
+    monkeypatch.setattr(abctl, 'run', run)
+    cfg = dict(ws=tmp_path/'ws', data=real, old_data=old, live=tmp_path/'no-live', state=tmp_path/'state')
+    assert abctl.perf_tree(cfg, tree) is None
+    assert seen['env']['ATTENTIONBENCH_DATA_ROOT_ALIAS'] == f'{old}/harness={real}/harness'
+    seen.clear(); cfg['old_data'] = tmp_path/'gone'
+    assert abctl.perf_tree(cfg, tree) is None and 'ATTENTIONBENCH_DATA_ROOT_ALIAS' not in seen['env'], 'no link, no alias'

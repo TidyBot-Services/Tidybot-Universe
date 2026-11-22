@@ -423,8 +423,11 @@ def perf_tree(cfg, tree):
     env=dict(os.environ,ATTENTIONBENCH_WORKSPACE=str(cfg['ws']),PYTHONDONTWRITEBYTECODE='1')
     # 11-23: declare a renamed data dir like run_host_harness does, or the gate's fresh harness processes cannot open
     # old runs (their stored paths go through the old name) and the largest runs are skipped instead of measured.
-    given=Path(os.path.abspath(cfg['data']/'harness'))
-    if given.resolve()!=given:env['ATTENTIONBENCH_DATA_ROOT_ALIAS']=f'{given}={given.resolve()}'
+    # 11-22: also the old name (cfg old_data) once cfg data is the real dir, as ab-harness-live.service declares it.
+    real=Path(cfg['data']/'harness').resolve()
+    olds=[Path(os.path.abspath(cfg['data']/'harness'))]+([Path(cfg['old_data'])/'harness'] if cfg.get('old_data') else [])
+    aliases=[f'{old}={real}' for old in dict.fromkeys(olds) if old!=real and old.exists() and old.resolve()==real]
+    if aliases:env['ATTENTIONBENCH_DATA_ROOT_ALIAS']=os.pathsep.join(aliases)
     command=[str(cfg['ws']/'envs/ui/bin/python'),'-B',str(script),'--code-root',str(tree),
              '--runs-root',str(cfg['data']/'harness/runs'),'--store',str(cfg['data']/'harness/attention.sqlite3'),
              '--finished-only','-n','3','--prepare-cache','--cache-dir',str(cfg['data']/'harness/runs/.view-cache'),'--json']
