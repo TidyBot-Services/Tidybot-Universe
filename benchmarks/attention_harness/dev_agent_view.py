@@ -294,7 +294,7 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
         if read_errors:audit={**audit,'errors':[*audit.get('errors',[]),*read_errors]}
         memory_use.append(dict(version=number,**clean(audit)))
         for failure in audit.get('errors',[]):error('Memory analysis',dict(version=number,**failure))
-    versions=[{k:v[k] for k in ('version','version_id','execution_id','valid','eval','eval_verdict','native_success','agree','agreement','cross_seed') if k in v} for v in version_rows]
+    versions=[{k:v[k] for k in ('version','version_id','execution_id','valid','eval','eval_verdict','native_success','agree','agreement','cross_seed','scenes_passed','scenes_total','scenes_verdict') if k in v} for v in version_rows]
     result=clean({k:cell.get(k) for k in ('key','experiment_id','state','reason','error','task_id','seed','policy_id','mode','budget','used','versions','jobs','first_success','best_scene','pending_seed_drawn','tiers_unknown')})
     result.update(dev_mode='agent',versions=clean(versions),jobs=[],agent=dict(
         phase=phase,reason=clean(cell.get('reason')),fatal_cause=clean(cell.get('fatal_cause')),errors=errors,counts=used,held=held,limits=limits,
@@ -330,7 +330,7 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
         try:
             frozen=json.loads(Path(experiment['manifest']['uri']).read_bytes()).get('cross_seed') if experiment.get('manifest') else None
         except (OSError,ValueError,KeyError,TypeError):frozen=None
-        result['agent']['cross_seed']=dict(extra=frozen['extra'],required=frozen.get('required',frozen['extra']+1)) if isinstance(frozen,dict) and 'extra' in frozen else None
+        result['agent']['cross_seed']=dict(extra=frozen['extra'],required=frozen.get('required',frozen['extra']+1),visibility=frozen.get('visibility')) if isinstance(frozen,dict) and 'extra' in frozen else None
     if selection.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2':result['agent']['scenes']=clean(scenes_of(cell))
     result['agent']['failure_errors'], result['agent']['details'] = error_groups(errors, records)
     from .dev_agent_ledger import attention_summary

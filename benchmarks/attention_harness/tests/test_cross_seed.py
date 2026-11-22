@@ -189,6 +189,7 @@ def test_r5_block_records_empty_rejected_list(tmp_path):
 def test_drive_persists_tier_flags_for_cell_projection(ws, tmp_path):
     path=tier_pool(tmp_path,feasible=[],pending=[101,104,105,106,107])
     frozen=cs.build_block({f'{TASK}:101':dict(seed=101)},TASK,101,'k',pool_path=path)
+    frozen['visibility']='full-v2'  # Exercise a frozen pre-v3 run.
     confirm=cs.Confirm(frozen,ws.private/'cross-seed',scripted({s:'pass' for s in frozen['candidates']}))
     ledger=AgentLedger(ws.private/'experiment.sqlite','cell',budget=dict(versions=1,wall_seconds=1200))
     marks=[]
@@ -329,7 +330,7 @@ def test_new_r5_agent_v2_run_freezes_cross_seed_criteria_and_conditions(tmp_path
                      mode='interactive', budget_tier='dev', agent_policy_version='agent-policy-v2')
     manifest = exp.verify_manifest(exp.create(DevV2Store(tmp_path/'db'), tmp_path/'runs', selection))
     frozen = manifest['cross_seed']
-    assert frozen['visibility'] == 'full-v2' and len(frozen['candidates']) == cs.EXTRA + cs.REDRAWS
+    assert frozen['visibility'] == 'scenes-v3' and len(frozen['candidates']) == cs.EXTRA + cs.REDRAWS
     assert frozen['r5_rejected'] == rejected
     assert not set(rejected + [102]) & set(frozen['candidates'])
     assert set(map(int, frozen['configs'])) == set(frozen['candidates'])
@@ -386,6 +387,17 @@ def test_task_json_names_the_extra_scenes_only_for_runs_that_have_them(tmp_path)
         assert 'seed' not in json.dumps(task).lower().replace('scenes', '')
     from benchmarks.attention_harness.dev_agent_diagnostics import safe_text
     assert '2 other scenes' in cs.SCENES_TEXT and 'versions/<version_id>/scenes/' in cs.SCENES_TEXT
+
+
+def test_task_json_says_targets_may_be_out_of_view_for_every_agent_run(tmp_path):
+    """standards/advisor-hints.md v1 (11-22 user): the note is in task.json with or without extra scenes."""
+    import json
+    from benchmarks.attention_harness.dev_agent_workspace import Workspace, PERCEPTION_NOTE
+    from benchmarks.attention_harness.tests.test_dev_agent_d2 import CONFIG
+    assert "outside the cameras' current view" in PERCEPTION_NOTE and 'move the base or an arm' in PERCEPTION_NOTE
+    for name, manifest in (('v2', dict(cross_seed=block())), ('v3', dict(cross_seed=dict(block(), visibility='scenes-v3'))), ('none', {})):
+        ws = Workspace(tmp_path / name).prepare({'task_prompt': 'Move safely.'}, CONFIG, scenes=cs.scenes_for(manifest))
+        assert json.loads((ws.canonical / 'task.json').read_text())['perception_note'] == PERCEPTION_NOTE
 
 
 def run_drive(ws, outcomes_by_call, successes, required=3):

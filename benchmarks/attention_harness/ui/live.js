@@ -414,8 +414,9 @@
       policy_ids:session.policy_segments?.length?session.policy_segments:session.policy_id?[session.policy_id]:(session.attention_control?.segments||[]).map(s=>s.policy_id),
       attempts_used:agent?(()=>{const value=Number(counts?.formal_versions??versions.length)||0,high=Math.max(value,versionsSeen.get(session.session_id)||0);versionsSeen.set(session.session_id,high);return high;})():session.used?.executions,attempts_limit:agent?(session.agent?.limits?.formal_versions??session.agent_resources?.limits?.formal_versions??session.agent_versions_limit??10):session.budget?.executions,
       first_success:session.first_success||null,best_scene:session.best_scene||null,
+      scenes_v3:versions.some(v=>v.scenes_total===3),
       pending_seed_drawn:!!session.pending_seed_drawn,tiers_unknown:!!session.tiers_unknown,
-      agent_solved:agent&&(versions.some(v=>v.native_success===true)||session.reason==='native_success'),
+      agent_solved:agent&&(versions.some(v=>v.scenes_total===3)?!!session.first_success:(versions.some(v=>v.native_success===true)||session.reason==='native_success')),
       // Ran to the boundary with every execution failed: "completed" alone says nothing about the task outcome.
       // 11-20: a run that succeeded (reason native_success, or a recorded first success) is not "all attempts failed" even when the listed jobs say failed.
       all_attempts_failed:session.state==='completed'&&session.reason!=='native_success'&&!session.first_success&&(()=>{const e=(session.jobs||[]).filter(j=>j.kind==='execute');return e.length>0&&e.every(j=>j.receipt?.execution_status==='failed');})()};
@@ -429,10 +430,12 @@
   function recordIsActive(item){if(item.lobby)return window.Lobby.isActive(item);if(['completed','failed','cancelled','condition_invalid','needs_review','stopped','budget_exhausted','timed_out','not_started'].includes(item.status))return false;if(item.lifecycle)return ['model','advisor','approval','sdk','preparing','robot_wait'].includes(item.lifecycle.phase);return item.development?['ready','running','stopping'].includes(item.status):item.status==='running';}
   // 11-20 (user): the run counts as solved from its first native success on its own scene; the word says how many scenes it reached.
   function solvedWord(item){
+    const tierNote=item.pending_seed_drawn?' · drew a pending seed':item.tiers_unknown?' · seed tier unknown':'';
+    if(item.scenes_v3&&!item.first_success&&item.best_scene)return `Not solved · best ${item.best_scene.passed_of}/3 scenes`+tierNote;
     if(!item.first_success)return null;
     const b=item.best_scene;
     const label=b&&b.passed_of<b.total?`Solved · best ${b.passed_of}/${b.total} scenes`:'Solved';
-    return label+(item.pending_seed_drawn?' · drew a pending seed':item.tiers_unknown?' · seed tier unknown':'');
+    return label+tierNote;
   }
   function recordStatus(item){
     if(item.lobby)return window.Lobby.statusWord(item);
@@ -451,7 +454,7 @@
     return {running:'Running',completed:'Finished',succeeded:'Succeeded',failed:'Failed',cancelled:'Stopped',timed_out:'Timed out'}[item.status]||label(item.status||'Not recorded');
   }
   // Colour of a status word, the same as the cover's task rail (shell.js outcome): ok, bad, run, or '' (amber).
-  function outcomeKind(word){return String(word).startsWith('Solved')?'ok':['Not solved','Failed','System problem','Condition invalid'].includes(word)?'bad':['Running','Waiting'].includes(word)?'run':'';}
+  function outcomeKind(word){return String(word).startsWith('Solved')?'ok':String(word).startsWith('Not solved')||['Failed','System problem','Condition invalid'].includes(word)?'bad':['Running','Waiting'].includes(word)?'run':'';}
   // End task navigation projection.
   function policyTitle(id){return ({agent_initiated_help:'Agent initiated help',demo_first:'Demonstration first',autonomous:'Autonomous',reactive_help:'Reactive help',trace_aware_hint_only:'Trace aware Hint',full_trace_aware_attention_planner:'Full trace aware planner',retry_k_then_ask:'Retry K then ask'})[id]||label(id);}
   function devEndSummary(s){
@@ -650,7 +653,7 @@
     if(tone==='waiting'&&recordIsActive(r))return `<span class="ab-tr-out" data-o="wait">${c&&!c.mine?'Needs a person':'Needs you'}</span>`;
     if(recordIsActive(r))return `<span class="ab-tr-out" data-o="live">● Running</span>`;
     if(r.reason==='operator_paused'&&tone!=='success')return `<span class="ab-tr-out" data-o="idle">Paused</span>`;
-    if(tone==='success'){const v=(r.versions||[]).findIndex(v=>v.native_success===true);return `<span class="ab-tr-out" data-o="ok">Solved${v>=0&&r.attempts_limit?` ${v+1}/${r.attempts_limit}`:''}</span>`;}
+    if(tone==='success'){const v=(r.versions||[]).findIndex(v=>r.scenes_v3?v.scenes_passed===3:v.native_success===true);return `<span class="ab-tr-out" data-o="ok">Solved${v>=0&&r.attempts_limit?` ${v+1}/${r.attempts_limit}`:''}</span>`;}
     const first=solvedWord(r);if(first)return `<span class="ab-tr-out" data-o="ok">${esc(first.replace(/ · best (\d+\/\d+) scenes/,' · $1 scenes'))}</span>`;
     const word=recordStatus(r);
     return `<span class="ab-tr-out" data-o="${tone==='failed'?'no':'idle'}">${esc(/^paused/i.test(word)?'Paused':tone==='failed'?'Not solved':tone==='waiting'?'Stopped':/^(planned|not_started|ready)$/i.test(word)?'Not started':word)}</span>`;
@@ -5433,6 +5436,7 @@
   // 11-20: the caption under an attempt circle. Solved here but not on the 2 extra scenes says so (the story text says "solved").
   function flowShort(snapshot,n) {
     const v=(snapshot.dev_session?.versions||[]).find(x=>x.version===n);
+    if(v?.scenes_total===3)return `${Number(v.scenes_passed)||0}/3`;
     const c=v?.cross_seed||v?.agent?.cross_seed;
     return c?.state==='failed'?`${1+c.passed}/${1+c.extra}`:(v?.story?.short||'');
   }
@@ -5788,7 +5792,7 @@
   // Attention is the time between a help request and a person's reply, plus the logical credit each reply costs.
   function attentionLedger(snapshot) {
     const attempts=[...snapshot.attempts].sort((a,b)=>a.index-b.index);
-    const succeeded=a=>{const n=snapshot.eval?.native_outcomes?.[a.attempt_id];return n?.evaluated===true?n.native_success===true:a.status==='succeeded';};
+    const succeeded=a=>{const v=snapshot.agent&&snapshot.dev_session?.versions?.find(v=>v.version===a.index+1);if(v?.scenes_total===3)return v.scenes_passed===3;const n=snapshot.eval?.native_outcomes?.[a.attempt_id];return n?.evaluated===true?n.native_success===true:a.status==='succeeded';};
     const solved=attempts.find(succeeded)||null;
     const rows=[], control=snapshot.attention_control, dev=snapshot.dev_session;
     if (snapshot.agent) {
@@ -6040,12 +6044,13 @@
     // 11-22 (user, option A "半绿"): own scene passed but an extra scene failed is a half-green node with k/3, the same for
     // every such attempt; the run's first success only adds a small mark. 3/3 stays a green ✓, own scene failed a red ✕.
     model.attempts.forEach(a=>{
-      if(a.state!=='solved'||!snapshot.agent)return;
+      if(!snapshot.agent)return;
       const v=(snapshot.dev_session?.versions||[]).find(x=>x.version===a.index+1),c=v?.cross_seed||v?.agent?.cross_seed;
-      if(c?.state==='failed'){a.state='partial';a.passed=1+(Number(c.passed)||0);a.total=1+(Number(c.extra)||0);}
+      if(v?.scenes_total===3){const k=Number(v.scenes_passed)||0;a.state=k===3?'solved':k>0?'partial':'failed';a.passed=k;a.total=3;return;}
+      if(a.state==='solved'&&c?.state==='failed'){a.state='partial';a.passed=1+(Number(c.passed)||0);a.total=1+(Number(c.extra)||0);}
     });
     const attemptWord=a=>`Attempt ${a.index+1}${a.state==='partial'?` · passed ${a.passed} of ${a.total} scenes`:a.state==='solved'?' · solved':a.state==='failed'?' · not solved':''}${a.first&&a.state!=='future'?' · first time the run counted as solved':''}`;
-    const firstMark=a=>a.first&&a.state==='partial'?`<g class="op-attn-first" aria-hidden="true"><rect x="${x(a.index)+R*.72-7}" y="${baseline-R*.72-7}" width="14" height="14" rx="7"/><text class="op-attn-first-star" x="${x(a.index)+R*.72}" y="${baseline-R*.72+3.5}" text-anchor="middle">★</text></g>`:'';
+    const firstMark=a=>a.first&&(a.state==='partial'||a.state==='solved'&&(snapshot.dev_session?.versions||[]).some(v=>v.scenes_total===3))?`<g class="op-attn-first" aria-hidden="true"><rect x="${x(a.index)+R*.72-7}" y="${baseline-R*.72-7}" width="14" height="14" rx="7"/><text class="op-attn-first-star" x="${x(a.index)+R*.72}" y="${baseline-R*.72+3.5}" text-anchor="middle">★</text></g>`:'';
     const halfFill=a=>a.state==='partial'?`<path class="op-attn-half" d="M ${x(a.index)} ${baseline-R} A ${R} ${R} 0 0 0 ${x(a.index)} ${baseline+R} Z"/>`:'';
     const circles=model.attempts.map(a=>`<g class="op-attn-attempt ${a.state}${snapshot.agent&&stored(`attention.flow-attempt:${runId}`)===a.id&&!selected&&!stored(`attention.try:${runId}`)&&!stored(`attention.flow-try:${runId}`)?' selected':''}" data-attn-attempt="${a.index+1}"${a.id?` data-attn-watch="${esc(a.id)}" role="button" tabindex="0" aria-label="Watch ${esc(attemptWord(a))}"`:''}>${a.id?`<title>Watch ${esc(attemptWord(a))}</title>`:''}<circle cx="${x(a.index)}" cy="${baseline}" r="${R}"/>${halfFill(a)}${firstMark(a)}<text x="${x(a.index)}" y="${baseline+7}" text-anchor="middle">${a.state==='solved'?'✓':a.state==='failed'?'✕':a.state==='running'?'●':''}</text>${snapshot.agent?`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+42}" text-anchor="middle">Attempt ${a.index+1}<tspan class="op-agent-reason ${a.state}">${esc(flowShort(snapshot,a.index+1))?' · '+esc(flowShort(snapshot,a.index+1)):''}</tspan></text>`:`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+44}" text-anchor="middle">Attempt ${a.index+1}</text>`}</g>`).join('');
     // 11-18 (b1 test): with no help request there is nothing above the circles or in the cost row, so the drawing is cropped to the circles and their names.
@@ -7794,6 +7799,18 @@
       tiers_unknown:!!cell.tiers_unknown,locked:{...s.locked,config:{...s.locked.config,eval_agent:{enabled:true}}}};
     const snapshot=await devV2WorkspaceSnapshot(session,compat,experiment);
     snapshot.agent=cell.agent;
+    for(const version of snapshot.dev_session.versions||[]){
+      if(version.scenes_total!==3)continue;
+      const attempt=snapshot.attempts.find(a=>a.dev_version===version.version);
+      if(!attempt)continue;
+      const passed=version.scenes_passed===3;
+      if(snapshot.eval?.native_outcomes?.[attempt.attempt_id])snapshot.eval.native_outcomes[attempt.attempt_id].native_success=passed;
+      if(!passed&&attempt.status==='succeeded')attempt.status='failed';
+      for(const node of snapshot.attempt_dags?.[attempt.attempt_id]?.dag?.nodes||[])node.goal_status=passed?'succeeded':'failed';
+    }
+    const latest=snapshot.attempts.at(-1);
+    if(latest&&snapshot.eval?.native_outcomes?.[latest.attempt_id])
+      snapshot.eval.native_success=snapshot.eval.native_outcomes[latest.attempt_id].native_success;
     if(compat.memory_visibility==='validation_override')snapshot.memory_visibility=compat.memory_visibility;
     snapshot.task_plan.max_attempts=cell.agent.limits.formal_versions;
     snapshot.requests=[];snapshot.responses={};snapshot.response_evidence={};

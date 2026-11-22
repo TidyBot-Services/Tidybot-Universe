@@ -67,6 +67,10 @@ def plain_reason(row):
     if reason == 'eval_passed':
         return 'Solved: the reviewer confirmed the task was done.'
     best = row.get('best_scene')
+    if any(isinstance(v,dict) and v.get('scenes_total')==3 for v in row.get('versions') or []):
+        if row.get('first_success'):return 'Solved: all 3 scenes passed.'
+        unverified=any(isinstance(v,dict) and v.get('scenes_verdict')=='unverified' for v in row.get('versions') or [])
+        return f"Not solved · best {best['passed_of'] if best else 0}/3 scenes."+(' Multi-scene unverified.' if unverified else '')
     if row.get('first_success') and reason != 'native_success':
         k = f"best {best['passed_of']} of {best['total']} scenes" if best else 'not yet checked on the other scenes'
         return f'Solved on its own scene ({k}); the run did not reach all scenes.'
@@ -102,6 +106,7 @@ SOLVED_REASONS = ('eval_passed', 'native_success')
 
 def solved(row):
     # 11-20: a run is solved from its first native success on its own scene, even while it goes on toward 3 of 3 scenes.
+    if any(isinstance(v,dict) and v.get('scenes_total')==3 for v in row.get('versions') or []):return bool(row.get('first_success'))
     return (row.get('state') == 'completed' and row.get('reason') in SOLVED_REASONS) or bool(row.get('first_success'))
 
 

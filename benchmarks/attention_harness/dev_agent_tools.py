@@ -170,8 +170,13 @@ def main():
         parser.add_argument('--' + name, type=json.loads)
     parser.add_argument('--timeout', type=float, default=3000)
     parser.add_argument('--request-id')
+    parser.add_argument('--scene',type=int,action='append',choices=(1,2,3))
     parser.add_argument('--full', action='store_true', help='print the whole response (default: long arrays elided)')
     args = parser.parse_args()
+    if args.scene and args.op not in ('run','observe','segment_camera_3d','ik_check','plan_dry_run'):
+        parser.error('--scene is only for run and scene probes')
+    if args.scene and args.op != 'run' and len(args.scene)!=1:
+        parser.error('probes accept exactly one --scene')
     if args.op == 'submit' and (not args.summary or not args.summary.strip() or len(args.summary) > 80 or '\n' in args.summary or '\r' in args.summary):
         parser.error('submit requires --summary (1–80 characters, one line)')
     root = Path(__file__).resolve().parents[1]
@@ -202,6 +207,9 @@ def main():
             if args.entry:payload['entry']=args.entry
             if args.op == 'submit':payload['summary']=args.summary.strip()
         if args.op == 'ask_help': payload = dict(question=args.question)
+        # Only an explicit --scene is sent, so requests without it stay byte-identical to older runs.
+        if args.scene and args.op == 'run':payload['scene']=args.scene
+        elif args.scene:payload['scene']=args.scene[0]
         for name in ('target', 'action', 'start_joints', 'base_offset', 'text_prompt', 'camera_id'):
             value = getattr(args, name)
             if value is not None: payload[name] = value
