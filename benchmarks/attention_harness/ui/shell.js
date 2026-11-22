@@ -180,7 +180,7 @@
     for (const logo of doc.querySelectorAll('.ab-shell-logo[data-shell-page]')) turnLogo(logo, logo.dataset.shellPage);
     // 11-22 (user): an administrator session says so in the header of every shell page (the gateway marks the body).
     const actions = doc.querySelector('.ab-shell-actions');
-    if (doc.body?.dataset?.admin === '1' && actions && !actions.querySelector('[data-shell-admin]')) actions.insertAdjacentHTML('afterbegin', '<span class="ab-shell-admin" data-shell-admin title="Signed in through Administrator sign-in">Administrator</span>');
+    if (doc.body?.dataset?.admin === '1' && actions && !actions.querySelector('[data-shell-admin]')) actions.insertAdjacentHTML('afterbegin', '<span class="ab-shell-flag" data-shell-admin title="Signed in through Administrator sign-in">Administrator</span>');
   }
 
   const api = {theme: () => theme, setTheme, onTheme: fn => listeners.push(fn), themeSwitch, pageSwitcher, turnLogo, setMemory, setRunHref, drawer, taskRail, outcome, attemptsText, runUrl, TAGS, POLICIES};

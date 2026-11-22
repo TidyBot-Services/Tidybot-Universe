@@ -128,6 +128,6 @@ test('paintMe shows Administrator only for an administrator session',async()=>{
   await Lobby.refresh();
   assert.doesNotMatch(chip.innerHTML,/data-lb-admin|Administrator/);
   const css=fs.readFileSync(path.join(__dirname,'../ui/index.html'),'utf8');
-  assert.match(css,/#attentionbench-clear \.lb-me-admin\{/);
+  assert.match(css,/#attentionbench-clear \.lb-me-admin\{[^}]*font:700 11px var\(--body,inherit\)/,'same type as the You label, no monospace');
   assert.match(css,/#attentionbench-clear\[data-theme="dark"\] \.lb-me-admin\{/);
 });

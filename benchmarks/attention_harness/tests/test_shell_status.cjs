@@ -43,8 +43,10 @@ test('shell header shows Administrator only when the gateway marks the body', ()
     vm.runInNewContext(source, {window, document, console});
     return html;
   };
-  assert.match(run(true), /<span class="ab-shell-admin" data-shell-admin[^>]*>Administrator<\/span>/);
+  // 11-22 (user, ui-style v1): the existing shell flag pill (DM Sans), not a one-off monospace badge.
+  assert.match(run(true), /<span class="ab-shell-flag" data-shell-admin[^>]*>Administrator<\/span>/);
   assert.equal(run(false), '');
   const css = fs.readFileSync(path.join(__dirname, '../ui/shell.css'), 'utf8');
-  assert.match(css, /\.ab-shell-admin\{[^}]*var\(--sh-warnbg\)[^}]*var\(--sh-warnink\)/);
+  assert.match(css, /\.ab-shell-top \.ab-shell-flag\{[^}]*var\(--sh-warnbg\)[^}]*var\(--sh-warnink\)[^}]*"DM Sans"/);
+  assert.doesNotMatch(css, /\.ab-shell-admin/);
 });

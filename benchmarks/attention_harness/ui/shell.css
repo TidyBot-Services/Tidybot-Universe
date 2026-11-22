@@ -23,8 +23,6 @@ html[data-theme="dark"]{color-scheme:dark;--sh-bg:#15171a;--sh-top:#15171ae6;--s
 .ab-shell-top{position:sticky;top:0;z-index:30;box-sizing:border-box;min-height:68px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 24px;background:var(--sh-top);border-bottom:1px solid var(--sh-line);color:var(--sh-ink);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background-color var(--sh-t2) var(--sh-ease),border-color var(--sh-t2) var(--sh-ease)}
 .ab-shell-sp{flex:1}
 .ab-shell-actions{display:flex;align-items:center;gap:10px;margin-left:auto}
-/* 11-22 (user): administrator session badge; theme variables keep it readable in Light and Dark. */
-.ab-shell-admin{display:inline-flex;align-items:center;height:32px;padding:0 12px;border:1px solid var(--sh-warnink);border-radius:999px;background:var(--sh-warnbg);color:var(--sh-warnink);font:600 12px "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
 .ab-shell-ctx{display:inline-flex!important;align-items:center;gap:8px;height:40px;margin:0!important;padding:0 14px 0 12px!important;border:0!important;border-radius:10px!important;background:var(--sh-fill)!important;color:#fff!important;font:600 14px "DM Sans",system-ui,sans-serif!important;letter-spacing:0!important;text-decoration:none;white-space:nowrap;cursor:pointer;box-shadow:var(--sh-shadow)!important;position:static!important;transition:transform var(--sh-t1) var(--sh-ease),background-color var(--sh-t2) var(--sh-ease)}
 .ab-shell-ctx:hover{background:var(--sh-fill-hover)!important;transform:none}
 .ab-shell-ctx:active{transform:scale(.97)}
