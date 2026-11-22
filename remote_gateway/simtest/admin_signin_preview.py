@@ -6,7 +6,7 @@ import asyncio, json, os, re, subprocess, sys, time, urllib.request
 from pathlib import Path
 
 ROOT = Path(sys.argv[1]).resolve(); OUT = Path(sys.argv[2]).resolve(); OUT.mkdir(parents=True, exist_ok=True)
-GW, FAKE = 8961, 8962
+GW = int(os.environ.get('PREVIEW_PORT', 8961)); FAKE = GW + 1  # 11-22: a new port per preview, never an existing one
 sys.path.insert(0, str(ROOT))
 from remote_gateway.simtest.run_sim import gateway_config  # noqa
 
@@ -61,9 +61,9 @@ async def main():
         for theme in ('dark', 'light'):
             page = await context(theme); await page.emulate_media(color_scheme=theme)
             await page.goto(f'http://127.0.0.1:{GW}/login'); await page.wait_for_timeout(600)
-            check(f'login page has the Administrator sign-in entry ({theme})', await page.locator('a.switch[href="/login?mode=admin"]').count() == 1)
+            check(f'login page has the Administrator sign-in entry ({theme})', await page.locator('.more a[href="/login?mode=admin"]').count() == 1)
             await page.screenshot(path=str(OUT / f'1-login-with-admin-entry-{theme}.png'), full_page=True)
-            await page.click('a.switch'); await page.wait_for_url('**/login?mode=admin'); await page.wait_for_timeout(400)
+            await page.click('.more a[href="/login?mode=admin"]'); await page.wait_for_url('**/login?mode=admin'); await page.wait_for_timeout(400)
             check(f'admin form takes only the administrator code ({theme})', await page.locator('input[name=email]').count() == 0)
             await page.screenshot(path=str(OUT / f'2-admin-form-{theme}.png'), full_page=True)
             # A wrong code, and an invite code in the admin form: both give the same generic message.

@@ -827,12 +827,14 @@ def test_the_owner_can_resume_their_own_paused_run(world):
 def test_administrator_page_is_separate_and_keeps_the_login_policy(world):
     browser = Browser(world.port)
     _, invite, response = browser.send('GET', '/login')
-    assert b'href="/login?mode=admin">Administrator sign-in</a>' in invite
+    assert b'<p>Lab administrator?<a href="/login?mode=admin">Administrator sign-in \xe2\x86\x92</a></p>' in invite
+    # 11-22 (user, ui-style v1): no monospace secondary links on the card.
+    assert b'class="switch"' not in invite and b'admin-tag' not in invite
     status, admin, admin_response = browser.send('GET', '/login?mode=admin')
     assert status == 200 and b'<script' not in admin
     for text in (b'<h2>Administrator</h2>', b'name="mode" value="admin"', b'Administrator code',
                  b'For the shared manager account. Actions are recorded as the manager account, not as a person.',
-                 b'Sign in as administrator', 'href="/login">← Invite sign-in'.encode()):
+                 b'Sign in as administrator', '<p>Have an invite code?<a href="/login">Invite sign-in →</a></p>'.encode()):
         assert text in admin
     assert b'name="name"' not in admin and b'Invite only' not in admin
     assert b'name="email"' not in admin and b'spellcheck="false" required autofocus' in admin
