@@ -116,20 +116,19 @@
     const head = opened.length ? opened.map(openLine).join('') : `<p class="lb-idle">No run is open. ${sims ? 'All simulators are free.' : 'The robot is free.'}</p>`;
     return `<section class="lb-pin" data-lobby-pin data-lobby-shared aria-label="The simulators and the queue"><h3>${sims ? `${esc(sims)} · ${opened.length}/${esc(snap.robot.slots)} runs open` : `One robot · ${opened.length} of ${esc(snap.robot.slots)} runs open`}</h3>${head}${queue.slice(0, 4).map(c => row(c, 'in line')).join('')}${queue.length > 4 ? `<p class="lb-more">+ ${queue.length - 4} more waiting</p>` : ''}</section>`;
   }
-  // 11-23 (user): a fixed panel above the task list, set apart from the task cards by colour, saying what it is for
-  // without a footnote sentence, with one cell per simulator (lit when in use, with whose run it is). Two designs for
-  // the user to choose from, switched by attention.sim-panel = a|b (preview only; the one not chosen is removed).
+  // 11-23 (user): a fixed panel above the task list, set apart from the task cards by a green left bar, its purpose
+  // behind an (i) instead of a footnote sentence, and one dot per simulator (the host's count): lit with the run's
+  // avatar when in use, with the run's name on hover. The user chose this design (B) over a blue panel with cells.
   const SIM_HELP = 'Shared simulators. Every run executes its attempts here; when all are busy, runs wait in line for the next free one.';
-  const simVariant = () => (read('attention.sim-panel') === 'b' ? 'b' : 'a');
   const simName = c => `${c.nickname || personOf(c)}${c.mine ? ' (you)' : ''}`;
-  function simCells(r, opened, kind) {
+  function simDots(r, opened) {
     const slots = Number(r.sim_slots) || 0, executing = opened.filter(c => c.robot?.state === 'executing');
     const busy = Math.min(slots, Math.max(Number(r.sim_in_use) || 0, executing.length));
     return Array.from({length: slots}, (_, i) => {
       const c = i < busy ? executing[i] : null;
-      if (c) return `<span class="ab-simp-${kind} on" ${open(c)} title="${esc(simName(c))} · executing">${avatar(c, 'sm')}</span>`;
-      if (i < busy) return `<span class="ab-simp-${kind} on other" title="In use (a scene check, or a run on another page)"></span>`;
-      return `<span class="ab-simp-${kind}" title="Free"></span>`;
+      if (c) return `<span class="ab-simp-dot on" ${open(c)} title="${esc(simName(c))} · executing">${avatar(c, 'sm')}</span>`;
+      if (i < busy) return '<span class="ab-simp-dot on other" title="In use (a scene check, or a run on another page)"></span>';
+      return '<span class="ab-simp-dot" title="Free"></span>';
     }).join('');
   }
   function simPanelHtml() {
@@ -139,9 +138,7 @@
     const waiting = opened.filter(c => c.robot?.state === 'waiting');
     const status = busy === 0 ? `All ${slots} free` : busy >= slots ? `All ${slots} busy` : `${busy} of ${slots} in use`;
     const wait = waiting.length ? `<p class="ab-simp-wait">${waiting.slice(0, 5).map(c => `<span ${open(c)} title="${esc(simName(c))} · ${esc(robotWord(c))}">${avatar(c, 'sm')}</span>`).join('')}<span>${waiting.length} waiting for a simulator</span></p>` : '';
-    const v = simVariant();
-    if (v === 'b') return `<section class="ab-simp" data-sim-panel data-variant="b" aria-label="Shared simulators"><div class="ab-simp-head"><b>Simulators</b><span class="ab-simp-info" tabindex="0" role="note" title="${esc(SIM_HELP)}" aria-label="${esc(SIM_HELP)}">i</span><span class="ab-simp-dots" aria-label="${esc(status)}">${simCells(r, opened, 'dot')}</span><span class="ab-simp-state">${esc(status)}</span></div>${wait}</section>`;
-    return `<section class="ab-simp" data-sim-panel data-variant="a" aria-label="Shared simulators"><div class="ab-simp-head"><b>Simulators</b><span class="ab-simp-state">${esc(status)}</span></div><p class="ab-simp-sub">Shared by every run · runs wait here when all are busy</p><div class="ab-simp-cells" style="grid-template-columns:repeat(${slots},1fr)" aria-label="${esc(status)}">${simCells(r, opened, 'cell')}</div>${wait}</section>`;
+    return `<section class="ab-simp" data-sim-panel aria-label="Shared simulators"><div class="ab-simp-head"><b>Simulators</b><span class="ab-simp-info" tabindex="0" role="note" title="${esc(SIM_HELP)}" aria-label="${esc(SIM_HELP)}">i</span><span class="ab-simp-dots" aria-label="${esc(status)}">${simDots(r, opened)}</span><span class="ab-simp-state">${esc(status)}</span></div>${wait}</section>`;
   }
   function pinned() {
     if (shared() && state.snap.robot.sim_slots) return '';

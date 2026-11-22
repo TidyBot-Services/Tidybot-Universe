@@ -696,30 +696,21 @@ html body #attentionbench-clear .ab-sidebar nav .ab-tr-person>summary::-webkit-d
 html body #attentionbench-clear .ab-sidebar nav .ab-tr-person>summary:hover{background:var(--sh-chip)}
 html body #attentionbench-clear .ab-sidebar nav .ab-tr-person>summary b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 html body #attentionbench-clear .ab-sidebar nav .ab-tr-person>summary small{font:500 11.5px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);white-space:nowrap}
-/* 11-23 sim-panel: the shared-simulator panel, fixed above the task list (the sidebar is the scroller) and set apart
-   from the white task cards by colour. A: blue run-tone ground + one cell per simulator. B: card + green left bar + dots. */
-#attentionbench-clear .ab-sidebar .ab-simp{position:sticky;top:0;z-index:3;margin:0 0 10px;border-radius:12px;font:500 12px "DM Sans",system-ui,sans-serif}
+/* 11-23 sim-panel (design B, user's choice): the shared-simulator panel, fixed above the task list (the sidebar is the
+   scroller) and set apart from the white task cards by a green left bar; one dot per simulator, an (i) says what it is. */
+#attentionbench-clear .ab-sidebar .ab-simp{position:sticky;top:0;z-index:3;margin:0 0 10px;padding:10px 12px 10px 16px;border-radius:12px;background:var(--sh-card);color:var(--sh-ink);box-shadow:0 0 0 1px var(--sh-line),inset 4px 0 0 var(--sh-okink);font:500 12px "DM Sans",system-ui,sans-serif}
 #attentionbench-clear .ab-sidebar .ab-simp-head{display:flex;align-items:center;gap:8px}
 #attentionbench-clear .ab-sidebar .ab-simp-head b{font:600 13.5px "DM Sans",system-ui,sans-serif}
-#attentionbench-clear .ab-sidebar .ab-simp-state{margin-left:auto;font:600 12px "DM Sans",system-ui,sans-serif;white-space:nowrap}
-#attentionbench-clear .ab-sidebar .ab-simp-wait{display:flex;align-items:center;gap:2px;margin:8px 0 0;font:500 11.5px "DM Sans",system-ui,sans-serif;line-height:1.3}
-#attentionbench-clear .ab-sidebar .ab-simp-wait>span:last-child{margin-left:4px}
-#attentionbench-clear .ab-sidebar .ab-simp [data-lb-open]{cursor:pointer}
-#attentionbench-clear .ab-sidebar .ab-simp .lb-av{margin:0}
-#attentionbench-clear .ab-sidebar .ab-simp[data-variant="a"]{padding:10px 12px 12px;background:var(--sh-runbg);color:var(--sh-runink);box-shadow:0 0 0 1px color-mix(in srgb,var(--sh-runink) 22%,transparent)}
-#attentionbench-clear .ab-sidebar .ab-simp[data-variant="a"] .ab-simp-sub{margin:2px 0 9px;font:500 11.5px "DM Sans",system-ui,sans-serif;line-height:1.35;color:color-mix(in srgb,var(--sh-runink) 78%,transparent)}
-#attentionbench-clear .ab-sidebar .ab-simp-cells{display:grid;gap:6px}
-#attentionbench-clear .ab-sidebar .ab-simp-cell{display:flex;align-items:center;justify-content:center;height:30px;border-radius:8px;background:color-mix(in srgb,var(--sh-card) 70%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sh-runink) 28%,transparent)}
-#attentionbench-clear .ab-sidebar .ab-simp-cell.on{background:var(--sh-runink);box-shadow:none}
-#attentionbench-clear .ab-sidebar .ab-simp-cell.on .lb-av{box-shadow:0 0 0 2px var(--sh-runbg)}
-#attentionbench-clear .ab-sidebar .ab-simp[data-variant="b"]{padding:10px 12px 10px 16px;background:var(--sh-card);color:var(--sh-ink);box-shadow:0 0 0 1px var(--sh-line),inset 4px 0 0 var(--sh-okink)}
-#attentionbench-clear .ab-sidebar .ab-simp[data-variant="b"] .ab-simp-state{color:var(--sh-mut)}
+#attentionbench-clear .ab-sidebar .ab-simp-state{margin-left:auto;font:600 12px "DM Sans",system-ui,sans-serif;white-space:nowrap;color:var(--sh-mut)}
 #attentionbench-clear .ab-sidebar .ab-simp-info{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--sh-mut);color:var(--sh-mut);font:700 10px/1 "DM Sans",system-ui,sans-serif;font-style:italic;cursor:help}
 #attentionbench-clear .ab-sidebar .ab-simp-dots{display:inline-flex;gap:5px;margin-left:4px}
 #attentionbench-clear .ab-sidebar .ab-simp-dot{display:inline-flex;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--sh-line)}
 #attentionbench-clear .ab-sidebar .ab-simp-dot.on{box-shadow:none}
 #attentionbench-clear .ab-sidebar .ab-simp-dot.on.other{background:var(--sh-okink)}
-#attentionbench-clear .ab-sidebar .ab-simp[data-variant="b"] .ab-simp-wait{color:var(--sh-mut)}
+#attentionbench-clear .ab-sidebar .ab-simp-wait{display:flex;align-items:center;gap:2px;margin:8px 0 0;font:500 11.5px "DM Sans",system-ui,sans-serif;line-height:1.3;color:var(--sh-mut)}
+#attentionbench-clear .ab-sidebar .ab-simp-wait>span:last-child{margin-left:4px}
+#attentionbench-clear .ab-sidebar .ab-simp [data-lb-open]{cursor:pointer}
+#attentionbench-clear .ab-sidebar .ab-simp .lb-av{margin:0}
 .ab-tr-person .ab-tr-runs{margin-left:12px;border-left:1px solid var(--sh-line);padding-left:6px}
 html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run{position:relative;display:flex;align-items:center;margin:1px 0;padding:0!important;border:0!important;border-radius:8px;background:transparent!important;box-shadow:none!important}
 html body #attentionbench-clear .ab-sidebar nav article.ab-tr-run:hover{background:var(--sh-chip)!important}

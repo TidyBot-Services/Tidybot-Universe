@@ -40,29 +40,33 @@ test('the lobby lists every open run and where it stands with the one robot',asy
 const multi={...shared,robot:{...shared.robot,sim_slots:4,sim_in_use:2,sim_per_run:2,
   executing:[card('a',{robot:{state:'executing'}}),card('e',{robot:{state:'executing'}})],
   open:[card('a',{robot:{state:'executing'}}),card('e',{robot:{state:'executing'}}),card('b',{robot:{state:'waiting',ahead:0,reason:'gpu_memory'}}),card('f',{robot:{state:'waiting',ahead:0,reason:'run_cap'}})]}};
-test('several simulators: a fixed panel shows one lit cell per simulator in use, and who waits',async()=>{
-  const Lobby=await loadLobby(multi);
+// 11-23 (user chose design B): green-bar panel, (i) for what it is, one dot per simulator from the host's count.
+const five={...multi,robot:{...multi.robot,sim_slots:5,sim_in_use:3,executing:[card('a',{robot:{state:'executing'}}),card('e',{robot:{state:'executing'}}),card('g',{robot:{state:'executing'}})],
+  open:[card('a',{robot:{state:'executing'}}),card('e',{robot:{state:'executing'}}),card('g',{mine:true,robot:{state:'executing'}}),card('b',{robot:{state:'waiting',ahead:0,reason:'gpu_memory'}})]}};
+test('the simulators panel: one dot per simulator, lit ones named on hover, who waits',async()=>{
+  const Lobby=await loadLobby(five);
   assert.equal(Lobby.pinnedHtml(),'');  // the old orange pin is gone on such a host
-  const html=Lobby.simPanelHtml();  // design A by default
-  assert.match(html,/^<section class="ab-simp" data-sim-panel data-variant="a" aria-label="Shared simulators"><div class="ab-simp-head"><b>Simulators<\/b><span class="ab-simp-state">2 of 4 in use<\/span><\/div><p class="ab-simp-sub">Shared by every run · runs wait here when all are busy<\/p>/);
-  assert.doesNotMatch(html,/runs open|all simulators are free|lb-pin|ab-tr-task/);
-  assert.equal((html.match(/class="ab-simp-cell on"/g)||[]).length,2,'two lit cells');
-  assert.equal((html.match(/class="ab-simp-cell"/g)||[]).length,2,'two free cells');
-  assert.match(html,/data-lb-open="a" title="Fox-a · executing"><span class="lb-av/);
-  assert.match(html,/<p class="ab-simp-wait">.*<span>2 waiting for a simulator<\/span><\/p>/);
-  assert.match(html,/title="Fox-b · Waiting for GPU memory"/);
-  assert.match(Lobby.outcomeHtml({lobby:Lobby.card('d')}),/Up to 3 runs are open at once; up to 4 of them execute at the same time\./);
+  const html=Lobby.simPanelHtml();
+  assert.match(html,/^<section class="ab-simp" data-sim-panel aria-label="Shared simulators"><div class="ab-simp-head"><b>Simulators<\/b><span class="ab-simp-info" tabindex="0" role="note" title="Shared simulators\. Every run executes/);
+  assert.match(html,/<span class="ab-simp-state">3 of 5 in use<\/span>/);
+  assert.equal((html.match(/class="ab-simp-dot on"/g)||[]).length,3,'three lit dots');
+  assert.equal((html.match(/class="ab-simp-dot"/g)||[]).length,2,'two free dots');
+  for(const name of ['Fox-a','Fox-e','Fox-g \\(you\\)'])assert.match(html,new RegExp(`class="ab-simp-dot on" [^>]*title="${name} · executing"><span class="lb-av`),name+' is named on hover');
+  assert.match(html,/data-lb-open="a"/,'a lit dot opens its run');
+  assert.match(html,/<p class="ab-simp-wait">.*title="Fox-b · Waiting for GPU memory".*<span>1 waiting for a simulator<\/span><\/p>/);
+  assert.doesNotMatch(html,/runs open|all simulators are free|ab-simp-cell|ab-simp-sub|data-variant/);
+  assert.match(Lobby.outcomeHtml({lobby:Lobby.card('d')}),/Up to 3 runs are open at once; up to 5 of them execute at the same time\./);
 });
 
-test('design B: green-bar card with an info mark and dots; idle says All 4 free',async()=>{
-  const idle={...multi,robot:{...multi.robot,sim_in_use:0,executing:[],open:[]}};
-  const Lobby=await loadLobby(idle,{},{'attention.sim-panel':'b'});
-  const html=Lobby.simPanelHtml();
-  assert.match(html,/data-variant="b"/);
-  assert.match(html,/<span class="ab-simp-info" tabindex="0" role="note" title="Shared simulators\. Every run executes/);
-  assert.equal((html.match(/class="ab-simp-dot"/g)||[]).length,4);
-  assert.match(html,/<span class="ab-simp-state">All 4 free<\/span>/);
-  assert.doesNotMatch(html,/ab-simp-wait|ab-simp-sub/);
+test('idle panel says All 5 free; a simulator in use with no open run of ours is still lit, without a name',async()=>{
+  const idle={...five,robot:{...five.robot,sim_in_use:0,executing:[],open:[]}};
+  let html=(await loadLobby(idle)).simPanelHtml();
+  assert.match(html,/<span class="ab-simp-state">All 5 free<\/span>/);
+  assert.equal((html.match(/class="ab-simp-dot"/g)||[]).length,5);
+  assert.doesNotMatch(html,/ab-simp-wait/);
+  html=(await loadLobby({...idle,robot:{...idle.robot,sim_in_use:5}})).simPanelHtml();
+  assert.match(html,/All 5 busy/);
+  assert.equal((html.match(/class="ab-simp-dot on other" title="In use/g)||[]).length,5);
 });
 
 test('an older host without sim_slots keeps the old pin and shows no panel',async()=>{
