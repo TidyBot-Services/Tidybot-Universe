@@ -42,8 +42,36 @@ def is_frame_image(name):
             bool(set(parts) & {'frames', 'live', 'recording_frames', 'recording_views'}))
 
 
+DATA_ROOT_ALIAS_ENV = 'ATTENTIONBENCH_DATA_ROOT_ALIAS'
+
+
+def _data_root_aliases():
+    """Renamed data roots the host launcher declared, as (alias, real) pairs (11-23).
+
+    qifei's data dir was renamed on 11-22 (ab-campus-data -> ab-live-data, the old name left as a symlink); runs keep
+    the old absolute paths, so every finished run page failed the symlink refusal below. Only a pair whose alias resolves
+    exactly to the declared real directory counts, so nothing else is let through."""
+    pairs = []
+    for entry in filter(None, os.environ.get(DATA_ROOT_ALIAS_ENV, '').split(os.pathsep)):
+        alias, _, real = entry.partition('=')
+        alias, real = Path(alias), Path(real)
+        # The alias must lead to the declared real dir through a symlink (itself or a parent, e.g. ab-campus-data/harness
+        # with ab-campus-data the link); the real dir is still checked below like any other path.
+        if alias.is_absolute() and real.is_absolute() and alias != real and alias.resolve() == real and real.is_dir():
+            pairs.append((alias, real))
+    return pairs
+
+
+def _unalias(path):
+    for alias, real in _data_root_aliases():
+        try:rest = path.relative_to(alias)
+        except ValueError:continue
+        return real/rest
+    return path
+
+
 def safe(path):
-    path = Path(os.path.abspath(path))
+    path = _unalias(Path(os.path.abspath(path)))
     if any(p.is_symlink() for p in (path, *path.parents)):
         raise ValueError('frame cleanup refuses symlink: '+str(path))
     return path

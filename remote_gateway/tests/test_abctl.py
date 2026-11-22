@@ -335,6 +335,8 @@ def test_candidate_performance_gate_before_switch(host, monkeypatch, result):
     assert status==(0 if result=='pass' else 1)
     assert bool(switched)==(result=='pass')
     assert '--finished-only' in seen[0][0] and str(candidate) in seen[0][0]
+    # Runs the live release cannot render either are skipped, so the live release is the baseline.
+    command=seen[0][0];assert command[command.index('--baseline-code-root')+1]==str(old)
     assert seen[0][1]['env']['ATTENTIONBENCH_WORKSPACE']==str(cfg['ws'])
 
 
@@ -631,3 +633,23 @@ def test_key_check_finds_the_harness_when_the_data_dir_is_a_symlink(tmp_path, st
     finally:
         fake.kill();fake.wait()
     assert not abctl.key_loaded(dict(data=link)), 'no harness, no key'
+
+
+# ---------- 11-23: the perf gate declares a renamed data dir to its fresh harness processes ----------
+@pytest.mark.parametrize('renamed', [True, False])
+def test_perf_gate_declares_a_renamed_data_dir(tmp_path, monkeypatch, renamed):
+    real = tmp_path/'ab-live-data'; (real/'harness').mkdir(parents=True)
+    data = tmp_path/'ab-campus-data'
+    if renamed:data.symlink_to(real.name)
+    else:data = real
+    tree = tmp_path/'release'; script = tree/'scripts/attentionbench/perf_check.py'
+    script.parent.mkdir(parents=True); script.write_text('')
+    cfg = dict(ws=tmp_path/'ws', data=data, live=tmp_path/'no-live', state=tmp_path/'state')
+    seen = {}
+    def run(command, **kw):
+        seen.update(kw)
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(dict(rows=[{}], totals=[{}], violations=[])), stderr='')
+    monkeypatch.setattr(abctl, 'run', run)
+    assert abctl.perf_tree(cfg, tree) is None
+    alias = seen['env'].get('ATTENTIONBENCH_DATA_ROOT_ALIAS')
+    assert alias == (f'{data}/harness={real}/harness' if renamed else None)

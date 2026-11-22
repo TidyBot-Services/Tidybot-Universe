@@ -31,6 +31,8 @@ Overwrite this file when something here stops being true. Keep the date on each 
 
 ## Waiting on the owner
 
+- **Live outage (found 11-23), fix decided:** finished-run pages on qifei returned 409 after the 11-22 data-dir rename. The owner chose the code fix (map the declared old data root to its real path before the symlink check; no run data rewritten). Branch `old-run-paths`, being deployed 11-23 together with `perf-gate-old-runs`.
+
 - Simulator token count. Measured on qifei: 1–9 concurrent executions all gave identical results, but throughput hardly grows after 6. The recommendation is 4, or 6 with a free-GPU-memory check. With the screening job running, 2. Report §7–8.
 - qifei disk is at about 129 GB free, just under the 130 GB preview-data floor; about 14 GB went missing on 11-22 and its source has not been checked.
 - Delete a 272 MB planner snapshot left on qifei by the capacity test?
