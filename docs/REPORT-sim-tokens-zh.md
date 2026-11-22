@@ -128,6 +128,36 @@ staging（8860/8862）当时被 yishao 占着（分支 yifei，11-22 02:27 起�
 
 另外，qifei 磁盘测试前 128 GB，测试后 120 GB。我的测试目录只有 1.0 GB，而且已经删了，下降的部分是同时在跑的其他作业占的。
 
+（第 4 节里"没在 qifei 上测到的"前三项，大部分在第 4b 节的正式 staging 上补测了。）
+
+## 4b. 正式 staging 实测（8860 + 8862，和线上共用一把锁）
+
+用户同意后（经中控台转达，11-23：yishao 的 staging 约 11 小时没动、没有 run），把最新 main 5363cba 合进 sim-tokens（d9dc2b7），用 `abctl stage sim-tokens` 换上 staging。staging harness 的锁是 `/home/qifei/ab-stage-data/sim.lock`，线上 8870 的锁是 `/home/qifei/ab-remote-data/sim.lock`，后者是指向前者的链接，**是同一个文件、同一个队列**，所以这次正好测了新旧代码共用一把锁：线上跑旧代码（5363cba，单个独占锁），staging 跑新代码。
+
+做法：两个测试账号开 4 个 run（同一任务、seed 102）：1 个 Dev 用 Lab Codex gpt-6.1-sol，3 个 Dev 用 parcc/GLM；Eval/Advisor 都是 GLM；都是 cross-seed v3。qifei 上每 5 秒只读记录共享队列：staging 的名额票据（mode=shared）、线上旧代码的票据（mode 为空，分"已拿到"和"在等"两种）、各 run `sim-token.json` 里的等待原因、显存。规则：只要线上旧代码出现票据（拿到或在等），立刻停测。
+
+| 项 | 结果 |
+|---|---|
+| 时间 | qifei 13:38:17–14:14:13（36 分钟，432 次采样） |
+| 同时执行数分布 | 0 个 135 次、1 个 168 次、**2 个 103 次、3 个 26 次**；峰值 3（名额 0、1、2），**没到 4**：4 个 run 的思考时间差别大，没碰上同时 4 个 |
+| 每 run 上限 | 同一个 run 最多同时占 **2** 个名额（14:03:01–14:03:26，run c85d06 占名额 0 和 1） |
+| 场景 2、3 并行 | run c85d06（GLM）交了正式版本 v0001：两个加跑场景（seed 108、101）**14:03:00.29 和 14:03:00.30 同时开始**，14:03:20 结束。两个场景的结果分别是 `policy_error` 和 `fatal_sdk_error`（都是策略代码的问题，`infrastructure_failure: False`） |
+| 线上旧代码 | 线上票据全程 0（没拿到过、也没在等），线上 8870 没有用户 run 执行，没触发停测 |
+| 显存 | 有执行时最高 15.8 GB / 32.6 GB；**没触发 `gpu_memory` 等待**（开测时筛查作业占约 20 GB，看到 4 个 run 后自己缩了） |
+| 执行结果 | 41 次执行（含 2 次加跑场景），**环境/基础设施问题 0**：completed 13，其余都是 Dev 代码报错（execution_failed 26、policy_error 1、fatal_sdk_error 1） |
+| 日志 | staging harness 日志和 `ab-harness-test` 的 journal 里没有 Traceback |
+| Codex run | 9c337e（gpt-6.1-sol）执行了多次，36 分钟里没交正式版本 |
+| 页面 | 启动画面：`simulators · 3 of 4 in use · 4 of 5 runs open`（和原有启动行同样式）；分组侧栏顶部：`2 OF 4 SIMULATORS IN USE · 4 OF 5 RUNS OPEN`，两个 run 显示 `Executing`，浅色、深色都正常。但这一行在侧栏里**折成了两行**（原来的 `One robot · 3 of 5 runs open` 是一行），所以改短为 `2/4 simulators · 4/5 runs open`（提交 0c5f808），在页面里实测是一行（高度 26 px → 13 px）。这次改短没有重新上 staging |
+
+收尾：
+- 4 个 run 通过网关停止（cancelled），worker 全部退出，共享队列清空。
+- **`abctl stage yifei` 换回了 yishao 的分支**。注意：yishao 原来跑的是 `7a32a88`，yifei 分支后来多了他自己的两个提交（02:36 数据目录改名、03:05 服务改名），所以现在 staging 跑的是 yifei 最新的 **`6f38b3b`**；`abctl stage` 显示 "by qifei"（共用账号），不再是 "by yishao"。
+- 删了我的监控目录 `~/simtok-mon`；本机隧道、浏览器标签、本地 cookie 和邀请码都已删。
+- **没删**：staging 数据目录里这 4 个测试 run 的数据（`~/ab-stage-data/runs/devexp-*`，共 1.5 GB：42da977c… 520M、703c3649… 580M、71487f15… 78M、ac540598… 299M）。开测前那里是空的。删不删由用户定。
+- 磁盘：这一轮开始时剩 122 GB，结束时 111 GB；我的 run 只占 1.5 GB，其余是别的东西在涨，没查。
+
+仍然没测到：同时 4 个执行（只测到 3 个）、显存不够时排队（没触发）。这两项只有自动测试覆盖。
+
 ## 5. 还没做的事
 
 - **筛查作业的显存预留**（`~/task-screen-pp-20261122/tools/driver.py`，在 qifei 上、不在仓库里，按要求没改）：现在按 run 数预留（`abctl status` 的 "executing N worker(s)" 数的是开着的 run）。应改成按"正在执行的仿真数 + probe 常驻仿真数"各约 3 GB 预留。正在执行的仿真数可以直接读 `sim.lock.queue.sqlite3` 里 `granted_at` 非空的票据（只读，同 `sim_timeshare.in_use()`），probe 常驻数按开着的 run 数算。`standards/qifei-background-jobs.md` 里"每个 run 预留约 6 GB"也要跟着改（标准要用户点头）。
