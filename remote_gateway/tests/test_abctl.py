@@ -43,18 +43,11 @@ def test_templates_render_every_placeholder(host):
     units = abctl.render_units(cfg, ROOT)
     assert set(units) == {'ab-gateway-live.service', 'ab-harness-live.service', 'ab-harness-stage.service', 'ab-tunnel-live.service', 'tunnel-run.sh', 'abctl',
                           'ab-autodeploy.service', 'ab-autodeploy.timer', 'ab-gateway-stage.service', 'gateway.json'}
-<<<<<<< HEAD
-    assert f'{cfg["ws"]}/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py' in units['ab-harness-test.service'], 'staging runs its own link'
-    assert f'--code {cfg["ws"]}/repos/attentionbench-stage' in units['ab-harness-test.service']
-    assert 'secrets/parcc.key' in units['ab-harness-test.service'] and '--run-slots 5' in units['ab-harness-test.service'], 'same key and slots as the public harness'
-    assert all('--sim-slots 5' in units[name] for name in ('ab-harness-test.service', 'ab-harness-campus.service'))
-    assert f'{cfg["test_data"]}/gateway.json serve' in units['ab-gateway-stage.service'] and '8862' in units['ab-gateway-stage.service']
-=======
     assert f'{cfg["ws"]}/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py' in units['ab-harness-stage.service'], 'staging runs its own link'
     assert f'--code {cfg["ws"]}/repos/attentionbench-stage' in units['ab-harness-stage.service']
     assert 'secrets/parcc.key' in units['ab-harness-stage.service'] and '--run-slots 5' in units['ab-harness-stage.service'], 'same key and slots as the public harness'
+    assert all('--sim-slots 5' in units[name] for name in ('ab-harness-stage.service', 'ab-harness-live.service'))
     assert f'{cfg["stage_data"]}/gateway.json serve' in units['ab-gateway-stage.service'] and '8862' in units['ab-gateway-stage.service']
->>>>>>> 6f38b3b (Services are named live and stage)
     assert f'{cfg["ws"]}/repos/attentionbench/remote_gateway/deploy/abctl.py autodeploy run' in units['ab-autodeploy.service']
     for name, text in units.items():
         assert not re.search(r'@[A-Z_]+@', text), name
@@ -700,6 +693,7 @@ def test_a_rolled_back_deploy_puts_the_old_gateway_config_back(host, quiet_switc
     health = iter(['not healthy after 120 s: port 8871', None])
     monkeypatch.setattr(abctl, 'restart_and_check', lambda cfg:next(health))
     monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
     with pytest.raises(SystemExit, match='rolled back'):abctl.cmd_deploy(cfg, options())
     assert json.loads(cfg['gateway_json'].read_text()) == old
 
