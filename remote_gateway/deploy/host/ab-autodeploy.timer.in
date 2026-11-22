@@ -1,0 +1,8 @@
+[Unit]
+Description=AttentionBench autodeploy every 5 minutes (abctl autodeploy off pauses it)
+[Timer]
+OnActiveSec=1min
+OnBootSec=5min
+OnUnitInactiveSec=5min
+[Install]
+WantedBy=timers.target

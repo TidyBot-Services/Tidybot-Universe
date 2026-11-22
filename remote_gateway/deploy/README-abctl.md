@@ -18,7 +18,15 @@ cd ~/ab-dev/你的名字
 git add -A
 git -c user.name="你的名字" -c user.email=你的邮箱 commit -m "改了什么"
 abctl test 你的名字                         # 测试，不上线
-abctl --by 你的名字 deploy 你的名字          # 上线
+git push origin 你的名字                     # 推到 GitHub（shaoyifei96/HAIL-Bench），提 PR 合进 main
+```
+
+**main 合并后会自动上线**（11-22）：`ab-autodeploy` 定时器每 5 分钟从 GitHub 拉一次 main，main 变了就测试并部署，有 run 在跑就等下一轮。只有 main 能上线；每次上线会打 tag `deploy/<时间>`，`live` 分支指向线上版本，并推回 GitHub。
+
+```bash
+abctl autodeploy          # 看自动部署状态：最近一次部署、正在等待、失败原因
+abctl autodeploy off --reason "为什么"   # 暂停自动部署；abctl autodeploy on 恢复
+abctl deploy main         # 不想等定时器时，手动部署 main（其他分支会被拒绝）
 ```
 
 ## 常用
@@ -41,6 +49,7 @@ abctl rollback            # 退回上一版
 
 ## 注意
 
-- 上线前先 `git merge main`。
-- 有 run 在跑时，deploy 会等它结束。
+- 合进 main 就等于上线，main 上只合测试过的改动。
+- 有 run 在跑时，deploy 会等它结束；自动部署不等，下一轮再试。
+- 测试失败或回滚过的提交不会被自动重试，要等 main 上的下一个提交。`abctl rollback` 会关掉自动部署，修好后 `abctl autodeploy on`。
 - 不要直接改 `~/ab-remote-20261107/repos/attentionbench`，也不要手动重启服务。

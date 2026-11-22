@@ -6,6 +6,10 @@ at one release under WS/releases/<commit>; releases are git worktrees of the cen
 A deploy tests the new release, waits until no run is executing, switches the symlink, restarts the harnesses
 and the gateway (never the tunnel, so the public URL stays), checks health and switches back on failure.
 
+Only main goes live (11-22): every successful switch is tagged deploy/<time> or rollback/<time>, the branch `live`
+points at what runs, and main, live and the tag are pushed to the remote `origin` (GitHub) when it exists.
+`abctl autodeploy run` (a systemd timer, every 5 min) fast-forwards main from origin and deploys it when it moves.
+
 Paths come from ~/.config/abctl.json when present; the defaults are the qifei layout. Stdlib only.
 Read README-abctl.md (short) or README-abctl-full.md next to this file.
 """
@@ -33,7 +37,11 @@ DEFAULTS = dict(
     ports=dict(test=8860, campus=8870, gateway=8871),
     units=['ab-harness-test', 'ab-harness-campus', 'ab-gateway-campus'],  # restarted by deploy, in this order
     tunnel_unit='ab-tunnel-campus',
+    timers=['ab-autodeploy.timer'],               # enabled and started by install
     idle_wait_hours=6,
+    deploy_branch='main',                         # the only branch that goes live
+    live_branch='live',                           # moved by abctl to whatever is live; nobody commits to it
+    remote='origin',                              # backup and merge point (GitHub); skipped when the repo has none
 )
 
 
@@ -45,7 +53,8 @@ def config():
     cfg.update(ws=ws, data=data, test_data=Path(cfg['test_data']), bare=ws/'git/attentionbench.git', releases=ws/'releases',
                live=ws/'repos/attentionbench', state=ws/'abctl', gateway_json=data/'gateway.json', stop_file=data/'stop-new-runs',
                url_file=data/'public-url.txt', key_file=data/'secrets/parcc.key', secret=data/'gateway-state/gateway.secret',
-               gateway_db=data/'gateway-state/gateway.sqlite3')
+               gateway_db=data/'gateway-state/gateway.sqlite3', autodeploy_off=ws/'abctl/autodeploy-off',
+               autodeploy_state=ws/'abctl/autodeploy.json')
     return cfg
 
 
@@ -196,6 +205,66 @@ def who(args):
     return dict(by=getattr(args, 'by', None) or os.environ.get('ABCTL_USER') or getpass.getuser(), from_ip=ssh[0] if ssh else None)
 
 
+# ---------- main, live and the remote (11-22) ----------
+def is_ancestor(cfg, older, newer):
+    return run(['git', '--git-dir', str(cfg['bare']), 'merge-base', '--is-ancestor', older, newer], capture_output=True).returncode == 0
+
+
+def on_main(cfg, commit):
+    """Only commits on main go live, so main always contains what runs."""
+    return is_ancestor(cfg, commit, cfg['deploy_branch'])
+
+
+def has_remote(cfg):
+    return cfg['remote'] in git(cfg, 'remote').split()
+
+
+def checked_out(cfg, branch):
+    """Whether some worktree has this branch checked out (moving it under that worktree would confuse its owner)."""
+    return f'branch refs/heads/{branch}' in git(cfg, 'worktree', 'list', '--porcelain').splitlines()
+
+
+def sync_main(cfg):
+    """Bring main here and on the remote together, fast-forward only, in either direction.
+    Returns a reason when main must not be deployed (they diverged), else None. A failed fetch is reported, not fatal."""
+    if not has_remote(cfg):return None
+    main, remote = cfg['deploy_branch'], cfg['remote']
+    tracking = f'refs/remotes/{remote}/{main}'
+    done = run(['git', '--git-dir', str(cfg['bare']), 'fetch', '--quiet', remote, f'+refs/heads/{main}:{tracking}'], capture_output=True, timeout=300)
+    if done.returncode:say(f'!! could not fetch {main} from {remote} (deploying the local {main}): {done.stderr.strip()[-300:]}');return None
+    local, theirs = git(cfg, 'rev-parse', main), git(cfg, 'rev-parse', tracking)
+    if local == theirs:return None
+    if is_ancestor(cfg, local, theirs):
+        if checked_out(cfg, main):return f'{remote}/{main} is ahead, but {main} is checked out in a worktree; switch that worktree off {main}'
+        git(cfg, 'update-ref', f'refs/heads/{main}', theirs, local)
+        say(f'{main} fast-forwarded from {remote}: {local[:12]} -> {theirs[:12]}')
+        return None
+    if is_ancestor(cfg, theirs, local):return None  # ahead of the remote: pushed after the next switch
+    return f'{main} here ({local[:12]}) and on {remote} ({theirs[:12]}) have diverged; merge them by hand'
+
+
+def push_live(cfg, *tags):
+    """Back up main, live and the given tags. main goes up only as a fast-forward; live may move back (rollback)."""
+    if not has_remote(cfg):return
+    main, live = cfg['deploy_branch'], cfg['live_branch']
+    refs = [f'refs/heads/{main}:refs/heads/{main}', f'+refs/heads/{live}:refs/heads/{live}', *(f'refs/tags/{t}:refs/tags/{t}' for t in tags)]
+    try:done = run(['git', '--git-dir', str(cfg['bare']), 'push', '--quiet', cfg['remote'], *refs], capture_output=True, timeout=300)
+    except subprocess.TimeoutExpired:say(f'!! push to {cfg["remote"]} timed out');return
+    say(f'pushed {main}, {live} and {" ".join(tags)} to {cfg["remote"]}' if not done.returncode else f'!! push to {cfg["remote"]} failed: {done.stderr.strip()[-500:]}')
+
+
+def record_live(cfg, commit, action):
+    """After a good switch: tag it, point `live` at it, push. Problems here are reported; they never undo the switch."""
+    tag = f'{"rollback" if action == "rollback" else "deploy"}/{datetime.datetime.now():%Y%m%d-%H%M%S}'
+    try:
+        git(cfg, 'tag', tag, commit)
+        git(cfg, 'branch', '-f', cfg['live_branch'], commit)
+    except SystemExit as exc:
+        say(f'!! could not tag or mark the live commit: {exc}');return
+    say(f'tagged {tag}; branch {cfg["live_branch"]} -> {commit[:12]}')
+    push_live(cfg, tag)
+
+
 # ---------- read-only commands ----------
 def cmd_status(cfg, args):
     say(f'live      {cfg["live"]} -> {cfg["live"].resolve()}')
@@ -211,6 +280,7 @@ def cmd_status(cfg, args):
     cleaning, runs = cleanup_workers(cfg)
     say(f'cleaning frames {cleaning} ({" ".join(runs)})')
     say(f'new runs  {"PAUSED (" + str(cfg["stop_file"]) + ")" if cfg["stop_file"].exists() else "open"}')
+    say(f'autodeploy {autodeploy_line(cfg)}')
     free = shutil.disk_usage(cfg['data']).free / 1e9
     say(f'disk free {free:.0f} GB (gateway refuses new runs under {json.loads(cfg["gateway_json"].read_text()).get("min_free_gb")} GB)')
     path = cfg['state']/'deploy.log'
@@ -237,7 +307,8 @@ def cmd_doctor(cfg, args):
     check(cfg['gateway_json'].exists(), f'gateway config {cfg["gateway_json"]}')
     linger = run(['loginctl', 'show-user', getpass.getuser(), '-p', 'Linger'], capture_output=True).stdout.strip()
     check(linger == 'Linger=yes', 'systemd linger on (services survive logout)')
-    for unit in [*cfg['units'], cfg['tunnel_unit']]:check(systemctl('is-enabled', unit, check=False) == 'enabled', f'unit {unit} enabled')
+    for unit in [*cfg['units'], cfg['tunnel_unit'], *cfg['timers']]:check(systemctl('is-enabled', unit, check=False) == 'enabled', f'unit {unit} enabled')
+    check(has_remote(cfg), f'central repo has the remote {cfg["remote"]} (backups; merges from GitHub)')
     check(shutil.which('node') is not None, 'node (UI tests)')
     free = shutil.disk_usage(cfg['data']).free / 1e9
     check(free > 100, f'disk free {free:.0f} GB > 100 GB')
@@ -361,12 +432,14 @@ class Lock:
         self.f.seek(0);self.f.truncate();fcntl.flock(self.f, fcntl.LOCK_UN);self.f.close()
 
 
+def busy(cfg):
+    count, ids = workers()
+    cleaning, runs = cleanup_workers(cfg)
+    return count + cleaning, f'{count} run worker(s) executing ({" ".join(ids)}); cleaning frames {cleaning} ({" ".join(runs)})'
+
+
 def wait_idle(cfg, args):
-    def busy():
-        count, ids = workers()
-        cleaning, runs = cleanup_workers(cfg)
-        return count + cleaning, f'{count} run worker(s) executing ({" ".join(ids)}); cleaning frames {cleaning} ({" ".join(runs)})'
-    count, detail = busy()
+    count, detail = busy(cfg)
     if not count:return
     if args.now:
         if not confirm(detail+'; restarting now stops workers and interrupts frame cleanup.'):raise SystemExit('not deployed')
@@ -375,7 +448,7 @@ def wait_idle(cfg, args):
     while count:
         if time.time() > deadline:raise SystemExit(f'still busy after {args.wait_hours or cfg["idle_wait_hours"]} h: {detail} — not deployed')
         say(f'{datetime.datetime.now():%H:%M} waiting: {detail}; checking again in 2 min')
-        time.sleep(120);count, detail = busy()
+        time.sleep(120);count, detail = busy(cfg)
 
 
 def backup_db(cfg):
@@ -426,6 +499,7 @@ def switch(cfg, args, commit, tree, action):
         say(f'{action} done: {commit[:12]} is live at {public_url(cfg)}')
     finally:
         if not was_paused:cfg['stop_file'].unlink(missing_ok=True)
+    if (tree/'.git').exists():record_live(cfg, commit, action)  # the adopted original is not a commit of the repo
     prune(cfg)
 
 
@@ -471,7 +545,15 @@ def prune(cfg):
 
 def cmd_deploy(cfg, args):
     with Lock(cfg, args, 'deploy'):
-        commit, tree = release_for(cfg, args.ref)
+        diverged = sync_main(cfg)
+        if diverged:say(f'!! {diverged}')
+        commit = git(cfg, 'rev-parse', '--verify', f'{args.ref}^{{commit}}')
+        main = cfg['deploy_branch']
+        if not on_main(cfg, commit):
+            say(f'!! {args.ref} ({commit[:12]}) is not on {main}. Only {main} goes live, so {main} always contains what runs.')
+            say(f'   Merge it into {main} first (a pull request on GitHub, or git merge locally); abctl test {args.ref} checks it without deploying.')
+            if not args.allow_branch or not confirm(f'Deploy {args.ref} anyway, although it is not on {main}?'):return 1
+        commit, tree = release_for(cfg, commit)
         live = live_commit(cfg)
         if live == commit:say(f'{commit[:12]} is already live');return 0
         if live and run(['git', '--git-dir', str(cfg['bare']), 'merge-base', '--is-ancestor', live, commit]).returncode:
@@ -500,6 +582,73 @@ def cmd_rollback(cfg, args):
         say(f'rolling back {live.name} -> {target.name}')
         wait_idle(cfg, args)
         switch(cfg, args, commit, target, 'rollback')
+        # Otherwise the next tick would deploy main again, the version just rolled back from.
+        if not cfg['autodeploy_off'].exists():
+            cfg['autodeploy_off'].write_text(f'rolled back from {live.name} at {now()} by {who(args)["by"]}\n')
+            say('autodeploy is off until main has a fix: abctl autodeploy on')
+    return 0
+
+
+# ---------- autodeploy (11-22) ----------
+def autodeploy_state(cfg):
+    try:return json.loads(cfg['autodeploy_state'].read_text())
+    except (OSError, ValueError):return {}
+
+
+def save_autodeploy(cfg, commit, status, detail=''):
+    cfg['state'].mkdir(parents=True, exist_ok=True)
+    cfg['autodeploy_state'].write_text(json.dumps(dict(at=now(), commit=commit, status=status, detail=detail[:2000]), ensure_ascii=False))
+
+
+def autodeploy_line(cfg):
+    if cfg['autodeploy_off'].exists():return f'OFF ({cfg["autodeploy_off"].read_text().strip()}); abctl autodeploy on'
+    state = autodeploy_state(cfg)
+    if not state:return 'on (nothing deployed by it yet)'
+    return f'on; last: {state["status"]} {state.get("commit", "")[:12]} at {state["at"]}' + (f' — {state["detail"].splitlines()[0]}' if state.get('detail') else '')
+
+
+def autodeploy_tick(cfg, args):
+    """One look: deploy main if it moved. Never waits: when runs are executing it says so and the next tick tries again.
+    A commit whose tests failed, or that was rolled back, is not tried again; the next commit on main is."""
+    if cfg['autodeploy_off'].exists():say(f'autodeploy is off: {cfg["autodeploy_off"].read_text().strip()}');return 0
+    args.by = args.by or 'autodeploy'
+    try:lock = Lock(cfg, args, 'autodeploy').__enter__()
+    except SystemExit as exc:say(f'{exc}; trying again next time');return 0
+    try:
+        diverged = sync_main(cfg)
+        if diverged:save_autodeploy(cfg, '', 'blocked', diverged);say(f'!! {diverged}');return 1
+        commit, live = git(cfg, 'rev-parse', cfg['deploy_branch']), live_commit(cfg)
+        if commit == live:return 0
+        state = autodeploy_state(cfg)
+        if state.get('commit') == commit and state.get('status') == 'failed':return 0  # reported already
+        if live and not is_ancestor(cfg, live, commit):
+            save_autodeploy(cfg, commit, 'failed', f'{cfg["deploy_branch"]} does not contain the live commit {live[:12]}')
+            say(f'!! {cfg["deploy_branch"]} ({commit[:12]}) does not contain the live commit {live[:12]}; not deploying');return 1
+        commit, tree = release_for(cfg, commit)
+        if not (state.get('commit') == commit and state.get('status') == 'waiting'):
+            say(f'autodeploy: testing {commit[:12]} ({out(["git", "log", "-1", "--format=%s", commit], cwd=tree)})')
+            problem = test_tree(cfg, tree)
+            if problem:
+                log(cfg, action='autodeploy', commit=commit, result='tests failed', error=problem[:2000], **who(args))
+                save_autodeploy(cfg, commit, 'failed', problem);say(problem);return 1
+        count, detail = busy(cfg)
+        if count:save_autodeploy(cfg, commit, 'waiting', detail);say(f'autodeploy: {commit[:12]} tested, waiting: {detail}');return 0
+        try:switch(cfg, args, commit, tree, 'autodeploy')
+        except SystemExit as exc:save_autodeploy(cfg, commit, 'failed', str(exc));say(str(exc));return 1
+        save_autodeploy(cfg, commit, 'live')
+        return 0
+    finally:
+        lock.__exit__()
+
+
+def cmd_autodeploy(cfg, args):
+    if args.action == 'run':return autodeploy_tick(cfg, args)
+    if args.action == 'off':
+        cfg['state'].mkdir(parents=True, exist_ok=True)
+        cfg['autodeploy_off'].write_text(f'turned off at {now()} by {who(args)["by"]}' + (f': {args.reason}' if args.reason else '') + '\n')
+    elif args.action == 'on':cfg['autodeploy_off'].unlink(missing_ok=True)
+    say(f'autodeploy {autodeploy_line(cfg)}')
+    say(f'{cfg["deploy_branch"]} {git(cfg, "rev-parse", "--short=12", cfg["deploy_branch"])}, live {(live_commit(cfg) or "?")[:12]}')
     return 0
 
 
@@ -532,7 +681,7 @@ def cmd_workspace(cfg, args):
     say(f'workspace ready: {path} (branch {args.name}, from {args.base if not branches else "existing branch"})')
     say(f'  cd {path}; edit; git add -A; git -c user.name="Your Name" -c user.email=you@upenn.edu commit -m "..."')
     say(f'  abctl test {args.name}      # same checks as a deploy, nothing goes live')
-    say(f'  abctl deploy {args.name}    # goes live when no run is executing')
+    say(f'  git push origin {args.name}  # then a pull request into main on GitHub; main goes live by itself (abctl autodeploy)')
     return 0
 
 
@@ -567,7 +716,8 @@ def cmd_install(cfg, args):
         if name.endswith('.sh') or name == 'abctl':targets[name].chmod(0o755)
     systemctl('daemon-reload')
     for unit in [*cfg['units'], cfg['tunnel_unit']]:systemctl('enable', unit)
-    say('units installed and enabled. Start them with: abctl restart-all (or systemctl --user start <unit>)')
+    for timer in cfg['timers']:systemctl('enable', '--now', timer)
+    say('units installed and enabled; timers started. Start the services with: abctl restart-all (or systemctl --user start <unit>)')
     return cmd_doctor(cfg, args)
 
 
@@ -600,6 +750,10 @@ def main(argv=None):
         p.add_argument('--now', action='store_true', help='do not wait for workers or frame cleanup (asks you to type yes)')
         p.add_argument('--wait-hours', type=float)
     deploy.add_argument('--allow-drop', action='store_true')
+    deploy.add_argument('--allow-branch', action='store_true', help='deploy a ref that is not on main (asks you to type yes)')
+    auto = sub.add_parser('autodeploy', help='deploy main when it moves (run by the ab-autodeploy timer)')
+    auto.add_argument('action', choices=['run', 'status', 'on', 'off'], nargs='?', default='status')
+    auto.add_argument('--reason', help='with off: why, shown in abctl status')
     workspace = sub.add_parser('workspace');workspace.add_argument('name');workspace.add_argument('--base', default='main')
     sub.add_parser('install').add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)
