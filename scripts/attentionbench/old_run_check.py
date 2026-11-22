@@ -71,7 +71,7 @@ def urls_for(eid, key, view):
 def worker(args):
     sys.path.insert(0, str(Path(args.code_root).resolve()))
     work = json.loads(args.cells)
-    ns = SimpleNamespace(runs_root=args.runs_root, store=args.store, catalog=args.catalog, batch=None, request=None)
+    ns = SimpleNamespace(runs_root=args.runs_root, store=args.store, catalog=args.catalog, batch=None, request=f'/api/dev-v2/experiments/{work[0][0]}')   # any /api/ request: snapshots every ledger, read-only
     results = []
     with tempfile.TemporaryDirectory(prefix='ab-oldrun-') as directory, ExitStack() as stack:
         tmp = Path(directory)
