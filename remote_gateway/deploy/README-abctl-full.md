@@ -41,7 +41,7 @@ git push origin alice            # 推到 GitHub，提 PR 合进 main；合并�
 **只有 main 能上线**（11-22）。`ab-autodeploy` 定时器每 5 分钟运行一次 `abctl autodeploy run`：
 
 - 从 GitHub（remote `origin`，`shaoyifei96/HAIL-Bench`）拉 main，只做 fast-forward。中心仓库和 GitHub 的 main 分叉时不部署，`abctl status` 里显示 blocked，需要手动合并。
-- main 和线上一样就什么都不做；不一样就测试（同一个提交只测一次），有 run 在执行就**不等**，下一轮再看；空闲了就按下面的步骤切换。
+- main 和线上一样就什么都不做；与线上相比仅改了 `notes/` 下文件或仓库根目录的 `*.md` 时记为 `docs-only`，不测试、不切换、不重启，线上保留上一个代码版本，等下一次代码改动一起部署；其他变化就测试（同一个提交只测一次），有 run 在执行就**不等**，下一轮再看；空闲了就按下面的步骤切换。
 - 测试失败或切换后不健康被回滚的提交，记下来不再重试，等 main 上的下一个提交。
 - `abctl autodeploy` 看状态，`abctl autodeploy off --reason ...` / `on` 暂停和恢复。`abctl rollback` 会自动关掉它，免得下一轮又把刚回滚掉的版本部署回去。
 - 想马上上线可以手动 `abctl deploy main`；部署其他分支会被拒绝，紧急情况用 `--allow-branch`（要在终端输入 yes）。
@@ -148,7 +148,7 @@ abctl restart-all         # 重启全部服务，包括隧道（网址会变）
 
 - Log in as `qifei` (Penn VPN), `export PATH=~/ab-remote-20261107/tools/bin:$PATH`, run `abctl status`.
 - Change code: `abctl workspace <you>` → edit in `~/ab-dev/<you>` → commit → `abctl test <you>` → `git push origin <you>` → pull request into main on GitHub (shaoyifei96/HAIL-Bench).
-- Only main goes live. The `ab-autodeploy` timer runs `abctl autodeploy run` every 5 min: it fast-forwards main from GitHub, tests a new main once, deploys it when no run is executing (never waits; next tick), and does not retry a commit that failed or was rolled back. `abctl autodeploy [status|off|on]`; `abctl rollback` turns it off. `abctl deploy main` deploys by hand; other refs are refused unless `--allow-branch` (type yes).
+- Only main goes live. The `ab-autodeploy` timer runs `abctl autodeploy run` every 5 min: it fast-forwards main from GitHub, skips changes limited to `notes/` and root `*.md` files, tests a new main once, deploys it when no run is executing (never waits; next tick), and does not retry a commit that failed or was rolled back. `abctl autodeploy [status|off|on]`; `abctl rollback` turns it off. `abctl deploy main` deploys by hand; other refs are refused unless `--allow-branch` (type yes).
 - Every switch is tagged `deploy/<time>` or `rollback/<time>`, the branch `live` points at what runs, and main, live and the tag are pushed to GitHub (a failed push is reported, never undoes the switch).
 - A deploy locks (one at a time), refuses a commit not on main or one that would drop live changes, runs gateway pytest (all must pass) and the UI node tests (no new failures versus the live release), then the page performance gate (`scripts/attentionbench/perf_check.py` on the candidate release: largest finished runs, fresh processes, budgets of standards/page-performance.md; over budget or a crashed check refuses; `abctl test` and autodeploy run the same gate), waits until no run is executing (`--now` asks for `yes`), pauses new runs, backs up the gateway DB, switches the live symlink, restarts the harnesses and the gateway (not the tunnel, so the URL stays), health-checks for 120 s and rolls back automatically on failure.
 - `abctl rollback [release]` goes back; `abctl releases` lists them; 3 are kept plus the `original-*` checkout.
