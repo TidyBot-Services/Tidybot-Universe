@@ -5903,12 +5903,25 @@
     if(snapshot.agent){model.baseline-=28;model.requests.forEach(r=>{r.top-=16;});}
     // 11-21 (user: many helps stacked up took a lot of height): helps in the same gap fold into one label
     // ("Help #1–#3 · 383.4 s ▾"); a click lists them. The flow loses the extra rows the stack needed.
+    // 11-22 (user: "如果attempt有求助 就分开来"): a help asked right after an Attempt's own execution (it points at the
+    // Attempt circle) is never folded in; it keeps its own label and stem. Only helps that point into the tries of a gap
+    // (try dots or the "N tries" chip) share a group label. Each gap then needs one row per label, lowest first in order.
     const helpGroups=new Map();
     if(snapshot.agent){
-      const by=new Map();model.requests.forEach(r=>by.set(r.after,[...(by.get(r.after)||[]),r]));
+      const tries=snapshot.agent.tries||[];
+      const intoTries=r=>{const n=helpTryNumber(snapshot,r),t=n!=null?tries.find(q=>q.number===n):null;return !!t&&!t.submitted;};
+      const by=new Map();model.requests.filter(intoTries).forEach(r=>by.set(r.after,[...(by.get(r.after)||[]),r]));
       by.forEach(list=>{if(list.length>1)list.forEach(r=>helpGroups.set(r.id,list));});
-      const delta=helpGroups.size?Math.max(0,...model.requests.map(r=>r.stack||0))*28:0;
-      if(delta){model.baseline-=delta;model.height-=delta;model.requests.forEach(r=>{r.top=r.top-delta+(helpGroups.has(r.id)?(r.stack||0)*28:0);});}
+      const rowOf=new Map(),next=new Map();
+      [...model.requests].sort((a,b)=>(a.stack||0)-(b.stack||0)).forEach(r=>{
+        const group=helpGroups.get(r.id);
+        if(group&&rowOf.has(group[0].id)){rowOf.set(r.id,rowOf.get(group[0].id));return;}
+        const row=next.get(r.after)||0;next.set(r.after,row+1);rowOf.set(r.id,row);
+      });
+      const oldMax=Math.max(0,...model.requests.map(r=>r.stack||0)),newMax=Math.max(0,...rowOf.values());
+      const delta=(oldMax-newMax)*28;
+      model.requests.forEach(r=>{const row=rowOf.get(r.id)??(r.stack||0);r.top+=((r.stack||0)-row)*28-delta;r.stack=row;});
+      if(delta){model.baseline-=delta;model.height-=delta;}
     }
     const agentSelected=snapshot.agent?stored(`attention.history:${runId}`):null;
     const state=g.solved?'solved':g.terminal?'unsolved':'running';
@@ -5997,10 +6010,11 @@
       const group=helpGroups.get(r.id);
       if(group){
         if(group[0]!==r)return '';
-        const apex=r.top,tips=new Map(group.map(q=>helpTarget(q)).filter(Boolean).map(t=>[t.x,t.tipY]));
+        // 11-22: with one help of the group selected, only that help's stem is drawn.
+        const sel=group.find(q=>selected?.id===q.id);
+        const apex=r.top,tips=new Map((sel?[sel]:group).map(q=>helpTarget(q)).filter(Boolean).map(t=>[t.x,t.tipY]));
         const pxs=[...tips.keys()];
         const cxMid=labelX.get(r.id)??(pxs.length?(Math.min(...pxs)+Math.max(...pxs))/2:r.x);
-        const sel=group.find(q=>selected?.id===q.id);
         const {shown,pill}=groupLabel(group,sel);
         const person=group.some(q=>q.responder==='human');
         const rows=group.map(q=>{const n=helpTryNumber(snapshot,q);return {id:String(q.id),number:q.number,after:n,cost:(q.help.delivered||q.help.charged===true)?`${Number(q.seconds).toFixed(1)} s`:'not delivered',who:q.state==='rejected'?'Refused':q.responder==='human'?'Person replied':q.responder==='human_assisted'?'Assisted reply':'Automatic advisor'};});
