@@ -43,6 +43,7 @@ def test_templates_render_every_placeholder(host):
     assert f'{cfg["ws"]}/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py' in units['ab-harness-test.service'], 'staging runs its own link'
     assert f'--code {cfg["ws"]}/repos/attentionbench-stage' in units['ab-harness-test.service']
     assert 'secrets/parcc.key' in units['ab-harness-test.service'] and '--run-slots 5' in units['ab-harness-test.service'], 'same key and slots as the public harness'
+    assert all('--sim-slots 4' in units[name] for name in ('ab-harness-test.service', 'ab-harness-campus.service'))
     assert f'{cfg["test_data"]}/gateway.json serve' in units['ab-gateway-stage.service'] and '8862' in units['ab-gateway-stage.service']
     assert f'{cfg["ws"]}/repos/attentionbench/remote_gateway/deploy/abctl.py autodeploy run' in units['ab-autodeploy.service']
     for name, text in units.items():

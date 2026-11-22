@@ -328,9 +328,9 @@ class Confirm:
         self.save_slots(slots)
         return True
 
-    def confirm_v3(self,vid,source,*,on_scene=None,evaluate_scenes=None,on_replace=None):
+    def confirm_v3(self,vid,source,*,on_scene=None,evaluate_scenes=None,on_replace=None,parallel=False):
         slots=self.slots();results=[];errors=[];replaced=[];started=self.clock()
-        for number in (2,3):
+        def execute(number):
             slot=slots['slots'][str(number)];seed=slot['seed']
             try:
                 if not slot.get('verified'):
@@ -342,7 +342,12 @@ class Confirm:
                         if self.ledger and not getattr(self.run_one,'charges_side',False):self.ledger.side_end()
             except Exception as exc:
                 row=dict(outcome='env_error',status='exception',trace=[],error=type(exc).__name__+': '+str(exc))
-            row=dict(row,seed=seed,tier=slot['tier'])
+            return dict(row,seed=seed,tier=slot['tier'])
+        if parallel:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=2) as pool:rows=list(pool.map(execute,(2,3)))
+        for number in (2,3):
+            row=rows[number-2] if parallel else execute(number)
             if row['outcome']=='env_error':
                 errors.append(row)
                 if self.replace_slot(number,slots):

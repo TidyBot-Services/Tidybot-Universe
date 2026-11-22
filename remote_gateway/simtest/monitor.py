@@ -135,15 +135,26 @@ def audit(path):
 
 
 def lock_holder(path):
-    """Whether a process holds the sim lock, without touching it."""
-    if not path:return dict(state='未使用')
-    try:inode = os.stat(path).st_ino
-    except OSError:return dict(state='锁文件不存在')
+    """Observe base and numbered slot holders through /proc; never acquire a lock."""
+    if not path:return dict(state='未使用', holders=[])
+    path = Path(path);files = [path] + sorted(p for p in path.parent.glob(path.name + '.*') if p.name[len(path.name)+1:].isdigit())
+    inodes = {}
+    for file in files:
+        try:st = file.stat()
+        except OSError:continue
+        inodes[(os.major(st.st_dev), os.minor(st.st_dev), st.st_ino)] = file
+    if not inodes:return dict(state='锁文件不存在', holders=[])
+    holders = []
     with open('/proc/locks', encoding='ascii', errors='replace') as stream:
         for line in stream:
             parts = line.split()
-            if len(parts) > 5 and parts[1] == 'FLOCK' and parts[5].split(':')[-1] == str(inode):return dict(state='占用中', pid=parts[4])
-    return dict(state='空闲')
+            if len(parts) <= 5 or parts[1] != 'FLOCK':continue
+            device = parts[5].split(':')
+            key = (int(device[0],16), int(device[1],16), int(device[2]))
+            file = inodes.get(key)
+            if file is not None:
+                holders.append(dict(pid=parts[4], path=str(file), slot=None if file == path else int(file.suffix[1:]), mode=parts[3]))
+    return dict(state='占用中' if holders else '空闲', holders=holders, **(dict(pid=holders[0]['pid']) if holders else {}))
 
 
 class Sources:

@@ -2,14 +2,14 @@
 
 The real gateway and the real page sit in front of it, so everything between a browser and the harness is the real code.
 Its clock runs faster than the wall (--speed). It keeps the real host's time-share rules: up to --slots runs open at once,
-and one robot token that each Try takes in turn, first come first served, so a run that just used it goes behind
-whoever waits. More open runs than slots, or two Tries on the robot at once, is recorded as a violation, and the monitor
+and --sim-slots simulator tokens (default 4), with --sim-per-run (default 2) per run, FIFO by execution.
+More open runs than slots, or too many executing simulators, is recorded as a violation, and the monitor
 shows it. Time waiting for the robot is not counted in a run's time. The stall fault makes a run stop progressing, and
 after --no-progress-seconds it ends itself with reason no_progress, as the real harness does.
 
 A run that used all its Tries ends as agent_idle: there is no time limit. The kill_holder fault kills the run holding the
 robot before it gives it back; the next in line takes the robot over, as the real token drops a dead owner.
-Taking the robot twice in a row while someone else waited is a violation too.
+Taking a slot twice in a row while another eligible execution had no free slot is a violation too.
 
 GET /sim/state, POST /sim/fault and POST /sim/pace (per-run think seconds or a stall, {experiment_id: {"think": s}})
 answer without a signature, on loopback only, for the monitor, for fault tests and for a person's story.
@@ -58,11 +58,13 @@ class Run:
 
 
 class World:
-    def __init__(self, *, speed=1.0, secret=b'', tries=3, try_seconds=40, think_seconds=10, seed=1, slots=3, no_progress_seconds=7200):
+    def __init__(self, *, speed=1.0, secret=b'', tries=3, try_seconds=40, think_seconds=10, seed=1, slots=3, no_progress_seconds=7200, sim_slots=4, sim_per_run=2):
         self.speed, self.secret, self.tries, self.try_seconds, self.think_seconds = speed, secret, tries, try_seconds, think_seconds
         self.slots, self.no_progress_seconds = slots, no_progress_seconds
+        if type(sim_slots) is not int or type(sim_per_run) is not int or not 1 <= sim_per_run <= sim_slots <= 16:raise ValueError('invalid_sim_slots')
+        self.sim_slots, self.sim_per_run = sim_slots, sim_per_run
         self.lock = threading.RLock();self.runs = {};self.random = random.Random(seed);self.violations = [];self.fault = {};self.calls = 0;self.frames = 0;self.credentials = {}
-        self.line = [];self.holder = None;self.grants = [];self.peak_open = 0
+        self.line = [];self.holders = [];self._local = threading.local();self.peak_executing = 0;self.grants = [];self.peak_open = 0
         # pace: per-run think seconds or a stall, set by a person's story. turns: every Try's ask, grant and give-back time.
         self.pace = {};self.turns = [];self.last_release = None
 
@@ -71,7 +73,7 @@ class World:
         return [run for run in self.runs.values() if run.state == 'running']
 
     def on_robot(self):
-        return [self.holder] if self.holder is not None else []
+        return [t['run'] for t in self.holders]
 
     def start(self, run):
         with self.lock:
@@ -93,42 +95,64 @@ class World:
         return run.state == 'running'
 
     def take_robot(self, run):
-        """Wait in line for the one robot. False when the run was stopped meanwhile."""
-        asked = run.asked_at = time.time()
-        with self.lock:self.line.append(run)
+        """FIFO by execution; a capped run's waiting tickets do not block other runs."""
+        asked = run.asked_at = time.time();ticket = dict(run=run, asked=asked)
+        with self.lock:self.line.append(ticket)
         try:
             while True:
                 with self.lock:
                     if run.state != 'running':return False
-                    if self.holder is not None and self.holder.state != 'running':
-                        # The holder died without giving the robot back: the real token drops a dead owner's ticket and its flock goes with the process.
-                        self.turns[-1].update(released=time.time(), reclaimed=True);self.holder = None
-                    if self.line[0] is run and self.holder is None:
+                    for held in self.holders[:]:
+                        if held['run'].state != 'running':
+                            held['turn'].update(released=time.time(), reclaimed=True);self.holders.remove(held)
+                    counts = {}
+                    for held in self.holders:
+                        eid = held['run'].experiment_id;counts[eid] = counts.get(eid, 0) + 1
+                    eligible = [t for t in self.line if counts.get(t['run'].experiment_id, 0) < self.sim_per_run]
+                    free = self.sim_slots - len(self.holders)
+                    if ticket in eligible and eligible.index(ticket) < free:
                         last = self.last_release
-                        if last and last['run'] == run.experiment_id and [e for e in last['waiting'] if e != run.experiment_id and self.runs[e].state == 'running']:
-                            self.violations.append(dict(at=time.time(), started=run.experiment_id, while_running=last['waiting'], rule='took the robot twice in a row while others waited'))
-                        self.holder = run;run.robot_since = time.time();self.grants.append(run.experiment_id)
-                        self.turns.append(dict(run=run.experiment_id, owner=run.owner, asked=asked, granted=time.time(), released=None))
+                        if last and last['run'] == run.experiment_id and any(t in self.line and t in eligible for t in last['waiting']):
+                            self.violations.append(dict(at=time.time(), started=run.experiment_id, rule='took a slot twice in a row while others waited without a free slot'))
+                        slot = next(i for i in range(self.sim_slots) if all(h['slot'] != i for h in self.holders))
+                        run.robot_since = time.time();self.grants.append(run.experiment_id)
+                        turn = dict(run=run.experiment_id, owner=run.owner, asked=asked, granted=time.time(), released=None, slot=slot)
+                        ticket.update(slot=slot, turn=turn);self.holders.append(ticket);self._local.ticket = ticket
+                        self.peak_executing = max(self.peak_executing, len(self.holders));self.turns.append(turn)
+                        if len(self.holders) > self.sim_slots or counts.get(run.experiment_id, 0) >= self.sim_per_run:
+                            self.violations.append(dict(at=time.time(), started=run.experiment_id, rule='simulator capacity exceeded'))
                         return True
                 run.phase = 'waiting for robot'
                 time.sleep(.02)
         finally:
             with self.lock:
-                if run in self.line:self.line.remove(run)
+                if ticket in self.line:self.line.remove(ticket)
             run.waited += time.time() - asked;run.asked_at = None
 
     def give_robot(self, run):
         with self.lock:
-            if self.holder is run:
-                self.holder = None;self.turns[-1]['released'] = time.time()
-                self.last_release = dict(run=run.experiment_id, waiting=[r.experiment_id for r in self.line])
+            ticket = getattr(self._local, 'ticket', None)
+            if ticket in self.holders:
+                blocked = self.line[:] if len(self.holders) >= self.sim_slots else []
+                self.holders.remove(ticket);ticket['turn']['released'] = time.time()
+                self.last_release = dict(run=run.experiment_id, waiting=[t for t in blocked if t['run'] is not run])
             run.robot_since = None
 
     def robot(self, run):
-        """What the real harness lists for an open run: on the robot, or waiting with how many ahead."""
+        """Open run state with slot capacity and eligible starts still ahead."""
         with self.lock:
-            if self.holder is run:return dict(state='executing')
-            if run in self.line:return dict(state='waiting', ahead=self.line.index(run) + (self.holder is not None))
+            held = next((t for t in self.holders if t['run'] is run), None)
+            if held:return dict(state='executing', slot=held['slot'], slots=self.sim_slots)
+            ticket = next((t for t in self.line if t['run'] is run), None)
+            if ticket:
+                counts = {}
+                for t in self.holders:
+                    eid = t['run'].experiment_id;counts[eid] = counts.get(eid, 0) + 1
+                eligible = [t for t in self.line if counts.get(t['run'].experiment_id, 0) < self.sim_per_run]
+                free = self.sim_slots - len(self.holders)
+                ahead = sum(t in eligible for t in self.line[:self.line.index(ticket)])
+                reason = 'run_cap' if counts.get(run.experiment_id, 0) >= self.sim_per_run else 'slots_full' if free <= 0 else 'line'
+                return dict(state='waiting', ahead=max(0, ahead-free), reason=reason, slots=self.sim_slots)
         return None
 
     def stall(self, run):
@@ -150,9 +174,9 @@ class World:
             if self.fault.get('stall') in (True, run.owner) or self.pace.get(run.experiment_id, {}).get('stall'):return self.stall(run)
             if not self.take_robot(run):return
             with self.lock:
-                # Checked apart from the line above: whatever grants the robot, two Tries must never overlap.
+                # Checked apart from the line above: whatever grants slots, no more than N Tries may execute.
                 busy = [r.experiment_id for r in self.runs.values() if r is not run and r.executing]
-                if busy:self.violations.append(dict(at=time.time(), started=run.experiment_id, while_running=busy, rule='two Tries on the robot'))
+                if len(busy) >= self.sim_slots:self.violations.append(dict(at=time.time(), started=run.experiment_id, while_running=busy, rule='too many simultaneous Tries'))
                 run.phase, run.executing = 'waiting on execution', dict(execution_id=eid, number=number, submitted=False, started_at=time.time())
             ran = self.pause(run, self.try_seconds)
             if self.fault.get('kill_holder') in (True, run.owner) and ran:
@@ -236,7 +260,7 @@ class World:
 
     def summary(self):
         with self.lock:
-            return dict(tries=self.tries, on_robot=[r.experiment_id for r in self.on_robot()], open=[r.experiment_id for r in self.open_runs()], robot_line=[r.experiment_id for r in self.line], slots=self.slots, peak_open=self.peak_open,
+            return dict(tries=self.tries, on_robot=[r.experiment_id for r in self.on_robot()], open=[r.experiment_id for r in self.open_runs()], robot_line=[t['run'].experiment_id for t in self.line], slots=self.slots, sim_slots=self.sim_slots, sim_per_run=self.sim_per_run, peak_executing=self.peak_executing, peak_open=self.peak_open,
                         grants=self.grants[-50:], turns=self.turns[-200:], violations=self.violations[-20:], calls=self.calls, frames=self.frames, fault=self.fault,
                         runs={r.experiment_id: dict(state=r.state, reason=r.reason, owner=r.owner, phase=r.phase, tries=len(r.tries), helped=r.helped, waiting=bool(r.wait), dev_model=r.selection.get('dev_model'),
                                             waited_seconds=round(r.waited, 2), stop_detail=r.stop_detail, started_at=r.started_at, ended_at=r.ended_at,
@@ -283,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
         owner = self.headers['X-Attention-Owner']
         if path == '/api/run-options':return self.answer(TEMPLATES['options'])
         if path == '/api/runs':
-            with world.lock:return self.answer(dict(runs=[], launches=[], dev_sessions=[world.row(r) for r in world.runs.values()]))
+            with world.lock:return self.answer(dict(runs=[], launches=[], sim=dict(slots=world.sim_slots,per_run=world.sim_per_run), dev_sessions=[world.row(r) for r in world.runs.values()]))
         if path == '/api/home/status':return self.answer(dict(running=[], today=dict(runs=0, solved=0, attempts=0), scenes=[], recent=[], readiness=dict(glm=dict(state='ready'), qwen=dict(state='ready'))))
         if path == '/api/provider/credentials':return self.answer([])
         if path == '/api/provider/presets':return self.answer([])
@@ -363,11 +387,13 @@ def main():
     parser.add_argument('--tries', type=int, default=3)
     parser.add_argument('--try-seconds', type=float, default=40)
     parser.add_argument('--think-seconds', type=float, default=10)
+    parser.add_argument('--sim-slots', type=int, default=4)
+    parser.add_argument('--sim-per-run', type=int, default=2)
     parser.add_argument('--slots', type=int, default=3)
     parser.add_argument('--no-progress-seconds', type=float, default=7200)
     args = parser.parse_args()
     world = World(speed=args.speed, secret=args.secret_file.read_bytes(), tries=args.tries, try_seconds=args.try_seconds, think_seconds=args.think_seconds,
-                  slots=args.slots, no_progress_seconds=args.no_progress_seconds)
+                  slots=args.slots, sim_slots=args.sim_slots, sim_per_run=args.sim_per_run, no_progress_seconds=args.no_progress_seconds)
     create_server(args.port, world).serve_forever()
 
 

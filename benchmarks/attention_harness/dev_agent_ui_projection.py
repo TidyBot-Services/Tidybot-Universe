@@ -736,7 +736,7 @@ def compat(cell, agent, ledger_jobs):
     unlimited = agent.get('wall_limit') is None  # Remote time-share: no time limit
     goal = dict(wall_used=agent['wall_seconds'], wall_limit=agent['wall_limit'],
                 wall_remaining=None if unlimited else max(0, agent['wall_limit']-agent['wall_seconds']), limits=budget, used=used, reserved=held)
-    phase = 'terminal' if agent['phase']=='stopped' else {'waiting on execution':'sdk','waiting for robot':'robot_wait','Eval':'eval','help':'advisor','turn running':'model'}.get(agent['phase'], 'prepared')
+    phase = 'terminal' if agent['phase']=='stopped' else {'waiting on execution':'sdk','waiting for robot':'robot_wait','waiting for a simulator':'robot_wait','waiting for GPU memory':'robot_wait','Eval':'eval','help':'advisor','turn running':'model'}.get(agent['phase'], 'prepared')
     # Same shapes as a one-call cell: a finished run has no lifecycle, only ended
     # run controls, plus the Codex quota points spent (first and last sample).
     terminal = phase == 'terminal'

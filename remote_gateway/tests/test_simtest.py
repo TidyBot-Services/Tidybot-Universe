@@ -16,6 +16,7 @@ import pytest
 from remote_gateway.config import Limits, load
 from remote_gateway.simtest import cleanup, fake_harness, monitor, run_sim, sim_users
 from remote_gateway.upstream import control_token
+from remote_gateway.tests.test_gateway import transport  # noqa: F401 (socket-free HTTP fixture)
 
 SECRET = b's' * 48
 BEGIN = dict(kind='begin', at=1, people=[dict(lane='U1', name='甲', story='认真回复'), dict(lane='G1', name='乙', story='访客')])
@@ -182,7 +183,9 @@ def sign(owner, method, target, body=b''):
 
 
 @pytest.fixture
-def fake():
+def fake(transport,monkeypatch):
+    from remote_gateway import server as gateway_server
+    monkeypatch.setattr(fake_harness,'ThreadingHTTPServer',gateway_server.ThreadingHTTPServer)
     world = fake_harness.World(speed=100, secret=SECRET, tries=1, try_seconds=50, think_seconds=1)
     server = fake_harness.create_server(0, world)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -222,7 +225,7 @@ def wait_for(test, seconds=10):
 
 
 def test_open_runs_take_turns_on_the_robot_first_come_first_served_and_waiting_is_not_counted(fake):
-    world, port = fake;world.tries = 2;world.try_seconds = 30;world.think_seconds = .5  # At speed 100: Tries of .3 s, thinking .005 s.
+    world, port = fake;world.sim_slots = 2;world.tries = 2;world.try_seconds = 30;world.think_seconds = .5  # At speed 100: Tries of .3 s, thinking .005 s.
     runs = [made(port, f'client-key-{n}', f'u-{n}') for n in range(3)]
     for n, r in enumerate(runs):assert call(port, 'POST', f'/api/dev-v2/experiments/{r}/run', {}, owner=f'u-{n}')[0] == 200
     seen = []
@@ -236,9 +239,9 @@ def test_open_runs_take_turns_on_the_robot_first_come_first_served_and_waiting_i
     grants = summary['grants']
     assert len(grants) == 6 and grants[:3] == runs  # Everyone's first Try before anyone's second: a run that just used the robot goes behind.
     assert all(a != b for a, b in zip(grants, grants[1:]))
-    assert any(list(states.values()).count('waiting') >= 1 and list(states.values()).count('executing') == 1 for states in seen)
-    assert all(list(states.values()).count('executing') <= 1 for states in seen)
-    waited = world.runs[runs[2]].waited;assert waited > .3
+    assert any(list(states.values()).count('waiting') >= 1 and list(states.values()).count('executing') == 2 for states in seen)
+    assert all(list(states.values()).count('executing') <= 2 for states in seen)
+    waited = world.runs[runs[2]].waited;assert waited > .1
     view = world.view(world.runs[runs[2]])['agent']
     assert view['wall_limit'] is None and view['sim_wait_seconds'] == round(waited)
 
@@ -253,7 +256,7 @@ def test_a_stalled_run_ends_itself_with_no_progress_not_as_a_cancel(fake):
 def test_through_the_real_gateway_three_runs_open_and_the_fourth_waits_for_a_slot(fake, tmp_path):
     from remote_gateway.config import load
     from remote_gateway.server import Gateway
-    world, port = fake;world.tries = 1;world.try_seconds = 200;world.think_seconds = 1
+    world, port = fake;world.sim_slots = 2;world.tries = 1;world.try_seconds = 200;world.think_seconds = 1
     config = run_sim.gateway_config(tmp_path, port=8899, upstream=f'http://127.0.0.1:{port}', slots=3)
     (tmp_path / 'gateway-state').mkdir(mode=0o700);secret = tmp_path / 'gateway-state/gateway.secret';secret.write_bytes(SECRET);secret.chmod(0o600)
     gateway = Gateway(load(config))
@@ -348,13 +351,16 @@ def test_a_holder_killed_on_the_robot_is_taken_over_and_the_others_go_on(fake):
     assert [t for t in summary['turns'] if t.get('reclaimed')] and summary['violations'] == []
 
 
-def test_a_run_that_takes_the_robot_twice_while_another_waits_is_a_violation(fake):
+def test_a_repeat_grant_is_allowed_when_a_waiter_had_a_free_slot(fake):
     world, port = fake
     a, b = (fake_harness.Run(f'devexp-{n * 24}', n, f'u-{n}', dict(SELECTION, request_key=n), 0) for n in 'ab')
     for run in (a, b):run.state = 'running';world.runs[run.experiment_id] = run
-    assert world.take_robot(a);world.line.append(b);world.give_robot(a);world.line.remove(b)  # b was waiting when a gave it back.
     assert world.take_robot(a)
-    assert world.summary()['violations'][-1]['rule'] == 'took the robot twice in a row while others waited'
+    ticket = dict(run=b, asked=time.time());world.line.append(ticket)
+    world.give_robot(a)
+    assert world.take_robot(a)  # b has a free slot too; this is not monopolising capacity.
+    world.give_robot(a);world.line.remove(ticket)
+    assert world.summary()['violations'] == []
 
 
 def test_a_story_sets_its_own_run_pace_on_the_fake_host(fake):
@@ -362,3 +368,51 @@ def test_a_story_sets_its_own_run_pace_on_the_fake_host(fake):
     request = urllib.request.Request(f'http://127.0.0.1:{port}/sim/pace', data=json.dumps({run: {'think': 0}}).encode(), method='POST')
     with urllib.request.urlopen(request, timeout=5) as response:assert json.load(response) == {run: {'think': 0}}
     assert world.pace[run] == {'think': 0}
+
+
+def test_slot_monitor_and_queue_probe_report_slots_without_locking(tmp_path):
+    import fcntl
+    from benchmarks.attention_harness.sim_timeshare import SimToken
+    from remote_gateway.simtest.timeshare_probe import tickets
+    lock=tmp_path/'sim.lock';token=SimToken(lock,label='r',free_vram_mb=lambda:None)
+    with token.hold() as first,token.hold() as second:
+        holders=monitor.lock_holder(lock)['holders']
+        assert sorted(h['slot'] for h in holders if h['slot'] is not None)==[first.slot,second.slot]
+        assert sorted(t['slot'] for t in tickets(token.queue_path).values())==[0,1]
+    for slot in range(2):
+        with open(tmp_path/f'sim.lock.{slot}','a') as handle:fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+
+
+def test_fake_tokens_allow_concurrency_and_skip_a_capped_run(fake):
+    world,_=fake;world.sim_slots=3;world.sim_per_run=2
+    runs=[fake_harness.Run('devexp-'+c*24,c,c,dict(SELECTION),0) for c in 'ab']
+    for run in runs:run.state='running';world.runs[run.experiment_id]=run
+    entered=[threading.Event() for _ in range(4)];release=[threading.Event() for _ in range(4)]
+    def hold(i):
+        run=runs[i==3]
+        if world.take_robot(run):entered[i].set();release[i].wait(5);world.give_robot(run)
+    threads=[threading.Thread(target=hold,args=(i,)) for i in range(4)]
+    try:
+        for i in range(2):threads[i].start();assert entered[i].wait(5)
+        threads[2].start();assert wait_for(lambda:world.line)
+        assert not entered[2].is_set()
+        threads[3].start();assert entered[3].wait(5)
+        assert len(world.holders)==3 and not entered[2].is_set()
+        release[0].set();assert entered[2].wait(5)
+    finally:
+        for event in release:event.set()
+        for thread in threads:
+            if thread.ident is not None:thread.join(5)
+    assert world.summary()['violations']==[] and world.summary()['peak_executing']==3
+
+
+def test_timeshare_cast_requires_observed_concurrency_and_obeys_capacity():
+    class Log:
+        def __init__(self):self.rows=[]
+        def write(self,**row):self.rows.append(row)
+    world=dict(runs={},slots=3,sim_slots=3,peak_open=3,turns=[dict(run='a',granted=1,released=3),dict(run='b',granted=2,released=4)])
+    log=Log();run_sim.timeshare_checks(world,[],[],log)
+    assert all(r['ok'] for r in log.rows)
+    world['turns'][1].update(granted=3,released=4)
+    log=Log();run_sim.timeshare_checks(world,[],[],log)
+    assert [r['check'] for r in log.rows if not r['ok']]==['Concurrent executions observed']

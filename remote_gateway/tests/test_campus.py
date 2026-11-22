@@ -640,7 +640,7 @@ def test_launcher_cli_secret_fd_and_separate_harness_data(launcher_home, tmp_pat
     options = child['argv']
     for flag, expected in [('--store', data / 'attention.sqlite3'), ('--artifact-root', data / 'artifacts'),
                            ('--dev-v2-root', data / 'runs'), ('--sim-lock', data / 'sim.lock'),
-                           ('--gateway-secret-fd', '3'), ('--port', '8870' if explicit_secret else '8860')]:
+                           ('--sim-slots', '4'), ('--sim-per-run', '2'), ('--gateway-secret-fd', '3'), ('--port', '8870' if explicit_secret else '8860')]:
         assert options[options.index(flag) + 1] == str(expected)
     assert child['env']['PARCC_API_KEY'] == 'stdin-key-canary'
     assert child['env']['ATTENTION_NO_HOME_LAB_KEY'] == '1'

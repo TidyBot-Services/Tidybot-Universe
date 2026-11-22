@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 import sqlite3
 import time
+import threading
 
 LIMITS = dict(formal_versions=10, moving_executions=40, read_only_probes=300,
               eval_runs=10, help=1)
@@ -23,6 +24,8 @@ class AgentLedger:
         if type(help_limit) is not int or not 0 <= help_limit <= 10:
             raise ValueError('invalid_help_budget')
         self.path, self.cell, self.clock = Path(path), cell, clock
+        # Parallel side scenes share one clock interval until the last scene leaves.
+        self._interval_lock = threading.Lock();self._side_depth = self._sim_wait_depth = 0
         self.limits = {**LIMITS, 'help': help_limit}
         wall_seconds=21600
         if budget is not None:
@@ -207,13 +210,24 @@ class AgentLedger:
                 run['paused_seconds']+=elapsed; run['paused_at']=None; self._put_run(db,run)
 
     def sim_wait_begin(self):
+        with self._interval_lock:
+            if self._sim_wait_depth == 0:self._sim_wait_begin()
+            self._sim_wait_depth += 1
+
+    def sim_wait_end(self):
+        with self._interval_lock:
+            if self._sim_wait_depth == 0:return
+            self._sim_wait_depth -= 1
+            if self._sim_wait_depth == 0:self._sim_wait_end()
+
+    def _sim_wait_begin(self):
         """Waiting for the robot: like an operator pause for the clock, but requests are still accepted."""
         with self.tx() as db:
             run=self._run(db)
             if run.get('wall_unlimited') and run.get('sim_wait_at') is None:
                 run['sim_wait_at']=self.clock(); self._put_run(db,run)
 
-    def sim_wait_end(self):
+    def _sim_wait_end(self):
         with self.tx() as db:
             run=self._run(db)
             if run.get('sim_wait_at') is not None:
@@ -222,6 +236,17 @@ class AgentLedger:
                 run['sim_wait_seconds']=run.get('sim_wait_seconds',0)+elapsed; run['sim_wait_at']=None; self._put_run(db,run)
 
     def side_begin(self):
+        with self._interval_lock:
+            if self._side_depth == 0:self._side_begin()
+            self._side_depth += 1
+
+    def side_end(self):
+        with self._interval_lock:
+            if self._side_depth == 0:return
+            self._side_depth -= 1
+            if self._side_depth == 0:self._side_end()
+
+    def _side_begin(self):
         """Cross-seed confirmation runs: like an operator pause for the clock and the no-progress timer, but it
         takes no budget, opens no job and, unlike pause(), still lets the open request settle."""
         with self.tx() as db:
@@ -229,7 +254,7 @@ class AgentLedger:
             if run.get('side_at') is None:
                 run['side_at']=self.clock(); self._put_run(db,run)
 
-    def side_end(self):
+    def _side_end(self):
         with self.tx() as db:
             run=self._run(db)
             if run.get('side_at') is not None:

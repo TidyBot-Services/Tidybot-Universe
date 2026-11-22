@@ -762,9 +762,9 @@ def test_a_host_that_says_its_slots_are_full_keeps_the_place_in_line(world):
 def test_the_lobby_lists_open_runs_with_their_robot_state(world):
     slots(world, 3);first, second = world.person(), world.person()
     a = start(first, 'client-key-a')[1]['experiment_id'];b = start(second, 'client-key-b')[1]['experiment_id']
-    world.harness.rows = [dict(row(a, 'running'), robot=dict(state='executing')), dict(row(b, 'running'), robot=dict(state='waiting', ahead=1))]
+    world.harness.rows = [dict(row(a, 'running'), robot=dict(state='executing')), dict(row(b, 'running'), robot=dict(state='waiting', ahead=1, reason=None))]
     board = second.json('GET', '/api/lobby')[1]
-    assert [(c['experiment_id'], c['robot']) for c in board['robot']['open']] == [(a, dict(state='executing')), (b, dict(state='waiting', ahead=1))]
+    assert [(c['experiment_id'], c['robot']) for c in board['robot']['open']] == [(a, dict(state='executing')), (b, dict(state='waiting', ahead=1, reason=None))]
     assert board['robot']['running']['experiment_id'] == a and board['counts']['running'] == 2
 
 
@@ -1200,3 +1200,12 @@ def test_cli_creates_the_shared_administrator_without_an_invite(tmp_path, monkey
         with pytest.raises(SystemExit) as error:cli(*args)
         assert error.value.code != 0 and message in capsys.readouterr().err, args
     with store.tx() as db:assert [db.execute(f'SELECT count(*) FROM {t}').fetchone()[0] for t in ('users', 'user_names', 'managers')] == before
+
+
+def test_lobby_carries_three_executing_cards_and_host_sim_settings(world):
+    gateway=slots(world,3)
+    made=[start(world.person(),'client-key-'+c)[1]['experiment_id'] for c in 'abc']
+    world.harness.rows=[dict(row(eid,'running'),robot=dict(state='executing')) for eid in made]
+    board=gateway.board(None,listing=dict(dev_sessions=world.harness.rows,sim=dict(slots=4,per_run=2)))
+    assert [c['experiment_id'] for c in board['robot']['executing']]==made
+    assert (board['robot']['sim_in_use'],board['robot']['sim_slots'],board['robot']['sim_per_run'])==(3,4,2)

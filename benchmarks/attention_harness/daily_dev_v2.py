@@ -128,11 +128,14 @@ def registered_scene_seeds():
     return sorted(set.intersection(*covered)) if covered else []
 
 class DailyDevV2:
-    def __init__(self,root,profiles,authorization=None,*,per_run_budget=False,memory=None,sim_lock=None,run_slots=None):
+    def __init__(self,root,profiles,authorization=None,*,per_run_budget=False,memory=None,sim_lock=None,run_slots=None,sim_slots=None,sim_per_run=None):
         # Remote time-share (sim_lock set): up to run_slots Agent runs open at once, each execution waiting its turn for the
-        # host's one robot (sim_timeshare). Without it, the local behaviour: one run at a time, with its time limit.
+        # host's simulator slots (sim_timeshare). Without it, the local behaviour: one run at a time, with its time limit.
         if sim_lock is not None and (not per_run_budget or memory is not None or type(run_slots) is not int or run_slots<1):
             raise ValueError('time-share needs per-run budgets, no Memory and a positive run_slots')
+        if sim_lock is None and (sim_slots is not None or sim_per_run is not None):raise ValueError('sim slots require sim-lock')
+        self.sim_slots=4 if sim_slots is None else sim_slots;self.sim_per_run=2 if sim_per_run is None else sim_per_run
+        if type(self.sim_slots) is not int or type(self.sim_per_run) is not int or not 1 <= self.sim_per_run <= self.sim_slots <= 16:raise ValueError('invalid_sim_slots')
         self.sim_lock=None if sim_lock is None else str(Path(sim_lock).resolve());self.run_slots=run_slots
         if memory is not None:
             from .dev_planner import configuration as planner_configuration
@@ -331,7 +334,7 @@ class DailyDevV2:
             if e['state']=='paused':experiments.resume_paused(s,eid)
             else:experiments.withdraw_pause(s,eid)  # A worker lost while pausing leaves a stale request.
             with (directory/'scheduler.log').open('ab') as log:
-                argv=[sys.executable,'-B','-u','-m',__name__,'--worker',eid,'--root',str(self.root),'--budget',str(budget),*(['--sim-lock',getattr(self,'sim_lock',None)] if getattr(self,'sim_lock',None) else [])]
+                argv=[sys.executable,'-B','-u','-m',__name__,'--worker',eid,'--root',str(self.root),'--budget',str(budget),*(['--sim-lock',self.sim_lock,'--sim-slots',str(self.sim_slots),'--sim-per-run',str(self.sim_per_run)] if getattr(self,'sim_lock',None) else [])]
                 launch=subprocess.Popen
                 if run_keys is not None:
                     if keys and keys.allow_private_hosts:argv+=['--allow-private-provider-hosts',','.join(keys.allow_private_hosts)]
@@ -563,7 +566,11 @@ class DailyDevV2:
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--worker',required=True);p.add_argument('--root',type=Path,required=True);p.add_argument('--budget',type=Path,required=True);p.add_argument('--key-fd',type=int);p.add_argument('--allow-private-provider-hosts',default='')
-    p.add_argument('--sim-lock',type=Path,help='Remote time-share: the host lock each execution takes in turn. The run then has no time limit.');a=p.parse_args()
+    p.add_argument('--sim-lock',type=Path,help='Remote time-share: the host lock each execution takes in turn. The run then has no time limit.')
+    p.add_argument('--sim-slots',type=int,default=None);p.add_argument('--sim-per-run',type=int,default=None);a=p.parse_args()
+    if a.sim_lock is None and (a.sim_slots is not None or a.sim_per_run is not None):p.error('sim slots require --sim-lock')
+    sim_slots=4 if a.sim_slots is None else a.sim_slots;sim_per_run=2 if a.sim_per_run is None else a.sim_per_run
+    if not 1 <= sim_per_run <= sim_slots <= 16:p.error('invalid sim slots')
     if a.key_fd is not None:
         from .dev_agent_key_vault import harden_process,install_run_keys_from_fd
         harden_process();install_run_keys_from_fd(a.key_fd)
@@ -576,7 +583,7 @@ def main():
                 experiments.cancel(s,a.worker);return
     if a.sim_lock is None:threading.Thread(target=deadline,daemon=True).start()
     try:experiments.run(s,a.worker,max_cells=len(experiments.snapshot(s,a.worker)['cells']),budget_file=a.budget,**({'allow_private_hosts':tuple(a.allow_private_provider_hosts.split(','))} if a.allow_private_provider_hosts else {}),
-                        **({'sim_lock':str(a.sim_lock)} if a.sim_lock is not None else {}))
+                        **({'sim_lock':str(a.sim_lock),'sim_slots':sim_slots,'sim_per_run':sim_per_run} if a.sim_lock is not None else {}))
     finally:
         done.set()
         # Opt-in (ATTENTION_MEMORY_AUTO_IMPORT_KEYS): detached importer for this

@@ -25,10 +25,10 @@ from . import sim_users
 ROOT = Path(__file__).resolve().parents[2]
 CAST = [('U1', '阿青', '认真回复'), ('U2', '小白', '排队时取消'), ('U3', '老周', '跳过求助'), ('U4', '小林', '不回复'), ('U5', '大海', '中途取消'),
         ('U6', '阿杰', '断线重连'), ('U7', '小雨', '关页再回来'), ('U8', '黑客', '越权尝试'), ('G1', '路人', '访客')]
-# The time-share test (TESTPLAN-remote-sim-timeshare-20261108): three slots, one robot, six people.
+# The time-share test (TESTPLAN-remote-sim-timeshare-20261108): three run slots, N simulators, six people.
 TIMESHARE_CAST = [('U1', '阿青', '正常跑完'), ('U2', '小白', '写代码慢'), ('U3', '老周', '连续提交'), ('U4', '小林', '排队时取消'), ('U5', '大海', '无进展'), ('U6', '阿杰', '第N+1个')]
 TIMESHARE_REAL_CAST = [('R1', '阿青', '共用机器人'), ('R2', '小白', '共用机器人'), ('R3', '老周', '共用机器人'), ('R4', '小林', '等运行名额'), ('G1', '路人', '访客')]
-# Everything a limit can open, at what the harness can honour. One run on the robot and the disk lines are not limits here: see PLAN.md.
+# Everything a limit can open, at what the harness can honour. The number of simulators and the disk lines are not limits here: see PLAN.md.
 NO_NEW_RUNS = Path.home() / '.config/disk-hygiene/no-new-runs'
 OPEN_LIMITS = dict(versions=10, help_requests=10, runs_per_day=100000, wall_seconds=21600, active_runs=1000, requests_per_second=100000, request_burst=1000000,
                    live_requests_per_second=100000, live_request_burst=1000000, logins_per_hour=100000)
@@ -98,7 +98,7 @@ def outcome_checks(port, events, cast, codes, model_source='codex'):
         if story not in wanted or run is None:continue
         got = [item['provider'] for item in run['helped']]
         log.write(lane=lane, name=name, kind='check', check=f'后端收到的求助结果是 {wanted[story]}', ok=wanted[story] in got, detail=f'后端记录 {got}')
-    # Time-share: the runs really overlapped, and the robot still had one Try at a time (the fake records any breach as a violation).
+    # Time-share: the runs really overlapped, and no more than N Tries executed at once (the fake records any breach as a violation).
     log.write(lane='-', kind='check', check=f'同时开着的 run 最多 {world["slots"]} 个，且确实有多个同时开着', ok=2 <= world.get('peak_open', 0) <= world['slots'],
               detail=f'峰值 {world.get("peak_open")} 个，名额 {world["slots"]}')
     waited = {run_id[-8:]:run['waited_seconds'] for run_id, run in world['runs'].items() if run.get('waited_seconds')}
@@ -110,14 +110,17 @@ def outcome_checks(port, events, cast, codes, model_source='codex'):
 
 
 def timeshare_checks(world, rows, cast, log):
-    """What the fake host saw of the robot, story by story. Violations (overlap, more open than slots, two turns in a row) are alarms already."""
+    """What the fake host saw of the robot, story by story. Violations (capacity exceeded, more open than slots, unfair repeat grants) are alarms already."""
     lanes = {}
     for row in rows:
         if row.get('run_id') and row.get('lane') not in lanes and row.get('lane') != '-':lanes[row['lane']] = row['run_id']
     runs, turns = world['runs'], world.get('turns', [])
     def check(lane, name, ok, detail):log.write(lane=lane, name=dict((c[0], c[1]) for c in cast).get(lane, lane), kind='check', check=name, ok=bool(ok), detail=detail)
-    spans = sorted((t for t in turns if t.get('released')), key=lambda t:t['granted'])
-    check('-', '机器人上同一时间只有一个 Try（按时间线核对）', all(a['released'] <= b['granted'] + 1e-3 for a, b in zip(spans, spans[1:])), f'{len(spans)} 次执行')
+    events = [(t['granted'], 1) for t in turns] + [(t['released'], -1) for t in turns if t.get('released')]
+    active = peak = 0
+    for _, delta in sorted(events):active += delta;peak = max(peak, active)
+    check('-', 'No more than N Tries execute at once', peak <= world.get('sim_slots', 4), f'peak {peak}')
+    check('-', 'Concurrent executions observed', peak > 1, f'peak {peak}')
     check('-', '没有违反分时规则', not world.get('violations'), world.get('violations'))
     check('-', f'同时开着的 run 达到名额 {world["slots"]}', world.get('peak_open') == world['slots'], f'峰值 {world.get("peak_open")}')
     for lane, name, story in cast:
@@ -164,7 +167,7 @@ def offline(args):
     # A pause left by the last run in this folder (the sweep pauses the gateway) would refuse every new run.
     for name in ('gateway.sqlite3', 'audit.jsonl', 'gateway.secret', 'public-pause'):(state / name).unlink(missing_ok=True)
     gateway_cli(config, 'secret')
-    processes = [spawn(['-m', 'remote_gateway.simtest.fake_harness', '--port', str(args.fake_port), '--secret-file', str(state / 'gateway.secret'), '--speed', str(args.speed), '--try-seconds', str(args.try_seconds), '--think-seconds', str(args.think_seconds), '--slots', str(args.slots), '--no-progress-seconds', str(args.no_progress_seconds)], directory / 'fake.log')]
+    processes = [spawn(['-m', 'remote_gateway.simtest.fake_harness', '--port', str(args.fake_port), '--secret-file', str(state / 'gateway.secret'), '--speed', str(args.speed), '--try-seconds', str(args.try_seconds), '--think-seconds', str(args.think_seconds), '--slots', str(args.slots), '--sim-slots', str(args.sim_slots), '--sim-per-run', str(args.sim_per_run), '--no-progress-seconds', str(args.no_progress_seconds)], directory / 'fake.log')]
     try:
         wait_up(f'http://127.0.0.1:{args.fake_port}/sim/state')
         processes.append(spawn(['-m', 'remote_gateway.simtest.codex_gateway', '--config', str(config)], directory / 'gateway.log'))
@@ -333,6 +336,8 @@ def main():
     parser.add_argument('--speed', type=float, default=8)
     parser.add_argument('--try-seconds', type=float, default=64)
     parser.add_argument('--think-seconds', type=float, default=8)
+    parser.add_argument('--sim-slots', type=int, default=4, help='offline: concurrent simulator executions')
+    parser.add_argument('--sim-per-run', type=int, default=2, help='offline: concurrent executions per run')
     parser.add_argument('--slots', type=int, default=3, help='run slots: runs open at once, on the gateway and the fake host')
     parser.add_argument('--cast', choices=('crowd', 'timeshare'), default='crowd', help='crowd: the nine-person story; timeshare: the six-person time-share story')
     parser.add_argument('--no-progress-seconds', type=float, default=7200, help='offline: fake seconds without a Try before the fake host stops a run')

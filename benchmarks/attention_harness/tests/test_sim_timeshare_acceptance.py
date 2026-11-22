@@ -25,18 +25,18 @@ from benchmarks.attention_harness.tests.test_dev_agent_d2 import fake_session, w
 from benchmarks.attention_harness.tests.test_sim_timeshare import LockCheckingExecutor, alive_workers, locked_elsewhere, started
 
 
-# ---- A1: ten processes at once, never two on the robot ----
+# ---- A1: ten processes at once, at most N simulators ----
 
 def _hold_once(lock, out, n, go):
     go.wait(10)
-    token = SimToken(lock, label=f'p{n}', poll=.005)
+    token = SimToken(lock, label=f'p{n}', poll=.005, free_vram_mb=lambda:None)
     with token.hold():
         began = time.time();time.sleep(.03);ended = time.time()
     with open(out, 'a') as f:
         fcntl.flock(f, fcntl.LOCK_EX);f.write(json.dumps(dict(n=n, began=began, ended=ended)) + '\n')
 
 
-def test_ten_processes_asking_at_once_never_overlap_and_all_get_their_turn(tmp_path):
+def test_ten_processes_asking_at_once_stay_within_capacity_and_all_get_their_turn(tmp_path):
     lock, out = tmp_path / 'sim.lock', tmp_path / 'spans.jsonl'
     SimToken(lock, label='setup')  # Makes the line table before ten processes race to.
     ctx = multiprocessing.get_context('fork');go = ctx.Event()
@@ -47,7 +47,10 @@ def test_ten_processes_asking_at_once_never_overlap_and_all_get_their_turn(tmp_p
     assert [p.exitcode for p in procs] == [0] * 10
     spans = sorted((json.loads(l) for l in out.read_text().splitlines()), key=lambda s:s['began'])
     assert sorted(s['n'] for s in spans) == list(range(10))
-    assert all(a['ended'] <= b['began'] for a, b in zip(spans, spans[1:])), spans
+    events = [(s['began'], 1) for s in spans] + [(s['ended'], -1) for s in spans]
+    active = peak = 0
+    for _, delta in sorted(events):active += delta;peak = max(peak, active)
+    assert 1 < peak <= 4, spans
     assert SimToken(lock, label='after').line() == [] and not locked_elsewhere(lock)
 
 
@@ -136,7 +139,7 @@ def test_a_freed_run_slot_lets_the_next_run_start(tmp_path, monkeypatch, materia
 # ---- fault: the process holding the robot is killed ----
 
 def _hold_forever(lock, ready):
-    token = SimToken(lock, label='victim', poll=.005)
+    token = SimToken(lock, label='victim', slots=1, per_run=1, poll=.005)
     with token.hold():
         ready.set();time.sleep(600)
 
@@ -147,7 +150,7 @@ def test_a_holder_killed_mid_execution_gives_the_robot_to_the_next_in_line(tmp_p
     ctx = multiprocessing.get_context('fork');ready = ctx.Event()
     victim = ctx.Process(target=_hold_forever, args=(lock, ready));victim.start()
     assert ready.wait(10) and locked_elsewhere(lock)
-    waiter = SimToken(lock, label='next', poll=.01);seen = [];got = []
+    waiter = SimToken(lock, label='next', slots=1, per_run=1, poll=.01);seen = [];got = []
     import threading
     def wait():
         with waiter.hold(on_wait=seen.append):got.append(time.monotonic())
@@ -157,4 +160,96 @@ def test_a_holder_killed_mid_execution_gives_the_robot_to_the_next_in_line(tmp_p
     killed = time.monotonic();os.kill(victim.pid, signal.SIGKILL);victim.join(10)
     thread.join(10)
     assert got and got[0] - killed < 5, 'the dead holder kept the robot'
-    assert seen[0] == 1 and waiter.line() == [] and not locked_elsewhere(lock)
+    assert seen[0] == 0 and waiter.line() == [] and not locked_elsewhere(lock)
+
+
+class OldToken:
+    """The deployed algorithm: legacy INSERT, FIFO over every ticket, one exclusive base flock."""
+    def __init__(self,lock):
+        import sqlite3
+        from benchmarks.attention_harness.dev_loop import process_identity
+        self.lock=lock;self.queue=str(lock)+'.queue.sqlite3';self.identity=process_identity()
+        with sqlite3.connect(self.queue) as db:
+            db.execute('CREATE TABLE IF NOT EXISTS tickets (seq INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, owner TEXT NOT NULL, requested_at REAL NOT NULL, granted_at REAL)')
+
+    from contextlib import contextmanager
+    @contextmanager
+    def hold(self,*,on_wait=lambda ahead:None):
+        import sqlite3
+        from benchmarks.attention_harness.dev_loop import owner_alive
+        with sqlite3.connect(self.queue) as db:
+            db.execute('BEGIN IMMEDIATE')
+            seq=db.execute('INSERT INTO tickets (label, owner, requested_at) VALUES (?,?,?)',('old',json.dumps(self.identity),time.time())).lastrowid
+        handle=None;last=None
+        try:
+            while True:
+                with sqlite3.connect(self.queue) as db:
+                    db.execute('BEGIN IMMEDIATE')
+                    for ticket,owner in db.execute('SELECT seq,owner FROM tickets').fetchall():
+                        if not owner_alive(json.loads(owner)):db.execute('DELETE FROM tickets WHERE seq=?',(ticket,))
+                    ahead=db.execute('SELECT COUNT(*) FROM tickets WHERE seq<?',(seq,)).fetchone()[0]
+                    if ahead==0:
+                        handle=open(self.lock,'a')
+                        try:fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                        except OSError:handle.close();handle=None
+                        if handle is not None:
+                            db.execute('UPDATE tickets SET granted_at=? WHERE seq=?',(time.time(),seq));break
+                        ahead=1
+                if ahead!=last:on_wait(ahead);last=ahead
+                time.sleep(.005)
+            yield
+        finally:
+            if handle is not None:fcntl.flock(handle,fcntl.LOCK_UN);handle.close()
+            with sqlite3.connect(self.queue) as db:db.execute('DELETE FROM tickets WHERE seq=?',(seq,))
+
+
+def _controlled_holder(lock,label,go,entered,release,waiting,old=False):
+    go.wait(10)
+    token=OldToken(lock) if old else SimToken(lock,label=label,slots=3,per_run=2,poll=.005,free_vram_mb=lambda:None)
+    with token.hold(on_wait=lambda ahead:waiting.put((label,ahead,getattr(token,'wait_reason',None)))):
+        entered.set();release.wait(10)
+
+
+def test_three_slots_fill_and_fourth_waits_until_one_is_returned(tmp_path):
+    lock=tmp_path/'sim.lock';token=SimToken(lock,label='setup',slots=3,per_run=2)
+    ctx=multiprocessing.get_context('fork');waiting=ctx.Queue()
+    go=[ctx.Event() for _ in range(4)];entered=[ctx.Event() for _ in range(4)];release=[ctx.Event() for _ in range(4)]
+    procs=[ctx.Process(target=_controlled_holder,args=(lock,str(i),go[i],entered[i],release[i],waiting)) for i in range(4)]
+    for p in procs:p.start()
+    try:
+        for i in range(3):go[i].set();assert entered[i].wait(5)
+        assert sorted(r['slot'] for r in token.line())==[0,1,2]
+        go[3].set();assert waiting.get(timeout=5)==('3',0,'slots_full')
+        assert not entered[3].is_set()
+        release[1].set();assert entered[3].wait(5)
+        assert entered[0].is_set() and entered[2].is_set()
+    finally:
+        for event in release:event.set()
+        for p in procs:
+            p.join(5)
+            if p.is_alive():p.terminate();p.join(5)
+    assert [p.exitcode for p in procs]==[0]*4 and token.line()==[]
+
+
+def test_legacy_ticket_is_exclusive_and_served_before_newer_shared_tickets(tmp_path):
+    lock=tmp_path/'sim.lock';OldToken(lock)  # Start from the old schema; migration must preserve legacy INSERTs.
+    token=SimToken(lock,label='setup',slots=3,per_run=2)
+    ctx=multiprocessing.get_context('fork');waiting=ctx.Queue()
+    go=[ctx.Event() for _ in range(3)];entered=[ctx.Event() for _ in range(3)];release=[ctx.Event() for _ in range(3)]
+    procs=[ctx.Process(target=_controlled_holder,args=(lock,str(i),go[i],entered[i],release[i],waiting,i==1)) for i in range(3)]
+    for p in procs:p.start()
+    try:
+        go[0].set();assert entered[0].wait(5)
+        go[1].set();assert waiting.get(timeout=5)[0]=='1'
+        go[2].set();assert waiting.get(timeout=5)==('2',1,'line')
+        assert [r['mode'] for r in token.line()]==['shared',None,'shared']
+        assert not entered[1].is_set() and not entered[2].is_set()
+        release[0].set();assert entered[1].wait(5)
+        time.sleep(.05);assert not entered[2].is_set()  # Old holds the host exclusively.
+        release[1].set();assert entered[2].wait(5)
+    finally:
+        for event in release:event.set()
+        for p in procs:
+            p.join(5)
+            if p.is_alive():p.terminate();p.join(5)
+    assert [p.exitcode for p in procs]==[0]*3 and token.line()==[]

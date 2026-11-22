@@ -98,15 +98,20 @@
   const open = c => `role="button" tabindex="0" data-lb-open="${esc(c.experiment_id)}"`;
   const row = (c, extra = '') => `<div class="lb-line${c.mine ? ' me' : ''}" ${open(c)}><span class="lb-n">${c.state === 'queued' ? c.queue_position : c.state === 'finished' ? (c.result === 'solved' ? '✓' : '✕') : '●'}</span><b>${c.mine ? 'You' : esc(c.nickname)}</b><span class="lb-sub">${extra}</span></div>`;
 
-  // Remote time-share: several runs are open at once and take turns on the one robot. Each says where it stands.
+  // Remote time-share: several runs are open at once and share the host's simulators (up to sim_slots execute at once).
+  // Each says where it stands; a waiting run also says why (11-23 sim-tokens).
   const shared = () => Array.isArray(state.snap?.robot?.open);
-  const robotWord = c => c.state === 'waiting_human' ? (c.mine ? 'Needs you' : 'Needs a person') : c.robot?.state === 'executing' ? 'On the robot'
-    : c.robot?.state === 'waiting' ? (c.robot.ahead > 0 ? `Waiting for robot · ${c.robot.ahead} ahead` : 'Waiting for robot') : 'Writing code';
+  const WAIT_WORD = {gpu_memory: 'Waiting for GPU memory', run_cap: 'Waiting · its other scenes are executing', host_lock: 'Waiting · host busy'};
+  const robotWord = c => c.state === 'waiting_human' ? (c.mine ? 'Needs you' : 'Needs a person') : c.robot?.state === 'executing' ? 'Executing'
+    : c.robot?.state === 'waiting' ? (WAIT_WORD[c.robot.reason] || (c.robot.ahead > 0 ? `Waiting for a simulator · ${c.robot.ahead} ahead` : 'Waiting for a simulator')) : 'Writing code';
+  // "2 of 4 simulators in use"; an older host that does not say how many it has keeps the one-robot wording.
+  const simCount = r => r?.sim_slots ? `${r.sim_in_use ?? (r.executing || []).length} of ${r.sim_slots} simulators in use` : '';
   const openLine = c => `<div class="lb-line lb-run${c.mine ? ' me' : ''}" ${open(c)} data-lb-robot="${esc(c.robot?.state || '')}"><span class="lb-pill${c.state === 'waiting_human' || c.robot?.state === 'waiting' ? ' wait' : ''}">${esc(robotWord(c))}</span><b>${c.mine ? 'You' : esc(c.nickname)}</b><span class="lb-sub">${c.attempt.current} / ${c.attempt.limit}</span></div>`;
   function sharedPinned() {
     const snap = state.snap, opened = snap.robot.open, queue = snap.queue || [];
-    const head = opened.length ? opened.map(openLine).join('') : '<p class="lb-idle">No run is open. The robot is free.</p>';
-    return `<section class="lb-pin" data-lobby-pin data-lobby-shared aria-label="The robot and the queue"><h3>One robot · ${opened.length} of ${esc(snap.robot.slots)} runs open</h3>${head}${queue.slice(0, 4).map(c => row(c, 'in line')).join('')}${queue.length > 4 ? `<p class="lb-more">+ ${queue.length - 4} more waiting</p>` : ''}</section>`;
+    const sims = simCount(snap.robot);
+    const head = opened.length ? opened.map(openLine).join('') : `<p class="lb-idle">No run is open. ${sims ? 'All simulators are free.' : 'The robot is free.'}</p>`;
+    return `<section class="lb-pin" data-lobby-pin data-lobby-shared aria-label="The simulators and the queue"><h3>${sims ? esc(sims) : 'One robot'} · ${opened.length} of ${esc(snap.robot.slots)} runs open</h3>${head}${queue.slice(0, 4).map(c => row(c, 'in line')).join('')}${queue.length > 4 ? `<p class="lb-more">+ ${queue.length - 4} more waiting</p>` : ''}</section>`;
   }
   function pinned() {
     if (shared()) return sharedPinned();
@@ -122,7 +127,8 @@
   function queueView() {
     if (shared()) {
       const snap = state.snap, opened = snap.robot.open, queue = snap.queue || [], recent = snap.recent || [];
-      return `<section class="lb-queue" data-lobby-queue data-lobby-shared aria-label="Queue"><h3>Open · ${opened.length} of ${esc(snap.robot.slots)} · they take turns on the robot</h3>${opened.map(openLine).join('') || '<p class="lb-idle">Nobody. The robot is free.</p>'}
+      const sims = snap.robot.sim_slots;
+      return `<section class="lb-queue" data-lobby-queue data-lobby-shared aria-label="Queue"><h3>Open · ${opened.length} of ${esc(snap.robot.slots)} · ${sims ? `up to ${esc(sims)} execute at once` : 'they take turns on the robot'}</h3>${opened.map(openLine).join('') || `<p class="lb-idle">Nobody. ${sims ? 'All simulators are free.' : 'The robot is free.'}</p>`}
       <h3>Waiting for a slot · first come, first served</h3>${queue.map(c => row(c, `#${c.queue_position}`)).join('') || '<p class="lb-idle">Nobody is waiting.</p>'}
       <h3>Just finished</h3>${recent.slice(0, 8).map(c => row(c, `${RESULT[c.result] || 'Finished'} · ${c.attempt.current} / ${c.attempt.limit}`)).join('')}</section>`;
     }
@@ -165,7 +171,7 @@
     const k = c.attempt.current, n = c.attempt.limit, owner = c.mine ? 'You are' : `${esc(c.nickname)} is`;
     if (c.state === 'queued' && shared()) {
       const ahead = (state.snap.queue || []).filter(q => q.queue_position < c.queue_position).length, slots = state.snap.robot.slots;
-      return `<div class="op-outcome queued" data-operator-outcome="queued" role="status"><strong>▣ QUEUED</strong><div><p>${owner} #${c.queue_position} in line for a run slot.</p><p>Up to ${esc(slots)} runs are open at once and take turns on the robot.${c.mine ? ' Your place is saved; you can close this page.' : ''}</p></div></div>${tiles([[`#${c.queue_position}`, 'Place in line'], [`${state.snap.robot.open.length} / ${slots}`, 'Runs open'], [String(ahead), 'Ahead of you']])}`;
+      return `<div class="op-outcome queued" data-operator-outcome="queued" role="status"><strong>▣ QUEUED</strong><div><p>${owner} #${c.queue_position} in line for a run slot.</p><p>Up to ${esc(slots)} runs are open at once${state.snap.robot.sim_slots ? `; up to ${esc(state.snap.robot.sim_slots)} of them execute at the same time.` : ' and take turns on the robot.'}${c.mine ? ' Your place is saved; you can close this page.' : ''}</p></div></div>${tiles([[`#${c.queue_position}`, 'Place in line'], [`${state.snap.robot.open.length} / ${slots}`, 'Runs open'], [String(ahead), 'Ahead of you']])}`;
     }
     if (c.state === 'queued') {
       const ahead = (state.snap.queue || []).filter(q => q.queue_position < c.queue_position).length + (state.snap.robot?.running ? 1 : 0);
@@ -295,7 +301,7 @@
   // Remote's New run is main's form. Four things differ: no Codex (live.js), the shared host's limits, a goal ID the host
   // sets, and, until real runs are connected, a join that replays a recording instead of Start run.
   const NEW_RUN_LIMITS = {versions: 3, wall: 3600, help: 5, maxHelp: 5, versionsRange: '1–3 · Remote limit', wallRange: '1 hour · Remote limit',
-    note: 'Remote limit: 3 versions · 1 hour · 5 help requests, because everyone shares one robot. Results are not comparable with the official 10-version runs.'};
+    note: 'Remote limit: 3 versions · 1 hour · 5 help requests, because everyone shares the host’s simulators. Results are not comparable with the official 10-version runs.'};
   const newRunLimits = () => state.enabled ? NEW_RUN_LIMITS : null;
   function newRunNotice() {
     return state.enabled && state.snap?.demo ? '<p class="ab-launch-note ab-launch-source" data-remote-note><span>REMOTE</span><strong>Real runs are not connected yet.</strong><small>Set everything as in the main UI. Join demo replays a recording of this task and does not use these settings.</small></p>' : '';

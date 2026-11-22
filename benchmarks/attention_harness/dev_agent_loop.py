@@ -249,7 +249,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                                 evaluator.quota.spent(evaluator.usage)
                         pool.shutdown(wait=False,cancel_futures=True)
                     if v3:
-                        cross=cross_seed.confirm_v3(vid,source,on_scene=publish_scene,
+                        cross=cross_seed.confirm_v3(vid,source,on_scene=publish_scene,parallel=sim_token is not None,
                             evaluate_scenes=evaluate_scenes,
                             on_replace=lambda number,seed:cross_seed.refresh_slot(workspace,number,scene_prober_factory))
                     else:
@@ -599,7 +599,7 @@ def providers_for_run(manifest, **options):
     return {role:provider_for_run(manifest,role=role,**options) for role in ('dev','eval','advisor')}
 
 
-def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, *, client=None, runner_factory=None, outer_deadline_epoch=None, validation=None, allow_private_hosts=(), public_gateway_mode=False, sim_lock=None):
+def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, *, client=None, runner_factory=None, outer_deadline_epoch=None, validation=None, allow_private_hosts=(), public_gateway_mode=False, sim_lock=None,sim_slots=4,sim_per_run=2):
     """sim_lock is Remote time-share only: the host's lock file. The run then has no time limit, stops after
     NO_PROGRESS_SECONDS without progress, and each execution waits its turn for the robot. None keeps the local behaviour."""
     if sim_lock is not None and validation is not None:raise ValueError('time-share is for Remote runs only')
@@ -698,7 +698,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         sim_token=None
         if sim_lock is not None:
             from .sim_timeshare import SimToken
-            sim_token=SimToken(sim_lock,label=exp['experiment_id'])
+            sim_token=SimToken(sim_lock,label=exp['experiment_id'],slots=sim_slots,per_run=sim_per_run)
         cross_seed=None
         scene_evaluator_factory=None
         if manifest.get('cross_seed') and not validation:
@@ -747,7 +747,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         schedule(root)
 
 
-def run_agent_experiment(store, exp_id, *, max_cells, client=None, runner_factory=None, allow_private_hosts=(), public_gateway_mode=False, sim_lock=None, **unused):
+def run_agent_experiment(store, exp_id, *, max_cells, client=None, runner_factory=None, allow_private_hosts=(), public_gateway_mode=False, sim_lock=None, sim_slots=4, sim_per_run=2, **unused):
     from .dev_experiment import snapshot,verify_manifest
     from .dev_loop import process_identity,owner_alive
     from .core.dev_store import DevConflict
@@ -764,7 +764,7 @@ def run_agent_experiment(store, exp_id, *, max_cells, client=None, runner_factor
         if current['cancelled'] or current['state'] in ('completed','needs_review','paused'):return exp
         current.update(owner=owner,state='running');store.put(db,'experiments',exp_id,current)
     key=manifest['cells'][0]['key']
-    try:run_agent_cell(store,exp,manifest,key,owner=owner,client=client,runner_factory=runner_factory,outer_deadline_epoch=unused.get('outer_deadline_epoch'),allow_private_hosts=allow_private_hosts,public_gateway_mode=public_gateway_mode,sim_lock=sim_lock)
+    try:run_agent_cell(store,exp,manifest,key,owner=owner,client=client,runner_factory=runner_factory,outer_deadline_epoch=unused.get('outer_deadline_epoch'),allow_private_hosts=allow_private_hosts,public_gateway_mode=public_gateway_mode,sim_lock=sim_lock,sim_slots=sim_slots,sim_per_run=sim_per_run)
     finally:
         cell=store.cell(key)
         with store.tx() as db:

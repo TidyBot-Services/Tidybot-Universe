@@ -268,7 +268,7 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
     # Remote time-share: an execution that is waiting its turn for the robot, or holding it.
     from .sim_timeshare import read_state as sim_state
     robot=None if stopped else sim_state(private)
-    if robot and robot['state']=='waiting' and phase=='waiting on execution':phase='waiting for robot'
+    if robot and robot['state']=='waiting' and phase=='waiting on execution':phase='waiting for GPU memory' if robot.get('reason')=='gpu_memory' else 'waiting for a simulator'
     # Advisor model: configured (10-29+), else the model recorded by the run's own Advisor calls,
     # else the advisor_proxy setting; runs before 10-29 used the fixed gpt-6-astra Advisor.
     recorded=[r.get('model') for r in (soft(private,str(p.relative_to(private))) for p in sorted((private/'help').glob('[ve]*/advisor.json')))
@@ -305,7 +305,7 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
         memory_use=memory_use,history=links([('version history','history/version_history.json')]),state_basis='reset_scene'))
     if run.get('wall_unlimited'):
         result['agent'].update(wall_unlimited=True,sim_wait_seconds=round(run.get('sim_wait_seconds',0)),no_progress_seconds=7200,
-            robot=clean({k:robot[k] for k in ('state','ahead','waited_seconds') if k in robot}) if robot else None,
+            robot=clean({k:robot[k] for k in ('state','ahead','waited_seconds','reason','slot','slots') if k in robot}) if robot else None,
             stop_detail=clean(cell.get('stop_detail')))
     if selection.get('agent_provider'):
         from .dev_agent_config import display_source
