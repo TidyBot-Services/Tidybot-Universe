@@ -49,13 +49,15 @@ def _data_root_aliases():
     """Renamed data roots the host launcher declared, as (alias, real) pairs (11-23).
 
     qifei's data dir was renamed on 11-22 (ab-campus-data -> ab-live-data, the old name left as a symlink); runs keep
-    the old absolute paths, so every finished run page failed the symlink refusal below. Only a pair whose alias is
-    itself a symlink resolving exactly to the declared real directory counts, so nothing else is let through."""
+    the old absolute paths, so every finished run page failed the symlink refusal below. Only a pair whose alias resolves
+    exactly to the declared real directory counts, so nothing else is let through."""
     pairs = []
     for entry in filter(None, os.environ.get(DATA_ROOT_ALIAS_ENV, '').split(os.pathsep)):
         alias, _, real = entry.partition('=')
         alias, real = Path(alias), Path(real)
-        if alias.is_absolute() and real.is_absolute() and alias.is_symlink() and alias.resolve() == real and real.is_dir():
+        # The alias must lead to the declared real dir through a symlink (itself or a parent, e.g. ab-campus-data/harness
+        # with ab-campus-data the link); the real dir is still checked below like any other path.
+        if alias.is_absolute() and real.is_absolute() and alias != real and alias.resolve() == real and real.is_dir():
             pairs.append((alias, real))
     return pairs
 

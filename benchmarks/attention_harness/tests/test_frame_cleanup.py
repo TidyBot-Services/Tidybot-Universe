@@ -973,11 +973,14 @@ def _renamed_root(tmp_path):
     return alias, real
 
 
-def test_declared_data_root_alias_is_read_through_its_real_path(tmp_path, monkeypatch):
+@pytest.mark.parametrize('declared', ['link itself', 'below the link'])
+def test_declared_data_root_alias_is_read_through_its_real_path(tmp_path, monkeypatch, declared):
     alias, real = _renamed_root(tmp_path)
     old = alias/'harness/runs/devexp-x'
     with pytest.raises(ValueError, match='refuses symlink'):cleanup.safe(old)  # 11-22 outage: every finished run page
-    monkeypatch.setenv(cleanup.DATA_ROOT_ALIAS_ENV, f'{alias}={real}')
+    # qifei declares the harness data dir below the renamed root: ab-campus-data/harness=ab-live-data/harness (11-23)
+    pair = f'{alias}={real}' if declared == 'link itself' else f'{alias}/harness={real}/harness'
+    monkeypatch.setenv(cleanup.DATA_ROOT_ALIAS_ENV, pair)
     assert cleanup.safe(old) == real/'harness/runs/devexp-x'
 
 
@@ -995,6 +998,6 @@ def test_alias_does_not_let_other_symlinks_through(tmp_path, monkeypatch):
 def test_a_bad_alias_declaration_is_ignored(tmp_path, monkeypatch, declared):
     alias, real = _renamed_root(tmp_path)
     decoy = tmp_path/'decoy'; decoy.mkdir()
-    value = {'wrong-target':f'{alias}={decoy}', 'not-a-link':f'{real}={real}', 'relative':f'ab-campus-data={real}'}[declared]
+    value = {'wrong-target':f'{alias}={decoy}', 'not-a-link':f'{real}={real}', 'relative':f'ab-campus-data={real}'}[declared]  # not-a-link: alias == real
     monkeypatch.setenv(cleanup.DATA_ROOT_ALIAS_ENV, value)
     with pytest.raises(ValueError, match='refuses symlink'):cleanup.safe(alias/'harness/runs/devexp-x')
