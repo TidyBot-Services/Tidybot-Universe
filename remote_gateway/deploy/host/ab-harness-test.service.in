@@ -1,13 +1,14 @@
 [Unit]
-Description=AttentionBench staging harness @PORT_TEST@ (qifei; runs the release abctl stage points at)
+Description=AttentionBench staging harness @PORT_TEST@ (qifei; started by abctl stage <branch>, stopped by abctl stage down)
 After=network-online.target
 [Service]
 WorkingDirectory=@TEST_DATA@
 Environment=CODEX_HOME=@WS@/codex-home
 Environment=PATH=@WS@/tools/bin:@WS@/tools/codex/bin:@WS@/tools/conda/condabin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-# Agents never see the staging gateway's state (its secret, sessions, invites).
-Environment=ATTENTION_PREFLIGHT_HIDDEN_PATHS=@TEST_DATA@/gateway-state:@TEST_DATA@/gateway-state/gateway.secret
-ExecStart=/usr/bin/python3 @WS@/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py @WS@ @TEST_DATA@ @PORT_TEST@ --code @WS@/repos/attentionbench-stage --secret @TEST_DATA@/gateway-state/gateway.secret --run-slots 3
+# Agents never see either gateway's state or the key folder.
+Environment=ATTENTION_PREFLIGHT_HIDDEN_PATHS=@TEST_DATA@/gateway-state:@TEST_DATA@/gateway-state/gateway.secret:@DATA@/gateway-state:@DATA@/gateway-state/gateway.secret:@DATA@/secrets:@DATA@/secrets/parcc.key
+# Same model key and run slots as the public harness (11-22: staging differs from it only in code and data).
+ExecStart=/bin/bash -c 'exec /usr/bin/python3 @WS@/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py @WS@ @TEST_DATA@ @PORT_TEST@ --code @WS@/repos/attentionbench-stage --secret @TEST_DATA@/gateway-state/gateway.secret --key-source stdin --sim-lock @TEST_DATA@/sim.lock --run-slots 5 < @DATA@/secrets/parcc.key'
 Restart=always
 RestartSec=10
 [Install]
