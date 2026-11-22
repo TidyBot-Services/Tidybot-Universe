@@ -66,6 +66,17 @@ test('lite scene rows use operator tier projection', () => {
   assert.match(a.cross,/Scene 2 \(feasible\)/);
   assert.match(a.cross,/Scene 3 \(pending\)/);
 });
+test('lite chat text drops raw coordinates and rounds metres (user 11-22)', () => {
+  const reason='The final object center, (0.535331, -2.396735, 0.958054) m, is outside the sink. The right gripper is only 0.120573 m away, at [region] m from the object.';
+  const v={version:1,version_id:'v0001',execution_id:'e000001',native_success:true,cross_seed:{state:'failed',extra:2,passed:0,failed:2,
+    scenes:[{scene:1,native:'passed'},{scene:2,native:'failed',eval:'failed',eval_reason:reason},{scene:3,native:'failed',eval:'failed',eval_reason:reason}]}};
+  const a=model.build({view:{experiment_id:'x',key:'k',state:'running',dev_v2_compat:{versions:[v]},agent:{
+    tries:[{number:1,execution_id:'e000001',submitted:true}],timeline:[],scenes:{v0001:[{number:1,tier:'pending'},{number:2,tier:'pending'}]}}},
+    exp:{selection:{}},now:1e9}).attempts[0];
+  assert.doesNotMatch(a.cross,/0\.535331|-2\.396735|\[region\]|0\.120573/);
+  assert.match(a.cross,/center is outside the sink/);
+  assert.match(a.cross,/12 cm away/);
+});
 test('live page shows both run labels and private scene tiers', () => {
   const solvedWord=liveFunction('solvedWord','recordStatus');
   const base={first_success:{version_id:'v0001'},best_scene:{passed_of:2,total:3}};

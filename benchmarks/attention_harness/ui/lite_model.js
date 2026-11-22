@@ -25,7 +25,14 @@
   };
 
   const num = v => (typeof v === 'number' && isFinite(v) ? v : null);
-  const clean = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  // 11-22 (user: "chat里不需要出现 (0.535331, -2.396735, 0.958054) 这种坐标"): page text for people drops raw
+  // coordinate tuples and rounds long metre values to centimetres. Dev and Eval files keep the exact numbers.
+  const NUM = String.raw`-?\d+(?:\.\d+)?`;
+  const TUPLE = new RegExp(String.raw`(?:\s+(?:at|of|near))?,?\s*[\(\[]\s*${NUM}(?:\s*,\s*${NUM}){1,3}\s*[\)\]](?:\s*m\b)?,?`, 'g');
+  const humanize = t => t.replace(TUPLE, '').replace(/\s*(?:at\s+)?\[region\]\s*m\b/g, '')
+    .replace(/(-?\d+\.\d{3,})\s*m\b/g, (_, n) => `${Math.round(Math.abs(Number(n)) * 100)} cm`)
+    .replace(/\s+([,.;:])/g, '$1').replace(/,\s*,/g, ',').replace(/\(\s*\)/g, '');
+  const clean = s => humanize(String(s == null ? '' : s).replace(/\s+/g, ' ')).replace(/\s+/g, ' ').trim();
   // Failure reasons in words a person understands; raw class names never reach the page.
   const WHY_TEXT = [[/^RecoverablePlanRejection\b/, 'The motion planner refused the move'], [/^(The try failed|failed)\.?$/i, 'Failed without a recorded reason'],
     [/^[A-Z][A-Za-z]+(Error|Exception|Rejection|Timeout)\b/, 'A software error stopped the try']];
