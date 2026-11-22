@@ -66,8 +66,8 @@ def test_snapshot_refuses_to_cross_preview_disk_floor(tmp_path,monkeypatch):
     import shutil
     from types import SimpleNamespace
     source=tmp_path/'source.sqlite3';source.write_bytes(b'synthetic')
-    monkeypatch.setattr(shutil,'disk_usage',lambda _:SimpleNamespace(free=130*1024**3))
-    with pytest.raises(RuntimeError,match='130 GiB'):perf.backup(source,tmp_path/'copy.sqlite3')
+    monkeypatch.setattr(shutil,'disk_usage',lambda _:SimpleNamespace(free=20*1024**3))
+    with pytest.raises(RuntimeError,match='20 GiB'):perf.backup(source,tmp_path/'copy.sqlite3')
     assert not (tmp_path/'copy.sqlite3').exists()
 
 

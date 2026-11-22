@@ -38,8 +38,8 @@ def backup(source, dest):
     import shutil
     if source.resolve()==dest.resolve():raise ValueError('snapshot destination must differ from source')
     needed=sum(p.stat().st_size for p in (source,Path(str(source)+'-wal')) if p.exists())
-    if shutil.disk_usage(dest.parent).free-needed < 130*1024**3:
-        raise RuntimeError('read-only ledger snapshot would breach the 130 GiB preview-copy floor')
+    if shutil.disk_usage(dest.parent).free-needed < 20*1024**3:  # owner 11-23: preview-copy floor 130 -> 20 GiB
+        raise RuntimeError('read-only ledger snapshot would breach the 20 GiB preview-copy floor')
     def stamp():
         result=[]
         for path in (source,Path(str(source)+'-wal')):
