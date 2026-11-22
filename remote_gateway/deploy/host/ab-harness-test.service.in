@@ -1,11 +1,13 @@
 [Unit]
-Description=AttentionBench test harness @PORT_TEST@ (qifei)
+Description=AttentionBench staging harness @PORT_TEST@ (qifei; runs the release abctl stage points at)
 After=network-online.target
 [Service]
 WorkingDirectory=@TEST_DATA@
 Environment=CODEX_HOME=@WS@/codex-home
 Environment=PATH=@WS@/tools/bin:@WS@/tools/codex/bin:@WS@/tools/conda/condabin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-ExecStart=/usr/bin/python3 @WS@/repos/attentionbench/remote_gateway/deploy/run_host_harness.py @WS@ @TEST_DATA@ @PORT_TEST@ --run-slots 3
+# Agents never see the staging gateway's state (its secret, sessions, invites).
+Environment=ATTENTION_PREFLIGHT_HIDDEN_PATHS=@TEST_DATA@/gateway-state:@TEST_DATA@/gateway-state/gateway.secret
+ExecStart=/usr/bin/python3 @WS@/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py @WS@ @TEST_DATA@ @PORT_TEST@ --code @WS@/repos/attentionbench-stage --secret @TEST_DATA@/gateway-state/gateway.secret --run-slots 3
 Restart=always
 RestartSec=10
 [Install]

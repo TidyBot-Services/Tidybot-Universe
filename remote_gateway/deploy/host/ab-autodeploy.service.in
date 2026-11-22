@@ -1,0 +1,10 @@
+[Unit]
+Description=AttentionBench autodeploy: deploy main when it moves (abctl autodeploy run)
+[Service]
+Type=oneshot
+WorkingDirectory=@WS@
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=ABCTL_USER=autodeploy
+# Runs from the live release, like abctl itself; tests can take minutes, a tick never waits for runs to finish.
+ExecStart=/usr/bin/python3 -B @WS@/repos/attentionbench/remote_gateway/deploy/abctl.py autodeploy run
+TimeoutStartSec=2h

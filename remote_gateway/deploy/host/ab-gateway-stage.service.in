@@ -1,0 +1,11 @@
+[Unit]
+Description=AttentionBench staging gateway @PORT_STAGE@ (qifei, loopback only; reach it with ssh -L @PORT_STAGE@:127.0.0.1:@PORT_STAGE@)
+After=ab-harness-test.service
+[Service]
+WorkingDirectory=@WS@/repos/attentionbench-stage
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -B -u -m remote_gateway --config @TEST_DATA@/gateway.json serve
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=default.target

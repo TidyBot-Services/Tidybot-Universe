@@ -35,18 +35,54 @@ cd ~/ab-dev/alice
 git add -A
 git -c user.name="Alice" -c user.email=alice@upenn.edu commit -m "说清楚改了什么"
 abctl test alice                 # 跑和部署一样的检查，但不上线
-abctl --by alice deploy alice    # 上线
+git push origin alice            # 推到 GitHub，提 PR 合进 main；合并后自动上线
 ```
 
-`abctl deploy` 会依次做这些事，**任何一步失败都不会动线上**：
+**只有 main 能上线**（11-22）。`ab-autodeploy` 定时器每 5 分钟运行一次 `abctl autodeploy run`：
+
+- 从 GitHub（remote `origin`，`shaoyifei96/HAIL-Bench`）拉 main，只做 fast-forward。中心仓库和 GitHub 的 main 分叉时不部署，`abctl status` 里显示 blocked，需要手动合并。
+- main 和线上一样就什么都不做；不一样就测试（同一个提交只测一次），有 run 在执行就**不等**，下一轮再看；空闲了就按下面的步骤切换。
+- 测试失败或切换后不健康被回滚的提交，记下来不再重试，等 main 上的下一个提交。
+- `abctl autodeploy` 看状态，`abctl autodeploy off --reason ...` / `on` 暂停和恢复。`abctl rollback` 会自动关掉它，免得下一轮又把刚回滚掉的版本部署回去。
+- 想马上上线可以手动 `abctl deploy main`；部署其他分支会被拒绝，紧急情况用 `--allow-branch`（要在终端输入 yes）。
+
+`abctl deploy`（手动或自动）会依次做这些事，**任何一步失败都不会动线上**：
 
 1. **加锁**：同一时间只能有一个人部署；别人在部署时你会看到是谁、从什么时候开始。
-2. **防覆盖检查**：如果你的分支不包含线上的 commit，部署会冲掉别人已经上线的改动，所以直接拒绝。先 `git merge main`（或合并线上的分支）再部署。
+2. **防覆盖检查**：要部署的提交必须在 main 上，并且包含线上的 commit，否则会冲掉已经上线的改动，所以直接拒绝。
 3. **测试**：网关测试（pytest）必须全部通过；UI 测试（node）不能有"线上版本能过、你的版本过不了"的新失败。
 4. **等空闲**：有 run 正在执行就等，每 2 分钟查一次，最多等 6 小时。`--now` 可以不等，但必须在终端输入 `yes`，因为会打断别人的 run。
 5. **切换**：暂停接新 run → 备份网关数据库（`~/ab-campus-data/gateway-backups/`，保留最近 10 份）→ 把线上指向新版本 → 重启两个 harness 和网关。**隧道不重启，所以网址不变。**
 6. **健康检查**：3 个端口都在监听、校园 harness 带着 PARCC key、`/ui/` 和 `/api/lobby` 都返回 200。120 秒内不通过就**自动退回上一版**并报错。
 7. **放开**：恢复接新 run（如果部署前就是暂停状态，就保持暂停），写入部署日志。
+8. **记录**：打 tag `deploy/<时间>`（回滚是 `rollback/<时间>`），把 `live` 分支移到线上的提交，再把 main、`live` 和 tag 推到 GitHub。推送失败只报错，不影响线上。`live` 只由 abctl 移动，不要往上提交。
+
+## 2b. 手动测试：staging
+
+**staging** 是第二套网站：8860 harness 加上它自己的网关 8862。代码来自另一个链接 `~/ab-remote-20261107/repos/attentionbench-stage`，数据在 `~/ab-remote-data`，邀请码和登录也是单独的一套，和线上完全分开。没人用的时候它跟着线上版本走，每次部署都会跟着切换。
+
+```bash
+abctl stage alice          # staging 切到 alice 分支：重启 8860 和 8862，约半分钟，不跑测试
+abctl stage invite --days 7   # staging 的邀请码（线上的码在 staging 不能用，反过来也一样）
+abctl stage                # 现在是谁、哪个分支、从什么时候开始
+abctl stage live           # 测完切回线上版本
+```
+
+**怎么访问**：staging 不经过隧道，没有公开网址。在你自己的电脑上开一个终端：
+
+```bash
+ssh -L 8862:127.0.0.1:8862 <run-host>    # 这个终端开着，转发就在；需要 Penn VPN
+```
+
+然后用浏览器打开 **http://127.0.0.1:8862/**，用 `abctl stage invite` 给的码登录。
+
+几条规矩：
+
+- **同一时间只有一个人用。** 用之前先 `abctl stage` 看一眼，用完 `abctl stage live`。
+- **staging 上有 run 在跑时不能切换**，因为切换会中断它；确实要切可以加 `--now`，并在终端输入 yes。
+- **仿真只有一套。** staging 和线上共用 `sim.lock`，staging 上开的 run 会和线上用户排队，测试时开小一点的 run。
+- **线上部署不会动被占用的 staging**，staging 上的 run 也不会拖住线上部署。
+- staging 只换了 harness、网关和 UI 的代码；仿真配置这类按 `paths.json` 找的文件仍然来自线上版本。改了那些东西，要合进 main 才测得准。
 
 ## 3. 回滚
 
@@ -61,15 +97,19 @@ abctl rollback 1a2b3c4d5e6f   # 回到指定版本
 ## 4. 代码怎么流动
 
 ```
-truares（主开发机）  ── git push qifei main ──►  qifei 中心仓库 ~/ab-remote-20261107/git/attentionbench.git
-                                                    ├── main（主线）
-你的工作目录 ~/ab-dev/<名字> ── commit ─────────────►  └── <名字>（你的分支，commit 后直接在中心仓库里）
-                                                    │
-                       abctl deploy <分支> ─────────►  ~/ab-remote-20261107/releases/<commit>/  ◄── repos/attentionbench（线上，符号链接）
+你的工作目录 ~/ab-dev/<名字> ── commit ──►  qifei 中心仓库 ~/ab-remote-20261107/git/attentionbench.git
+别的机器 ── git push ────────────────────►      │  ▲
+                                                push │  │ 每 5 分钟拉 main（fast-forward）
+                                                     ▼  │
+                                      GitHub shaoyifei96/HAIL-Bench（private）：PR 合进 main
+                                                     │
+                          main 变了 → abctl autodeploy run ──►  releases/<commit>/  ◄── repos/attentionbench（线上）
+                                                          └──►  tag deploy/<时间>，live 分支，推回 GitHub
 ```
 
-- 中心仓库只在 qifei 上，不公开，也不同步到 GitHub。
-- 主开发机用 `git fetch qifei` 拿到你的分支，合进 main 后再推回来。上线前记得先合并最新的 main，不然防覆盖检查会拦住你。
+- GitHub 上的 HAIL-Bench 是备份，也是合并的地方：分支推上去，PR 合进 main。直接 commit 到中心仓库的 main 也行，下次部署后会推到 GitHub。
+- 中心仓库是浅克隆（最早的提交之前的 Tidybot Universe 历史不在本机），不影响推送和拉取；完整历史在 GitHub 上。
+- `live` 分支和 `deploy/*` tag 回答“线上是哪个版本、以前上线过哪些版本”。
 
 ## 5. 规矩
 
@@ -104,7 +144,10 @@ abctl restart-all         # 重启全部服务，包括隧道（网址会变）
 ## English summary
 
 - Log in as `qifei` (Penn VPN), `export PATH=~/ab-remote-20261107/tools/bin:$PATH`, run `abctl status`.
-- Change code: `abctl workspace <you>` → edit in `~/ab-dev/<you>` → commit → `abctl test <you>` → `abctl --by <you> deploy <you>`.
-- A deploy locks (one at a time), refuses a branch that would drop live changes, runs gateway pytest (all must pass) and the UI node tests (no new failures versus the live release), waits until no run is executing (`--now` asks for `yes`), pauses new runs, backs up the gateway DB, switches the live symlink, restarts the harnesses and the gateway (not the tunnel, so the URL stays), health-checks for 120 s and rolls back automatically on failure.
+- Change code: `abctl workspace <you>` → edit in `~/ab-dev/<you>` → commit → `abctl test <you>` → `git push origin <you>` → pull request into main on GitHub (shaoyifei96/HAIL-Bench).
+- Only main goes live. The `ab-autodeploy` timer runs `abctl autodeploy run` every 5 min: it fast-forwards main from GitHub, tests a new main once, deploys it when no run is executing (never waits; next tick), and does not retry a commit that failed or was rolled back. `abctl autodeploy [status|off|on]`; `abctl rollback` turns it off. `abctl deploy main` deploys by hand; other refs are refused unless `--allow-branch` (type yes).
+- Every switch is tagged `deploy/<time>` or `rollback/<time>`, the branch `live` points at what runs, and main, live and the tag are pushed to GitHub (a failed push is reported, never undoes the switch).
+- A deploy locks (one at a time), refuses a commit not on main or one that would drop live changes, runs gateway pytest (all must pass) and the UI node tests (no new failures versus the live release), waits until no run is executing (`--now` asks for `yes`), pauses new runs, backs up the gateway DB, switches the live symlink, restarts the harnesses and the gateway (not the tunnel, so the URL stays), health-checks for 120 s and rolls back automatically on failure.
 - `abctl rollback [release]` goes back; `abctl releases` lists them; 3 are kept plus the `original-*` checkout.
+- Staging: `abctl stage <branch>` points the test harness (8860) and its own gateway (8862) at a branch, with separate data, invites and logins; `abctl stage invite`, `abctl stage`, `abctl stage live`. Reach it from your own machine with `ssh -L 8862:127.0.0.1:8862 <run-host>` and open http://127.0.0.1:8862/. One person at a time; runs there share the one simulator with the public site. A deploy moves staging along only while it follows live.
 - Never edit `repos/attentionbench` directly, never kill or restart services by hand, never copy the secrets. Every deploy is logged with `--by` / `ABCTL_USER`.

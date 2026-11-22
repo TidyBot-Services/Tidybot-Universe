@@ -28,6 +28,7 @@ def host(tmp_path, monkeypatch):
         git('add', '-A', cwd=src);git('-c', 'user.name=t', '-c', 'user.email=t@x', 'commit', '-qm', f'c{n}', cwd=src)
     (ws/'git').mkdir()
     git('clone', '-q', '--bare', str(src), str(ws/'git/attentionbench.git'), cwd=tmp_path)
+    git('--git-dir', str(ws/'git/attentionbench.git'), 'remote', 'remove', 'origin', cwd=tmp_path)  # tests that want one add it
     monkeypatch.setattr(abctl, 'HOME', tmp_path)
     monkeypatch.setattr(abctl, 'DEFAULTS', dict(abctl.DEFAULTS, ws=str(ws), data=str(data), test_data=str(tmp_path/'test')))
     monkeypatch.setattr(abctl, '_processes', lambda: iter(()))
@@ -37,7 +38,12 @@ def host(tmp_path, monkeypatch):
 def test_templates_render_every_placeholder(host):
     cfg, _ = host
     units = abctl.render_units(cfg, ROOT)
-    assert set(units) == {'ab-gateway-campus.service', 'ab-harness-campus.service', 'ab-harness-test.service', 'ab-tunnel-campus.service', 'tunnel-run.sh', 'abctl'}
+    assert set(units) == {'ab-gateway-campus.service', 'ab-harness-campus.service', 'ab-harness-test.service', 'ab-tunnel-campus.service', 'tunnel-run.sh', 'abctl',
+                          'ab-autodeploy.service', 'ab-autodeploy.timer', 'ab-gateway-stage.service'}
+    assert f'{cfg["ws"]}/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py' in units['ab-harness-test.service'], 'staging runs its own link'
+    assert f'--code {cfg["ws"]}/repos/attentionbench-stage' in units['ab-harness-test.service']
+    assert f'{cfg["test_data"]}/gateway.json serve' in units['ab-gateway-stage.service'] and '8862' in units['ab-gateway-stage.service']
+    assert f'{cfg["ws"]}/repos/attentionbench/remote_gateway/deploy/abctl.py autodeploy run' in units['ab-autodeploy.service']
     for name, text in units.items():
         assert not re.search(r'@[A-Z_]+@', text), name
     assert '--key-source stdin' in units['ab-harness-campus.service'] and 'secrets/parcc.key' in units['ab-harness-campus.service']
@@ -298,3 +304,205 @@ def test_manager_add_needs_exactly_one_of_user_or_name(host, monkeypatch):
     monkeypatch.setattr(abctl, 'run', lambda command, **kw:pytest.fail('must not run'))
     for tail in (['add'], ['add', 'x@example.com', '--name', 'HAIL admin']):
         with pytest.raises(SystemExit, match='either EMAIL/ID or --name'):abctl.main(['manager', *tail])
+
+
+# ---------- 11-22: only main goes live; tag, live branch, GitHub backup; autodeploy ----------
+def add_commit(src, message):
+    (src/'f.txt').write_text(message)
+    git('add', '-A', cwd=src);git('-c', 'user.name=t', '-c', 'user.email=t@x', 'commit', '-qm', message, cwd=src)
+
+
+def publish(src, target, branch='main'):
+    git('push', '-q', str(target), f'HEAD:refs/heads/{branch}', cwd=src)
+
+
+def rev(repo, ref):
+    return git('--git-dir', str(repo), 'rev-parse', ref, cwd=repo)
+
+
+def options(**kw):
+    return abctl.argparse.Namespace(**dict(dict(ref='main', release=None, allow_drop=False, allow_branch=False, now=False, wait_hours=None, by='t'), **kw))
+
+
+@pytest.fixture
+def github(host, tmp_path):
+    """A stand-in for GitHub: a bare copy of the central repo, added to it as origin."""
+    cfg, _ = host
+    gh = tmp_path/'gh.git'
+    git('clone', '-q', '--bare', str(cfg['bare']), str(gh), cwd=tmp_path)
+    git('--git-dir', str(cfg['bare']), 'remote', 'add', 'origin', str(gh), cwd=tmp_path)
+    return gh
+
+
+@pytest.fixture
+def quiet_switch(monkeypatch):
+    """switch() for real, minus the database backup, the service restarts and the host's own run workers."""
+    monkeypatch.setattr(abctl, 'backup_db', lambda cfg:'backup')
+    monkeypatch.setattr(abctl, 'restart_and_check', lambda cfg:None)
+    monkeypatch.setattr(abctl, 'workers', lambda:(0, []))
+
+
+def test_deploy_refuses_a_branch_that_is_not_on_main(host, monkeypatch, capsys):
+    cfg, src = host
+    git('checkout', '-qb', 'side', cwd=src);add_commit(src, 'side');publish(src, cfg['bare'], 'side')
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:pytest.fail('must stop before testing'))
+    assert abctl.cmd_deploy(cfg, options(ref='side')) == 1
+    assert 'is not on main' in capsys.readouterr().out
+
+
+def test_a_deploy_is_tagged_marked_live_and_pushed(host, github, quiet_switch, monkeypatch):
+    cfg, src = host
+    abctl.point_live(cfg, abctl.release_for(cfg, 'main~1')[1])
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
+    assert abctl.cmd_deploy(cfg, options()) == 0
+    main = rev(cfg['bare'], 'main')
+    assert rev(cfg['bare'], 'live') == main == rev(github, 'live') == rev(github, 'main')
+    tags = git('--git-dir', str(github), 'tag', cwd=src).split()
+    assert len(tags) == 1 and tags[0].startswith('deploy/') and rev(github, tags[0]) == main
+
+
+def test_rollback_moves_live_back_and_turns_autodeploy_off(host, github, quiet_switch, monkeypatch):
+    cfg, src = host
+    abctl.point_live(cfg, abctl.release_for(cfg, 'main~1')[1])
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
+    assert abctl.cmd_deploy(cfg, options()) == 0
+    assert abctl.cmd_rollback(cfg, options()) == 0
+    assert rev(github, 'live') == rev(cfg['bare'], 'main~1'), 'live may move back on the remote'
+    assert any(t.startswith('rollback/') for t in git('--git-dir', str(github), 'tag', cwd=src).split())
+    assert cfg['autodeploy_off'].exists(), 'otherwise the next tick deploys the version just rolled back from'
+
+
+def test_autodeploy_takes_a_merge_from_github_and_deploys_it(host, github, quiet_switch, monkeypatch):
+    cfg, src = host
+    abctl.point_live(cfg, abctl.release_for(cfg, 'main')[1])
+    add_commit(src, 'merged on github');publish(src, github)
+    tested = []
+    monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
+    new = rev(github, 'main')
+    assert rev(cfg['bare'], 'main') == new and abctl.live_commit(cfg) == new and len(tested) == 1
+    assert abctl.autodeploy_state(cfg)['status'] == 'live'
+    row = json.loads((cfg['state']/'deploy.log').read_text().splitlines()[-1])
+    assert row['action'] == 'autodeploy' and row['by'] == 'autodeploy'
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0 and len(tested) == 1, 'nothing new: no second test run'
+
+
+def test_autodeploy_waits_for_runs_and_never_retries_a_failed_commit(host, quiet_switch, monkeypatch):
+    cfg, src = host
+    old = abctl.release_for(cfg, 'main~1')[1];abctl.point_live(cfg, old)
+    tested = []
+    monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
+    monkeypatch.setattr(abctl, 'busy', lambda cfg:(1, '1 run worker(s) executing (devexp-a)'))
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
+    assert cfg['live'].resolve() == old and abctl.autodeploy_state(cfg)['status'] == 'waiting'
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0 and len(tested) == 1, 'a tested commit is not tested again while waiting'
+    monkeypatch.setattr(abctl, 'busy', lambda cfg:(0, ''))
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0 and abctl.live_commit(cfg) == rev(cfg['bare'], 'main')
+    add_commit(src, 'broken');publish(src, cfg['bare'])
+    monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) or 'gateway tests failed')
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 1 and abctl.autodeploy_state(cfg)['status'] == 'failed'
+    count = len(tested)
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0 and len(tested) == count, 'a failed commit is not tried again'
+
+
+def test_autodeploy_stops_when_off_or_when_main_diverged(host, github, monkeypatch):
+    cfg, src = host
+    abctl.point_live(cfg, abctl.release_for(cfg, 'main')[1])
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:pytest.fail('must not test'))
+    assert abctl.cmd_autodeploy(cfg, options(action='off', reason='maintenance')) == 0
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
+    assert abctl.cmd_autodeploy(cfg, options(action='on', reason=None)) == 0 and not cfg['autodeploy_off'].exists()
+    add_commit(src, 'on github');publish(src, github)
+    git('reset', '-q', '--hard', 'HEAD~1', cwd=src);add_commit(src, 'here');publish(src, cfg['bare'])
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 1
+    state = abctl.autodeploy_state(cfg)
+    assert state['status'] == 'blocked' and 'diverged' in state['detail']
+
+
+def test_sync_leaves_main_alone_while_a_worktree_has_it_checked_out(host, github, tmp_path):
+    cfg, src = host
+    add_commit(src, 'on github');publish(src, github)
+    before = rev(cfg['bare'], 'main')
+    git('--git-dir', str(cfg['bare']), 'worktree', 'add', '-q', str(tmp_path/'wt'), 'main', cwd=tmp_path)
+    assert 'checked out' in abctl.sync_main(cfg) and rev(cfg['bare'], 'main') == before
+
+
+# ---------- 11-22: staging (test harness 8860 + its gateway 8862) ----------
+@pytest.fixture
+def staging(host, monkeypatch):
+    """Staging set up and following live; its restarts are recorded instead of run."""
+    cfg, src = host
+    abctl.point_live(cfg, abctl.release_for(cfg, 'main~1')[1])
+    abctl.prepare_stage(cfg)
+    restarts = []
+    monkeypatch.setattr(abctl, 'restart_stage', lambda cfg:restarts.append(cfg['stage'].resolve()) and None)
+    monkeypatch.setattr(abctl, 'workers', lambda:(0, []))
+    return cfg, src, restarts
+
+
+def test_prepare_stage_sets_up_link_config_and_secret(host):
+    cfg, _ = host
+    abctl.point_live(cfg, abctl.release_for(cfg, 'main')[1])
+    (cfg['test_data']).mkdir();(cfg['test_data']/'gateway.secret').write_bytes(b's'*64)
+    abctl.prepare_stage(cfg)
+    assert cfg['stage'].resolve() == cfg['live'].resolve(), 'staging starts on the live release'
+    secret = cfg['test_data']/'gateway-state/gateway.secret'
+    assert secret.read_bytes() == b's'*64 and (secret.stat().st_mode & 0o077) == 0, 'same secret, owner only'
+    conf = json.loads(cfg['stage_gateway_json'].read_text())
+    assert conf['listen_port'] == 8862 and conf['upstream'] == 'http://127.0.0.1:8860' and conf['cookie_secure'] is False
+    assert conf['ui_dir'].startswith(str(cfg['stage'])), 'the staging UI comes from the staged release'
+    from remote_gateway import config as gateway_config
+    gateway_config.load(cfg['stage_gateway_json'])  # a valid gateway configuration
+    abctl.prepare_stage(cfg)  # a second run changes nothing
+
+
+def test_stage_a_branch_and_back_to_live(staging):
+    cfg, src, restarts = staging
+    git('checkout', '-qb', 'feature', cwd=src);add_commit(src, 'feature');publish(src, cfg['bare'], 'feature')
+    assert abctl.cmd_stage(cfg, options(target='feature', now=False)) == 0
+    feature = rev(cfg['bare'], 'feature')
+    assert cfg['stage'].resolve().name == feature[:12] and restarts[-1] == cfg['stage'].resolve()
+    assert abctl.stage_state(cfg)['ref'] == 'feature' and not abctl.stage_follows_live(cfg)
+    assert cfg['live'].resolve().name != feature[:12], 'the public site is untouched'
+    assert abctl.cmd_stage(cfg, options(target='live', now=False)) == 0
+    assert cfg['stage'].resolve() == cfg['live'].resolve() and abctl.stage_follows_live(cfg)
+
+
+def test_a_failed_staging_switch_goes_back(staging, monkeypatch):
+    cfg, src, _ = staging
+    before = cfg['stage'].resolve()
+    monkeypatch.setattr(abctl, 'restart_stage', lambda cfg:None if cfg['stage'].resolve() == before else 'not healthy after 90 s: port 8862')
+    assert abctl.cmd_stage(cfg, options(target='main', now=False)) == 1
+    assert cfg['stage'].resolve() == before and abctl.stage_follows_live(cfg)
+
+
+def test_staging_refuses_to_restart_over_its_own_runs(staging, monkeypatch, capsys):
+    cfg, src, restarts = staging
+    (cfg['test_data']/'runs/devexp-stage').mkdir(parents=True)
+    monkeypatch.setattr(abctl, 'workers', lambda:(1, ['devexp-stage']))
+    assert abctl.cmd_stage(cfg, options(target='main', now=False)) == 1 and not restarts
+    assert 'staging runs executing' in capsys.readouterr().out
+
+
+def test_a_deploy_carries_staging_along_only_when_it_follows_live(staging, quiet_switch, monkeypatch):
+    cfg, src, restarts = staging
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
+    assert abctl.cmd_deploy(cfg, options()) == 0
+    assert cfg['stage'].resolve() == cfg['live'].resolve() and restarts, 'following live, staging moved with the deploy'
+    git('checkout', '-qb', 'feature', cwd=src);add_commit(src, 'feature');publish(src, cfg['bare'], 'feature')
+    assert abctl.cmd_stage(cfg, options(target='feature', now=False)) == 0
+    staged = cfg['stage'].resolve()
+    git('checkout', '-q', 'main', cwd=src);add_commit(src, 'next');publish(src, cfg['bare'])
+    count = len(restarts)
+    assert abctl.cmd_deploy(cfg, options()) == 0
+    assert cfg['stage'].resolve() == staged and len(restarts) == count, 'a pinned staging is left alone'
+    abctl.prune(cfg);assert staged.exists(), 'the staged release is never pruned'
+
+
+def test_pinned_staging_runs_do_not_hold_up_a_deploy(staging, monkeypatch):
+    cfg, src, _ = staging
+    (cfg['test_data']/'runs/devexp-stage').mkdir(parents=True)
+    monkeypatch.setattr(abctl, 'workers', lambda:(1, ['devexp-stage']))
+    assert abctl.busy(cfg)[0] == 1, 'following live, a staging run is restarted by a deploy, so it counts'
+    cfg['state'].mkdir(parents=True, exist_ok=True);cfg['stage_state'].write_text(json.dumps(dict(ref='feature')))
+    assert abctl.busy(cfg)[0] == 0
