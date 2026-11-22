@@ -261,7 +261,7 @@ class HelperV2(Helper):
                 signature = policies.failure_signature('planning', code={'source':'planner','value':code} if code else None)
                 probes.append(policies.ProbeEvidence(path.stem, value['sequence'], signature))
             passed = execution.get('eval', {}).get('passed')
-            verdict = ('failed' if execution.get('scenes_verdict')=='failed' else
+            verdict = ('failed' if execution.get('scenes_verdict') in ('failed','unverified') else
                        'passed' if passed is True else 'failed' if passed is False else 'unavailable')
             evidence = policies.build_version_evidence(vid, executions, tuple(probes), execution['source_sha256'], previous,
                 eval_verdict=verdict, submit_sequence=sequence)
@@ -411,7 +411,9 @@ class HelperV2(Helper):
             row.update(status='unavailable', reason='no_human_reply')
         else:
             try:
-                record = self.ask_provider(view, self.config['advisor_proxy'], self.client,
+                from .dev_advisor_overview import advisor_evidence
+                ai_view = advisor_evidence(view, self.config['advisor_proxy'], self.workspace.private, eid)
+                record = self.ask_provider(ai_view, self.config['advisor_proxy'], self.client,
                     cache_dir=self.workspace.private/'advisor-cache')
                 public_screen(record['feedback'])
                 row.update(status='delivered', delivered=True, provider='advisor', content=record['feedback'],

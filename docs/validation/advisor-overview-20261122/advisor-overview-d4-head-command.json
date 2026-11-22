@@ -1,0 +1,11 @@
+[
+  "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/bin/python",
+  "-B",
+  "-m",
+  "pytest",
+  "-q",
+  "--tb=short",
+  "benchmarks/attention_harness/tests/test_dev_agent_d4.py::test_video_only_extracts_all_frames",
+  "benchmarks/attention_harness/tests/test_dev_agent_d4.py::test_full_fake_dev_eval_run",
+  "benchmarks/attention_harness/tests/test_dev_agent_d4.py::test_full_text_and_relative_citations_are_not_numeric_projected"
+]

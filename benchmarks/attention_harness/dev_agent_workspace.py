@@ -309,7 +309,9 @@ class Workspace:
         # 11-20 (user): a run that is checked on extra scenes says so up front. A fixed sentence the harness owns,
         # so it skips the observation filter, which would withhold any text with punctuation.
         if scenes is not None:task_json['scenes'] = scenes
+        if scenes and 'docs/scenes/scene-K/' in scenes:task_json['scene_files']=[dict(scene=k,instruction=f'docs/scenes/scene-{k}/instruction.txt',initial_observation=f'docs/scenes/scene-{k}/initial_observation.json') for k in (1,2,3)]
         task_json['instruction'] = INSTRUCTION_TEXT
+        task_json['perception_note'] = PERCEPTION_NOTE
         self.publish('task.json', task_json)
         prompt += (' Shape notes: the observe probe returns "observation" with the same flat'
             ' robot0_* keys as sensors.get_observation(), and "perception" as a sibling key.'
@@ -330,6 +332,7 @@ class Workspace:
             **(dict(no_progress_seconds=7200) if wall_unlimited else {})))
         self.publish('docs/devtool.py', Path(__file__).with_name('dev_agent_tools.py').read_bytes())
         tools = TOOLS_V2 if config.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2' else TOOLS
+        if scenes and 'docs/scenes/scene-K/' in scenes:tools=scene_tools_v3(tools)
         if budget:
             # Runtime wording only: the frozen TOOLS text (and its hashes) stay as they are.
             was='Limits: 10 formal versions, 40 executions, 300 probes, 6 hours total wall time;'
@@ -373,6 +376,26 @@ class Workspace:
         self.publish('history/version_history.json', [])
         atomic_write(self.ws, 'work/notes.md', b'')
         return self
+
+
+def scene_tools_v3(tools):
+    """Add the scene switch to the five Dev commands without changing frozen tool constants."""
+    changes={
+        'run --no-eval --entry work/main.py:':'run --no-eval --entry work/main.py [--scene K ...]:',
+        'observe:':'observe [--scene K]:',
+        'segment_camera_3d --text-prompt TEXT [--camera-id overview|left_wrist|right_wrist]:':'segment_camera_3d --text-prompt TEXT [--camera-id overview|left_wrist|right_wrist] [--scene K]:',
+        'ik_check --target JSON [--start-joints JSON] [--base-offset JSON]:':'ik_check --target JSON [--start-joints JSON] [--base-offset JSON] [--scene K]:',
+        'plan_dry_run --action JSON [--start-joints JSON] [--base-offset JSON]:':'plan_dry_run --action JSON [--start-joints JSON] [--base-offset JSON] [--scene K]:',
+    }
+    for old,new in changes.items():
+        if old not in tools:raise ValueError('scene_tools_text_missing: '+old)
+        tools=tools.replace(old,new,1)
+    return tools
+
+
+# standards/advisor-hints.md v1 (11-22 user): targets can be out of view; every Agent run's task.json says so.
+PERCEPTION_NOTE = ("The target may be outside the cameras' current view or partly hidden. If perception returns nothing, "
+                   "move the base or an arm (wrist cameras) to look from another angle before concluding it is absent.")
 
 
 INSTRUCTION_TEXT = ("The exact instruction for the current scene, naming its objects, is context['instruction'] at runtime "

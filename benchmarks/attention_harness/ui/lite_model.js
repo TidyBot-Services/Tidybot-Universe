@@ -80,6 +80,12 @@
   function crossOf(ver, operatorScenes = []) {
     // The run view carries it on the row itself, and the compat copy under row.agent.
     const c = ver && (ver.cross_seed || (ver.agent && ver.agent.cross_seed));
+    if (ver && ver.scenes_total === 3) {
+      const k = Number(ver.scenes_passed) || 0, here = k === 3;
+      const failed = Array.isArray(c?.scenes) ? c.scenes.filter(s=>s.native!=='passed').map(s=>
+        `Scene ${s.scene}: ${s.native}${s.failed_step?` at step ${s.failed_step} (${clean(s.operation)})`:''}${s.reason?` · ${clean(s.reason)}`:''} · Eval: ${s.eval||'unavailable'}${s.eval_reason?` — ${clean(s.eval_reason)}`:''}`).join(' | ') : '';
+      return {here, line: `${k} of 3 scenes passed.${ver.scenes_verdict==='unverified'?' Multi-scene unverified.':''}${failed?' '+failed:''}`, headline: `${k}/3`, partial: k > 0 && k < 3};
+    }
     const here = !!(ver && ver.native_success === true);
     if (!c) return {here, line: '', headline: '', partial: false};
     const k = (c.passed || 0) + 1, total = c.extra + 1;
@@ -101,10 +107,13 @@
     const kind = kindOf(state, reason), ended = ['solved', 'stopped', 'error', 'unsolved'].includes(kind);
     if (wait && !ended) return {kind: 'needs_you', label: 'Needs you', ended: false};
     // 11-20: once the run has a first native success it counts as solved, whatever ended it.
+    const v3 = a => a && a.cross_seed && a.cross_seed.visibility === 'scenes-v3';
+    const tierNote = view.pending_seed_drawn ? ' · drew a pending seed' : view.tiers_unknown ? ' · seed tier unknown' : '';
+    if (v3(agent) && !view.first_success && view.best_scene && !wait)
+      return {kind: kind === 'solved' ? 'unsolved' : kind, label: `Not solved · best ${view.best_scene.passed_of}/3 scenes` + tierNote, ended};
     if (view.first_success && !wait) {
       const b = view.best_scene;
       const label = b && b.passed_of < b.total ? `Solved · best ${b.passed_of}/${b.total} scenes` : 'Solved';
-      const tierNote = view.pending_seed_drawn ? ' · drew a pending seed' : view.tiers_unknown ? ' · seed tier unknown' : '';
       return {kind, label: label + tierNote, ended};
     }
     return {kind, label: kind === 'error' ? (REASONS[reason] || ['Stopped on error'])[0] : KIND_LABEL[kind], ended};

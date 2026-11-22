@@ -85,7 +85,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
           memory=None, exporter=None, before_step=lambda kind:True,
           agent_policy_version='agent-policy-v1', validation=False, advisor_client_constructed=False, sim_token=None,
           prespawn=False, cross_seed=None, scene_evaluator_factory=None, first_success=lambda rec:None,
-          scene_best=lambda best:None, tier_marks=lambda marks:None, eval_precision=lambda value:None):
+          scene_best=lambda best:None, tier_marks=lambda marks:None, eval_precision=lambda value:None,
+          scene_prober_factory=None, scene_executor_factory=None, own_config=None):
     """Injectable offline seam; production always supplies a preflighted session."""
     if agent_policy_version not in ('agent-policy-v1','agent-policy-v2'):
         raise ValueError('unsupported agent policy version')
@@ -184,8 +185,9 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         if vid in completion_failures:row.update(native='unknown',native_error=completion_failures[vid])
         row['reason']=broker.records[response['request_id']]['request']['payload'].get('reason') or value['outcome']['status']
         cross=None
-        if success and cross_seed is not None:
-            full_visible=cross_seed.block.get('visibility')=='full-v2'
+        v3=bool(cross_seed and cross_seed.v3)
+        if (success or v3) and cross_seed is not None and row['valid']:
+            full_visible=cross_seed.block.get('visibility') in ('full-v2','scenes-v3')
             # A restart reuses the sealed private scene receipt. Never execute or evaluate it twice.
             receipt=workspace.private/'cross-seed'/f'{vid}.json'
             try:
@@ -194,7 +196,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                     source=(workspace.private/'sources'/(response['request_id']+'.py')).read_bytes()
                     def publish_scene(scene_vid, number, scene_source, execution_result):
                         base=f'versions/{scene_vid}/scenes/scene-{number}/'
-                        broker._execution(f'scene-{number}',scene_source,execution_result,base=base,history=False,scene=True)
+                        broker._execution(f'scene-{number}',scene_source,execution_result,base=base,history=False,scene=True,scene_number=number)
+                        workspace.publish(base+'execution.json',dict(version_id=scene_vid,scene=number,op='submit'))
                         from .dev_agent_diagnose import build
                         diagnosis=build(workspace.canonical,base.rstrip('/'))
                         workspace.publish(base+'diagnose.json',diagnosis)
@@ -207,6 +210,10 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                         futures={}
                         for number,run in enumerate(runs,2):
                             base=f'versions/{scene_vid}/scenes/scene-{number}/'
+                            if run['outcome']=='env_error':
+                                run.update(eval='unavailable',eval_reason=run.get('error','Scene verification unavailable.'),eval_advice='Read the scene files.',eval_rule='none')
+                                workspace.publish(base+'eval.json',unavailable(scene_vid,run['eval_reason']))
+                                continue
                             if run.get('publish_error'):
                                 run.update(eval='unavailable',eval_reason='Scene publication failed: '+public_error(run['publish_error']),eval_advice='Inspect the scene publication error.',eval_rule='none')
                                 workspace.publish(base+'eval.json',unavailable(scene_vid,run['eval_reason']))
@@ -241,27 +248,50 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                             if evaluator.quota and evaluator.usage is not None and not getattr(evaluator,'usage_counted',False):
                                 evaluator.quota.spent(evaluator.usage)
                         pool.shutdown(wait=False,cancel_futures=True)
-                    cross=cross_seed.confirm(vid,source,on_scene=publish_scene if full_visible else None,
-                                             evaluate_scenes=evaluate_scenes if full_visible else None)
+                    if v3:
+                        cross=cross_seed.confirm_v3(vid,source,on_scene=publish_scene,
+                            evaluate_scenes=evaluate_scenes,
+                            on_replace=lambda number,seed:cross_seed.refresh_slot(workspace,number,scene_prober_factory))
+                    else:
+                        cross=cross_seed.confirm(vid,source,on_scene=publish_scene if full_visible else None,
+                                                 evaluate_scenes=evaluate_scenes if full_visible else None)
             except Exception as exc:
                 traceback.print_exc()
-                cross=dict(state='unverified',version_id=vid,runs=[],env_errors=[dict(error=type(exc).__name__+': '+str(exc))],redraws=0,extra=2,passed=0,failed=0,seconds=0)
+                error=type(exc).__name__+': '+str(exc)
+                cross=dict(state='unverified',version_id=vid,runs=([dict(outcome='env_error',status='exception',trace=[],error=error,
+                    eval='unavailable',eval_reason=error,eval_advice='Inspect the scene files.',reason='Scene verification unavailable.') for _ in (2,3)] if v3 else []),
+                    env_errors=[dict(error=error)],redraws=0,extra=2,passed=0,failed=0,seconds=0)
             from .dev_agent_cross_seed import first_success_record
             marker=workspace.private/'first-success.json'
-            if not marker.exists():
+            if not marker.exists() and (not v3 or success is True and cross.get('state')=='solved'):
                 # The run counts as solved from here on, whatever the extra scenes say. Stored once, with the attention used so far.
                 record=first_success_record(vid,ledger.snapshot(),time.time())
                 atomic_write(workspace.private,'first-success.json',encode(record));first_success(record)
             from .dev_agent_cross_seed import public_summary,scenes_document,scene_message
             if full_visible:
-                scenes=cross.get('scenes') or scenes_document(cross,value.get('eval') or {},response.get('execution_id'))
+                if v3 and success is not True:
+                    from .dev_agent_cross_seed import failure_detail
+                    trace_path=workspace.canonical/'executions'/response['execution_id']/'trace.json'
+                    trace=json.loads(trace_path.read_bytes()) if trace_path.exists() else []
+                    diagnose_path=trace_path.with_name('diagnose.json')
+                    try:own_diagnose=json.loads(diagnose_path.read_bytes()) if diagnose_path.exists() else None
+                    except ValueError as exc:
+                        own_diagnose=None;traceback.print_exc()
+                    step,operation,code,sentence,detail=failure_detail(own_diagnose,trace,value['outcome']['status'])
+                    if success is None:
+                        from .dev_agent_cross_seed import public_error
+                        sentence='Scene verification unavailable: '+public_error(completion_failures.get(vid,'native result unavailable'))+'.'
+                    cross['own_failure']=dict(failed_step=step,operation=operation,reason_code=code,reason=sentence,detail=detail)
+                scenes=cross.get('scenes') or scenes_document(cross,value.get('eval') or {},response.get('execution_id'),
+                    own_native='passed' if success is True else 'unverified' if success is None else 'failed',v3=v3)
                 cross['scenes']=scenes
                 value['scenes']=scenes
                 value['scenes_verdict']=scenes['verdict']
                 row['scenes_verdict']=scenes['verdict']
-                if scenes['verdict']=='failed':row['policy_verdict']='failed'
+                if v3:row.update(scenes_passed=scenes['scenes_passed'],scenes_total=3)
+                if (v3 and scenes['verdict']!='passed') or scenes['verdict']=='failed':row['policy_verdict']='failed'
                 workspace.publish('versions/'+vid+'/scenes.json',scenes)
-                value['message']=scene_message(scenes)
+                value['message']=scene_message(scenes,v3=v3)
                 workspace.publish('versions/'+vid+'/continue.json',dict(message=value['message']))
             elif cross['state']=='failed':
                 failures=[r for r in cross['runs'] if r['outcome']=='fail']
@@ -271,12 +301,14 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             # The page reads the tier marks from the private row; the Dev-visible summary never names a tier.
             row['cross_seed']=dict(public_summary(cross),pending_seed_drawn=cross.get('pending_seed_drawn',False),tiers_unknown=cross.get('tiers_unknown',False))
             workspace.publish('versions/'+vid+'/cross_seed.json',public_summary(cross))
-            if cross['state']=='failed':success=False
+            if v3:success=scenes['scenes_passed']==3
+            elif cross['state']=='failed':success=False
             if not receipt.exists():atomic_write(workspace.private,'cross-seed/'+vid+'.json',encode(cross))
             tier_marks(cross_seed_marks())
         atomic_write(workspace.private,'versions/'+vid+'.json',encode(row))
         # Standard eval-vs-native-success v1: of Eval's passes, how many the simulator also scored (own seed).
         from .dev_native_criteria import precision_for
+        # Precision and disagreement compare scene 1's native outcome with scene 1's Eval.
         try:
             value_p=precision_for(workspace.private)
             atomic_write(workspace.private,'eval-native-precision.json',encode(value_p));eval_precision(value_p)
@@ -352,7 +384,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             agent_mode=True,helper=helper,budget=LedgerBudget(ledger),quota=quota,on_cut=cut,on_version=version,
             on_execution=execution,on_settled=settled,quiesce=session.quiesce,memory=memory if memory_visible else None,
             before_step=before_step,agent_policy_version=agent_policy_version,validation=validation,sim_token=sim_token,
-            prespawn=prespawn)
+            prespawn=prespawn,cross_seed=cross_seed,scene_prober_factory=scene_prober_factory,
+            scene_executor_factory=scene_executor_factory)
         def stalled():
             snap=ledger.snapshot()
             return 'no_progress_seconds' in snap and snap['idle_seconds']>=snap['no_progress_seconds'] and broker.active is None
@@ -373,9 +406,12 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             seal_controller(memory,helper,broker,advisor_client_constructed=advisor_client_constructed)
         unknown=ledger.recover()
         if broker.quarantined or unknown:raise ValueError('unresolved_agent_work')
+        if cross_seed and cross_seed.v3 and not session.thread_id:
+            cross_seed.bootstrap_scenes(workspace,own_config or getattr(prober,'config',{}),prober,scene_prober_factory)
         for path in (workspace.private/'versions').glob('*.json'):
             saved_row=json.loads(path.read_bytes())
-            if saved_row.get('native_success') is True and (saved_row.get('cross_seed') or {}).get('state')!='failed':
+            if (saved_row.get('scenes_passed')==3 if cross_seed and cross_seed.v3 else
+                    saved_row.get('native_success') is True and (saved_row.get('cross_seed') or {}).get('state')!='failed'):
                 return dict(state='completed',reason='native_success',resources=ledger.snapshot())
         ledger.resume()
         broker.resume_pending_eval()
@@ -473,6 +509,10 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             best=best_scene(json.loads(p.read_bytes()) for p in (workspace.private/'versions').glob('v*.json'))
             if best:extra_fields['best_scene']=best
             extra_fields.update(cross_seed_marks())
+        elif cross_seed and cross_seed.v3:
+            from .dev_agent_cross_seed import best_scene
+            best=best_scene(json.loads(p.read_bytes()) for p in (workspace.private/'versions').glob('v*.json'))
+            if best:extra_fields['best_scene']=best
         result=dict(state='completed' if stop=='native_success' else 'planned' if stop=='operator_paused' else 'cancelled' if stop=='operator_cancel' else 'needs_review' if stop in ('fatal_error','quota_unavailable','quota_unreadable_after_probe') else 'failed',
                     reason=stop,resources=ledger.snapshot(),**extra_fields)
         if stop=='no_progress':result['stop_detail']=NO_PROGRESS_MESSAGE
@@ -664,7 +704,8 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         if manifest.get('cross_seed') and not validation:
             from .dev_agent_cross_seed import Confirm,make_run_one
             cross_seed=Confirm(manifest['cross_seed'],workspace.private/'cross-seed',
-                make_run_one(sim_python=SIM_PYTHON,runner_factory=runner_factory,sim_token=sim_token,cancelled=lambda:control()=='cancel'),ledger=ledger)
+                make_run_one(sim_python=SIM_PYTHON,runner_factory=runner_factory,sim_token=sim_token,cancelled=lambda:control()=='cancel',
+                             ledger=ledger if manifest['cross_seed'].get('visibility')=='scenes-v3' else None),ledger=ledger)
             def scene_evaluator_factory(seed):
                 scene_condition=manifest.get('success_conditions',{}).get(f"{cell['task_id']}:{seed}")
                 # Standard eval-vs-native-success v1: the extra scene's Eval also reads that scene's own simulator criteria.
@@ -675,15 +716,20 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
                     prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if scene_condition else '')
                         +(manifest.get('eval_native_criteria_rule','') if scene_criteria else ''))
                 return scene_eval,'container' if scene_condition else 'none'
+        scene_prober_factory=(lambda seed:Prober(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
+            private_dir=workspace.private/'scenes'/str(seed),run_seconds=None if sim_lock is not None else ledger.wall_seconds)) if cross_seed and cross_seed.v3 else None
+        scene_executor_factory=(lambda seed:Executor(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
+            runner_factory=runner_factory)) if cross_seed and cross_seed.v3 else None
         result=drive(workspace,session,ledger,executor=Executor(config,sim_python=SIM_PYTHON,runner_factory=runner_factory,**execution_options),
             prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,run_seconds=None if sim_lock is not None else ledger.wall_seconds),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,policy=cell['policy_id'],
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,
-            prespawn=prespawn,cross_seed=cross_seed,scene_evaluator_factory=scene_evaluator_factory,first_success=lambda rec:store.update_cell(key,first_success=rec),
+            prespawn=prespawn and not (cross_seed and cross_seed.v3),cross_seed=cross_seed,scene_evaluator_factory=scene_evaluator_factory,first_success=lambda rec:store.update_cell(key,first_success=rec),
             scene_best=lambda best:store.update_cell(key,best_scene=best),
             tier_marks=lambda marks:store.update_cell(key,**marks),
-            eval_precision=lambda value:store.update_cell(key,eval_native_precision=value))
+            eval_precision=lambda value:store.update_cell(key,eval_native_precision=value),
+            scene_prober_factory=scene_prober_factory,scene_executor_factory=scene_executor_factory,own_config=config)
         store.update_cell(key,**{k:v for k,v in result.items() if k!='resources'},agent_resources=result['resources'],owner=None)
         print(end_line(key,result),file=sys.stderr,flush=True)
         return result

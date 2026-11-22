@@ -1,0 +1,16 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+__ test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged[False] __
+benchmarks/attention_harness/tests/test_dev_advisor_overview.py:170: in test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged
+    finally:ledger.close()
+            ^^^^^^^^^^^^
+E   AttributeError: 'AgentLedger' object has no attribute 'close'
+__ test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged[True] ___
+benchmarks/attention_harness/tests/test_dev_advisor_overview.py:170: in test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged
+    finally:ledger.close()
+            ^^^^^^^^^^^^
+E   AttributeError: 'AgentLedger' object has no attribute 'close'
+=========================== short test summary info ============================
+FAILED benchmarks/attention_harness/tests/test_dev_advisor_overview.py::test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged[False]
+FAILED benchmarks/attention_harness/tests/test_dev_advisor_overview.py::test_v1_agent_help_also_gets_v4_overview_with_public_view_unchanged[True]
+2 failed, 27 deselected in 2.05s

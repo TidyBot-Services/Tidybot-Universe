@@ -1,0 +1,3 @@
+{"run": "devexp-d596cb70c1d9375d231b9721", "cell": "7604ca9188628616dde4b8ca2e195cea66a7734dcf6ed177572fe78e385d96b8", "stored_public_bytes": 914185909, "response_bytes": 286178, "cold": 29.461876, "warm": 0.030924, "within_backend_budget": false}
+{"run": "devexp-5332e4f413067a5a313f087d", "cell": "7a95cb74261fb45be16816d998f6a2ee03a5f44dce89644073d8b96e3fcea9f0", "stored_public_bytes": 573411890, "response_bytes": 260364, "cold": 2.714549, "warm": 0.05549, "within_backend_budget": false}
+{"run": "devexp-5400a7916007f4373810ecba", "cell": "0a3679adda922746b781264099a02e3d290ac9830e016d3c31b3ca9157bce9c0", "stored_public_bytes": 506361655, "response_bytes": 711307, "cold": 3.952062, "warm": 0.026928, "within_backend_budget": false}

@@ -398,7 +398,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         from .dev_agent_success import for_configs
         from openarm365_dev_v2.perception_boundary import VISION_SUCCESS_RULE as EVAL_RULE
         condition_configs=dict(configs)
-        if manifest.get('cross_seed',{}).get('visibility')=='full-v2':
+        if manifest.get('cross_seed',{}).get('visibility') in ('full-v2','scenes-v3'):
             condition_configs.update({f'{tasks[0]}:{seed}': config for seed,config in manifest['cross_seed']['configs'].items()})
         conditions=for_configs(condition_configs) if not fixture else {}
         if conditions:manifest.update(success_conditions=conditions,eval_success_rule=EVAL_RULE,success_condition_dev_visible=True)
@@ -406,7 +406,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         from .dev_agent_success import for_configs
         from openarm365_dev_v2.perception_boundary import VISION_SUCCESS_RULE as EVAL_RULE
         condition_configs=dict(configs)
-        if manifest.get('cross_seed',{}).get('visibility')=='full-v2':
+        if manifest.get('cross_seed',{}).get('visibility') in ('full-v2','scenes-v3'):
             condition_configs.update({f'{tasks[0]}:{seed}': config for seed,config in manifest['cross_seed']['configs'].items()})
         manifest.update(success_conditions=for_configs(condition_configs),eval_success_rule=EVAL_RULE,success_condition_dev_visible=True)
     from .execution_profile import manifest_metadata

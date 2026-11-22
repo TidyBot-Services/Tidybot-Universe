@@ -18,6 +18,7 @@ from tidybot_sdk.yolo import Detection, Detection3D, SegmentationResult, Segment
 from .agent_probe import state_fingerprint
 
 WIDTH, HEIGHT, MIN_PIXELS = 640, 480, 40
+OCCLUDER_WINDOW = 15  # px radius around an occluded target's projected centre (overview only)
 CAMERAS = MappingProxyType({
     'overview': 'robot0_agentview_left',
     # Same physical/logical left/right swap as extra_views / camera_views.json.
@@ -74,7 +75,7 @@ def _name(model, kind, index):
 
 
 def _data(data, name):
-    aliases = {'body_xpos': 'xpos'}
+    aliases = {'body_xpos': 'xpos', 'body_xmat': 'xmat'}
     return getattr(data, name, None) if hasattr(data, name) else getattr(data, aliases.get(name, name))
 
 
@@ -201,6 +202,57 @@ class OraclePerception:
         focal = HEIGHT / (2 * math.tan(math.radians(float(model.cam_fovy[cid])) / 2))
         return dict(fx=focal, fy=focal, ppx=WIDTH / 2, ppy=HEIGHT / 2, width=WIDTH, height=HEIGHT, depth_scale=1.0)
 
+    @staticmethod
+    def _visible_pixels(target, ids, part_ids, origin, rotation):
+        """Single visibility rule shared by public detections and private overview."""
+        pixels = np.isin(part_ids if target.collision_only else ids, target.geoms)
+        point = rotation.T @ (target.centre - origin)
+        return pixels, point, int(pixels.sum()) >= MIN_PIXELS and point[2] > 0
+
+    def overview_visibility(self, targets, occluders=()):
+        """Owner-only, no perception records/images or public SDK side effects.
+
+        Returns per target a list of (camera, status, occluder_label_or_None). For an
+        in-frame but occluded target, the occluder is the candidate (from `occluders`,
+        or the robot) covering most pixels in a small window at the projected centre,
+        using the segmentation already rendered here; no extra renders.
+        """
+        before = state_fingerprint(self.env, self.executor)
+        m = self.env.sim.model
+        robot = [g for g in range(m.ngeom)
+                 if _name(m, 'body', int(m.geom_bodyid[g])).startswith(('robot0', 'gripper0', 'mobilebase0'))]
+        candidates = [(t.label, t.geoms) for t in occluders] + ([('the robot', robot)] if robot else [])
+        try:
+            result = [[] for _ in targets]
+            for camera, name in CAMERAS.items():
+                rgb, ids = self._render(name)
+                if rgb.shape != (HEIGHT, WIDTH, 3) or ids.shape != (HEIGHT, WIDTH):
+                    raise ValueError('oracle requires 640x480 RGB and segmentation')
+                part_ids = self._render_part_ids(name) if any(t.collision_only for t in targets) else None
+                origin, rotation = self._camera(camera)
+                intr = self._intrinsics(camera)
+                for target, row in zip(targets, result):
+                    _, point, visible = self._visible_pixels(target, ids, part_ids, origin, rotation)
+                    # Centre projection gives a coarse frustum classification.
+                    u = intr['fx'] * point[0] / point[2] + intr['ppx'] if point[2] > 0 else -1
+                    v = intr['fy'] * point[1] / point[2] + intr['ppy'] if point[2] > 0 else -1
+                    inside = point[2] > 0 and 0 <= u < WIDTH and 0 <= v < HEIGHT
+                    occluder = None
+                    if inside and not visible:
+                        r, cu, cv = OCCLUDER_WINDOW, int(u), int(v)
+                        window = ids[max(0, cv - r):cv + r + 1, max(0, cu - r):cu + r + 1]
+                        own = set(target.geoms)
+                        best = 0
+                        for label, geoms in candidates:
+                            if label == target.label: continue
+                            count = int(np.isin(window, [g for g in geoms if g not in own]).sum())
+                            if count > best: best, occluder = count, label
+                    row.append((camera, 'visible' if visible else 'occluded' if inside else 'out of view', occluder))
+            return result
+        finally:
+            if state_fingerprint(self.env, self.executor) != before:
+                raise RuntimeError('perception_mutated_scene')
+
     def _segment(self, text_prompt, camera_id, confidence, save_visualization, mask_format, three_d):
         started = time.perf_counter()
         if not isinstance(text_prompt, str) or len(text_prompt) > 4096: raise ValueError('invalid text_prompt')
@@ -221,11 +273,10 @@ class OraclePerception:
             if part_ids is not None and part_ids.shape != (HEIGHT, WIDTH):
                 raise ValueError('oracle requires 640x480 part segmentation')
             detections = []
-            for label, geoms, centre, collision_only in targets:
-                pixels = np.isin(part_ids if collision_only else ids, geoms)
-                if int(pixels.sum()) < MIN_PIXELS: continue
-                point = rotation.T @ (centre - origin)
-                if point[2] <= 0: continue
+            for target in targets:
+                label = target.label
+                pixels, point, visible = self._visible_pixels(target, ids, part_ids, origin, rotation)
+                if not visible: continue
                 y, x = np.where(pixels)
                 bbox = [int(x.min()), int(y.min()), int(x.max()) + 1, int(y.max()) + 1]
                 mask = self._mask(pixels, mask_format)

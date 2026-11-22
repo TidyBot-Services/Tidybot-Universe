@@ -1,0 +1,1846 @@
+.....................................F...........F.....F.FF........... [ 20%]
+......................................................EEEEEEEEEEE....... [ 41%]
+EE........F...................F...F.........FFFFFFF.....F............... [ 62%]
+.............................................FFFFFFF........F........... [ 84%]
+..........................F...FF......................                   [100%]
+==================================== ERRORS ====================================
+___ ERROR at setup of test_runner_binds_the_prestarted_owner_and_records_it ____
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_runner_binds_the_prestart0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cda7eb2d0>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+_ ERROR at setup of test_runner_refuses_a_prestarted_owner_for_another_folder_or_config _
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_runner_refuses_a_prestart0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cbc0dc510>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+______ ERROR at setup of test_runner_refuses_prespawn_outside_agent_mode _______
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_runner_refuses_prespawn_o0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cb7378ed0>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+_ ERROR at setup of test_executor_uses_the_prestarted_worker_for_the_predicted_execution _
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_executor_uses_the_prestar0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cc9f7a850>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+_______ ERROR at setup of test_executor_discards_on_another_execution_id _______
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_executor_discards_on_anot0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cb73c58d0>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+__ ERROR at setup of test_executor_falls_back_to_a_cold_start[worker_exited] ___
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_executor_falls_back_to_a_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cbc7ccb10>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+__ ERROR at setup of test_executor_falls_back_to_a_cold_start[config_changed] __
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_executor_falls_back_to_a_1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cbc0c0d10>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+___ ERROR at setup of test_executor_falls_back_to_a_cold_start[start_failed] ___
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_executor_falls_back_to_a_2')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cbc03d050>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+_ ERROR at setup of test_executor_never_prestarts_for_memory_validation_or_custom_runners _
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_executor_never_prestarts_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cb6fb0950>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+________ ERROR at setup of test_close_discards_and_moves_the_folder_out ________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_close_discards_and_moves_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cd8267490>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+__ ERROR at setup of test_cancel_while_waiting_for_the_prestart_runs_nothing ___
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_cancel_while_waiting_for_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cb765e1d0>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+_______________ ERROR at setup of test_marker_is_removed_on_use ________________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_marker_is_removed_on_use0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cd8157710>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+___ ERROR at setup of test_stale_folder_from_an_earlier_process_is_moved_out ___
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_stale_folder_from_an_earl0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cbc06cfd0>
+
+    @pytest.fixture
+    def dev(tmp_path, monkeypatch):
+>       s, e, c, cfg, _, _ = setup(tmp_path)
+                             ^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_prespawn.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/tests/test_planner_features.py:40: in setup
+    e = create(s, tmp_path / 'artifacts', selection)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+=================================== FAILURES ===================================
+_ OracleTests.test_reference_sdk_parity_by_ast_without_importing_network_code __
+
+self = <test_oracle_perception.OracleTests testMethod=test_reference_sdk_parity_by_ast_without_importing_network_code>
+
+    def test_reference_sdk_parity_by_ast_without_importing_network_code(self):
+        # Execute only the four dataclass definitions, never YoloAPI initialization
+        # or any top-level reference code (which includes networking and os).
+        from dataclasses import dataclass, field
+        from typing import Dict, List, Optional
+        from tidybot_sdk import yolo as sdk
+        reference_path = Path(__file__).resolve().parents[2] / '.codex-ref/agent_server_robot_sdk_yolo.py'
+>       tree = ast.parse(reference_path.read_text())
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+openarm365_dev_v2/tests/test_oracle_perception.py:164: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1058: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/桌面/AttentionBench-Workspace/development/wt-advisor-overview/.codex-ref/agent_server_robot_sdk_yolo.py')
+mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/home/truares/桌面/AttentionBench-Workspace/development/wt-advisor-overview/.codex-ref/agent_server_robot_sdk_yolo.py'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: FileNotFoundError
+__ BoundaryTests.test_entry3_sandbox_sdk_helpers_and_world_vector_survive_rpc __
+
+self = <test_oracle_boundaries.BoundaryTests testMethod=test_entry3_sandbox_sdk_helpers_and_world_vector_survive_rpc>
+
+    def test_entry3_sandbox_sdk_helpers_and_world_vector_survive_rpc(self):
+        calls = []
+        class Owner:
+            def rpc(inner, group, op, args, kwargs):
+                calls.append((group, op))
+                if group == 'sensors': return self.observation()['robot']
+                return worker.perception_call(self.backend, op, args, kwargs)
+        events = []
+        result = execute_agent_policy(code=SOURCE, sdk=build_sdk(Owner(), events.append), context={},
+            deadline=time.monotonic() + 10, stderr_path=self.root/'policy-stderr.txt',
+            unsafe_test_transport=True)
+>       self.assertEqual((result.status, result.call_count), ('completed', 4), (result, (self.root/'policy-stderr.txt').read_text()))
+E       AssertionError: Tuples differ: ('failed', 0) != ('completed', 4)
+E       
+E       First differing element 0:
+E       'failed'
+E       'completed'
+E       
+E       - ('failed', 0)
+E       + ('completed', 4) : (FormalPolicyOutcome(status='failed', call_count=0, error='protocol_closed', elapsed_seconds=0.07570584816858172, process_exit_code=1, memory_limit_mb=512), 'Traceback (most recent call last):\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/_core/__init__.py", line 23, in <module>\n    from . import multiarray\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/_core/multiarray.py", line 10, in <module>\n    from . import overrides\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/_core/overrides.py", line 7, in <module>\n    from numpy._core._multiarray_umath import (\nModuleNotFoundError: No module named \'numpy._core._multiarray_umath\'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/__init__.py", line 114, in <module>\n    from numpy.__config__ import show_config\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/__config__.py", line 4, in <module>\n    from numpy._core._multiarray_umath import (\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/_core/__init__.py", line 49, in <module>\n    raise ImportError(msg)\nImportError: \n\nIMPORTANT: PLEASE READ THIS FOR ADVICE ON HOW TO SOLVE THIS ISSUE!\n\nImporting the numpy C-extensions failed. This error can happen for\nmany reasons, often due to issues with your setup or how NumPy was\ninstalled.\n\nWe have compiled some common reasons and troubleshooting tips at:\n\n    https://numpy.org/devdocs/user/troubleshooting-importerror.html\n\nPlease note and check the following:\n\n  * The Python version is: Python3.10 from "/usr/bin/python3"\n  * The NumPy version is: "2.2.5"\n\nand make sure that they are the versions you expect.\nPlease carefully study the documentation linked above for further help.\n\nOriginal error was: No module named \'numpy._core._multiarray_umath\'\n\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File "/home/truares/桌面/AttentionBench-Workspace/development/wt-advisor-overview/openarm365_dev_v2/agent_policy_worker.py", line 38, in <module>\n    import numpy as np\n  File "/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/lib/python3.11/site-packages/numpy/__init__.py", line 119, in <module>\n    raise ImportError(msg) from e\nImportError: Error importing numpy: you should not try to import numpy from\n        its source directory; please exit the numpy source tree, and relaunch\n        your python interpreter from there.\n')
+
+openarm365_dev_v2/tests/test_oracle_boundaries.py:124: AssertionError
+_ BoundaryTests.test_fake_runner_publishes_live_overview_snapshots_and_keeps_scoring_private _
+
+self = <test_oracle_boundaries.BoundaryTests testMethod=test_fake_runner_publishes_live_overview_snapshots_and_keeps_scoring_private>
+
+    def test_fake_runner_publishes_live_overview_snapshots_and_keeps_scoring_private(self):
+        from openarm365_dev_v2 import runner as module, formal_sandbox
+        from benchmarks.attention_harness.v2_evaluator import build_eval_evidence
+        snapshots = []; contexts = []
+        c = dict(CONFIG, task_id='fake',task_prompt='Place the apple.',seed=101,controller='BASIC',safety_limits={})
+        class Owner:
+            def __init__(inner, **kwargs):
+                inner.ledger=[];inner.sent={};inner.unresolved=set()
+                inner.backend=ModeBoundPerceptionBackend(self.executor,mode='vision',target='robocasa_sim',
+                    provider=OraclePerception(self.env,self.executor,kwargs['evidence']))
+            def start(inner):
+                value=worker.public_snapshot(self.env,self.executor,'fake',inner.backend);snapshots.append(value)
+                return dict(initial_observation=value,capabilities={},
+                            instruction='Place the apple.',instruction_source='scene')
+            def rpc(inner, group, op, args=(), kwargs=None, **extra):
+                if group=='yolo':return worker.perception_call(inner.backend,op,args,kwargs)
+                if group=='sensors':return ROBOT
+                if op=='observe':
+                    value=worker.public_snapshot(self.env,self.executor,'fake',inner.backend);snapshots.append(value)
+                    return value
+                if op=='evaluate':return dict(evaluated=True,native_success=False)
+                raise AssertionError((group,op))
+            def stop(inner,*args):return dict(leader_reaped=True,process_group_gone=True,planner_process_groups_gone=True)
+        real_execute=execute_agent_policy
+        def contained(**kwargs):
+            contexts.append(kwargs['context'])
+            return real_execute(**kwargs,unsafe_test_transport=True)
+        (self.root/'source.py').write_text(SOURCE)
+        (self.root/'config.json').write_text(json.dumps(c))
+        request=NS(task_id='fake',seed=101,entry_lock=None,sdk_call_limit=40,
+            effective_attempt_deadline_seconds=10,artifact_root=self.root/'fake-runner-output',
+            policy_code_path=self.root/'source.py',config_path=self.root/'config.json',
+            policy_sha256=digest(self.root/'source.py'),config_sha256=digest(self.root/'config.json'),
+            run_id='fake',attempt_id='attempt:fake:0')
+        runner=module.OpenArm365DevRunnerV2(service_source_root='unused',sim_python='/usr/bin/python3',
+            sim_source_root='unused',task_source_root='unused',asset_manifest='unused')
+        with patch.object(runner,'load_config',return_value=c),patch.object(module,'NativeOwner',Owner), \
+                patch.object(module,'probe_sandbox',return_value={'fake':True}), \
+                patch.object(module,'finalize_recording',return_value={}), \
+                patch('openarm365_dev_v2.extra_views.finalize_extra_views'), \
+                patch.object(formal_sandbox,'execute_agent_policy',side_effect=contained):
+            result=runner.execute(request)
+>       self.assertEqual(result['status'],'completed',result['error'])
+E       AssertionError: 'failed' != 'completed'
+E       - failed
+E       + completed
+E        : protocol_closed
+
+openarm365_dev_v2/tests/test_oracle_boundaries.py:324: AssertionError
+______ BoundaryTests.test_real_bubblewrap_sandbox_with_fake_service_only _______
+
+self = <test_oracle_boundaries.BoundaryTests testMethod=test_real_bubblewrap_sandbox_with_fake_service_only>
+
+    def test_real_bubblewrap_sandbox_with_fake_service_only(self):
+        # Namespace verification is covered separately by existing sandbox tests.
+        # Here exercise the actual read-only worker mount and result transport.
+        class Owner:
+            def rpc(inner, group, op, args, kwargs):
+                if group == 'sensors': return ROBOT
+                return worker.perception_call(self.backend, op, args, kwargs)
+>       result = execute_agent_policy(code=SOURCE, sdk=build_sdk(Owner(),lambda _:None), context={},
+            deadline=time.monotonic()+10,stderr_path=self.root/'bwrap-stderr.txt')
+
+openarm365_dev_v2/tests/test_oracle_boundaries.py:350: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+openarm365_dev_v2/agent_sandbox.py:64: in execute_agent_policy
+    numpy_root = sandbox_numpy_root()
+                 ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    @functools.lru_cache(maxsize=1)
+    def sandbox_numpy_root():
+        """The site directory of a NumPy built for the sandbox's own interpreter (/usr/bin/python3).
+    
+        11-22: the executor's NumPy belongs to the harness interpreter (qifei: envs/ui Python 3.10), but the
+        sandbox runs /usr/bin/python3 (qifei: 3.12). Mounting a cp310 NumPy into a 3.12 interpreter fails at
+        `import numpy` (no `_multiarray_umath` for 3.12), so every policy died before its first SDK call.
+        Prefer the NumPy the sandbox interpreter itself imports; fall back to the harness NumPy only when the
+        two interpreters have the same version (the local machine: both 3.10)."""
+        import sys
+        probe = subprocess.run([SANDBOX_PYTHON, '-I', '-c',
+                                'import os,sys,numpy;print("%d.%d"%sys.version_info[:2]);'
+                                'print(os.path.dirname(os.path.dirname(os.path.realpath(numpy.__file__))))'],
+                               capture_output=True, text=True, timeout=60)
+        lines = probe.stdout.split()
+        if probe.returncode == 0 and len(lines) == 2:
+            return Path(lines[1])
+        version = subprocess.run([SANDBOX_PYTHON, '-I', '-c', 'import sys;print("%d.%d"%sys.version_info[:2])'],
+                                 capture_output=True, text=True, timeout=60).stdout.strip()
+        host = '%d.%d' % sys.version_info[:2]
+        if version != host:
+>           raise RuntimeError(f'agent sandbox: {SANDBOX_PYTHON} is Python {version} without NumPy, and the '
+                               f'harness NumPy is built for Python {host}; install python3-numpy for {SANDBOX_PYTHON}')
+E           RuntimeError: agent sandbox: /usr/bin/python3 is Python 3.10 without NumPy, and the harness NumPy is built for Python 3.11; install python3-numpy for /usr/bin/python3
+
+openarm365_dev_v2/agent_sandbox.py:38: RuntimeError
+_ BoundaryTests.test_sandbox_action_receipts_do_not_expose_fixture_contact_geometry _
+
+self = <test_oracle_boundaries.BoundaryTests testMethod=test_sandbox_action_receipts_do_not_expose_fixture_contact_geometry>
+
+    def test_sandbox_action_receipts_do_not_expose_fixture_contact_geometry(self):
+        class Owner:
+            def rpc(inner,*args,**kwargs):
+                return dict(status='completed',measured_finger_positions_m=[.01,.01],
+                    fixture_pilot={'maximum_force_contact':{'contact_point_world':[99,98,97],'obj_pos':[99,98,97]}},
+                    interaction_parts=[{'door_open_fraction':.8}])
+        events=[]
+        code='from robot_sdk import left_gripper\nprint(left_gripper.move_to(.01))'
+        config=dict(CONFIG,execution_settings={'profile':'r5-fixture-20261031'})
+        result=execute_agent_policy(code=code,sdk=build_sdk(Owner(),events.append,config=config),context={},
+            source_config=config,deadline=time.monotonic()+10,stderr_path=self.root/'action-stderr.txt',unsafe_test_transport=True)
+>       self.assertEqual(result.status,'completed')
+E       AssertionError: 'failed' != 'completed'
+E       - failed
+E       + completed
+
+openarm365_dev_v2/tests/test_oracle_boundaries.py:149: AssertionError
+_________ test_the_agent_loop_passes_the_switch_from_prespawn_allowed __________
+
+    def test_the_agent_loop_passes_the_switch_from_prespawn_allowed():
+        import ast
+        from benchmarks.attention_harness import dev_agent_loop
+        src = Path(dev_agent_loop.__file__).read_text()
+        assert 'prespawn=prespawn_allowed(sim_lock=sim_lock,public_gateway_mode=public_gateway_mode,validation=validation)' in src
+>       assert src.count('prespawn=prespawn)') == 2      # into drive(...) and from drive into Broker(...)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 1 == 2
+E        +  where 1 = <built-in method count of str object at 0x5e90d08d5830>('prespawn=prespawn)')
+E        +    where <built-in method count of str object at 0x5e90d08d5830> = '"""Trusted agent controller. No private completion evidence enters the session."""\nimport hashlib\nimport json\nfrom...'state\']=\'cancelled\'\n            store.put(db,\'experiments\',exp_id,current)\n    return snapshot(store,exp_id)\n'.count
+
+openarm365_dev_v2/tests/test_prespawn.py:451: AssertionError
+__________________ test_dev_sees_only_reason_for_every_policy __________________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_dev_sees_only_reason_for_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cb7736550>
+
+    def test_dev_sees_only_reason_for_every_policy(tmp_path,monkeypatch):
+>       store,experiment,_=_loop_setup(tmp_path,monkeypatch,mode='interactive')
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:156: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+____________ test_old_v2_manifest_and_artifact_read_without_rewrite ____________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_old_v2_manifest_and_artif0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cbc7cee90>
+
+    def test_old_v2_manifest_and_artifact_read_without_rewrite(tmp_path,monkeypatch):
+        import hashlib
+        from benchmarks.attention_harness.dev_experiment import verify_manifest
+>       store,experiment,_=_loop_setup(tmp_path,monkeypatch,mode='interactive')
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:223: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+_________________ test_per_version_eval_then_one_advisor_hint __________________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_per_version_eval_then_one0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cb76e4cd0>
+
+    def test_per_version_eval_then_one_advisor_hint(tmp_path,monkeypatch):
+>       store,experiment,budget=_loop_setup(tmp_path,monkeypatch);client=RoutedClient()
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:393: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+_________________ test_eval_pass_stops_without_human_attention _________________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_eval_pass_stops_without_h0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cb765c8d0>
+
+    def test_eval_pass_stops_without_human_attention(tmp_path,monkeypatch):
+>       store,experiment,budget=_loop_setup(tmp_path,monkeypatch);client=RoutedClient(passed=True)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:407: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+__________________ test_eval_vision_failure_invalidates_cell ___________________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_eval_vision_failure_inval0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cb7049950>
+
+    def test_eval_vision_failure_invalidates_cell(tmp_path,monkeypatch):
+>       store,experiment,budget=_loop_setup(tmp_path,monkeypatch);client=RoutedClient(vision_down=True)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:420: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+_______ test_unparseable_eval_persists_diagnostics_and_invalidates_cell ________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_unparseable_eval_persists0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cb765fe50>
+
+    def test_unparseable_eval_persists_diagnostics_and_invalidates_cell(tmp_path,monkeypatch):
+        class UnparseableClient(RoutedClient):
+            def chat(self,**kw):
+                if kw['messages'][0]['content'].startswith('You are the system Eval agent'):
+                    self.role_calls.append(('eval',kw['model']))
+                    return ParccResponse(kw['model'],'private marker: {"passed": false',None,.01,1,
+                                         {'total_tokens':4099,'prompt_tokens':3,'completion_tokens':4096,
+                                          'completion_tokens_details':{'reasoning_tokens':4000}},finish_reason='length')
+                return super().chat(**kw)
+>       store,experiment,budget=_loop_setup(tmp_path,monkeypatch);client=UnparseableClient()
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:436: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+__________ test_advisor_vision_failure_retries_then_invalidates_cell ___________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_advisor_vision_failure_re0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cd8293f90>
+
+    def test_advisor_vision_failure_retries_then_invalidates_cell(tmp_path,monkeypatch):
+>       store,experiment,budget=_loop_setup(tmp_path,monkeypatch);client=RoutedClient(advisor_down=True)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:454: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+______________ test_interactive_eval_outage_marks_public_fallback ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_interactive_eval_outage_m0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cbc0b2750>
+
+    def test_interactive_eval_outage_marks_public_fallback(tmp_path,monkeypatch):
+>       store,experiment,budget=_loop_setup(tmp_path,monkeypatch,mode='interactive');client=RoutedClient(vision_down=True)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:462: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+____________ test_full_planner_targeted_hint_records_sampled_frame _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_full_planner_targeted_hin0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cc9f8cbd0>
+
+    def test_full_planner_targeted_hint_records_sampled_frame(tmp_path,monkeypatch):
+        import benchmarks.attention_harness.dev_v2_loop as loop
+>       store,_,budget=_loop_setup(tmp_path,monkeypatch)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:474: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/tests/test_eval_advisor_split.py:386: in _loop_setup
+    experiment=create(store,tmp_path/'artifacts',selection)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+____ test_created_agent_config_with_sol_advisor_passes_run_time_validation _____
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_created_agent_config_with0')
+
+    def test_created_agent_config_with_sol_advisor_passes_run_time_validation(tmp_path):
+        """The 10-29 sol2 launch died in validate_dev_config; exercise create() and verify_manifest() together."""
+        import json
+        from benchmarks.attention_harness import dev_experiment
+        from benchmarks.attention_harness.dev_ledger import DevV2Store
+        from pathlib import Path
+        main = Path(__file__).resolve().parents[3]
+        contract = main/'openarm365_dev_v2/scene_contracts/dev-seeds-101-103-v2-20261019-kp1500.json'
+        import hashlib
+        selection = dict(dev_mode='agent', dev_model='gpt-6.1-sol', eval_model='gpt-6.1-sol', advisor_model='gpt-6.1-sol',
+                         quota_stop_percent=70, tasks=['pick_place_counter_to_sink'], seeds=[102], policies=['reactive_help'],
+                         mode='experiment', budget_tier='dev', model_source='codex', help_budget=10, max_versions=10,
+                         wall_limit=21600, advisor_proxy={'enabled': True}, goal_key='advisor-sol-test',
+                         request_key='advisor-sol-test', reproducible_reset=True,
+                         scene_contract=dict(sha256=hashlib.sha256(contract.read_bytes()).hexdigest(), uri=str(contract)))
+        store = DevV2Store(tmp_path/'ledger.sqlite3')
+>       exp = dev_experiment.create(store, tmp_path/'artifacts', selection)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_dev_agent_advisor_model.py:61: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/dev_experiment.py:267: in create
+    settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:143: in new_execution_settings
+    return _source_settings(planner_source or dict(kind='dev-local',source_root=str(ROOT))) if budget_boundary=='dev_loop' and budget_tier=='dev' else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+openarm365_dev_v2/dev_config.py:82: in _source_settings
+    snapshot=materialize(_planner_source(source)['source_root'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curobo_v2/dev_local.py:249: in materialize
+    with guard_path.open('a') as guard:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59')
+mode = 'a', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       OSError: [Errno 30] Read-only file system: '/home/truares/Documents/Codex/2026-10-11/new-chat-2/outputs/openarm-dev-integration/dev-local/.lock-69c3019d7ee48f40db59'
+
+../../../../miniconda3/envs/maniskill/lib/python3.11/pathlib.py:1044: OSError
+__________ test_v1_public_bytes_and_legacy_decide_golden[autonomous] ___________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_v1_public_bytes_and_legac0')
+policy = 'autonomous'
+
+    @pytest.mark.parametrize('policy',policies.AGENT_POLICY_IDS[:-1])
+    def test_v1_public_bytes_and_legacy_decide_golden(tmp_path,policy):
+        """Run the committed P1 classes as an independent pre-change oracle."""
+        import shutil
+        import subprocess
+        import types
+        def original(name):
+            source=subprocess.check_output(['git','show','d1d50d1:benchmarks/attention_harness/'+name+'.py'],text=True)
+            module=types.ModuleType('benchmarks.attention_harness._p1_'+name)
+            module.__package__='benchmarks.attention_harness'
+            exec(compile(source,name+'.py','exec'),module.__dict__)
+            return module
+        old_attention=original('dev_agent_attention');old_broker=original('dev_agent_broker')
+        from benchmarks.attention_harness import dev_agent_attention as current
+        old_decisions=[];new_decisions=[]
+        old_decide=old_attention.decide;new_decide=current.decide
+        def capture_old(*a,**kw):
+            value=old_decide(*a,**kw);old_decisions.append(value);return value
+        def capture_new(*a,**kw):
+            value=new_decide(*a,**kw);new_decisions.append(value);return value
+        old_attention.decide=capture_old;current.decide=capture_new
+        def view(*a,**kw):
+            from benchmarks.attention_harness.dev_request_view import build_request_view
+            return build_request_view(task={'task_id':'fake','task_prompt':'Move safely.'},question=kw.get('question') or 'Help?',frames=[])
+        root=tmp_path/'same-root'
+        def run(helper_cls,broker_cls,explicit=False):
+            root.mkdir();ws=Workspace(root/'agent').prepare(dict(task_id='fake',task_prompt='Move safely.'),CONFIG)
+            ledger=AgentLedger(root/'ledger.sqlite','cell',help_limit=10,clock=Clock())
+            h=helper_cls(ws,ledger,policy=policy,config=CONFIG,view_builder=view,ask_provider=Advisor(),demo={'content':'Demo.'},
+                **({'agent_policy_version':'agent-policy-v1'} if explicit else {}))
+            b=broker_cls(ws,executor=Executor(),prober=Prober(),evaluator=FakeEvaluator(),helper=h,agent_mode=True,budget=LedgerBudget(ledger))
+            try:
+                h.initial()
+                for i in range(3):
+                    atomic_write(ws.ws,'work/main.py',SOURCE+f'# version {i}\n'.encode())
+                    b.accept(request(f's{i}','submit'))
+                    while b.active is not None:time.sleep(.002)
+                    b.accept(request(f'a{i}','ask_help',{'question':'Help?'}))
+                    while b.active is not None:time.sleep(.002)
+                h.finish()
+                result={str(p.relative_to(ws.canonical)):p.read_bytes() for p in ws.canonical.rglob('*') if p.is_file()}
+                result['attention.json']=h.path.read_bytes()
+                return result
+            finally:b.close();shutil.rmtree(root)
+        try:
+            expected=run(old_attention.Helper,old_broker.Broker)
+>           assert run(Helper,Broker)==expected
+E           assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E             
+E             Omitting 58 identical items, use -vv to show
+E             Differing items:
+E             {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "perce....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'} != {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "[with....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'}
+E             {'rpc/responses/s0.json': b'{\n ...
+E             
+E             ...Full output truncated (130 lines hidden), use '-vv' to show
+
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: AssertionError
+__________ test_v1_public_bytes_and_legacy_decide_golden[demo_first] ___________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_v1_public_bytes_and_legac1')
+policy = 'demo_first'
+
+    @pytest.mark.parametrize('policy',policies.AGENT_POLICY_IDS[:-1])
+    def test_v1_public_bytes_and_legacy_decide_golden(tmp_path,policy):
+        """Run the committed P1 classes as an independent pre-change oracle."""
+        import shutil
+        import subprocess
+        import types
+        def original(name):
+            source=subprocess.check_output(['git','show','d1d50d1:benchmarks/attention_harness/'+name+'.py'],text=True)
+            module=types.ModuleType('benchmarks.attention_harness._p1_'+name)
+            module.__package__='benchmarks.attention_harness'
+            exec(compile(source,name+'.py','exec'),module.__dict__)
+            return module
+        old_attention=original('dev_agent_attention');old_broker=original('dev_agent_broker')
+        from benchmarks.attention_harness import dev_agent_attention as current
+        old_decisions=[];new_decisions=[]
+        old_decide=old_attention.decide;new_decide=current.decide
+        def capture_old(*a,**kw):
+            value=old_decide(*a,**kw);old_decisions.append(value);return value
+        def capture_new(*a,**kw):
+            value=new_decide(*a,**kw);new_decisions.append(value);return value
+        old_attention.decide=capture_old;current.decide=capture_new
+        def view(*a,**kw):
+            from benchmarks.attention_harness.dev_request_view import build_request_view
+            return build_request_view(task={'task_id':'fake','task_prompt':'Move safely.'},question=kw.get('question') or 'Help?',frames=[])
+        root=tmp_path/'same-root'
+        def run(helper_cls,broker_cls,explicit=False):
+            root.mkdir();ws=Workspace(root/'agent').prepare(dict(task_id='fake',task_prompt='Move safely.'),CONFIG)
+            ledger=AgentLedger(root/'ledger.sqlite','cell',help_limit=10,clock=Clock())
+            h=helper_cls(ws,ledger,policy=policy,config=CONFIG,view_builder=view,ask_provider=Advisor(),demo={'content':'Demo.'},
+                **({'agent_policy_version':'agent-policy-v1'} if explicit else {}))
+            b=broker_cls(ws,executor=Executor(),prober=Prober(),evaluator=FakeEvaluator(),helper=h,agent_mode=True,budget=LedgerBudget(ledger))
+            try:
+                h.initial()
+                for i in range(3):
+                    atomic_write(ws.ws,'work/main.py',SOURCE+f'# version {i}\n'.encode())
+                    b.accept(request(f's{i}','submit'))
+                    while b.active is not None:time.sleep(.002)
+                    b.accept(request(f'a{i}','ask_help',{'question':'Help?'}))
+                    while b.active is not None:time.sleep(.002)
+                h.finish()
+                result={str(p.relative_to(ws.canonical)):p.read_bytes() for p in ws.canonical.rglob('*') if p.is_file()}
+                result['attention.json']=h.path.read_bytes()
+                return result
+            finally:b.close();shutil.rmtree(root)
+        try:
+            expected=run(old_attention.Helper,old_broker.Broker)
+>           assert run(Helper,Broker)==expected
+E           assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E             
+E             Omitting 59 identical items, use -vv to show
+E             Differing items:
+E             {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "perce....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'} != {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "[with....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'}
+E             {'rpc/responses/s0.json': b'{\n ...
+E             
+E             ...Full output truncated (130 lines hidden), use '-vv' to show
+
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: AssertionError
+_________ test_v1_public_bytes_and_legacy_decide_golden[reactive_help] _________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_v1_public_bytes_and_legac2')
+policy = 'reactive_help'
+
+    @pytest.mark.parametrize('policy',policies.AGENT_POLICY_IDS[:-1])
+    def test_v1_public_bytes_and_legacy_decide_golden(tmp_path,policy):
+        """Run the committed P1 classes as an independent pre-change oracle."""
+        import shutil
+        import subprocess
+        import types
+        def original(name):
+            source=subprocess.check_output(['git','show','d1d50d1:benchmarks/attention_harness/'+name+'.py'],text=True)
+            module=types.ModuleType('benchmarks.attention_harness._p1_'+name)
+            module.__package__='benchmarks.attention_harness'
+            exec(compile(source,name+'.py','exec'),module.__dict__)
+            return module
+        old_attention=original('dev_agent_attention');old_broker=original('dev_agent_broker')
+        from benchmarks.attention_harness import dev_agent_attention as current
+        old_decisions=[];new_decisions=[]
+        old_decide=old_attention.decide;new_decide=current.decide
+        def capture_old(*a,**kw):
+            value=old_decide(*a,**kw);old_decisions.append(value);return value
+        def capture_new(*a,**kw):
+            value=new_decide(*a,**kw);new_decisions.append(value);return value
+        old_attention.decide=capture_old;current.decide=capture_new
+        def view(*a,**kw):
+            from benchmarks.attention_harness.dev_request_view import build_request_view
+            return build_request_view(task={'task_id':'fake','task_prompt':'Move safely.'},question=kw.get('question') or 'Help?',frames=[])
+        root=tmp_path/'same-root'
+        def run(helper_cls,broker_cls,explicit=False):
+            root.mkdir();ws=Workspace(root/'agent').prepare(dict(task_id='fake',task_prompt='Move safely.'),CONFIG)
+            ledger=AgentLedger(root/'ledger.sqlite','cell',help_limit=10,clock=Clock())
+            h=helper_cls(ws,ledger,policy=policy,config=CONFIG,view_builder=view,ask_provider=Advisor(),demo={'content':'Demo.'},
+                **({'agent_policy_version':'agent-policy-v1'} if explicit else {}))
+            b=broker_cls(ws,executor=Executor(),prober=Prober(),evaluator=FakeEvaluator(),helper=h,agent_mode=True,budget=LedgerBudget(ledger))
+            try:
+                h.initial()
+                for i in range(3):
+                    atomic_write(ws.ws,'work/main.py',SOURCE+f'# version {i}\n'.encode())
+                    b.accept(request(f's{i}','submit'))
+                    while b.active is not None:time.sleep(.002)
+                    b.accept(request(f'a{i}','ask_help',{'question':'Help?'}))
+                    while b.active is not None:time.sleep(.002)
+                h.finish()
+                result={str(p.relative_to(ws.canonical)):p.read_bytes() for p in ws.canonical.rglob('*') if p.is_file()}
+                result['attention.json']=h.path.read_bytes()
+                return result
+            finally:b.close();shutil.rmtree(root)
+        try:
+            expected=run(old_attention.Helper,old_broker.Broker)
+>           assert run(Helper,Broker)==expected
+E           assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E             
+E             Omitting 58 identical items, use -vv to show
+E             Differing items:
+E             {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "perce....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'} != {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "[with....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'}
+E             {'rpc/responses/s0.json': b'{\n ...
+E             
+E             ...Full output truncated (130 lines hidden), use '-vv' to show
+
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: AssertionError
+_______ test_v1_public_bytes_and_legacy_decide_golden[retry_k_then_ask] ________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_v1_public_bytes_and_legac3')
+policy = 'retry_k_then_ask'
+
+    @pytest.mark.parametrize('policy',policies.AGENT_POLICY_IDS[:-1])
+    def test_v1_public_bytes_and_legacy_decide_golden(tmp_path,policy):
+        """Run the committed P1 classes as an independent pre-change oracle."""
+        import shutil
+        import subprocess
+        import types
+        def original(name):
+            source=subprocess.check_output(['git','show','d1d50d1:benchmarks/attention_harness/'+name+'.py'],text=True)
+            module=types.ModuleType('benchmarks.attention_harness._p1_'+name)
+            module.__package__='benchmarks.attention_harness'
+            exec(compile(source,name+'.py','exec'),module.__dict__)
+            return module
+        old_attention=original('dev_agent_attention');old_broker=original('dev_agent_broker')
+        from benchmarks.attention_harness import dev_agent_attention as current
+        old_decisions=[];new_decisions=[]
+        old_decide=old_attention.decide;new_decide=current.decide
+        def capture_old(*a,**kw):
+            value=old_decide(*a,**kw);old_decisions.append(value);return value
+        def capture_new(*a,**kw):
+            value=new_decide(*a,**kw);new_decisions.append(value);return value
+        old_attention.decide=capture_old;current.decide=capture_new
+        def view(*a,**kw):
+            from benchmarks.attention_harness.dev_request_view import build_request_view
+            return build_request_view(task={'task_id':'fake','task_prompt':'Move safely.'},question=kw.get('question') or 'Help?',frames=[])
+        root=tmp_path/'same-root'
+        def run(helper_cls,broker_cls,explicit=False):
+            root.mkdir();ws=Workspace(root/'agent').prepare(dict(task_id='fake',task_prompt='Move safely.'),CONFIG)
+            ledger=AgentLedger(root/'ledger.sqlite','cell',help_limit=10,clock=Clock())
+            h=helper_cls(ws,ledger,policy=policy,config=CONFIG,view_builder=view,ask_provider=Advisor(),demo={'content':'Demo.'},
+                **({'agent_policy_version':'agent-policy-v1'} if explicit else {}))
+            b=broker_cls(ws,executor=Executor(),prober=Prober(),evaluator=FakeEvaluator(),helper=h,agent_mode=True,budget=LedgerBudget(ledger))
+            try:
+                h.initial()
+                for i in range(3):
+                    atomic_write(ws.ws,'work/main.py',SOURCE+f'# version {i}\n'.encode())
+                    b.accept(request(f's{i}','submit'))
+                    while b.active is not None:time.sleep(.002)
+                    b.accept(request(f'a{i}','ask_help',{'question':'Help?'}))
+                    while b.active is not None:time.sleep(.002)
+                h.finish()
+                result={str(p.relative_to(ws.canonical)):p.read_bytes() for p in ws.canonical.rglob('*') if p.is_file()}
+                result['attention.json']=h.path.read_bytes()
+                return result
+            finally:b.close();shutil.rmtree(root)
+        try:
+            expected=run(old_attention.Helper,old_broker.Broker)
+>           assert run(Helper,Broker)==expected
+E           assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E             
+E             Omitting 58 identical items, use -vv to show
+E             Differing items:
+E             {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "perce....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'} != {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "[with....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'}
+E             {'rpc/responses/s0.json': b'{\n ...
+E             
+E             ...Full output truncated (130 lines hidden), use '-vv' to show
+
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: AssertionError
+_ test_v1_public_bytes_and_legacy_decide_golden[budget_matched_random_escalation] _
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_v1_public_bytes_and_legac4')
+policy = 'budget_matched_random_escalation'
+
+    @pytest.mark.parametrize('policy',policies.AGENT_POLICY_IDS[:-1])
+    def test_v1_public_bytes_and_legacy_decide_golden(tmp_path,policy):
+        """Run the committed P1 classes as an independent pre-change oracle."""
+        import shutil
+        import subprocess
+        import types
+        def original(name):
+            source=subprocess.check_output(['git','show','d1d50d1:benchmarks/attention_harness/'+name+'.py'],text=True)
+            module=types.ModuleType('benchmarks.attention_harness._p1_'+name)
+            module.__package__='benchmarks.attention_harness'
+            exec(compile(source,name+'.py','exec'),module.__dict__)
+            return module
+        old_attention=original('dev_agent_attention');old_broker=original('dev_agent_broker')
+        from benchmarks.attention_harness import dev_agent_attention as current
+        old_decisions=[];new_decisions=[]
+        old_decide=old_attention.decide;new_decide=current.decide
+        def capture_old(*a,**kw):
+            value=old_decide(*a,**kw);old_decisions.append(value);return value
+        def capture_new(*a,**kw):
+            value=new_decide(*a,**kw);new_decisions.append(value);return value
+        old_attention.decide=capture_old;current.decide=capture_new
+        def view(*a,**kw):
+            from benchmarks.attention_harness.dev_request_view import build_request_view
+            return build_request_view(task={'task_id':'fake','task_prompt':'Move safely.'},question=kw.get('question') or 'Help?',frames=[])
+        root=tmp_path/'same-root'
+        def run(helper_cls,broker_cls,explicit=False):
+            root.mkdir();ws=Workspace(root/'agent').prepare(dict(task_id='fake',task_prompt='Move safely.'),CONFIG)
+            ledger=AgentLedger(root/'ledger.sqlite','cell',help_limit=10,clock=Clock())
+            h=helper_cls(ws,ledger,policy=policy,config=CONFIG,view_builder=view,ask_provider=Advisor(),demo={'content':'Demo.'},
+                **({'agent_policy_version':'agent-policy-v1'} if explicit else {}))
+            b=broker_cls(ws,executor=Executor(),prober=Prober(),evaluator=FakeEvaluator(),helper=h,agent_mode=True,budget=LedgerBudget(ledger))
+            try:
+                h.initial()
+                for i in range(3):
+                    atomic_write(ws.ws,'work/main.py',SOURCE+f'# version {i}\n'.encode())
+                    b.accept(request(f's{i}','submit'))
+                    while b.active is not None:time.sleep(.002)
+                    b.accept(request(f'a{i}','ask_help',{'question':'Help?'}))
+                    while b.active is not None:time.sleep(.002)
+                h.finish()
+                result={str(p.relative_to(ws.canonical)):p.read_bytes() for p in ws.canonical.rglob('*') if p.is_file()}
+                result['attention.json']=h.path.read_bytes()
+                return result
+            finally:b.close();shutil.rmtree(root)
+        try:
+            expected=run(old_attention.Helper,old_broker.Broker)
+>           assert run(Helper,Broker)==expected
+E           assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E             
+E             Omitting 58 identical items, use -vv to show
+E             Differing items:
+E             {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "perce....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'} != {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "[with....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'}
+E             {'rpc/responses/s0.json': b'{\n ...
+E             
+E             ...Full output truncated (130 lines hidden), use '-vv' to show
+
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: AssertionError
+_____ test_v1_public_bytes_and_legacy_decide_golden[trace_aware_hint_only] _____
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_v1_public_bytes_and_legac5')
+policy = 'trace_aware_hint_only'
+
+    @pytest.mark.parametrize('policy',policies.AGENT_POLICY_IDS[:-1])
+    def test_v1_public_bytes_and_legacy_decide_golden(tmp_path,policy):
+        """Run the committed P1 classes as an independent pre-change oracle."""
+        import shutil
+        import subprocess
+        import types
+        def original(name):
+            source=subprocess.check_output(['git','show','d1d50d1:benchmarks/attention_harness/'+name+'.py'],text=True)
+            module=types.ModuleType('benchmarks.attention_harness._p1_'+name)
+            module.__package__='benchmarks.attention_harness'
+            exec(compile(source,name+'.py','exec'),module.__dict__)
+            return module
+        old_attention=original('dev_agent_attention');old_broker=original('dev_agent_broker')
+        from benchmarks.attention_harness import dev_agent_attention as current
+        old_decisions=[];new_decisions=[]
+        old_decide=old_attention.decide;new_decide=current.decide
+        def capture_old(*a,**kw):
+            value=old_decide(*a,**kw);old_decisions.append(value);return value
+        def capture_new(*a,**kw):
+            value=new_decide(*a,**kw);new_decisions.append(value);return value
+        old_attention.decide=capture_old;current.decide=capture_new
+        def view(*a,**kw):
+            from benchmarks.attention_harness.dev_request_view import build_request_view
+            return build_request_view(task={'task_id':'fake','task_prompt':'Move safely.'},question=kw.get('question') or 'Help?',frames=[])
+        root=tmp_path/'same-root'
+        def run(helper_cls,broker_cls,explicit=False):
+            root.mkdir();ws=Workspace(root/'agent').prepare(dict(task_id='fake',task_prompt='Move safely.'),CONFIG)
+            ledger=AgentLedger(root/'ledger.sqlite','cell',help_limit=10,clock=Clock())
+            h=helper_cls(ws,ledger,policy=policy,config=CONFIG,view_builder=view,ask_provider=Advisor(),demo={'content':'Demo.'},
+                **({'agent_policy_version':'agent-policy-v1'} if explicit else {}))
+            b=broker_cls(ws,executor=Executor(),prober=Prober(),evaluator=FakeEvaluator(),helper=h,agent_mode=True,budget=LedgerBudget(ledger))
+            try:
+                h.initial()
+                for i in range(3):
+                    atomic_write(ws.ws,'work/main.py',SOURCE+f'# version {i}\n'.encode())
+                    b.accept(request(f's{i}','submit'))
+                    while b.active is not None:time.sleep(.002)
+                    b.accept(request(f'a{i}','ask_help',{'question':'Help?'}))
+                    while b.active is not None:time.sleep(.002)
+                h.finish()
+                result={str(p.relative_to(ws.canonical)):p.read_bytes() for p in ws.canonical.rglob('*') if p.is_file()}
+                result['attention.json']=h.path.read_bytes()
+                return result
+            finally:b.close();shutil.rmtree(root)
+        try:
+            expected=run(old_attention.Helper,old_broker.Broker)
+>           assert run(Helper,Broker)==expected
+E           assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E             
+E             Omitting 56 identical items, use -vv to show
+E             Differing items:
+E             {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "perce....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'} != {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "[with....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'}
+E             {'rpc/responses/s0.json': b'{\n ...
+E             
+E             ...Full output truncated (132 lines hidden), use '-vv' to show
+
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: AssertionError
+_ test_v1_public_bytes_and_legacy_decide_golden[full_trace_aware_attention_planner] _
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-322/test_v1_public_bytes_and_legac6')
+policy = 'full_trace_aware_attention_planner'
+
+    @pytest.mark.parametrize('policy',policies.AGENT_POLICY_IDS[:-1])
+    def test_v1_public_bytes_and_legacy_decide_golden(tmp_path,policy):
+        """Run the committed P1 classes as an independent pre-change oracle."""
+        import shutil
+        import subprocess
+        import types
+        def original(name):
+            source=subprocess.check_output(['git','show','d1d50d1:benchmarks/attention_harness/'+name+'.py'],text=True)
+            module=types.ModuleType('benchmarks.attention_harness._p1_'+name)
+            module.__package__='benchmarks.attention_harness'
+            exec(compile(source,name+'.py','exec'),module.__dict__)
+            return module
+        old_attention=original('dev_agent_attention');old_broker=original('dev_agent_broker')
+        from benchmarks.attention_harness import dev_agent_attention as current
+        old_decisions=[];new_decisions=[]
+        old_decide=old_attention.decide;new_decide=current.decide
+        def capture_old(*a,**kw):
+            value=old_decide(*a,**kw);old_decisions.append(value);return value
+        def capture_new(*a,**kw):
+            value=new_decide(*a,**kw);new_decisions.append(value);return value
+        old_attention.decide=capture_old;current.decide=capture_new
+        def view(*a,**kw):
+            from benchmarks.attention_harness.dev_request_view import build_request_view
+            return build_request_view(task={'task_id':'fake','task_prompt':'Move safely.'},question=kw.get('question') or 'Help?',frames=[])
+        root=tmp_path/'same-root'
+        def run(helper_cls,broker_cls,explicit=False):
+            root.mkdir();ws=Workspace(root/'agent').prepare(dict(task_id='fake',task_prompt='Move safely.'),CONFIG)
+            ledger=AgentLedger(root/'ledger.sqlite','cell',help_limit=10,clock=Clock())
+            h=helper_cls(ws,ledger,policy=policy,config=CONFIG,view_builder=view,ask_provider=Advisor(),demo={'content':'Demo.'},
+                **({'agent_policy_version':'agent-policy-v1'} if explicit else {}))
+            b=broker_cls(ws,executor=Executor(),prober=Prober(),evaluator=FakeEvaluator(),helper=h,agent_mode=True,budget=LedgerBudget(ledger))
+            try:
+                h.initial()
+                for i in range(3):
+                    atomic_write(ws.ws,'work/main.py',SOURCE+f'# version {i}\n'.encode())
+                    b.accept(request(f's{i}','submit'))
+                    while b.active is not None:time.sleep(.002)
+                    b.accept(request(f'a{i}','ask_help',{'question':'Help?'}))
+                    while b.active is not None:time.sleep(.002)
+                h.finish()
+                result={str(p.relative_to(ws.canonical)):p.read_bytes() for p in ws.canonical.rglob('*') if p.is_file()}
+                result['attention.json']=h.path.read_bytes()
+                return result
+            finally:b.close();shutil.rmtree(root)
+        try:
+            expected=run(old_attention.Helper,old_broker.Broker)
+>           assert run(Helper,Broker)==expected
+E           assert {'task.json':...2"\n}\n', ...} == {'task.json':...2"\n}\n', ...}
+E             
+E             Omitting 56 identical items, use -vv to show
+E             Differing items:
+E             {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "perce....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'} != {'executions/e000002/initial_observation.json': b'{\n  "perception": {\n    "annotated_frame": {\n      "file": "[with....0,\n        "width": 640\n      },\n      "total_masks": 0\n    },\n    "source": "vision"\n  },\n  "robot": {}\n}\n'}
+E             {'rpc/responses/s0.json': b'{\n ...
+E             
+E             ...Full output truncated (132 lines hidden), use '-vv' to show
+
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:611: AssertionError
+_______________ test_memory_query_failure_clears_previous_grant ________________
+
+memory_fixture = namespace(store=<benchmarks.attention_harness.dev_ledger.DevV2Store object at 0x726cd82cdb10>, root=PosixPath('/tmp/py...troller': 'fake', 'perception_mode': 'vision', 'perception_provider': 'oracle', 'namespace': 'test-only', 'seed': 102})
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x726cd82cec50>
+
+    def test_memory_query_failure_clears_previous_grant(memory_fixture,monkeypatch):
+        f=memory_fixture;f.memory.start();assert f.memory.packet['entries']
+        # Clearing is local and cannot accidentally fall through to Service/cache charging.
+        monkeypatch.setattr(f.memory.service,'recheck',lambda *a:pytest.fail('stale Service grant'))
+>       f.memory.clear(2,'next source')
+
+benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py:725: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/dev_agent_memory.py:63: in clear
+    record_delivery(self.workspace.private, number, [], dict(memory=[]))
+benchmarks/attention_harness/memory_use.py:114: in record_delivery
+    atomic_write(directory, 'memory-delivered.json', encode(audit))
+benchmarks/attention_harness/dev_agent_workspace.py:186: in atomic_write
+    parent = directory(root, components[:-1], create=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/tmp/pytest-of-truares/pytest-322/test_memory_query_failure_clea0/cell/agent/private/memory/v2')
+components = (), create = True
+
+    def directory(root, components=(), *, create=False):
+>       fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-truares/pytest-322/test_memory_query_failure_clea0/cell/agent/private/memory/v2'
+
+benchmarks/attention_harness/dev_agent_workspace.py:44: FileNotFoundError
+__________ test_startup_allowance_is_generous_and_only_for_cold_owner __________
+
+    def test_startup_allowance_is_generous_and_only_for_cold_owner():
+>       assert TIMEOUTS['observe']==10. and TIMEOUTS['find_objects']==10.
+                                            ^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'find_objects'
+
+benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py:33: KeyError
+____________ test_probe_exception_returns_to_dev_and_owner_restarts ____________
+
+workspace = <benchmarks.attention_harness.dev_agent_workspace.Workspace object at 0x726cbc1ad610>
+
+    def test_probe_exception_returns_to_dev_and_owner_restarts(workspace):  # noqa: F811
+        class Flaky(FakeProber):
+            cancels=0
+            def probe(self,op,payload,**kw):
+                if self.calls==1:self.calls+=1;raise AttributeError("'NoneType' object has no attribute 'get'")
+                return super().probe(op,payload,**kw)
+            def cancel(self):self.cancels+=1
+        p=Flaky();b=broker(workspace,prober=p)
+        try:
+            b.accept(request('a'));assert settled(b,'a')['status']=='completed'
+            b.accept(request('b',op='ik_check',payload=dict(target=dict(side='left',position=[.5,-2.4,.95],quaternion_xyzw=[0,0,0,1]))))
+            value=settled(b,'b')
+            assert value['status']=='completed' and value['result']['probe_error']['error_class']=='AttributeError'
+            assert p.cancels==1 and not b.quarantined
+>           b.accept(request('c',op='find_objects'));assert settled(b,'c')['status']=='completed'
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py:89: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/dev_agent_broker.py:162: in accept
+    try:return self._accept(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <benchmarks.attention_harness.dev_agent_broker.Broker object at 0x726cbc0b38d0>
+request = {'schema': 'attentionbench.dev-agent-request.v1', 'request_id': 'c', 'op': 'find_objects', 'payload': {}}
+
+    def _accept(self, request):
+        started = time.monotonic()
+        if (not isinstance(request, dict) or set(request) != {'schema', 'request_id', 'op', 'payload'}
+                or request.get('schema') != SCHEMA or request.get('op') not in OPS
+                or not isinstance(request.get('request_id'), str)
+                or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', request['request_id'])
+                or not isinstance(request.get('payload'), dict)):
+>           raise ValueError('invalid_request')
+E           ValueError: invalid_request
+
+benchmarks/attention_harness/dev_agent_broker.py:180: ValueError
+____________ test_malformed_probe_payload_returns_validation_reason ____________
+
+workspace = <benchmarks.attention_harness.dev_agent_workspace.Workspace object at 0x726cb70036d0>
+
+    def test_malformed_probe_payload_returns_validation_reason(workspace):  # noqa: F811
+        b=broker(workspace)
+        bad=[('ik_check',dict(target=dict(side='left',position=[1,2],quaternion_xyzw=[0,0,0,1])),'finite_vector_required'),
+             ('ik_check',dict(target=dict(side='up',position=[1,2,3],quaternion_xyzw=[0,0,0,1])),'invalid_target'),
+             ('plan_dry_run',dict(action=dict(group='left_arm',operation='fly',args=[],kwargs={})),'unsupported_action'),
+             ('find_objects',dict(names='cup'),'invalid_names'),
+             ('ik_check',dict(target=dict(side='left',position=[1,2,3],quaternion_xyzw=[0,0,0,1]),base_offset=dict(dx=0)),'invalid_base_offset')]
+        try:
+            for i,(op,payload,reason) in enumerate(bad):
+>               value=b.accept(request('m%d'%i,op=op,payload=payload))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py:103: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/dev_agent_broker.py:162: in accept
+    try:return self._accept(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <benchmarks.attention_harness.dev_agent_broker.Broker object at 0x726cb7000250>
+request = {'schema': 'attentionbench.dev-agent-request.v1', 'request_id': 'm3', 'op': 'find_objects', 'payload': {'names': 'cup'}}
+
+    def _accept(self, request):
+        started = time.monotonic()
+        if (not isinstance(request, dict) or set(request) != {'schema', 'request_id', 'op', 'payload'}
+                or request.get('schema') != SCHEMA or request.get('op') not in OPS
+                or not isinstance(request.get('request_id'), str)
+                or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', request['request_id'])
+                or not isinstance(request.get('payload'), dict)):
+>           raise ValueError('invalid_request')
+E           ValueError: invalid_request
+
+benchmarks/attention_harness/dev_agent_broker.py:180: ValueError
+=========================== short test summary info ============================
+FAILED openarm365_dev_v2/tests/test_oracle_perception.py::OracleTests::test_reference_sdk_parity_by_ast_without_importing_network_code
+FAILED openarm365_dev_v2/tests/test_oracle_boundaries.py::BoundaryTests::test_entry3_sandbox_sdk_helpers_and_world_vector_survive_rpc
+FAILED openarm365_dev_v2/tests/test_oracle_boundaries.py::BoundaryTests::test_fake_runner_publishes_live_overview_snapshots_and_keeps_scoring_private
+FAILED openarm365_dev_v2/tests/test_oracle_boundaries.py::BoundaryTests::test_real_bubblewrap_sandbox_with_fake_service_only
+FAILED openarm365_dev_v2/tests/test_oracle_boundaries.py::BoundaryTests::test_sandbox_action_receipts_do_not_expose_fixture_contact_geometry
+FAILED openarm365_dev_v2/tests/test_prespawn.py::test_the_agent_loop_passes_the_switch_from_prespawn_allowed
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_dev_sees_only_reason_for_every_policy
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_old_v2_manifest_and_artifact_read_without_rewrite
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_per_version_eval_then_one_advisor_hint
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_eval_pass_stops_without_human_attention
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_eval_vision_failure_invalidates_cell
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_unparseable_eval_persists_diagnostics_and_invalidates_cell
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_advisor_vision_failure_retries_then_invalidates_cell
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_interactive_eval_outage_marks_public_fallback
+FAILED benchmarks/attention_harness/tests/test_eval_advisor_split.py::test_full_planner_targeted_hint_records_sampled_frame
+FAILED benchmarks/attention_harness/tests/test_dev_agent_advisor_model.py::test_created_agent_config_with_sol_advisor_passes_run_time_validation
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[autonomous]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[demo_first]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[reactive_help]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[retry_k_then_ask]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[budget_matched_random_escalation]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[trace_aware_hint_only]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_v1_public_bytes_and_legacy_decide_golden[full_trace_aware_attention_planner]
+FAILED benchmarks/attention_harness/tests/test_dev_agent_policy_v2_flow.py::test_memory_query_failure_clears_previous_grant
+FAILED benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py::test_startup_allowance_is_generous_and_only_for_cold_owner
+FAILED benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py::test_probe_exception_returns_to_dev_and_owner_restarts
+FAILED benchmarks/attention_harness/tests/test_dev_agent_probe_startup.py::test_malformed_probe_payload_returns_validation_reason
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_runner_binds_the_prestarted_owner_and_records_it
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_runner_refuses_a_prestarted_owner_for_another_folder_or_config
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_runner_refuses_prespawn_outside_agent_mode
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_uses_the_prestarted_worker_for_the_predicted_execution
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_discards_on_another_execution_id
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_falls_back_to_a_cold_start[worker_exited]
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_falls_back_to_a_cold_start[config_changed]
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_falls_back_to_a_cold_start[start_failed]
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_executor_never_prestarts_for_memory_validation_or_custom_runners
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_close_discards_and_moves_the_folder_out
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_cancel_while_waiting_for_the_prestart_runs_nothing
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_marker_is_removed_on_use
+ERROR openarm365_dev_v2/tests/test_prespawn.py::test_stale_folder_from_an_earlier_process_is_moved_out
+27 failed, 300 passed, 13 errors, 2 subtests passed in 227.99s (0:03:47)

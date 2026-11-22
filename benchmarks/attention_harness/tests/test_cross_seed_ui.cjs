@@ -16,6 +16,29 @@ test('no cross-seed record: unchanged', () => {
   const a = run(null);
   assert.equal(a.solved, true); assert.equal(a.cross, '');
 });
+test('v3 attempt uses native k of 3 even when scene 1 passed', () => {
+  const v={version:1,version_id:'v0001',execution_id:'e000001',native_success:true,scenes_passed:2,scenes_total:3,scenes_verdict:'failed'};
+  const a=model.build({view:{experiment_id:'x',key:'k',state:'running',dev_v2_compat:{versions:[v]},agent:{tries:[{number:1,execution_id:'e000001',submitted:true}],timeline:[],cross_seed:{visibility:'scenes-v3'}}},exp:{selection:{}},now:1e9}).attempts[0];
+  assert.equal(a.solved,false);assert.equal(a.partial,true);assert.equal(a.headline,'2/3');
+  assert.match(a.cross,/2 of 3 scenes passed/);
+});
+test('v3 zero passes is failed and three passes is solved', () => {
+  const attempt=k=>{
+    const v={version:1,version_id:'v0001',execution_id:'e000001',native_success:true,scenes_passed:k,scenes_total:3};
+    return model.build({view:{experiment_id:'x',key:'k',state:'running',dev_v2_compat:{versions:[v]},agent:{tries:[{number:1,execution_id:'e000001',submitted:true}],timeline:[]}},exp:{selection:{}},now:1e9}).attempts[0];
+  };
+  assert.equal(attempt(0).solved,false);assert.equal(attempt(0).partial,false);
+  assert.equal(attempt(3).solved,true);assert.equal(attempt(3).partial,false);
+});
+test('v3 run status is unsolved at best 2 of 3', () => {
+  const status=model.build({view:{experiment_id:'x',key:'k',state:'failed',best_scene:{passed_of:2,total:3},dev_v2_compat:{versions:[]},agent:{tries:[],timeline:[],cross_seed:{visibility:'scenes-v3'}}},exp:{selection:{}},now:1e9}).status;
+  assert.equal(status.label,'Not solved · best 2/3 scenes');
+  const solvedWord=liveFunction('solvedWord','recordStatus');
+  assert.equal(solvedWord({scenes_v3:true,best_scene:{passed_of:2,total:3}}),'Not solved · best 2/3 scenes');
+  assert.equal(solvedWord({scenes_v3:true,best_scene:{passed_of:2,total:3},pending_seed_drawn:true}),'Not solved · best 2/3 scenes · drew a pending seed');
+  const flowShort=liveFunction('flowShort','agentStoryReason');
+  assert.equal(flowShort({dev_session:{versions:[{version:1,native_success:true,scenes_passed:2,scenes_total:3}]}},1),'2/3');
+});
 test('3 of 3 is solved and says so', () => {
   const a = run({state: 'solved', extra: 2, passed: 2, failed: 0});
   assert.equal(a.solved, true); assert.match(a.cross, /2 of 2 passed/);

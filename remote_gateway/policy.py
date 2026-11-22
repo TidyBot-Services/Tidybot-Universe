@@ -101,7 +101,8 @@ def robot_state(row):
 def _card(row, *, nickname, mine, position, eta, limits, now=0, start_error=None, person=None):
     state = _state(row);versions = row.get('versions') or [];wait = row.get('human_wait') if running(row) else None
     # A legacy run lists its versions; an Agent run's listing carries only the cell's own end reason.
-    solved = row.get('reason') == 'native_success' or any(v.get('native_success') is True for v in versions if isinstance(v, dict))
+    solved = (bool(row.get('first_success')) if any(v.get('scenes_total') == 3 for v in versions if isinstance(v,dict)) else
+              row.get('reason') == 'native_success' or any(v.get('native_success') is True for v in versions if isinstance(v, dict)))
     # 11-18 (user): a paused run read "Running" in every list. It still holds its place (running() is unchanged), it just says so.
     shown = 'queued' if position else 'paused' if state == 'paused' else 'waiting_human' if wait else 'running' if running(row) else 'cancelled' if state == 'cancelled' else 'created' if state in IDLE_STATES else 'finished'
     return dict(run_id=row['experiment_id'], experiment_id=row['experiment_id'], nickname=nickname, person=person or nickname, task_key=row.get('task_id'), task_title=row.get('task_id'),

@@ -509,6 +509,9 @@ def eval_unavailable_reason(cell, vid, review):
     return 'no verdict was recorded'
 
 
+SCENE_FIELDS = ('scenes_passed', 'scenes_total', 'scenes_verdict')
+
+
 def version_evidence(cell, version, *, media=True, instruments=True):
     # Public Python callers receive independent values, just as before memoization.
     return copy.deepcopy(_version_evidence(cell,version,media=media,instruments=instruments))
@@ -518,6 +521,11 @@ def _version_evidence(cell, version, *, media=True, instruments=True):
     """Bind public evidence to the same identities checked by devWorkspaceSnapshot."""
     from .dev_agent_view import clean
     native = native_of(version)
+    # Cross-seed v3: the k/3 fields live under version['agent'] in stored rows; the page reads them on the row itself.
+    scene_fields = {f: (version.get('agent') or {}).get(f) for f in SCENE_FIELDS if f not in version and f in (version.get('agent') or {})}
+    if scene_fields:
+        version = dict(version, **scene_fields)
+    display_native = version.get('scenes_passed') == 3 if version.get('scenes_total') == 3 else native
     if native is not None:
         version = dict(version, native_success=native)
     n = version['version']; vid = version.get('version_id', f'v{n:04d}')
@@ -559,18 +567,20 @@ def _version_evidence(cell, version, *, media=True, instruments=True):
                help_content=help_value, help=ref(prefix+'help.json', help_value) if help_value else None,
                request_view=request_view, evaluator_review=review, eval_review=ref(prefix+'eval.json', review),
                model_input=None, reason=plan['summary'], plan=plan, story=attempt_story(review),
-               try_next='' if version.get('native_success') is True or review.get('passed') is True else plain_sentence(review.get('reference_suggestion')),
-               eval_stages=replay_stages([], review, version.get('native_success') is True), execution_state='not_dispatched')
+               try_next='' if display_native is True or review.get('passed') is True else plain_sentence(review.get('reference_suggestion')),
+               eval_stages=replay_stages([], review, display_native is True), execution_state='not_dispatched')
+    if version.get('scenes_total')==3:row['native_success']=display_native
     row['version_id'] = vid
+    row.update({f: version[f] for f in SCENE_FIELDS if f in version})
     # The banner and captions follow the native verdict; an Eval that did not run says so with its reason.
     story = row['story']
     if review.get('status') == 'unavailable' or (review.get('passed') is None and cell.get('state') in TERMINAL_STATES):
         row['eval_unavailable'] = eval_unavailable_reason(cell, vid, review)
         story = dict(story, short='Eval did not run', failure_class=None,
                      sentence=f'Eval did not run: {row["eval_unavailable"]}.')
-    if native is True:
+    if display_native is True:
         story = dict(story, short='solved', failure_class=None)
-    elif native is False and story.get('short') == 'solved':
+    elif display_native is False and story.get('short') == 'solved':
         story = dict(story, short='Eval passed, task check failed', failure_class='Eval disagreed')
     row['story'] = story
     if not eid:
@@ -589,7 +599,7 @@ def _version_evidence(cell, version, *, media=True, instruments=True):
     row['citations'] = citations
     outcome = public(cell, f'executions/{eid}/result.json', {})
     events = _trace_events(cell, f'executions/{eid}/trace.json')
-    row['eval_stages'] = replay_stages(events, review, version.get('native_success') is True)
+    row['eval_stages'] = replay_stages(events, review, display_native is True)
     assets['trace.json'] = dict(identity, sdk_events=events, error=outcome.get('error'))
     frames = public(cell, f'executions/{eid}/frames.json', [])
     assets['frames.json'] = frames

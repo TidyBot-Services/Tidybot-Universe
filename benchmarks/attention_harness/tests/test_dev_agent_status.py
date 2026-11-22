@@ -50,3 +50,16 @@ def test_native_of_reads_both_layouts():
     assert native_of(dict(native_success=True)) is True
     assert native_of(dict(agent=dict(native_success=False))) is False
     assert native_of(dict(agent={})) is None
+
+
+def test_cross_seed_v3_k_of_3_is_read_from_the_stored_agent_row(tmp_path):
+    """Stored rows keep scenes_passed/scenes_total under version['agent']; the page reads them on the row (11-22 preview bug)."""
+    (tmp_path/'agent/private').mkdir(parents=True)
+    done = dict(status='completed', passed=True, reason='Done.')
+    versions = [dict(version=n, version_id=f'v000{n}', valid=True, eval=done,
+                     agent=dict(native_success=own, scenes_passed=k, scenes_total=3, scenes_verdict='passed' if k == 3 else 'failed'))
+                for n, own, k in ((1, False, 0), (2, False, 2), (3, True, 2), (4, True, 3))]
+    rows = [r for r, _ in run(cell(tmp_path, 'completed', versions))]
+    assert [(r['scenes_passed'], r['scenes_total']) for r in rows] == [(0, 3), (2, 3), (2, 3), (3, 3)]
+    assert [r['native_success'] for r in rows] == [False, False, False, True]      # solved only at 3/3
+    assert [r['story']['short'] == 'solved' for r in rows] == [False, False, False, True]
