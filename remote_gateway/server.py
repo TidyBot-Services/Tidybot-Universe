@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import policy
 from .pages import AVAILABILITY_SCRIPT, LOGIN_PAGE, INVITE_FORM, ADMIN_FORM
-from .store import Store
+from .store import Store, admin_code_key, digest
 from .upstream import Upstream, UpstreamError
 
 COOKIE = 'ab_session'
@@ -232,8 +232,8 @@ class Handler(BaseHTTPRequestHandler):
             print('gateway error:', type(error).__name__, file=sys.stderr, flush=True)  # The type only: a message can quote a request.
             self.send_json(dict(error='Something went wrong.', code='internal'), 500)
         finally:
-            # 11-22 (user): include refusals and upstream failures, with the status actually sent and this login's email.
-            if self.manager_action:self.gateway.store.record_manager_action(*self.manager_action, self.status)
+            # 11-22 (user): include refusals and upstream failures, with this session's email and tag.
+            if self.manager_action:self.gateway.store.record_manager_action(**self.manager_action, status=self.status)
             self.gateway.audit.write(user=self.user, method=self.command, route=policy.audit_route(urlsplit(self.path).path), status=self.status,
                                      ms=round((time.monotonic() - started) * 1000))
     do_GET = do_POST = do_PUT = do_DELETE = serve
@@ -294,6 +294,8 @@ class Handler(BaseHTTPRequestHandler):
         if session is None and not self.open_to_all(path):raise policy.Refused('login_required', 'Please log in.', 401)
         self.user = session['user_id'] if session else None
         self.login_email = session['email'] if session else None
+        # 11-22 (user): a non-secret hash prefix distinguishes shared administrator sessions.
+        self.session_tag = digest(token)[:12] if session else None
         # 11-22 (user): manager membership alone grants nothing to an invite session.
         self.admin = bool(session and session['admin'] and self.gateway.store.is_manager(session['user_id']))
         # The page's own files are cheap and never reach the harness; losing one would break the page.
@@ -332,7 +334,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == 'GET':
             query = parse_qs(parts.query);failed = query.get('failed', [''])[0]
             form = ADMIN_FORM if query.get('mode', [''])[0] == 'admin' else INVITE_FORM
-            message = {'1': 'That code is not valid.', 'admin': 'That email or administrator code is not valid.', 'email': 'Enter a valid email address.',
+            message = {'1': 'That code is not valid.', 'admin': 'That administrator code is not valid.', 'email': 'Enter a valid email address.',
                        'name': 'Use up to 32 letters, numbers, spaces and . _ \' - for your name.',
                        'name_taken': 'Someone else already uses that name. Pick another.'}.get(failed, '')
             return self.send_bytes(LOGIN_PAGE.replace('__FORM__', form).replace('__MESSAGE__', message).encode(), 'text/html; charset=utf-8',
@@ -342,21 +344,26 @@ class Handler(BaseHTTPRequestHandler):
         form = parse_qs(self.read_body(1024).decode(errors='replace'), max_num_fields=5)
         admin = form.get('mode', [''])[0] == 'admin'
         code = form.get('code', [''])[0].strip()
-        # 11-09 (user): an email is required. It is checked before the code, so a code is never bound to a person without one.
-        email = valid_email(form.get('email', [''])[0])
-        if email is None:return self.redirect('/login?failed=email' + ('&mode=admin' if admin else ''))
-        # 11-10 (user): an optional public name, so people know who is who. Blank keeps the current one.
-        name = '' if admin else valid_name(form.get('name', [''])[0])
-        if name is None:return self.redirect('/login?failed=name')
+        # 11-22 (user): administrator codes alone identify the account; ignore email and name.
+        email = None;name = ''
+        if not admin:
+            # 11-09 (user): an invite still requires an email before its code is bound to a person.
+            email = valid_email(form.get('email', [''])[0])
+            if email is None:return self.redirect('/login?failed=email')
+            # 11-10 (user): an optional public name; blank keeps the current one.
+            name = valid_name(form.get('name', [''])[0])
+            if name is None:return self.redirect('/login?failed=name')
         # Check and record together: concurrent guesses must not all pass the last available failure slot.
         with self.gateway.rate.login_lock:
-            if not self.gateway.rate.login_allowed(address, code):raise policy.Refused('too_many_logins', 'Too many attempts. Try again later.', 429)
+            # 11-22 (user): every administrator code starts HAIL-; key the per-code bucket on the words, so guesses cannot lock the real code out cheaply.
+            bucket = re.sub(r'^hail-', '', admin_code_key(code)) if admin else code
+            if not self.gateway.rate.login_allowed(address, bucket):raise policy.Refused('too_many_logins', 'Too many attempts. Try again later.', 429)
             user = (self.gateway.store.manager_by_code(code) if admin else self.gateway.store.redeem(code)) if code else None
-            if user is None:self.gateway.rate.login_failed(address, code)
+            if user is None:self.gateway.rate.login_failed(address, bucket)
         if user is None:
             return self.redirect('/login?failed=admin&mode=admin' if admin else '/login?failed=1')
         if name and not self.gateway.store.set_name(user, name):return self.redirect('/login?failed=name_taken')
-        self.gateway.store.record_email(user, email)
+        if not admin:self.gateway.store.record_email(user, email)
         self.user = user
         config = self.gateway.config
         token, _ = self.gateway.store.new_session(user, hours=config.session_hours, email=email, admin=admin)
@@ -483,7 +490,8 @@ class Handler(BaseHTTPRequestHandler):
         manager = owner != self.user
         if manager:
             if not owner or self.command != 'POST' or suffix == 'help-reply' or not self.admin or suffix not in policy.COMMANDS:raise UNOWNED
-            self.manager_action = (experiment_id, owner, self.user, self.login_email, {'pause':'pause', 'run':'resume', 'cancel':'stop'}[suffix])
+            self.manager_action = dict(experiment_id=experiment_id, owner_id=owner, manager_id=self.user, email=self.login_email,
+                                       action={'pause':'pause', 'run':'resume', 'cancel':'stop'}[suffix], session_tag=self.session_tag)
         if self.command == 'POST' and suffix == 'help-reply' and not parts.query:
             # relay signs self.user; the harness records that login as replied_by.
             # Browser-supplied identities are discarded by help_reply.

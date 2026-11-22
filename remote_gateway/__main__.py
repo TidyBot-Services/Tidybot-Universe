@@ -23,7 +23,9 @@ def main():
     commands.add_parser('emails', help='list the email each person logged in with (operator only)')
     # 11-22 (user): manager membership can only be changed from the command line.
     manager = commands.add_parser('manager').add_subparsers(dest='manager_command', required=True)
-    for name in ('add', 'remove', 'code'):manager.add_parser(name).add_argument('user', help='email or user id')
+    add = manager.add_parser('add');add.add_argument('user', nargs='?', help='email, user id or public name of an existing user')
+    add.add_argument('--name', help='create a new administrator account with this public name (no invite needed)')
+    for name in ('remove', 'code'):manager.add_parser(name).add_argument('user', help='email, user id or public name')
     manager.add_parser('list')
     log = manager.add_parser('log');log.add_argument('--run');log.add_argument('-n', type=int, default=100)
     for name, field in (('revoke-invite', 'invite'), ('revoke-user', 'user')):commands.add_parser(name).add_argument(field)
@@ -57,6 +59,17 @@ def main():
             elif args.manager_command == 'log':
                 if args.n < 1:parser.error('-n must be positive')
                 for row in store.manager_actions(args.run, args.n):print(json.dumps(row))
+            elif args.manager_command == 'add' and (args.user is None) == (args.name is None):
+                parser.error('manager add takes either a user or --name, not both')
+            elif args.manager_command == 'add' and args.name is not None:
+                # 11-22 (user): the shared administrator account is made here, with no invite.
+                from .server import valid_name
+                name = valid_name(args.name)
+                if not name:parser.error("Use 1-32 letters, numbers, spaces and . _ ' - for the name.")
+                user = store.create_manager(name)
+                if user is None:parser.error('That name is already taken: ' + name)
+                print(f'add: {user} ({name})')
+                print(f'administrator code: {store.issue_manager_code(user)}')
             else:
                 try:user = store.resolve_user(args.user)
                 except ValueError as error:parser.error(str(error))

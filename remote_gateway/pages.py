@@ -68,11 +68,11 @@ INVITE_FORM = '''<form method="post" action="/login"><h2>Invite only</h2><p>Ente
 <p class="watch">No code yet?<a href="/ui/">Watch the runs →</a></p>
 <a class="switch" href="/login?mode=admin">Administrator sign-in</a></form>
 '''
+# 11-22 (user): only the administrator code; actions identify the shared account.
 ADMIN_FORM = '''<form class="admin" method="post" action="/login"><span class="admin-tag">ADMIN</span><h2>Administrator</h2>
-<p>For the shared manager account. Sign in with your own email so actions are recorded under it.</p>
+<p>For the shared manager account. Actions are recorded as the manager account, not as a person.</p>
 <input type="hidden" name="mode" value="admin">
-<label>Email<input name="email" type="email" autocomplete="email" maxlength="254" spellcheck="false" required autofocus></label>
-<label>Administrator code<input name="code" autocomplete="off" spellcheck="false" required></label>
+<label>Administrator code<input name="code" autocomplete="off" spellcheck="false" required autofocus></label>
 <strong role="alert">__MESSAGE__</strong><button type="submit">Sign in as administrator</button>
 <a class="switch" href="/login">← Invite sign-in</a></form>
 '''
