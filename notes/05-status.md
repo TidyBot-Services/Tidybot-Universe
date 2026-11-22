@@ -2,17 +2,18 @@
 
 Overwrite this file when something here stops being true. Keep the date on each section.
 
-## Versions (2026-11-23 00:55 CST)
+## Versions (2026-11-22 16:40 EST = 11-23 05:40 CST)
 
 | Where | Version |
 |---|---|
-| GitHub HAIL-Bench `main` | this commit (`shared-notes`), on top of `2dea8a8` (page-perf) and `83a7dec` (newrun-help-default) |
-| qifei live (Remote) | `07df76f` until the manual deploy of the deploy-key-check fix (11-23); autodeploy kept failing its health check after the data-dir rename |
-| qifei staging (8860 + 8862) | up on yishao's branch `yifei` since 02:27 EST 11-22 (`abctl stage` to check); off unless someone is testing |
+| GitHub HAIL-Bench `main` | this commit (`yifei`: old-run alias in the live unit, notes), on top of `be7748b` (home-bg-hail) |
+| qifei live (Remote) | `be7748b` via autodeploy; this commit goes live the same way. Public URL changed 11-22 16:04 EST to https://float-blank-employers-capabilities.trycloudflare.com (tunnel unit renamed) |
+| qifei staging (8860 + 8862) | down (`abctl stage` to check); off unless someone is testing |
 | truares 8769 | `2dea8a8`, restarted 00:49 CST 11-23 |
 
 ## What is in `main` now (newest first)
 
+- **11-22 EST** `c9d6045` (yishao): qifei data dirs are `~/ab-live-data` / `~/ab-stage-data` (old names kept as symlinks for old runs); services renamed `ab-*-live` / `ab-*-stage`; gateway settings and the former hand-made harness drop-ins live in `remote_gateway/deploy/host/` (`gateway.json.in` is written to the live config on deploy, with a backup and rollback). This commit: the live unit declares the old-data alias so old run pages keep opening.
 - **11-23** These notes (`notes/`, `CLAUDE.md`) and a synced copy of the owner's standards (`notes/standards/`).
 - **11-23** `2dea8a8` page-perf: run pages read sizes from the compaction receipt, finished-run view cache survives restarts, polling stops in hidden tabs, and a page performance gate runs in `abctl test`, `deploy` and `autodeploy`. On qifei the largest run's first screen went from 21.1 s to 2.0 s cold and from 2.2 s to 0.37 s warm. Also adds `docs/REPORT-qifei-sim-capacity-20261122.md`.
 - **11-23** `83a7dec` newrun-help-default: New run's default help choice ("You first, then AI") is no longer refused on 8769.
@@ -31,7 +32,7 @@ Overwrite this file when something here stops being true. Keep the date on each 
 
 ## Waiting on the owner
 
-- **Live outage (found 11-23), fix decided:** finished-run pages on qifei returned 409 after the 11-22 data-dir rename. The owner chose the code fix (map the declared old data root to its real path before the symlink check; no run data rewritten). Branch `old-run-paths`, being deployed 11-23 together with `perf-gate-old-runs`.
+- **Live outage (found 11-23), fixed:** finished-run pages on qifei returned 409 after the 11-22 data-dir rename. Fixed by the declared data-root alias (`old-run-paths`, `replay-video-paths`); broken again for about 30 minutes on 11-22 16:04–16:35 EST when the units were renamed (the alias had been derived from the old path on the command line), now declared in the unit template. No run data rewritten.
 
 - Simulator token count. Measured on qifei: 1–9 concurrent executions all gave identical results, but throughput hardly grows after 6. The recommendation is 4, or 6 with a free-GPU-memory check. With the screening job running, 2. Report §7–8.
 - qifei disk is at about 129 GB free, just under the 130 GB preview-data floor; about 14 GB went missing on 11-22 and its source has not been checked.

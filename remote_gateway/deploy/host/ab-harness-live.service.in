@@ -9,6 +9,9 @@ Environment=PATH=@WS@/tools/bin:@WS@/tools/codex/bin:@WS@/tools/conda/condabin:/
 Environment=ATTENTIONBENCH_FREE_VIEW_MIN_FREE_GB=20
 # 11-20 user: zstd-compress big run logs at run end (run_storage). qifei has no Memory service, so no ATTENTIONBENCH_MEMORY_STORES.
 Environment=ATTENTIONBENCH_RUN_COMPACT=1
+# Runs before 11-22 record @OLD_DATA@/... (the old name, now a symlink to @DATA@). frame_cleanup.safe() refuses symlinked
+# paths except this declared alias; without it their pages return 409. Harmless once those runs are gone.
+Environment=ATTENTIONBENCH_DATA_ROOT_ALIAS=@OLD_DATA@/harness=@DATA@/harness
 # Agents never see the gateway state or the key folder.
 Environment=ATTENTION_PREFLIGHT_HIDDEN_PATHS=@DATA@/gateway-state:@DATA@/gateway-state/gateway.secret:@DATA@/secrets:@DATA@/secrets/parcc.key
 ExecStart=/bin/bash -c 'exec /usr/bin/python3 @WS@/repos/attentionbench/remote_gateway/deploy/run_host_harness.py @WS@ @DATA@/harness @PORT_LIVE_HARNESS@ --secret @DATA@/gateway-state/gateway.secret --key-source stdin --sim-lock @STAGE_DATA@/sim.lock --sim-slots 5 --run-slots 5 < @DATA@/secrets/parcc.key'

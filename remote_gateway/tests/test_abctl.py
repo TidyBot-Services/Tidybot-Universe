@@ -707,3 +707,11 @@ def test_install_leaves_an_existing_gateway_config_to_deploys(host, monkeypatch)
     cfg['key_file'].parent.mkdir(parents=True);cfg['key_file'].write_text('k\n')
     assert abctl.cmd_install(cfg, abctl.argparse.Namespace(dry_run=False)) == 0
     assert cfg['gateway_json'].read_text() == '{"hand": "edited"}'
+
+
+# ---------- 11-22: old runs keep the old data path; the live harness declares it ----------
+def test_the_live_harness_declares_the_old_data_name_for_old_runs(host):
+    cfg, _ = host
+    unit = abctl.render_units(cfg, ROOT)['ab-harness-live.service']
+    # the launcher only derived it when started through the old name; the unit now starts through the new one
+    assert f'Environment=ATTENTIONBENCH_DATA_ROOT_ALIAS={cfg["old_data"]}/harness={cfg["data"]}/harness' in unit

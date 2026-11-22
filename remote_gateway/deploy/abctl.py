@@ -39,6 +39,7 @@ HOME = Path.home()
 DEFAULTS = dict(
     ws=str(HOME/'ab-remote-20261107'),            # installed workspace: envs, tools, sim, deployments
     data=str(HOME/'ab-live-data'),                # public site: gateway state, harness store, secrets (was ab-campus-data, 11-22)
+    old_data=str(HOME/'ab-campus-data'),           # the live data dir's name before 11-22, now a symlink: old runs record it
     stage_data=str(HOME/'ab-stage-data'),          # staging (8860/8862) store; holds the shared sim.lock (was ab-remote-data)
     keep_releases=3,
     ports=dict(live=8871, live_harness=8870, stage=8862, stage_harness=8860),
@@ -864,7 +865,7 @@ def cmd_stage(cfg, args):
 
 
 def render_units(cfg, source):
-    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), STAGE_DATA=str(cfg['stage_data']), **{f'PORT_{k.upper()}': str(v) for k, v in cfg['ports'].items()})
+    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), OLD_DATA=str(cfg['old_data']), STAGE_DATA=str(cfg['stage_data']), **{f'PORT_{k.upper()}': str(v) for k, v in cfg['ports'].items()})
     units = {}
     for path in sorted((source/'remote_gateway/deploy/host').glob('*.in')):
         text = path.read_text()
