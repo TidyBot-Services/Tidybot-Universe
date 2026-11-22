@@ -47,7 +47,7 @@ For example, fixing an English label in `benchmarks/attention_harness/ui/live.js
 5. **Preview** (UI changes):
    - On truares, the read-only proxy serves `/ui/*` from your worktree and everything else from 8769. Only GET requests are forwarded, so the preview cannot start runs or send replies. Start it with `python3 ~/桌面/AttentionBench-Workspace/archive/ui-before-run-page-20261110/preview_proxy.py <worktree>/benchmarks/attention_harness/ui <new port>` (that file exists on truares only, outside this repository).
    - On qifei, `abctl test <name>` runs the gateway and UI tests without going live.
-   - **qifei staging** (since 11-22, `176de2d`; changed in `07df76f`) is a second, private copy of the whole site for hand-testing a branch: the 8860 harness plus its own gateway on 8862, with its own data, accounts and invite codes (`~/ab-remote-data`) but the same settings and model key as the live site. **It is off unless someone is testing.**
+   - **qifei staging** (since 11-22, `176de2d`; changed in `07df76f`) is a second, private copy of the whole site for hand-testing a branch: the 8860 harness (`ab-harness-stage`) plus its own gateway on 8862 (`ab-gateway-stage`), with its own data, accounts and invite codes (`~/ab-stage-data`) but the same settings and model key as the live site. **It is off unless someone is testing.**
      - `abctl stage` shows whether it is off or whose branch is up. Only one person at a time.
      - `abctl stage <branch>` starts it on your branch (about 30 s, runs no tests). `abctl stage down` stops it when you are done.
      - `abctl stage invite` gives a staging invite code. Live codes do not work there.

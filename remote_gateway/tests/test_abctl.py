@@ -739,7 +739,8 @@ def test_old_run_gate(tmp_path, monkeypatch, result):
     if result == 'regression':assert 'do not open on the candidate' in problem and 'HTTP 404' in problem
     command = seen['command']
     assert command[command.index('--baseline-code-root')+1] == str(live)   # the live release is the baseline
-    assert 'ATTENTIONBENCH_DATA_ROOT_ALIAS' not in seen['kw']['env']
+    assert 'ATTENTIONBENCH_DATA_ROOT_ALIAS' not in seen['kw']['env']   # the candidate gets no alias
+    assert '--baseline-alias' in command   # the live baseline gets the one the live unit declares
 
 
 def test_old_run_gate_is_part_of_every_release_check_and_a_missing_script_refuses(host, monkeypatch):
@@ -750,3 +751,27 @@ def test_old_run_gate_is_part_of_every_release_check_and_a_missing_script_refuse
     assert 'Old-run gate refused' in abctl.release_checks(cfg, tree)
     monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:'Old-run gate refused deploy: x')
     assert abctl.release_checks(cfg, tree) == 'Old-run gate refused deploy: x'
+
+# ---------- 11-22: old runs keep the old data path; the live harness declares it ----------
+def test_the_live_harness_declares_the_old_data_name_for_old_runs(host):
+    cfg, _ = host
+    unit = abctl.render_units(cfg, ROOT)['ab-harness-live.service']
+    # the launcher only derived it when started through the old name; the unit now starts through the new one
+    assert f'Environment=ATTENTIONBENCH_DATA_ROOT_ALIAS={cfg["old_data"]}/harness={cfg["data"]}/harness' in unit
+
+
+def test_perf_gate_declares_the_old_data_name_when_data_is_the_real_dir(tmp_path, monkeypatch):
+    real = tmp_path/'ab-live-data'; (real/'harness').mkdir(parents=True)
+    old = tmp_path/'ab-campus-data'; old.symlink_to(real.name)
+    tree = tmp_path/'release'; script = tree/'scripts/attentionbench/perf_check.py'
+    script.parent.mkdir(parents=True); script.write_text('')
+    seen = {}
+    def run(command, **kw):
+        seen.update(kw)
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(dict(rows=[{}], totals=[{}], violations=[])), stderr='')
+    monkeypatch.setattr(abctl, 'run', run)
+    cfg = dict(ws=tmp_path/'ws', data=real, old_data=old, live=tmp_path/'no-live', state=tmp_path/'state')
+    assert abctl.perf_tree(cfg, tree) is None
+    assert seen['env']['ATTENTIONBENCH_DATA_ROOT_ALIAS'] == f'{old}/harness={real}/harness'
+    seen.clear(); cfg['old_data'] = tmp_path/'gone'
+    assert abctl.perf_tree(cfg, tree) is None and 'ATTENTIONBENCH_DATA_ROOT_ALIAS' not in seen['env'], 'no link, no alias'

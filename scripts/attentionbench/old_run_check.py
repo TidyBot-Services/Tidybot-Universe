@@ -98,10 +98,11 @@ def worker(args):
     print(json.dumps(results))
 
 
-def run_tree(args, code_root, work):
+def run_tree(args, code_root, work, alias=''):
     command = [sys.executable, '-B', str(Path(__file__).resolve()), '--worker', '--code-root', str(code_root), '--runs-root', args.runs_root,
                '--cells', json.dumps(work)] + [x for k in ('store', 'catalog') if getattr(args, k) for x in ('--'+k, getattr(args, k))]
-    env = {k: v for k, v in os.environ.items() if k != 'ATTENTIONBENCH_DATA_ROOT_ALIAS'}   # the live services run without it
+    env = {k: v for k, v in os.environ.items() if k != 'ATTENTIONBENCH_DATA_ROOT_ALIAS'}   # the candidate runs with no alias
+    if alias:env['ATTENTIONBENCH_DATA_ROOT_ALIAS'] = alias
     done = subprocess.run(command, capture_output=True, text=True, env=env, cwd=code_root)
     if done.returncode:raise RuntimeError(f'old-run check worker failed ({code_root}):\n{done.stderr[-3000:]}')
     return json.loads(done.stdout.strip().splitlines()[-1])
@@ -109,7 +110,7 @@ def run_tree(args, code_root, work):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--code-root', required=True); p.add_argument('--baseline-code-root')
+    p.add_argument('--code-root', required=True); p.add_argument('--baseline-code-root'); p.add_argument('--baseline-alias', default='', help='ATTENTIONBENCH_DATA_ROOT_ALIAS the live service declares; given to the baseline only')
     p.add_argument('--runs-root', required=True); p.add_argument('--store'); p.add_argument('--catalog')
     p.add_argument('--run', action='append', default=[], help='check only these runs (patrol: one old run)')
     p.add_argument('--json', action='store_true'); p.add_argument('--worker', action='store_true'); p.add_argument('--cells')
@@ -126,7 +127,7 @@ def main(argv=None):
         print('old-run check: no finished runs to sample', file=sys.stderr); return 1
     work = [[eid, key] for eid in picked for key in runs[eid]['cells']]
     candidate = run_tree(args, args.code_root, work)
-    baseline = run_tree(args, args.baseline_code_root, work) if args.baseline_code_root else None
+    baseline = run_tree(args, args.baseline_code_root, work, args.baseline_alias) if args.baseline_code_root else None
     base_ok = {(r['run'], r['url']) for r in baseline if r['status'] in OK} if baseline is not None else None
     problems = []
     for r in candidate:

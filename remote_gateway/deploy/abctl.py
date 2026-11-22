@@ -39,6 +39,7 @@ HOME = Path.home()
 DEFAULTS = dict(
     ws=str(HOME/'ab-remote-20261107'),            # installed workspace: envs, tools, sim, deployments
     data=str(HOME/'ab-live-data'),                # public site: gateway state, harness store, secrets (was ab-campus-data, 11-22)
+    old_data=str(HOME/'ab-campus-data'),           # the live data dir's name before 11-22, now a symlink: old runs record it
     stage_data=str(HOME/'ab-stage-data'),          # staging (8860/8862) store; holds the shared sim.lock (was ab-remote-data)
     keep_releases=3,
     ports=dict(live=8871, live_harness=8870, stage=8862, stage_harness=8860),
@@ -340,6 +341,7 @@ def cmd_old_runs(cfg, args):
              '--store',str(cfg['data']/'harness/attention.sqlite3')]+[x for r in args.run for x in ('--run',r)]
     env=dict(os.environ,ATTENTIONBENCH_WORKSPACE=str(cfg['ws']),PYTHONDONTWRITEBYTECODE='1')
     env.pop('ATTENTIONBENCH_DATA_ROOT_ALIAS',None)
+    if declared_alias(cfg):env['ATTENTIONBENCH_DATA_ROOT_ALIAS']=declared_alias(cfg)   # the live service declares it
     return run(command,env=env,cwd=cfg['live'].resolve()).returncode
 
 
@@ -426,6 +428,13 @@ def test_tree(cfg, tree):
     return None
 
 
+def declared_alias(cfg):
+    """The ATTENTIONBENCH_DATA_ROOT_ALIAS value the live harness unit declares for the renamed data dir ('' if none)."""
+    real=Path(cfg['data']/'harness').resolve()
+    olds=[Path(os.path.abspath(cfg['data']/'harness'))]+([Path(cfg['old_data'])/'harness'] if cfg.get('old_data') else [])
+    return os.pathsep.join(f'{old}={real}' for old in dict.fromkeys(olds) if old!=real and old.exists() and old.resolve()==real)
+
+
 def perf_tree(cfg, tree):
     """Measure the candidate on this host before the live symlink or services change."""
     script=Path(tree)/'scripts/attentionbench/perf_check.py'
@@ -434,8 +443,9 @@ def perf_tree(cfg, tree):
     env=dict(os.environ,ATTENTIONBENCH_WORKSPACE=str(cfg['ws']),PYTHONDONTWRITEBYTECODE='1')
     # 11-23: declare a renamed data dir like run_host_harness does, or the gate's fresh harness processes cannot open
     # old runs (their stored paths go through the old name) and the largest runs are skipped instead of measured.
-    given=Path(os.path.abspath(cfg['data']/'harness'))
-    if given.resolve()!=given:env['ATTENTIONBENCH_DATA_ROOT_ALIAS']=f'{given}={given.resolve()}'
+    # 11-22: also the old name (cfg old_data) once cfg data is the real dir, as ab-harness-live.service declares it.
+    alias=declared_alias(cfg)
+    if alias:env['ATTENTIONBENCH_DATA_ROOT_ALIAS']=alias
     command=[str(cfg['ws']/'envs/ui/bin/python'),'-B',str(script),'--code-root',str(tree),
              '--runs-root',str(cfg['data']/'harness/runs'),'--store',str(cfg['data']/'harness/attention.sqlite3'),
              '--finished-only','-n','3','--prepare-cache','--cache-dir',str(cfg['data']/'harness/runs/.view-cache'),'--json']
@@ -463,14 +473,15 @@ def perf_tree(cfg, tree):
 def old_run_tree(cfg, tree):
     """Old-run gate (standards/data-paths.md): the candidate must open every old run the live release opens (page, replay
     videos, frame manifests) for the largest 3 finished runs plus the earliest and the latest. The candidate and the live
-    release run exactly like the services: no ATTENTIONBENCH_DATA_ROOT_ALIAS."""
+    release runs as the services do (with the alias the live unit declares); the candidate gets NO alias and must open the
+    old runs by their run id alone (run_paths)."""
     script=Path(tree)/'scripts/attentionbench/old_run_check.py'
     if not script.is_file():return 'Old-run gate refused deploy: candidate has no old_run_check.py'
     say('old-run gate (candidate release opens the runs the live release opens: page, replay video, frames) …')
     live=cfg['live'].resolve() if cfg['live'].is_symlink() else None
     command=[str(cfg['ws']/'envs/ui/bin/python'),'-B',str(script),'--code-root',str(tree),'--runs-root',str(cfg['data']/'harness/runs'),
              '--store',str(cfg['data']/'harness/attention.sqlite3'),'--json']
-    if live and live.is_dir() and live!=Path(tree).resolve():command+=['--baseline-code-root',str(live)]
+    if live and live.is_dir() and live!=Path(tree).resolve():command+=['--baseline-code-root',str(live),'--baseline-alias',declared_alias(cfg)]
     env=dict(os.environ,ATTENTIONBENCH_WORKSPACE=str(cfg['ws']),PYTHONDONTWRITEBYTECODE='1')
     env.pop('ATTENTIONBENCH_DATA_ROOT_ALIAS',None)
     try:
@@ -904,7 +915,7 @@ def cmd_stage(cfg, args):
 
 
 def render_units(cfg, source):
-    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), STAGE_DATA=str(cfg['stage_data']), **{f'PORT_{k.upper()}': str(v) for k, v in cfg['ports'].items()})
+    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), OLD_DATA=str(cfg['old_data']), STAGE_DATA=str(cfg['stage_data']), **{f'PORT_{k.upper()}': str(v) for k, v in cfg['ports'].items()})
     units = {}
     for path in sorted((source/'remote_gateway/deploy/host').glob('*.in')):
         text = path.read_text()

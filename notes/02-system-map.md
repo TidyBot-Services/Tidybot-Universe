@@ -40,9 +40,11 @@ Only one simulator execution runs at a time per machine (a host-wide sim token, 
 
 | Data | truares | qifei |
 |---|---|---|
-| Run directories | under the 8769 store (see the unit's `--store`) | `~/ab-campus-data/` |
+| Run directories | under the 8769 store (see the unit's `--store`) | `~/ab-live-data/harness/runs/` (live), `~/ab-stage-data/` (staging). Before 11-22 these were `ab-campus-data` / `ab-remote-data`; the old names are symlinks because old runs record them |
 | Releases | — | `~/ab-remote-20261107/releases/<sha12>/`; live = the symlink `repos/attentionbench` |
-| Gateway database | — | sqlite under `~/ab-campus-data/`, backed up on every deploy |
+| Gateway database | — | `~/ab-live-data/gateway-state/gateway.sqlite3`, backed up on every deploy to `~/ab-live-data/gateway-backups/` |
+| Gateway settings | — | in git: `remote_gateway/deploy/host/gateway.json.in`; deploys write it to `~/ab-live-data/gateway.json` (do not edit that file) |
+| qifei services (systemd --user) | — | live: `ab-harness-live` (8870), `ab-gateway-live` (8871), `ab-tunnel-live` (public URL); staging: `ab-harness-stage` (8860), `ab-gateway-stage` (8862), off unless testing; `ab-autodeploy.timer`. Units come from `remote_gateway/deploy/host/*.in` via `abctl install`; no hand-made drop-ins |
 | Owner's standards | `~/桌面/AttentionBench-Workspace/standards/` (the master, owner's decision 11-23; the hub syncs it into `notes/standards/` regularly) | — |
 | Owner's plans and reports | `~/桌面/AttentionBench-Workspace/docs/` (many are not in this repository) | — |
 

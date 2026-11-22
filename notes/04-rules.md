@@ -9,7 +9,7 @@ These are settled. Do not ask the owner again and do not make up a different rul
 | Line | What to do |
 |---|---|
 | Codex weekly quota **≥ 80 % used** | Stop all Codex work and runs. The hub patrol stops background Codex work earlier, at 77 % (hub rule, not in `standards/`). |
-| Disk free **< 60 GB** on truares or qifei | Start no new real runs. This is the line people and agents follow. The qifei gateway also hard-refuses new runs as a backstop at a lower line from its config (`min_free_gb` in `~/ab-campus-data/gateway.json`: 20 GB on 11-22, also shown by `abctl status`; `standards/qifei-background-jobs.md` says 50 GB and `README-abctl-full.md` says 100G, both out of date). The disk alarm timer (`remote_gateway/deploy/disk_watch.py`) is written but not installed yet. |
+| Disk free **< 60 GB** on truares or qifei | Start no new real runs. This is the line people and agents follow. The qifei gateway also hard-refuses new runs as a backstop at a lower line from its config (`min_free_gb` in `remote_gateway/deploy/host/gateway.json.in`, written to `~/ab-live-data/gateway.json` by deploys: 20 GB on 11-22, also shown by `abctl status`; `standards/qifei-background-jobs.md` says 50 GB and `README-abctl-full.md` says 100G, both out of date). The disk alarm timer (`remote_gateway/deploy/disk_watch.py`) is written but not installed yet. |
 | Disk free **< 130 GB** | Do not add copies or preview data. Copy one run at a time for measurements and delete the copy as soon as you are done. |
 | Two real runs on one machine would overlap their simulator executions | Do not start the second one. The sim token normally prevents overlap. |
 | A change would **loosen a check**: provenance, identity lock, physical validity, success rule | Ask the owner in person first. |
@@ -33,7 +33,7 @@ These are settled. Do not ask the owner again and do not make up a different rul
   - **Remote runs on qifei: only the owner's hub deletes them.** A collaborator makes the list and sends it; the hub checks it against the Memory store on truares (8878) for runs that notes still cite, gets the owner's yes, and does the move. To make the list (read-only):
     ```bash
     cd ~/ab-remote-20261107/repos/attentionbench
-    python3 -B -m remote_gateway --config ~/ab-campus-data/gateway.json prune --runs-root ~/ab-campus-data/harness/runs
+    python3 -B -m remote_gateway --config ~/ab-live-data/gateway.json prune --runs-root ~/ab-live-data/harness/runs
     ```
     Never use `prune --delete` yourself: it removes directories outright (no trash) and only looks at age, not at Memory citations or "keep" requests.
   - Never delete a run that is running, paused or not yet started, or that a Memory note still cites. Rules: `standards/run-storage.md`.
