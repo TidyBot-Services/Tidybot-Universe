@@ -1,6 +1,6 @@
 # AttentionBench 标准（standards）
 
-**存放位置（用户 11-23 定）**：以本机这份（`~/桌面/AttentionBench-Workspace/standards/`）为准，先在这里改；中控台每次往 main 合分支时同步到仓库 `notes/standards/`，当天没有合并就晚上开 `notes-sync` 兜底（git-workflow.md 第 4 节），给合作者和他们的 agent 读。合作者要改规则，在仓库日志里写"needs owner"，由中控台问用户后改这份。
+**存放位置（用户 11-23 定）**：以本机这份（`~/桌面/AttentionBench-Workspace/standards/`）为准，先在这里改；中控台每次往 main 合分支时同步到仓库 `notes/standards/`，当天没有合并就晚上开 `notes-sync` 兜底（git-workflow.md 第 4 节），给合作者和他们的 agent 读。合作者要改规则，在 notes 仓库（TruAres/HAIL-Bench-notes）的日志里写"needs owner"，由中控台问用户后改这份。
 
 
 这里放**用户定下、长期有效**的规则。做任何子任务前，先在下表里找有没有对应的标准；有就照着做，不要重新问用户，也不要另起一套。
@@ -22,7 +22,8 @@
 | [qifei-background-jobs.md](qifei-background-jobs.md) | 在 qifei 上跑后台作业：和 run 同时跑、何时让路、自动伸缩、暂停开关 | v1 | 2026-11-22 |
 | [remote-manager.md](remote-manager.md) | Remote 管理者：独立管理员码登录（不填邮箱），可暂停/恢复/停止任何人的 run、不能替别人回答求助、操作留记录 | v2 | 2026-11-22 |
 | [ui-style.md](ui-style.md) | 新界面要和整个 UI 风格一致：违和就重新设计、复用现有样式、截图要带旁边原有元素、浅色深色都要 | v1 | 2026-11-22 |
-| [git-workflow.md](git-workflow.md) | 分支、测试、staging 验证和上线：三套环境（线上 / staging / 本机 8769）；功能分支（简单词、不带日期）→ 合最新 main → 只跑相关测试 → staging 验证 → 合进 main 即自动上线；谁同意什么；笔记和标准怎么同步进 main；修 bug 也先开分支；分支先推 GitHub、--no-ff 合并 | v1.6 | 2026-11-23 |
+| [git-workflow.md](git-workflow.md) | 分支、测试、staging 验证和上线：三套环境（线上 / staging / 本机 8769）；功能分支（简单词、不带日期）→ 合最新 main → 只跑相关测试 → staging 验证 → 合进 main 即自动上线；谁同意什么；日志和状态在独立 notes 仓库、标准跟合并同步；只改文档不重新上线；修 bug 也先开分支；分支先推 GitHub、--no-ff 合并 | v1.7 | 2026-11-23 |
+| [data-paths.md](data-paths.md) | 改目录、端口、网址时已有 run 的记录不能丢：读 run 文件按 run id 重新定位，不依赖绝对路径；改之前后抽样检查老 run 页面和回放视频；部署闸门自动查；网址变化写日志 | v1 | 2026-11-23 |
 | [run-storage.md](run-storage.md) | run 目录存储：run 结束删帧和压缩日志、永远保留的文件、哪些要先问、磁盘线、跑着的 run 不能动 | v1.1 | 2026-11-23 |
 | [eval-vs-native-success.md](eval-vs-native-success.md) | 成功怎么判：仿真器是唯一标准；Eval 判成功时要和仿真器一致；成功条件说明给 Eval 看 | v1 | 2026-11-22 |
 

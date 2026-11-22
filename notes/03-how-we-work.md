@@ -59,7 +59,7 @@ For example, fixing an English label in `benchmarks/attention_harness/ui/live.js
    - Take a screenshot of the changed element with its neighbours, in light and dark. Any headless browser works; earlier sessions used Chrome through Claude in Chrome or Playwright.
 6. **Merge and push** (steps 3–4 above), once allowed (see "Who may push `main`").
 7. **Confirm it is live**: within about 5 minutes `$R/live` equals your commit and a new `deploy/<time>` tag exists. If not, run `abctl autodeploy` on qifei to see why.
-8. **Write the notes** on the same branch before merging: a log entry, plus `05-status.md` if versions changed.
+8. **Write the notes** in the notes repository (https://github.com/TruAres/HAIL-Bench-notes): a log entry in `log/<today>-<you>.md`, plus `status.md` if versions changed. Push it directly; it is not part of your branch and never deploys.
 
 On truares, 8769 runs from the owner's main checkout `~/桌面/AttentionBench-Workspace/development/Tidybot-Universe-attention-native` (the unit uses the Desktop link `~/桌面/Tidybot-Universe-attention-native` to the same place). Its branch name is historical (`attentionbench/baseline-20261015`) and it tracks HAIL-Bench `main`. After `main` moves, the **hub session** (the owner's coordinating Claude) fast-forwards that checkout and restarts 8769 (`systemctl --user restart attentionbench-8769`), **only when no run on 8769 is executing** (see 06-gotchas). The owner has allowed these follow-up restarts without asking again (11-22: every merged fix also restarts 8769). Other agents leave 8769 alone.
 
