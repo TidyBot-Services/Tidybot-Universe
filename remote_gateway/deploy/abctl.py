@@ -420,6 +420,9 @@ def perf_tree(cfg, tree):
     command=[str(cfg['ws']/'envs/ui/bin/python'),'-B',str(script),'--code-root',str(tree),
              '--runs-root',str(cfg['data']/'harness/runs'),'--store',str(cfg['data']/'harness/attention.sqlite3'),
              '--finished-only','-n','3','--prepare-cache','--cache-dir',str(cfg['data']/'harness/runs/.view-cache'),'--json']
+    # A run the live release cannot render either (old data problem) is recorded and skipped, not a refusal.
+    live=cfg['live'].resolve() if cfg['live'].is_symlink() else None
+    if live and live.is_dir() and live!=Path(tree).resolve():command+=['--baseline-code-root',str(live)]
     try:
         done=run(command,capture_output=True,cwd=tree,env=env,timeout=1800)
         if done.returncode:return 'Performance gate refused deploy (over budget or check failed):\n'+(done.stdout+done.stderr)[-3000:]
@@ -430,6 +433,8 @@ def perf_tree(cfg, tree):
             return 'Performance gate refused deploy: missing measurements or budget violations'
         cfg['state'].mkdir(parents=True,exist_ok=True)
         (cfg['state']/('perf-'+Path(tree).name+'.json')).write_text(done.stdout)
+        for item in report.get('skipped_old_failures') or []:
+            say(f"  skipped {item.get('run')}: live release also returns HTTP {item.get('baseline_status')} ({item.get('error','')[:200]})")
     except (OSError,subprocess.SubprocessError,ValueError,TypeError) as error:
         return f'Performance gate refused deploy: check crashed: {error}'
     say('page performance budgets passed')

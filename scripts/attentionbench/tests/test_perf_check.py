@@ -88,3 +88,23 @@ def test_installed_relative_registry_paths_resolve_from_workspace(tmp_path):
     values=perf.registry_paths(tmp_path)
     assert values=={'ui.run_catalog':str(tmp_path/'data/catalog.json'),
         'ui.dev_v2_root':str(tmp_path/'data/runs'),'ui.store':'/absolute/attention.sqlite3'}
+
+
+def test_only_the_same_failure_on_the_live_release_is_skipped():
+    row=lambda cold,warm:dict(cold=dict(status=cold),warm=dict(status=warm))
+    assert perf.same_old_failure(row(409,409),row(409,409))
+    assert not perf.same_old_failure(row(409,409),row(200,200))   # new failure: a regression, refuse
+    assert not perf.same_old_failure(row(500,500),row(409,409))   # different failure: refuse
+    assert not perf.same_old_failure(row(409,200),row(409,409))
+    assert not perf.same_old_failure(row(200,200),row(200,200))
+
+
+def test_largest_leaves_out_excluded_runs_and_takes_the_next(tmp_path):
+    for i,size in enumerate([100,200,300]):
+        root=tmp_path/('devexp-'+str(i)*24);root.mkdir()
+        with sqlite3.connect(root/'ledger.sqlite3') as db:
+            db.execute('CREATE TABLE v2_cells(payload TEXT)')
+            db.execute('INSERT INTO v2_cells VALUES (?)',(json.dumps(dict(key=str(i),state='completed')),))
+        (root/'payload').write_bytes(b'x'*size);(root/'authorization.json').write_text('{}')
+    assert [r[2]['key'] for r in perf.largest(tmp_path,2,True)]==['2','1']
+    assert [r[2]['key'] for r in perf.largest(tmp_path,2,True,exclude={'devexp-'+'2'*24})]==['1','0']
