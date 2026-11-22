@@ -1,0 +1,28 @@
+{
+  "request": "/home/truares/Documents/Codex/2026-10-14/goal-attentionbench-robocasa365-dev-v2-home/outputs/daily-experiments/devexp-d7d2f80f0b2ae92b0b38fc91/artifacts/devexp-d7d2f80f0b2ae92b0b38fc91/cells/15fffcbc3eccaa1a7f056116d499266a35f95abe76e2808f319ecaaf7e705f12/agent/private/help/e000001/request-view.json",
+  "overview": "- bell pepper: front-right; within reach; next to: drawer; overview: visible now no (occluded, behind cabinet door); left wrist: visible now no (out of view); right wrist: visible now no (out of view).\n- task cabinet: front; within reach; overview: visible now yes; left wrist: visible now no (out of view); right wrist: visible now no (out of view).\n- task counter: front; within reach; next to: drawer; overview: visible now yes; left wrist: visible now yes; right wrist: visible now yes.\n- drawer: front-right; within reach; overview: visible now no (occluded, behind cabinet door); left wrist: visible now no (out of view); right wrist: visible now no (out of view).",
+  "results": {
+    "recorded": {
+      "prompt_version": "advisor-vision-v4",
+      "model": "parcc/Qwen",
+      "guard": {
+        "fired": false,
+        "action": "none"
+      },
+      "feedback": "move the base closer to the counter and approach the object from the front-left with a side-facing gripper, since the object sits next to the drawer and a straight-down descent is blocked.",
+      "question": "The right TCP starts at (3.565,-.421,1.089), and obj is (3.305,-.386,.948). Approach preserving reset wrist orientation succeeds at z1.049, but descent to z.949 fails IK; downward quaternion variants also fail IK. What gripper orientation and base positioning would allow a physical bilateral grasp and lift into the already open cabinet? Please give a feasible strategy based on the scene.",
+      "has_digit": false
+    },
+    "search-question": {
+      "prompt_version": "advisor-vision-v4",
+      "model": "parcc/Qwen",
+      "guard": {
+        "fired": false,
+        "action": "none"
+      },
+      "feedback": "Move the base back to see more of the counter area where the object is likely occluded behind the cabinet door.",
+      "question": "Perception returns no bell pepper in the overview camera, so I cannot locate the object. Where should I look, and how should I move the base or wrist camera to find it?",
+      "has_digit": false
+    }
+  }
+}

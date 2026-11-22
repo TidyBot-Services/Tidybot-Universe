@@ -1,0 +1,4 @@
+- bell pepper: front-right; within reach; next to: drawer; overview: visible now no (occluded, behind cabinet door); left wrist: visible now no (out of view); right wrist: visible now no (out of view).
+- task cabinet: front; within reach; overview: visible now yes; left wrist: visible now no (out of view); right wrist: visible now no (out of view).
+- task counter: front; within reach; next to: drawer; overview: visible now yes; left wrist: visible now yes; right wrist: visible now yes.
+- drawer: front-right; within reach; overview: visible now no (occluded, behind cabinet door); left wrist: visible now no (out of view); right wrist: visible now no (out of view).

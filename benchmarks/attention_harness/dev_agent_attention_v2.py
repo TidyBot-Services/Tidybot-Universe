@@ -411,7 +411,9 @@ class HelperV2(Helper):
             row.update(status='unavailable', reason='no_human_reply')
         else:
             try:
-                record = self.ask_provider(view, self.config['advisor_proxy'], self.client,
+                from .dev_advisor_overview import advisor_evidence
+                ai_view = advisor_evidence(view, self.config['advisor_proxy'], self.workspace.private, eid)
+                record = self.ask_provider(ai_view, self.config['advisor_proxy'], self.client,
                     cache_dir=self.workspace.private/'advisor-cache')
                 public_screen(record['feedback'])
                 row.update(status='delivered', delivered=True, provider='advisor', content=record['feedback'],

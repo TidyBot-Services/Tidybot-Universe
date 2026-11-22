@@ -149,6 +149,8 @@ class Helper:
     def capture(self, executor):
         self.context=dict(episode=str(getattr(executor,'episode','')),
             recording=getattr(executor,'recording',{}),execution_seconds=(getattr(executor,'execution_usage',{}) or {}).get('wall_seconds') or 0)
+        if self.config.get('advisor_proxy',{}).get('prompt_version')==advisor.PROMPT_VERSION:
+            self.context['execution_id']=Path(self.context['episode']).parent.name or None
 
     def initial(self):
         if self.policy!='demo_first' or 'demo' in self.state:return None
@@ -199,6 +201,8 @@ class Helper:
         row=dict(status='eligible' if eligible else 'not_eligible',eligible=eligible,requested=False,
                  not_used=False,system_injected=False,delivered=False,decision=decision,context=self.context,
                  review=review,version_id=vid)
+        if self.config.get('advisor_proxy',{}).get('prompt_version')==advisor.PROMPT_VERSION:
+            row['context']=dict(self.context,execution_id=eid or self.context.get('execution_id'))
         # Context paths are controller-only; strip before public publication.
         self.state['intervals'][vid]=row;self.state['current']=vid;self.state['prior'].append(diagnostic);self._save()
         if eligible and self.policy in PROACTIVE:return self._deliver(vid,None,deadline,system=True)
@@ -243,7 +247,9 @@ class Helper:
         row.update(requested=True,system_injected=system,not_used=False,status='requested');self._save()
         atomic_write(self.workspace.private,'help/'+vid+'/request-view.json',encode(view))
         try:
-            record=self.ask_provider(view,self.config['advisor_proxy'],self.client,cache_dir=self.workspace.private/'advisor-cache')
+            from .dev_advisor_overview import advisor_evidence
+            ai_view=advisor_evidence(view,self.config['advisor_proxy'],self.workspace.private,context.get('execution_id'))
+            record=self.ask_provider(ai_view,self.config['advisor_proxy'],self.client,cache_dir=self.workspace.private/'advisor-cache')
             public_screen(record['feedback'])
             cost=human_seconds(view,record['feedback'])
             row.update(status='delivered',delivered=True,provider='advisor',content=record['feedback'],help_count=1,

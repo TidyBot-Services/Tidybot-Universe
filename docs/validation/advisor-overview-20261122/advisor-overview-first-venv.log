@@ -1,0 +1,32 @@
+.........................F.                                              [100%]
+=================================== FAILURES ===================================
+____________ test_private_exact_execution_bounded_read_and_initial _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-truares/pytest-321/test_private_exact_execution_b0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x75ce2a59fa10>
+
+    def test_private_exact_execution_bounded_read_and_initial(tmp_path,monkeypatch):
+        ws=Workspace(tmp_path/'agent')
+>       write_overview(ws.private/'executions/e000001',TEXT,'final')
+
+benchmarks/attention_harness/tests/test_dev_advisor_overview.py:76: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+benchmarks/attention_harness/dev_advisor_overview.py:18: in write_overview
+    atomic_write(directory, FILENAME, raw)
+benchmarks/attention_harness/dev_agent_workspace.py:186: in atomic_write
+    parent = directory(root, components[:-1], create=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/tmp/pytest-of-truares/pytest-321/test_private_exact_execution_b0/agent/private/executions/e000001')
+components = (), create = True
+
+    def directory(root, components=(), *, create=False):
+>       fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-truares/pytest-321/test_private_exact_execution_b0/agent/private/executions/e000001'
+
+benchmarks/attention_harness/dev_agent_workspace.py:44: FileNotFoundError
+=========================== short test summary info ============================
+FAILED benchmarks/attention_harness/tests/test_dev_advisor_overview.py::test_private_exact_execution_bounded_read_and_initial
+1 failed, 26 passed in 2.25s

@@ -173,6 +173,11 @@ class Executor:
             atomic_write(directory,'controller-error.json',encode(dict(error=result['error'])))
         episode=Path(episodes[-1]) if episodes else None
         self.episode=episode
+        # Exact-episode small private sidecar; never part of the public result projection.
+        if episode is not None:
+            from .dev_advisor_overview import read_overview, write_overview
+            try:write_overview(directory, read_overview(episode, phases=('final',)), 'final')
+            except (OSError, ValueError):pass
         self.recording=result.get('recording',{})
         # Only the trusted controller consumes this private reference.
         self.native_result_ref=(result.get('artifacts') or {}).get('native_result')
@@ -249,6 +254,9 @@ class Prober:
             try:
                 ready=self.spawner.submit(self.owner.start).result()
                 if ready.get('scene_condition') and not ready['scene_condition']['matched']:raise ValueError('scene_contract_mismatch')
+                from .dev_advisor_overview import read_overview, write_overview
+                try:write_overview(self.private/'initial-overview', read_overview(directory, phases=('initial',)), 'initial')
+                except (OSError, ValueError):pass
             except BaseException:
                 self.start_failed=True;self.close();raise
         # Owner's deadline is per probe. Recreate if prior deadline is already exhausted.
