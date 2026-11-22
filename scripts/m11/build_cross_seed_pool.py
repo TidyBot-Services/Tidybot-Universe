@@ -164,7 +164,7 @@ def main(argv=None):
         lines.append('')
     pool_doc = dict(schema=old['schema'], screened=args.date, scene_contract=old['scene_contract'],
                     screen=dict(note='endpoint IK only; a feasible seed is physically usable, not a promise the task succeeds',
-                                standard='standards/seed-screening.md v1.3', base_path_checked='straight route only, for seeds whose endpoint IK passed (seed_path.py, executor check_chassis_path, 20 mm clearance)', seeds='101-125', settings_sha256=cfg['sha256'], settings=cfg),
+                                standard='standards/seed-screening.md v1.6', base_path_checked='straight route only, for seeds whose endpoint IK passed (seed_path.py, executor check_chassis_path, 20 mm clearance)', seeds='101-125', settings_sha256=cfg['sha256'], settings=cfg),
                     regression=dict(total=len(regression), failed=failed, pending_without_endpoint_ik=soft, all_pass=not failed,
                                     file_sha256=hashlib.sha256(args.regression.read_bytes()).hexdigest()),
                     determinism=dict(checked=len(determinism), identical=sum(1 for r in determinism if r['same']), different=[r for r in determinism if r['same'] is False]),
@@ -175,8 +175,8 @@ def main(argv=None):
     args.out_pool.write_text(json.dumps(pool_doc, ensure_ascii=False, indent=2, sort_keys=True) + '\n')
     summary = '\n'.join(f"| {t} | {len(v['seeds'])} | {len(v['feasible'])} | {len(v['pending'])} | {len(v['endpoint_ik_ok'])} | {len(v['infeasible'])} | {v['seeds']} |"
                         for t, v in sorted(tasks.items()))
-    header = (f'# Cross-seed 池子筛查报告（{args.date}）\n\n依据 `standards/seed-screening.md` v1.3（“可行”= 端点 IK 通过且底座直线路径通畅；路径被挡的仍是待定，不是不可行）。筛查设置哈希 `{cfg["sha256"]}`。仅 dev seed 101–125。'
-              f'硬回归 {len(regression)} 对全部在池子里、没有一对确定不可行（端点 IK 通过 {len(regression)-len(soft)} 对；其余 {len(soft)} 对没有 IK 结果：{soft}。按 v1.3 都是待定，因为没查底座路径）。确定性复查 {len(determinism)} 个 seed，{sum(1 for r in determinism if r["same"])} 个一致。池子 = 可行 + 待定；只排除确定不可行。\n\n'
+    header = (f'# Cross-seed 池子筛查报告（{args.date}）\n\n依据 `standards/seed-screening.md` v1.6（“可行”= 端点 IK 通过且底座直线路径通畅；路径被挡的仍是待定，不是不可行）。筛查设置哈希 `{cfg["sha256"]}`。仅 dev seed 101–125。'
+              f'硬回归 {len(regression)} 对全部在池子里、没有一对确定不可行（端点 IK 通过 {len(regression)-len(soft)} 对；其余 {len(soft)} 对没有 IK 结果：{soft}。按 v1.6 都是待定，因为没查底座路径）。确定性复查 {len(determinism)} 个 seed，{sum(1 for r in determinism if r["same"])} 个一致。池子 = 可行 + 待定；只排除确定不可行。\n\n'
               '| 任务 | 池子大小 | 可行 | 待定 | 其中端点 IK 通过 | 确定不可行 | 池子 |\n| --- | ---: | ---: | ---: | ---: | ---: | --- |\n' + summary + '\n\n')
     args.out_report.write_text(header + '\n'.join(lines))
     return 0

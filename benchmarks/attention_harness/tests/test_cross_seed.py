@@ -450,6 +450,8 @@ def test_pool_contract_accepts_the_other_hosts_fingerprint_for_seeds_that_differ
     ref = cs.contract_ref(pool)                                   # digest-pinned by the pool file
     sink = 'pick_place_counter_to_sink'
     for seed in pool['tasks'][sink]['seeds']:
+        if not cs.contract_covers(ref, sink, seed):
+            continue                    # 11-22: seeds without a fingerprint are in the pool and run unchecked
         ids = [v for v, _ in sc.accepted_fingerprints(ref, sink, seed)]
         assert ids[0] == 'reference' and (ids == ['reference', 'qifei-20261120']) is (seed in (102, 114))
     entry = sc.seed_entry(sc.load_contract(ref), sink, 102)
@@ -600,15 +602,24 @@ def test_legacy_cross_seed_block_keeps_v1_workspace_shape(ws):
 
 
 def test_shipped_pool_file_is_valid_and_has_no_sink_fingerprint_restriction():
-    pool, digest = cs.load_pool(cs.POOL_FILE.with_name('cross-seed-pool-20261122b.json'))   # not the live pool yet; load_pool checks schema and the 101-125 range
+    pool, digest = cs.load_pool(cs.POOL_FILE.with_name('cross-seed-pool-20261122b.json'))   # the live pool (11-22); load_pool checks schema and the 101-125 range
     assert len(digest) == 64 and pool['screen']['settings_sha256'] == pool['screen']['settings']['sha256']
     assert pool['regression']['all_pass'] and not pool['regression']['failed'] and pool['regression']['total'] == 15
-    assert pool['screen']['base_path_checked']
+    assert pool['screen']['standard'].endswith('v1.6') and pool['screen']['base_path_checked']
     sink = pool['tasks']['pick_place_counter_to_sink']                  # 11-22: no fingerprint concept; every seed is tiered by the standard
-    assert 'unregistered' not in sink and sink['seeds'] == sorted(sink['feasible'] + sink['pending']) and len(sink['seeds']) >= 20
+    assert not sink.get('unregistered') and sink['seeds'] == sorted(sink['feasible'] + sink['pending']) and len(sink['seeds']) >= 20
     for task, row in pool['tasks'].items():
         assert row['seeds'] == sorted(set(row['seeds'])), task
         if 'feasible' in row:                                       # pool = feasible + pending, never an infeasible seed
             assert set(row['seeds']) == set(row['feasible']) | set(row['pending']), task
             assert not set(row['seeds']) & set(row['infeasible']), task
     assert cs.eligible(pool, 'weigh_ingredients', 102)              # a task with a real pool draws other seeds
+
+
+def test_seeds_without_a_fingerprint_join_pending_and_run_without_a_contract():
+    """11-22 (user: the fingerprint is not needed): unregistered seeds are drawable; their config has no scene contract."""
+    pool, _ = cs.load_pool()
+    sink = pool['tasks']['pick_place_counter_to_sink']
+    assert not sink['unregistered'] and 101 in sink['feasible'] and 101 in sink['seeds'] and 117 not in sink['seeds'] and len(sink['seeds']) == 24   # 22b pool: 101 feasible without a fingerprint, 117 proven infeasible
+    ref = cs.contract_ref(pool)
+    assert cs.contract_covers(ref, 'pick_place_counter_to_sink', 104) and not cs.contract_covers(ref, 'pick_place_counter_to_sink', 101)

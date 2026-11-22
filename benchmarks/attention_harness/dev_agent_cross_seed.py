@@ -13,7 +13,7 @@ REDRAWS = 2
 # separately (first_success_record) and counts the run as solved; the run goes on until this many scenes pass.
 REQUIRED = 3
 POOL_SEEDS = range(101, 126)          # development seeds only; held-out 1001+ never enter a pool
-POOL_FILE = Path(__file__).resolve().parents[2] / 'openarm365_dev_v2/scene_contracts/cross-seed-pool-20261122.json'
+POOL_FILE = Path(__file__).resolve().parents[2] / 'openarm365_dev_v2/scene_contracts/cross-seed-pool-20261122b.json'
 POOL_SCHEMA = 'attentionbench.cross-seed-pool.v1'
 # Written into task.json of runs that really run extra scenes (11-20, user).
 SCENES_TEXT = ('This task is checked on this scene and on 2 other scenes with different objects and positions. '
@@ -106,6 +106,16 @@ def load_pool(path=POOL_FILE):
                 valid = False
             if not valid:
                 raise ValueError('cross_seed_pool_tiers: ' + task)
+    # 11-22 (user: "我觉得不需要指纹…这个概念就不需要"): a seed without a scene fingerprint is not held back.
+    # "unregistered" seeds join the pending tier; their extra-scene config simply carries no scene contract.
+    for row in pool['tasks'].values():
+        extra = [s for s in row.get('unregistered', []) if s not in row['seeds']]
+        if extra and 'pending' in row:
+            row['pending'] = sorted(row['pending'] + extra)
+            row['seeds'] = sorted(row['seeds'] + extra)
+        elif extra:
+            row['seeds'] = sorted(row['seeds'] + extra)
+        row['unregistered'] = []
     return pool, hashlib.sha256(data).hexdigest()
 
 
@@ -310,6 +320,13 @@ def make_run_one(*, sim_python, runner_factory=None, sim_token=None, cancelled=l
     return run_one
 
 
+def contract_covers(ref, task, seed):
+    try:
+        return str(seed) in json.loads(Path(ref['uri']).read_bytes())['tasks'][task]['seeds']
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def contract_ref(pool, directory=None):
     """The scene contract that registers every pool seed (P2). Pinned by digest in the pool file."""
     spec = pool.get('scene_contract')
@@ -353,9 +370,11 @@ def build_block(configs, task, dev_seed, request_key, *, pool_path=None):
         if 'scene_reset_seed' in c:
             c['scene_reset_seed'] = seed
         if 'scene_contract' in c:
-            if ref is None:
-                return None
-            c['scene_contract'] = ref
+            # Only a seed the contract already fingerprints keeps the check; any other runs without one (11-22 user).
+            if ref is not None and contract_covers(ref, task, seed):
+                c['scene_contract'] = ref
+            else:
+                del c['scene_contract']
         out[str(seed)] = c
     row = pool['tasks'][task]
     tiered = 'feasible' in row or 'pending' in row
