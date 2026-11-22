@@ -261,6 +261,13 @@ def test_task_picker_pictures_and_manifest_are_the_only_new_ui_files():
         assert policy.ui_asset(name) is None, name
 
 
+def test_home_background_media_are_servable_and_nothing_else_in_media():
+    assert policy.ui_asset('media/home-bg.mp4') == 'video/mp4'
+    assert policy.ui_asset('media/home-bg-poster.jpg') == 'image/jpeg'
+    for name in ('media/', 'media/../index.html', 'media/other.mp4', 'media/home-bg.mp4.bak'):
+        assert policy.ui_asset(name) is None, name
+
+
 def test_arm_motion_long_passes_and_nothing_else_does():
     # 11-12 (user): long arm moves on Remote too.
     assert 'arm_motion' not in rebuilt(body())

@@ -192,6 +192,10 @@ def test_anyone_can_watch_but_only_an_invite_can_act(world):
     assert response.getheader('Cache-Control') == 'private, max-age=300'
     assert anonymous.send('GET', '/ui/live.js')[2].getheader('Cache-Control') == 'no-store'
     for path in ('/ui/tasks/render-log.jsonl', '/ui/tasks/turn_on_microwave-999-start.jpg'):assert anonymous.send('GET', path)[0] == 404
+    # Home background (home-bg-hail): public, cacheable, and a Range request gets a partial reply (Safari needs it).
+    status, body, response = anonymous.send('GET', '/ui/media/home-bg-poster.jpg')
+    assert status == 200 and response.getheader('Content-Type') == 'image/jpeg' and response.getheader('Cache-Control') == 'public, max-age=3600'
+    assert anonymous.send('GET', '/ui/media/other.mp4')[0] == 404
     before = len(world.harness.calls)
     for method, path in (('POST', '/api/dev-v2/experiments'), (('POST'), f'/api/dev-v2/experiments/{OWN}/run'), ('POST', f'/api/dev-v2/experiments/{OWN}/cancel'), ('GET', '/api/provider/presets'),
                          ('GET', '/api/provider/credentials'), ('PUT', '/api/provider/credentials/mine'), ('GET', '/api/session')):
