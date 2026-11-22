@@ -599,7 +599,7 @@ def providers_for_run(manifest, **options):
     return {role:provider_for_run(manifest,role=role,**options) for role in ('dev','eval','advisor')}
 
 
-def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, *, client=None, runner_factory=None, outer_deadline_epoch=None, validation=None, allow_private_hosts=(), public_gateway_mode=False, sim_lock=None,sim_slots=4,sim_per_run=2):
+def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, *, client=None, runner_factory=None, outer_deadline_epoch=None, validation=None, allow_private_hosts=(), public_gateway_mode=False, sim_lock=None,sim_slots=5,sim_per_run=2):
     """sim_lock is Remote time-share only: the host's lock file. The run then has no time limit, stops after
     NO_PROGRESS_SECONDS without progress, and each execution waits its turn for the robot. None keeps the local behaviour."""
     if sim_lock is not None and validation is not None:raise ValueError('time-share is for Remote runs only')
@@ -747,7 +747,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         schedule(root)
 
 
-def run_agent_experiment(store, exp_id, *, max_cells, client=None, runner_factory=None, allow_private_hosts=(), public_gateway_mode=False, sim_lock=None, sim_slots=4, sim_per_run=2, **unused):
+def run_agent_experiment(store, exp_id, *, max_cells, client=None, runner_factory=None, allow_private_hosts=(), public_gateway_mode=False, sim_lock=None, sim_slots=5, sim_per_run=2, **unused):
     from .dev_experiment import snapshot,verify_manifest
     from .dev_loop import process_identity,owner_alive
     from .core.dev_store import DevConflict
