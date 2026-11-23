@@ -90,6 +90,11 @@ def _sample_scenes(task_env_name, n, base_seed):
                 model_xml=_model_xml(env),
                 initial_state=env.sim.get_state().flatten(),
             )
+            # Eval-only advice, bound to this actual pretrain draw. No verdict,
+            # screening or additional reset; Dev never receives scene records.
+            from .native_criteria import snapshot, extract
+            record['criteria_scene'] = snapshot(env)
+            record['native_criteria'] = extract(record)
             records.append(json.loads(json.dumps(record, default=_json_default, allow_nan=False)))
         return records
     finally:

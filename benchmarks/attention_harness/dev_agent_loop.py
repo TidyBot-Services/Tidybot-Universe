@@ -717,7 +717,8 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
             def scene_evaluator_factory(seed):
                 scene_condition=manifest.get('success_conditions',{}).get(f"{cell['task_id']}:{seed}")
                 # Standard eval-vs-native-success v1: the extra scene's Eval also reads that scene's own simulator criteria.
-                scene_criteria=for_seed(manifest,cell['task_id'],seed)
+                scene_criteria=(for_seed(manifest,cell['task_id'],config['base_seed'],scene_index=seed)
+                    if config.get('embodiment')=='franka' else for_seed(manifest,cell['task_id'],seed))
                 # A missing rule still gets an Eval, without the container instruction.
                 scene_eval=Evaluator(workspace,model=manifest['eval_model'],quota=quota if providers['eval'] is None else None,
                     success_condition=scene_condition,provider=providers['eval'],redact=True,native_criteria=scene_criteria,

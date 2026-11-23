@@ -76,6 +76,15 @@ def test_snapshot_matches_upstream_when_importable():
         pytest.skip('RoboCasa not installed')
     from benchmarks.attention_harness.franka365.tasks import TASKS
     assert [asdict(t) for t in registry.TASKS]==[asdict(t) for t in TASKS]
+    import inspect
+    import robocasa
+    from benchmarks.attention_harness.franka365.native_criteria import sources,source_root
+    index=sources(str(source_root()))
+    for task in TASKS:
+        cls=getattr(robocasa,task.env_name)
+        owner=next(c for c in cls.__mro__ if '_check_success' in vars(c))
+        source_owner,_,path=index.method(task.env_name,'_check_success')
+        assert source_owner==owner.__name__ and path.resolve()==Path(inspect.getsourcefile(owner)).resolve()
 
 
 def test_selection_default_and_official_task_identity():
@@ -206,6 +215,14 @@ def test_create_verify_and_simulation_approval_boundary(tmp_path,identity,monkey
     assert drawn==[base_seed] and c['seed']==c['base_seed']==base_seed
     assert all(extra['seed']==extra['base_seed']==base_seed for extra in m['cross_seed']['configs'].values())
     assert len(m['cross_seed']['configs'])==2
+    from benchmarks.attention_harness.dev_native_criteria import EVAL_RULE,for_seed
+    assert set(m['native_criteria'])=={f'open_cabinet:7:scene:{i}' for i in range(3)}
+    assert m['eval_native_criteria_rule']==EVAL_RULE
+    assert 'success_condition_dev_visible' not in m and 'success_conditions' not in m
+    for i in range(3):
+        criteria=for_seed(m,'open_cabinet',7,scene_index=i)
+        assert criteria['instruction']==f'Open the cabinet door in scene {i+1}.'
+        assert criteria['scene_index']==i and 'initial' not in criteria
     assert frozen_simulation_target(result['cells'][0],result,c)
     assert not frozen_simulation_target(result['cells'][0],result,dict(c,robot='OpenArm365'))
     before=Path(result['manifest']['uri']).read_bytes()
