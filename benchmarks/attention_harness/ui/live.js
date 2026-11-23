@@ -2662,7 +2662,7 @@
     if(mode==='all')return 'Billed to your own key; the lab quota does not apply. Limits are set in 05. Native success ends the run.';
     if(mode==='different')return 'Each agent is billed to the source chosen in Agent models below. Limits are set in 05. Native success ends the run.';
     const v=Math.min(10,Math.max(1,Number(versions)||10)),seconds=Math.min(21600,Math.max(AGENT_MIN_WALL,Number(wall)||21600));
-    return `${v} formal versions · 40 executions · 300 read-only probes · ${hoursText(seconds)}${source==='codex'?` · stops at ${Number(stop)||90}% quota`:''}. Eval picks its own model; native success ends the run.`;
+    return `${v} formal versions · executions and read-only probes: no limit · ${hoursText(seconds)}${source==='codex'?` · stops at ${Number(stop)||90}% quota`:''}. Eval picks its own model; native success ends the run.`;
   }
   function agentBudgetCheck(versions,wallSeconds,limits=AGENT_LIMITS) {
     const v=Number(versions),w=Number(wallSeconds),errors={};
@@ -2680,7 +2680,7 @@
     if(reason)throw new Error(reason);
     return {...selection,dev_mode:'agent',model_source:'codex',budget_tier:'dev',
       dev_model:values.devModel||'gpt-6.1-sol',eval_model:values.evalModel||'gpt-6.1-sol',advisor_model:values.advisorModel||'gpt-6.1-sol',quota_stop_percent:90,
-      wall_limit:21600,...(values.limits?{agent_limits:values.limits}:{})};
+      wall_limit:21600,...(values.limits?{agent_limits:{versions:values.limits.versions,wall_seconds:values.limits.wall_seconds}}:{})};
   }
   function runConfigDefaultsFromSelection(selection) {
     const parcc=['dev','eval','advisor'].every(role=>{const desc=selection?.agent_provider?.roles?.[role];return desc?.credential==='lab'&&desc.provider==='parcc';});
@@ -4787,7 +4787,7 @@
   function resourceRows(snapshot) {
     const resources=snapshot.resources,s=snapshot.dev_session;
     if(snapshot.agent){
-      const a=snapshot.agent,resource=key=>({used:a.counts[key]??0,limit:a.limits[key]});
+      const a=snapshot.agent,resource=key=>({used:a.counts[key]??0,limit:a.limits[key],unlimited:['moving_executions','read_only_probes'].includes(key)&&a.limits[key]===null});
       return [['formal_versions','Versions',resource('formal_versions')],['executions','Tries',resource('moving_executions')],['probes','Probes',resource('read_only_probes')],['help_count','Help',resource('help')],['eval_calls','Eval',{used:a.counts.eval_runs??0,limit:a.limits.formal_versions}],['wall_seconds','Total time',resources.wall_seconds,true]];
     }
     const attempts=s?resources.executions:{used:snapshot.attempts.length,limit:snapshot.task_plan?.max_attempts ?? launches.find(l=>l.run_id===snapshot.run.run_id)?.locked?.max_attempts};
@@ -5653,11 +5653,11 @@
   }
 
   function operatorBudgetCard(name,value,seconds=false,ended=false,showZero=false,recorded=false,plain=false) {
-    if (!value || (value.used==null && value.limit==null) || (Number(value.limit)===0 && !Number(value.used) && !showZero)) return '';
+    if (!value || (value.used==null && value.limit==null) || (value.limit!=null && Number(value.limit)===0 && !Number(value.used) && !showZero)) return '';
     const used=value.used==null?null:Number(value.used),limit=value.limit==null?null:Number(value.limit),out=value.budgeted!==false && used!=null && limit!=null && limit>=0 && used>=limit;
     const warn=!out && used!=null && limit>0 && used/limit>=0.7;
     const format=v=>v==null?'—':seconds?operatorTime(v):number(v);
-    return `<div class="op-meter${out&&!recorded&&!plain?' out':warn&&!recorded&&!plain?' warn':''}" data-fill="${limit>0&&used!=null?Math.min(100,Math.round(used/limit*100)):0}"><span>${name}</span><b><em data-count-to="${used==null?'':used}" data-count-seconds="${seconds?'1':''}">${format(used)}</em> <small>${recorded?'recorded':`/ ${format(limit)}`}</small></b><div class="op-budget-track"><i style="width:${pct(used,limit)}%"></i></div>${out&&!recorded&&!plain?`<small>Used up${ended?' · this ended the run':''}</small>`:''}</div>`;
+    return `<div class="op-meter${out&&!recorded&&!plain?' out':warn&&!recorded&&!plain?' warn':''}" data-fill="${limit>0&&used!=null?Math.min(100,Math.round(used/limit*100)):0}"><span>${name}</span><b><em data-count-to="${used==null?'':used}" data-count-seconds="${seconds?'1':''}">${format(used)}</em> <small>${value.unlimited?'no limit':recorded?'recorded':`/ ${format(limit)}`}</small></b>${value.unlimited?'':`<div class="op-budget-track"><i style="width:${pct(used,limit)}%"></i></div>`}${out&&!recorded&&!plain?`<small>Used up${ended?' · this ended the run':''}</small>`:''}</div>`;
   }
   function operatorUnavailableResourceCard(name) {
     return `<div class="op-meter op-meter--na" title="Not tracked for this run"><span>${esc(name)}</span><b>—</b><small>Not tracked for this run</small></div>`;
@@ -6661,7 +6661,7 @@
     const rows=[...String(settings).matchAll(/<div class="op-field[^"]*"><span>([^<]*)<\/span><b>([\s\S]*?)<\/b>(?:<small>([\s\S]*?)<\/small>)?/g)]
       .map(([,label,main,sub])=>`<div class="rd-row"><dt>${label}</dt><dd><b>${main}</b>${sub?`<small>${sub}</small>`:''}</dd></div>`).join('');
     const a=snapshot.agent,clock=t=>{const h=Math.floor(t/3600),m=Math.round(t%3600/60);return h?`${h} h ${m} min`:`${m} min`;};
-    const budget=(label,used,limit,text)=>limit?`<div class="rd-row"><dt>${label}</dt><dd><b>${text||`${used} / ${limit}`}</b><i style="--p:${Math.min(100,used/limit*100)}%"></i></dd></div>`:'';
+    const budget=(label,used,limit,text)=>limit===null?`<div class="rd-row"><dt>${label}</dt><dd><b>${used} · no limit</b></dd></div>`:limit?`<div class="rd-row"><dt>${label}</dt><dd><b>${text||`${used} / ${limit}`}</b><i style="--p:${Math.min(100,used/limit*100)}%"></i></dd></div>`:'';
     const budgets=a?.limits?[budget('Versions',a.counts?.formal_versions??0,a.limits.formal_versions),budget('Tries',a.counts?.moving_executions??0,a.limits.moving_executions),
       budget('Probes',a.counts?.read_only_probes??0,a.limits.read_only_probes),budget('Help',a.counts?.help??0,a.limits.help),budget('Eval',a.counts?.eval_runs??0,a.limits.eval_runs),
       a.wall_limit?budget('Time',a.wall_seconds||0,a.wall_limit,`${clock(a.wall_seconds||0)} / ${clock(a.wall_limit)}`):''].join(''):'';

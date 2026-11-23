@@ -216,12 +216,21 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
             if row:quota=json.loads(row[0])
         row=db.execute('SELECT payload FROM v2_experiments WHERE id=?',(cell['experiment_id'],)).fetchone()
         experiment=json.loads(row[0]);selection=experiment['selection']
-    limits=run.get('limits',dict(LIMITS,help=selection.get('help_budget',1)))
+    fallback=dict(LIMITS,help=selection.get('help_budget',1))
+    frozen_budget={}
+    if not run and experiment.get('manifest'):
+        # A created run has no ledger yet. Its manifest, including old numeric caps,
+        # remains the budget authority until the first start.
+        try:frozen_budget=json.loads(Path(experiment['manifest']['uri']).read_bytes()).get('agent_budget',{})
+        except (OSError,ValueError,KeyError,TypeError):pass
+        fallback.update({k:frozen_budget[k] for k in fallback if k in frozen_budget})
+    fallback.update(cell.get('agent_resources',{}).get('limits',{}))
+    limits=run.get('limits',fallback)
     used={k:sum(j['resources'].get(k,0) for j in jobs if j['state'] not in ('reserved','released')) for k in limits}
     held={k:sum(j['resources'].get(k,0) for j in jobs if j['state']=='reserved') for k in limits}
     stopped=cell.get('state') not in ('running','planned') or (cell.get('state')=='planned' and bool(cell.get('reason')) and cell.get('reason')!='operator_paused')
     end=run.get('paused_at') or (max((j.get('settled_at',0) for j in jobs),default=0) if stopped else now)
-    wall_limit=run.get('wall_seconds',21600)  # 21600 unless the run froze a reduced budget
+    wall_limit=run.get('wall_seconds',frozen_budget.get('active_wall_seconds',21600))
     wall=max(0,min(wall_limit,wall_limit-(run['deadline']-(end or now)) if run.get('deadline') else 0))
     if stopped and cell.get('agent_resources',{}).get('wall_remaining') is not None:
         wall=max(0,min(wall_limit,wall_limit-cell['agent_resources']['wall_remaining']))
@@ -372,7 +381,7 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
     result=clean({k:cell.get(k) for k in ('key','experiment_id','state','reason','error','task_id','seed','policy_id','mode','budget','used','versions','jobs','first_success','best_scene','pending_seed_drawn','tiers_unknown')})
     result.update(dev_mode='agent',versions=clean(versions),jobs=[],agent=dict(
         phase=phase,reason=clean(cell.get('reason')),fatal_cause=clean(cell.get('fatal_cause')),errors=errors,counts=used,held=held,limits=limits,
-        remaining={k:limits[k]-used[k]-held[k] for k in limits},wall_seconds=wall,wall_limit=wall_limit,
+        remaining={k:None if cap is None else cap-used[k]-held[k] for k,cap in limits.items()},wall_seconds=wall,wall_limit=wall_limit,
         quota=clean(quota),dev_model=selection.get('dev_model','gpt-6-astra'),eval_model=selection.get('eval_model','gpt-6-astra'),
         advisor_model=advisor_model,
         quota_stop_percent=selection.get('quota_stop_percent',90),timeline=records,versions=clean(versions),

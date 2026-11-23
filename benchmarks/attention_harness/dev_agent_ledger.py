@@ -7,8 +7,9 @@ import sqlite3
 import time
 import threading
 
-LIMITS = dict(formal_versions=10, moving_executions=40, read_only_probes=300,
+LIMITS = dict(formal_versions=10, moving_executions=None, read_only_probes=None,
               eval_runs=10, help=1)
+UNLIMITED_RESOURCES = ('moving_executions', 'read_only_probes')
 ALIASES = dict(versions='formal_versions', executions='moving_executions', probes='read_only_probes')
 EXECUTION_LIMITS = dict(sdk_calls=320, control_steps=9600, wall_seconds=1920)
 # Remote time-share runs have no wall limit. What every caller reads as "time left" is then this, so deadlines built
@@ -20,7 +21,7 @@ NO_PROGRESS_SECONDS = 7200
 
 
 class AgentLedger:
-    def __init__(self, path, cell, *, help_limit=1, clock=time.time, validation=False, budget=None, wall_unlimited=False):
+    def __init__(self, path, cell, *, help_limit=1, clock=time.time, validation=False, budget=None, run_budget=None, wall_unlimited=False):
         if type(help_limit) is not int or not 0 <= help_limit <= 10:
             raise ValueError('invalid_help_budget')
         self.path, self.cell, self.clock = Path(path), cell, clock
@@ -33,9 +34,10 @@ class AgentLedger:
             from .dev_agent_config import agent_limits
             if validation or agent_limits(budget) is None:raise ValueError('invalid_agent_limits')
             self.limits.update(formal_versions=budget['versions'], eval_runs=budget['versions'])
-            if budget['versions']>10:             # a raised ceiling (test instances): executions and probes keep the official per-version ratio
-                self.limits.update(moving_executions=LIMITS['moving_executions']*budget['versions']//10, read_only_probes=LIMITS['read_only_probes']*budget['versions']//10)
             wall_seconds=budget['wall_seconds']
+        if run_budget is not None:
+            # The manifest freezes these counts, including numeric budgets on historical runs.
+            self.limits.update({k:run_budget[k] for k in UNLIMITED_RESOURCES})
         if validation:
             from .memory_agent_validation import ARM_BUDGET
             if help_limit!=0:raise ValueError('agent validation help must be zero')
@@ -48,6 +50,11 @@ class AgentLedger:
             db.execute('CREATE TABLE IF NOT EXISTS v2_agent_quota (seq INTEGER PRIMARY KEY, cell TEXT, payload TEXT NOT NULL)')
             row = db.execute('SELECT payload FROM v2_agent_runs WHERE cell=?', (cell,)).fetchone()
             if row:
+                saved=json.loads(row[0])
+                # Older raised-version runs stored scaled limits in the ledger. Preserve those,
+                # even where their manifest still listed the original 40/300 defaults.
+                if not validation and (run_budget is None or all(run_budget[k] is not None for k in UNLIMITED_RESOURCES)):
+                    self.limits.update({k:saved['limits'][k] for k in UNLIMITED_RESOURCES})
                 if json.loads(row[0])['limits'] != self.limits or json.loads(row[0])['wall_seconds']!=wall_seconds: raise ValueError('immutable_agent_budget')
                 if bool(json.loads(row[0]).get('wall_unlimited')) != bool(wall_unlimited): raise ValueError('immutable_agent_budget')
             else:
@@ -98,7 +105,7 @@ class AgentLedger:
             if run['paused_at'] is not None: raise ValueError('operator_paused')
             if self._wall_over(run, self.clock()): raise ValueError('wall_stop')
             used = {k: sum(r['resources'].get(k,0) for r in rows if r['state']!='released') for k in self.limits}
-            if any(used[k]+resources.get(k,0)>cap for k,cap in self.limits.items()): raise ValueError('budget_exhausted')
+            if any(cap is not None and used[k]+resources.get(k,0)>cap for k,cap in self.limits.items()): raise ValueError('budget_exhausted')
             if used['eval_runs']+resources.get('eval_runs',0)>used['formal_versions']+resources.get('formal_versions',0):
                 raise ValueError('eval_without_version')
             value = dict(kind=kind, resources=resources, reserved_at=self.clock(),
@@ -123,7 +130,7 @@ class AgentLedger:
             if run['paused_at'] is not None:raise ValueError('operator_paused')
             if self._wall_over(run,self.clock()):raise ValueError('wall_stop')
             used={k:sum(r['resources'].get(k,0) for r in rows if r['state']!='released') for k in self.limits}
-            if any(used[k]+row['resources'].get(k,0)>cap for k,cap in self.limits.items()):
+            if any(cap is not None and used[k]+row['resources'].get(k,0)>cap for k,cap in self.limits.items()):
                 raise ValueError('budget_exhausted')
             row.update(reserved_at=self.clock(),reservation_epoch=row.get('reservation_epoch',0)+1)
             self._put_job(db,jid,'reserved',row)
@@ -292,7 +299,7 @@ class AgentLedger:
             active=self._active_seconds(run,self.clock())
             remaining=UNLIMITED_REMAINING
             extra=dict(active_seconds=active,idle_seconds=max(0,active-run.get('progress_active_seconds',0)),no_progress_seconds=NO_PROGRESS_SECONDS)
-        return dict(run, **extra, used=used, held=held, remaining={k:self.limits[k]-used[k]-held[k] for k in self.limits}, wall_remaining=remaining,
+        return dict(run, **extra, used=used, held=held, remaining={k:None if cap is None else cap-used[k]-held[k] for k,cap in self.limits.items()}, wall_remaining=remaining,
                     model_turns=sum(r['resources'].get('model_turns',0) for r in rows if r['state']!='released'),
                     attention=dict(help_count=used['help'], **attention_summary(rows)))
 

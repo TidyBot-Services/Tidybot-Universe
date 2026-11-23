@@ -370,7 +370,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         reduced=agent_options.get('agent_limits')  # absent = the official 10 versions / 6 hours
         manifest['schedule']=([dict(cell=c['key'],through_version=1) for c in cells] if validation_origin is not None else [dict(cell=cells[0]['key'],through_version=reduced['versions'] if reduced else 10)])
         manifest['model']=dict(model=agent_options['dev_model'],reasoning_effort=agent_options['dev_reasoning_effort'],provider_retries=0)
-        manifest['agent_budget']=dict(formal_versions=reduced['versions'] if reduced else 10,moving_executions=40,read_only_probes=300,eval_runs=reduced['versions'] if reduced else 10,help=help_budget,
+        manifest['agent_budget']=dict(formal_versions=reduced['versions'] if reduced else 10,moving_executions=None,read_only_probes=None,eval_runs=reduced['versions'] if reduced else 10,help=help_budget,
             sdk_calls_per_execution=320,control_steps_per_execution=9600,execution_wall_seconds=1920,active_wall_seconds=reduced['wall_seconds'] if reduced else 21600,model_turns=None,tokens=None)
         if reduced:manifest['reduced_budget']=True
         if validation_origin is not None:

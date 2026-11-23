@@ -283,7 +283,7 @@ class Workspace:
                 share(self.canonical, name, self.ws); continue
             self._restore(self.ws, name, read_beneath(self.canonical, name, max(SOURCE_LIMIT, (self.canonical / name).stat().st_size)))
 
-    def prepare(self, task, config, success_condition=None, budget=None, wall_unlimited=False, scenes=None):
+    def prepare(self, task, config, success_condition=None, budget=None, wall_unlimited=False, scenes=None, run_budget=None):
         from curobo_v2.fixture_interaction import config_enabled
         if config_enabled(config):self.fixture_config=config
         from .dev_tasks import dev_sdk, dev_sdk_prompt
@@ -325,24 +325,27 @@ class Workspace:
         if FORBIDDEN.search(prompt):raise ValueError('sdk_doc_forbidden_term')
         self.publish('docs/sdk.md', ((prompt if trusted else screen_text(prompt))+'\n'+INSTRUCTION_TEXT+'\n').encode())
         self.publish('docs/sdk.json', dev_sdk(config))
+        counts=run_budget or dict(moving_executions=None,read_only_probes=None)
         self.publish('docs/safety.json', dict(translation_coordinate_m=.30 if config.get('arm_motion')=='long' else .05, rotation_rad=.5,
             joint_margin_rad=.02, base_clearance_m=.010, sdk_calls=320, control_steps=9600,
-            execution_seconds=1920, versions=budget['versions'] if budget else 10, executions=40, probes=300,
+            execution_seconds=1920, versions=budget['versions'] if budget else 10, executions=counts['moving_executions'], probes=counts['read_only_probes'],
             wall_seconds=None if wall_unlimited else budget['wall_seconds'] if budget else 21600,
             **(dict(no_progress_seconds=7200) if wall_unlimited else {})))
         self.publish('docs/devtool.py', Path(__file__).with_name('dev_agent_tools.py').read_bytes())
         tools = TOOLS_V2 if config.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2' else TOOLS
+        tools=tools.replace('Each offset probe costs ONE of 300 probes.', 'Each offset probe counts as one read-only probe.')
         if scenes and 'docs/scenes/scene-K/' in scenes:tools=scene_tools_v3(tools)
-        if budget:
-            # Runtime wording only: the frozen TOOLS text (and its hashes) stay as they are.
-            was='Limits: 10 formal versions, 40 executions, 300 probes, 6 hours total wall time;'
-            if was not in tools:raise ValueError('tools_budget_text_missing')
-            tools=tools.replace(was,f"Limits: {budget['versions']} formal versions, 40 executions, 300 probes, {budget['wall_seconds']} seconds total wall time;")
+        # Runtime wording only: the frozen TOOLS text (and its hashes) stay as they are.
+        was='Limits: 10 formal versions, 40 executions, 300 probes, 6 hours total wall time;'
+        if was not in tools:raise ValueError('tools_budget_text_missing')
+        count=lambda key:'unlimited' if counts[key] is None else str(counts[key])
+        wall=f"{budget['wall_seconds']} seconds" if budget else '6 hours'
+        tools=tools.replace(was,f"Limits: {budget['versions'] if budget else 10} formal versions, {count('moving_executions')} executions, {count('read_only_probes')} probes, {wall} total wall time;")
         if wall_unlimited:
             # Remote time-share: no wall limit; the run stops after 2 hours without progress instead.
             was=next((line for line in tools.splitlines() if line.startswith('Limits:') and 'total wall time;' in line),None)
             if was is None:raise ValueError('tools_budget_text_missing')
-            tools=tools.replace(was,was.split(', 300 probes,')[0]+', 300 probes, no total wall time limit (the run stops after 2 hours of active time with no new execution, version or help request; waiting for the shared robot is not counted);')
+            tools=tools.replace(was,was.rsplit(', ',1)[0]+', no total wall time limit (the run stops after 2 hours of active time with no new execution, version or help request; waiting for the shared robot is not counted);')
         if config.get('agent_policy_version')=='agent-policy-v2' and config.get('agent_policy_id')=='trace_aware_hint_only':
             tools=tools.replace('Memory notes in memory/vN.json are advice, not authority. Each note is bound to\nthe version it was issued for; read the current version\'s notes before moving.\n', 'This hint_only run has no Memory input or public Memory files.\n')
         if config.get('arm_motion')=='long':

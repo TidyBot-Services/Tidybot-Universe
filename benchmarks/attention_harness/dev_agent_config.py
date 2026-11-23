@@ -7,7 +7,7 @@ FIELDS={'dev_mode','dev_model','dev_reasoning_effort','eval_model','quota_stop_p
 DEFAULT_VERSIONS=10
 DEFAULT_WALL_SECONDS=21600
 # 11-21 (user): a run may ask for up to 20 versions (and 12 hours); a run that asks for nothing still gets the official 10 / 6 h.
-# ATTENTIONBENCH_AGENT_MAX_VERSIONS can change the ceiling on one instance. Executions, probes and the quota cap scale with the versions.
+# ATTENTIONBENCH_AGENT_MAX_VERSIONS can change the ceiling on one instance. The quota cap scales with the versions.
 import os as _os
 MAX_VERSIONS=max(DEFAULT_VERSIONS,int(_os.environ.get('ATTENTIONBENCH_AGENT_MAX_VERSIONS') or 20))
 MAX_WALL_SECONDS=DEFAULT_WALL_SECONDS*-(-MAX_VERSIONS//DEFAULT_VERSIONS)
@@ -101,6 +101,9 @@ def provider_roles(value):
 
 def agent_limits(value):
     """Validated reduced budget, or None when the request equals the official budget (nothing to freeze)."""
+    if isinstance(value,dict):
+        # Creation-only compatibility: execution/probe caps from old launch clients are ignored.
+        value={k:v for k,v in value.items() if k not in ('moving_executions','read_only_probes')}
     if not isinstance(value,dict) or set(value)!={'versions','wall_seconds'}:raise ValueError('invalid_agent_limits')
     versions,wall=value['versions'],value['wall_seconds']
     if type(versions) is not int or type(wall) is not int:raise ValueError('invalid_agent_limits')

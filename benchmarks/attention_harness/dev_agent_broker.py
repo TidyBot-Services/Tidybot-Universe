@@ -376,7 +376,8 @@ class Broker:
         if self.stop_reason is not None:return
         try:
             counts=self.budget.counts;limits=self.budget.limits
-            if counts['executions']>=limits.get('executions',float('inf')):return
+            cap=limits.get('executions')
+            if cap is not None and counts['executions']>=cap:return
             eid='e%06d'%(counts['executions']+1)
             prespawn(self.workspace.private/'executions'/eid,log=self.workspace.private/'prespawn-log.jsonl')
         except Exception as exc:

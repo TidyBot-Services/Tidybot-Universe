@@ -228,6 +228,8 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
     if policies[0] not in [p.get('policy_id') for p in (v2.get('agent_policies') or {}).get('policies', [])]:raise Refused('policy_not_offered', 'That policy is not offered.', 400)
     if selection.get('mode') not in ('experiment', 'interactive'):raise Refused('invalid_mode', 'Choose a session type.', 400)
     wanted = selection.get('agent_limits') if isinstance(selection.get('agent_limits'), dict) else {}
+    # Rebuild only versions and nominal wall time. Old clients may send execution/probe
+    # counts here; ignore them, since new runs have unlimited Tries and Probes.
     client_key = selection.get('request_key')
     if not isinstance(client_key, str) or not 8 <= len(client_key) <= 100:raise Refused('invalid_body', 'A request key is required.', 400)
     settings = dict(lab_codex=lab_codex) if lab_codex is not None else {}
