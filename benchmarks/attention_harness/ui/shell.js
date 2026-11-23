@@ -6,7 +6,7 @@
   const doc = global.document;
   const THEME_KEY = 'attention.theme', OLD_MEMORY_KEY = 'attention.memory.theme';
   // 11-18 (user, ui改动): the Memory page is gone; note reuse is confirmed in the Run page's 02 section.
-  const PAGES = [['home', 'Home', '/ui/home.html'], ['run', 'Run', '/ui/']];
+  const PAGES = [['home', 'Home', '/ui/home.html'], ['run', 'Run', '/ui/'], ['analysis', 'Analysis', '/ui/analysis.html'], ['about', 'About', '/ui/about.html']];
   // Run status words, the same as the main UI's task list (live.js recordStatus).
   const TAGS = {completed: ['bad', 'Not solved'], needs_review: ['', 'Needs review'], failed: ['bad', 'Failed'], cancelled: ['', 'Stopped'], stopped: ['', 'Stopped'],
     condition_invalid: ['bad', 'Condition invalid'], budget_exhausted: ['', 'Budget reached'], running: ['run', 'Running'], planned: ['run', 'Waiting'], not_started: ['', 'Not started']};
