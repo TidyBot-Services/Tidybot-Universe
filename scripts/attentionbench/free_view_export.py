@@ -11,12 +11,14 @@ viewer; nothing is sent back to a simulation and no simulation is started.
 What is real and what is reconstructed (also written into scene.json):
   - robot arms, grippers, base: logged joint values of the real run, replayed
     through forward kinematics of the saved scene model;
-  - fixture joints (doors, drawers): first and last public observation,
-    linear in between;
-  - free objects: the run did not log their pose per step.  Position comes
-    from the logged find_objects answers; while a gripper is closed on an
-    object it is carried rigidly with that hand; orientation is unknown and
-    drawn upright.
+  - fixture joints (doors, drawers): legacy public observations / reset receipt,
+    or recovered from identified collision geometry in the first/last planner
+    world snapshots, linear in between. These snapshots can follow reset or
+    precede the end; fixtures without recorded evidence retain the model default;
+  - free objects: reset world poses (including orientation) from scene-condition.json,
+    then logged find_objects positions. While held, objects are carried rigidly
+    with the hand. Motion between observations is reconstructed, not physics;
+    old runs without reset poses retain the upright find_objects fallback.
 
 Usage: free_view_export.py <execution_dir> <out_dir>
        free_view_export.py --live <execution_dir> <out_dir>   (attempt still running; see follow())
@@ -184,6 +186,72 @@ def jsonl(path: Path):
     return out
 
 
+def planner_fixture_joints(m, path):
+    """Invert saved collision-geom transforms, not a simulated reset or semantic detections.
+
+    World boxes retain the geom rotation (even for mesh bounding boxes). Recover
+    scalar joints in model order so articulated parents are already positioned.
+    Multiple joints on one body are underdetermined here and are left alone.
+    """
+    world = json.loads(run_storage.read_text(path))
+    boxes = {b['name']: b for b in world.get('unexempted_cuboids', world['cuboids'])}
+    transform = np.asarray(world['planner_from_world'], dtype=float)
+    rotation = transform[:3, :3].T
+    geoms = {}
+    for item in world.get('unexempted_inventory', world['inventory']):
+        g = int(item['geom_id'])
+        if (g < m.ngeom and item['name'] in boxes
+                and item['body_name'] == m.body(int(m.geom_bodyid[g])).name
+                and item['name'] == f'mujoco:{g}:{m.geom(g).name}'):
+            geoms[g] = boxes[item['name']]
+    d = mujoco.MjData(m)
+    out = {}
+    for j in range(m.njnt):
+        b, kind = int(m.jnt_bodyid[j]), m.jnt_type[j]
+        if (m.body_jntnum[b] != 1 or kind not in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE)
+                or m.body(b).name.startswith(('robot0_', 'gripper0_', 'mobilebase0_'))):
+            continue
+        # Geoms welded to this body also identify its pose; do not cross another joint.
+        candidates = []
+        for g in geoms:
+            parent = int(m.geom_bodyid[g])
+            while parent != b and parent and m.body_jntnum[parent] == 0:
+                parent = int(m.body_parentid[parent])
+            if parent == b:
+                candidates.append(g)
+        if not candidates:
+            continue
+        mujoco.mj_kinematics(m, d)
+        g = candidates[0]
+        box = geoms[g]
+        actual_r, _ = mat_from([0, 0, 0], box['quat_wxyz'])
+        actual_r = rotation @ actual_r
+        actual_p = rotation @ (np.asarray(box['center']) - transform[:3, 3])
+        local_center = np.zeros(3)
+        if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
+            mid = int(m.geom_dataid[g])
+            start, count = int(m.mesh_vertadr[mid]), int(m.mesh_vertnum[mid])
+            vertices = m.mesh_vert[start:start + count]
+            local_center = (vertices.min(axis=0) + vertices.max(axis=0)) / 2
+        actual_p -= actual_r @ local_center
+        a, axis = int(m.jnt_qposadr[j]), d.xaxis[j]
+        if kind == mujoco.mjtJoint.mjJNT_HINGE:
+            q = np.zeros(4)
+            mujoco.mju_mat2Quat(q, (actual_r @ d.geom_xmat[g].reshape(3, 3).T).reshape(-1))
+            delta = 2 * np.arctan2(np.dot(q[1:], axis), q[0])
+            delta = (delta + np.pi) % (2 * np.pi) - np.pi
+        else:
+            delta = np.dot(actual_p - d.geom_xpos[g], axis)
+        d.qpos[a] = m.qpos0[a] + delta
+        mujoco.mj_kinematics(m, d)
+        if (np.allclose(d.geom_xpos[g], actual_p, atol=1e-5, rtol=0)
+                and np.allclose(d.geom_xmat[g].reshape(3, 3), actual_r, atol=1e-5, rtol=0)):
+            out[m.joint(j).name] = float(d.qpos[a])
+        else:
+            d.qpos[a] = m.qpos0[a]
+    return out
+
+
 def load_motion(m, exe: Path, live=False, physics=None):
     """Poses of every body for each frame.  live=True: the attempt is still running, so the logs are read
     as far as they go, there is no final observation yet and doors and drawers stay where they started."""
@@ -220,10 +288,9 @@ def load_motion(m, exe: Path, live=False, physics=None):
     hand_body = {logged: int(m.site_bodyid[m.site(f"gripper0_{native}_grip_site").id]) for logged, native in to_native.items()}
     hand_site = {logged: int(m.site(f"gripper0_{native}_grip_site").id) for logged, native in to_native.items()}
 
-    # fixture joints: first and last public observation
-    def fixture_joints(path):
+    # Direct joint measurements take precedence over geometry reconstruction.
+    def fixture_joints(obs):
         out = {}
-        obs = json.loads(path.read_text())
         for fx in obs.get("fixtures", []):
             for part in fx.get("interaction_parts", []):
                 for ax in part.get("axes", []):
@@ -231,9 +298,19 @@ def load_motion(m, exe: Path, live=False, physics=None):
                         out[ax["joint"]] = float(ax["position"])
         return out
 
-    fix0 = fixture_joints(exe / "initial_public_observation.json")
+    initial = json.loads((exe / "initial_public_observation.json").read_text())
+    # Preserve the legacy fixture replay exactly when its observations are available.
+    worlds = [] if initial.get('fixtures') else [p for p in (exe / 'planner').glob('world-*.json*')
+                                               if p.name.endswith(('.json', '.json.zst'))]
+    # run_storage resolves compressed snapshots by their logical name.
+    worlds = sorted({p.with_suffix('') if p.suffix == '.zst' else p for p in worlds})
+    fix0 = planner_fixture_joints(m, worlds[0]) if worlds else {}
+    fix0.update(fixture_joints(reset.get('fixture_scene_condition', {})))
+    fix0.update(fixture_joints(initial))
     final = exe / "final_public_observation.json"
-    fix1 = fixture_joints(final) if final.is_file() and not live else {}
+    fix1 = planner_fixture_joints(m, worlds[-1]) if worlds and not live else {}
+    if final.is_file() and not live:
+        fix1.update(fixture_joints(json.loads(final.read_text())))
 
     # free objects: observed positions
     free = {}
@@ -242,6 +319,15 @@ def load_motion(m, exe: Path, live=False, physics=None):
             name = m.joint(j).name
             free[name.replace("_joint0", "")] = int(m.jnt_qposadr[j])
     observed = {k: [] for k in free}
+    condition = exe / 'scene-condition.json'
+    reset_objects = json.loads(condition.read_text()).get('state', {}).get('objects', {}) if condition.is_file() else {}
+    reset_quats = {}
+    for name in free:
+        if name + '_pos' in reset_objects:
+            observed[name].append((0, np.asarray(reset_objects[name + '_pos'], dtype=float)))
+            if name + '_quat' in reset_objects:
+                # scene_contract.capture_state writes xyzw; MuJoCo free joints use wxyz.
+                reset_quats[name] = np.asarray(reset_objects[name + '_quat'], dtype=float)[[3, 0, 1, 2]]
     for r in receipts:
         if r["request"]["operation"] == "find_objects" and isinstance(r["response"].get("value"), list):
             for o in r["response"]["value"]:
@@ -302,7 +388,7 @@ def load_motion(m, exe: Path, live=False, physics=None):
             p = observed_at(name, seq)
             if p is not None:
                 d.qpos[a: a + 3] = p
-            d.qpos[a + 3: a + 7] = [1, 0, 0, 0]
+            d.qpos[a + 3: a + 7] = reset_quats.get(name, [1, 0, 0, 0])
         mujoco.mj_kinematics(m, d)
         for hold in holds:
             if hold["start"] <= seq <= hold["released"]:
@@ -320,7 +406,7 @@ def load_motion(m, exe: Path, live=False, physics=None):
                         hold["object"] = best[0]
                         hold["grasp_distance_m"] = round(best[1], 4)
                         hold["rel_p"] = quat_rot(quat_conj(hq), d.qpos[a: a + 3] - hp)
-                        hold["rel_q"] = quat_mul(quat_conj(hq), [1, 0, 0, 0])
+                        hold["rel_q"] = quat_mul(quat_conj(hq), d.qpos[a + 3: a + 7])
                 if hold["object"]:
                     a = free[hold["object"]]
                     carried_p = hp + quat_rot(hq, hold["rel_p"])
@@ -361,6 +447,8 @@ def load_motion(m, exe: Path, live=False, physics=None):
         "carry_checks": checks,
         "object_observations": {k: len(v) for k, v in observed.items()},
         "fixture_joints": {k: [round(v, 4), round(fix1.get(k, v), 4)] for k, v in fix0.items()},
+        "fixture_world_snapshots": [str(p.relative_to(exe)) for p in ([worlds[0]] if live else [worlds[0], worlds[-1]])] if worlds else [],
+        "object_reset_pose_source": 'scene-condition.json:state.objects' if reset_objects else None,
     }
     return xpos, xquat, info
 
@@ -467,11 +555,11 @@ def geometry(m, xpos0, xquat0, moving):
 
 NOTES = {
     "robot": "real: logged joint values of the run, forward kinematics on the saved scene model",
-    "fixtures": "first and last public observation, linear in between",
-    "objects": "reconstructed: position from logged find_objects answers; carried rigidly with the closed hand; orientation unknown, drawn upright",
+    "fixtures": "legacy public joint observations / reset receipt, otherwise recovered from first/last planner collision geometry; linear in between; planning snapshots can follow reset or precede end; unrecorded joints use model defaults",
+    "objects": "reset world poses and xyzw orientations from scene-condition.json state.objects; later positions from find_objects; motion reconstructed by carrying rigidly with the closed hand; without reset poses, legacy upright fallback",
     "colours": "material colour times mean texture colour; no textures, no shadows",
 }
-LIVE_NOTES = dict(NOTES, fixtures="while the attempt runs, doors and drawers stay where they started; the replay after the attempt shows them moving",
+LIVE_NOTES = dict(NOTES, fixtures="legacy initial observation / reset receipt, otherwise first planner collision geometry (may follow reset); doors and drawers stay at that pose while the attempt runs; unrecorded joints use model defaults",
                   live="about one second behind the simulation; nothing on this page reaches the robot")
 
 

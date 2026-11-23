@@ -6,7 +6,7 @@ Route: cells/<cell>/agent/files/free-view/<eNNNNNN>/<scene.json|geom.bin.gz|pose
 The first request for an attempt builds the three files once (a few seconds, one
 build at a time) with scripts/attentionbench/free_view_export.py under the sim
 Python; later requests read them.  They live beside the attempt's own recording
-(agent/private/executions/<e>/<episode>/free_view_v1), which is outside the Dev
+(agent/private/executions/<e>/<episode>/free_view_v2), which is outside the Dev
 workspace and goes away with the run.  Nothing here writes to a simulation, and
 there is no route that accepts anything from the browser.
 
@@ -22,7 +22,7 @@ from pathlib import Path
 
 NAME = re.compile(r'free-view/(e\d+)/(scene\.json|geom\.bin\.gz|poses\.bin\.gz)')
 TYPES = {'scene.json': 'application/json', 'geom.bin.gz': 'application/octet-stream', 'poses.bin.gz': 'application/octet-stream'}
-FOLDER = 'free_view_v1'
+FOLDER = 'free_view_v2'  # Rebuild bundles that predate recorded fixture/object reset poses.
 SOURCES = ('native-physics.jsonl', 'scene.xml', 'reset_receipt.json', 'rpc-receipts.jsonl')
 EXPORT = Path(__file__).resolve().parents[2]/'scripts/attentionbench/free_view_export.py'
 TIMEOUT = 180

@@ -6,11 +6,13 @@ import shutil
 import tempfile
 import time
 
+import pytest
+
 from benchmarks.attention_harness.dev_agent_adapters import FakeProber
 from benchmarks.attention_harness.dev_agent_broker import Broker, Budget, FakeEvaluator, SCHEMA
 from benchmarks.attention_harness.dev_agent_attention import Helper
 from benchmarks.attention_harness.dev_agent_cross_seed import Confirm, SCENES_V3_TEXT, scenes_document, scene_message
-from benchmarks.attention_harness.dev_agent_ledger import AgentLedger
+from benchmarks.attention_harness.dev_agent_ledger import AgentLedger, LedgerBudget
 from benchmarks.attention_harness.dev_agent_loop import drive
 from benchmarks.attention_harness.dev_agent_workspace import Workspace, atomic_write
 from benchmarks.attention_harness.tests.cross_seed_fakes import VisibleSceneRunner
@@ -100,6 +102,59 @@ def test_cross_seed_v3_two_submits_and_selected_try(capsys):
     retained=Path(tempfile.mkdtemp(prefix='attentionbench-cross-seed-v3-retained-'))/'agent'
     shutil.copytree(ws.root,retained)
     print('FAKE_E2E_WORKSPACE='+str(retained))
+
+
+@pytest.mark.parametrize('extra_artifacts',['available','none','missing','empty'])
+def test_multi_scene_try_registers_each_execution(tmp_path,monkeypatch,extra_artifacts):
+    ws=Workspace(tmp_path/'agent').prepare({'task_prompt':'Move safely.'},CONFIG,scenes=SCENES_V3_TEXT)
+    atomic_write(ws.ws,'work/main.py',SOURCE)
+    ledger=AgentLedger(ws.private/'experiment.sqlite','cell')
+    block=dict(visibility='scenes-v3',candidates=[104,105],
+               configs={str(s):dict(CONFIG,seed=s) for s in (104,105)})
+    confirm=Confirm(block,ws.private/'cross-seed',VisibleSceneRunner(),ledger=ledger)
+    slots=confirm.slots()
+    for slot in slots['slots'].values():slot['verified']=True
+    confirm.save_slots(slots)
+    helper=Helper(ws,ledger,policy='autonomous',config=CONFIG,agent_policy_version='agent-policy-v2')
+    broker=Broker(ws,executor=SlowExecutor((1,)),prober=FakeProber(),evaluator=FakeEvaluator(),
+                  helper=helper,budget=LedgerBudget(ledger),agent_mode=True,agent_policy_version='agent-policy-v2',
+                  cross_seed=confirm,scene_executor_factory=lambda seed:SlowExecutor((1,)))
+    if extra_artifacts!='available':
+        execute=broker._execution
+        def artifacts(eid,*args,**kwargs):
+            value=execute(eid,*args,**kwargs)
+            if kwargs.get('scene_number')==3:
+                if extra_artifacts=='none':return None
+                if extra_artifacts=='missing':value.pop('artifacts')
+                else:value['artifacts']={}
+            return value
+        monkeypatch.setattr(broker,'_execution',artifacts)
+    try:
+        broker.accept(dict(schema=SCHEMA,request_id='multi',op='run',payload=dict(entry='work/main.py',scene=[1,3])))
+        deadline=time.monotonic()+10
+        while broker.active is not None and time.monotonic()<deadline:time.sleep(.01)
+        assert broker.active is None,'broker did not settle'
+        response=json.loads((ws.ws/'rpc/responses/multi.json').read_text())
+        assert response['status']=='completed'
+        assert len(response['execution_ids'])==2
+        scenes=response['result']['scenes']
+        assert [row['scene'] for row in scenes]==[1,3]
+        for number,eid,row in zip((1,3),response['execution_ids'],scenes):
+            assert row['execution_id']==eid and 'error' not in row
+            base=ws.ws/'executions'/eid
+            if number==3 and extra_artifacts!='available':
+                assert row['outcome']['status']=='failed' and row['outcome']['completed'] is False
+                assert eid not in helper.state['executions']
+                assert not (base/'evidence.json').exists()
+                continue
+            assert row['outcome']==json.loads((base/'result.json').read_text())
+            assert row['outcome']['scene']==number
+            assert json.loads((base/'evidence.json').read_text())['execution_id']==eid
+            assert eid in helper.state['executions']
+            metadata=json.loads((base/'execution.json').read_text())
+            assert metadata['scene']==number and metadata['artifacts']['result.json']
+        assert len(helper.state['executions'])==(2 if extra_artifacts=='available' else 1)
+    finally:broker.close()
 
 
 def test_scene_validation_and_repeatable_practice(tmp_path):

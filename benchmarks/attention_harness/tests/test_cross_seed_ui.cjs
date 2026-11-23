@@ -2,6 +2,8 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm');
 const model = require('../ui/lite_model.js');
+const chatWindow = {LiteModel: model};
+vm.runInNewContext(fs.readFileSync(require.resolve('../ui/chat02.js'), 'utf8'), {window: chatWindow});
 const liveSource = fs.readFileSync(require.resolve('../ui/live.js'),'utf8');
 function liveFunction(name,next,context={}) {
   const start=liveSource.indexOf(`function ${name}(`),end=liveSource.indexOf(`function ${next}(`,start);
@@ -29,6 +31,32 @@ test('v3 zero passes is failed and three passes is solved', () => {
   };
   assert.equal(attempt(0).solved,false);assert.equal(attempt(0).partial,false);
   assert.equal(attempt(3).solved,true);assert.equal(attempt(3).partial,false);
+});
+test('conversation own-scene chip uses scene 1 native result, including unknown and legacy results', () => {
+  for (const submissionBased of [false, true]) for (const nested of [false, true]) {
+    for (const [native, v3, tone, mark] of [
+      ['failed', true, 'fail', ' ✕'], ['passed', true, 'ok', ' ✓'],
+      ['unverified', true, 'neutral', ''], [undefined, true, 'neutral', ''],
+      [undefined, false, 'ok', ' ✓']
+    ]) {
+      const cross = {scenes: native === undefined ? [] : [{scene: 1, native, eval: native === 'passed' ? 'failed' : 'passed'}]};
+      const v = {version: 1, version_id: 'v0001', execution_id: 'e000001', native_success: true,
+        ...(v3 ? {scenes_total: 3, scenes_passed: native === 'passed' ? 1 : 0} : {}),
+        ...(nested ? {agent: {cross_seed: cross}} : {cross_seed: cross}),
+        // Force the submission-based path as well as the usual version-based model.
+        ...(submissionBased ? {before_attempt: {trials: [{}]}} : {})};
+      const m = model.build({view: {experiment_id: 'x', key: 'k', state: 'running',
+        dev_v2_compat: {versions: [v]}, agent: {tries: [{number: 1, execution_id: 'e000001', submitted: true}], timeline: []}},
+        exp: {selection: {}}, now: 1e9});
+      const html = chatWindow.Chat02.feed(m, {ownSeed: 102, sceneIds: new Map([[1, [
+        {id: 's2', of: 'a1', seed: 118, ok: false}, {id: 's3', of: 'a1', seed: 124, ok: false}
+      ]]])});
+      assert.ok(html.includes(`data-c2-scene="a1" data-of="a1" data-tone="${tone}">seed 102${mark}</button>`),
+        `native=${native}, v3=${v3}, nested=${nested}, submissionBased=${submissionBased}`);
+      assert.match(html, /seed 118 ✕<\/button>/);
+      assert.match(html, /seed 124 ✕<\/button>/);
+    }
+  }
 });
 test('v3 run status is unsolved at best 2 of 3', () => {
   const status=model.build({view:{experiment_id:'x',key:'k',state:'failed',best_scene:{passed_of:2,total:3},dev_v2_compat:{versions:[]},agent:{tries:[],timeline:[],cross_seed:{visibility:'scenes-v3'}}},exp:{selection:{}},now:1e9}).status;
@@ -105,7 +133,7 @@ test('live page shows both run labels and private scene tiers', () => {
   const base={first_success:{version_id:'v0001'},best_scene:{passed_of:2,total:3}};
   assert.match(solvedWord({...base,pending_seed_drawn:true}),/drew a pending seed/);
   assert.match(solvedWord({...base,tiers_unknown:true}),/seed tier unknown|tier unknown/);
-  const strip=liveFunction('operatorSceneStrip','operatorAttemptPills',{esc:String});
+  const strip=liveFunction('operatorSceneStrip','operatorAttemptPills',{esc:String,LiteModel:model});
   const snapshot={rawCell:{seed:101},agent:{cross_seed:{extra:2,required:3}},scene_attempts:[
     {scene_of:'a1',attempt_id:'a2',seed:104,tier:'feasible',status:'succeeded'},
     {scene_of:'a1',attempt_id:'a3',seed:105,tier:'pending',status:'failed'}]};
@@ -114,6 +142,19 @@ test('live page shows both run labels and private scene tiers', () => {
   assert.match(html,/title="feasible">seed 104 ✓</);
   assert.match(html,/title="pending">seed 105 ✕</);
   assert.doesNotMatch(html,/seed 10[45] · /);
+});
+test('replay strip own-scene chip uses the same per-scene result for own and extra replay selection', () => {
+  const strip=liveFunction('operatorSceneStrip','operatorAttemptPills',{esc:String,LiteModel:model});
+  for (const [native, tone, mark] of [['failed','fail',' ✕'],['passed','ok',' ✓'],['unverified','neutral',''],[undefined,'neutral','']]) {
+    const snapshot={rawCell:{seed:102},dev_session:{versions:[
+      {version:1,scenes_total:3,cross_seed:{scenes:[{scene:1,native:'passed'}]}},
+      {version:6,scenes_total:3,cross_seed:{scenes:native===undefined?[]:[{scene:1,native}]}}
+    ]},scene_attempts:[{scene_of:'a6',attempt_id:'s2',index:5,seed:118,status:'failed'}]};
+    for (const attempt of [{attempt_id:'a6',index:5},snapshot.scene_attempts[0]]) {
+      const html=strip(snapshot,attempt,null);
+      assert.ok(html.includes(`data-history-select="a6" data-tone="${tone}" aria-pressed="${!attempt.scene_of}">seed 102${mark}</button>`));
+    }
+  }
 });
 test('test phase: solved with failed extras shows the count and the threshold, stays solved', () => {
   const a = run({state: 'solved', extra: 2, passed: 0, failed: 2, required: 1});

@@ -1,0 +1,454 @@
+{
+  "run": {
+    "run_id": "devexp-f42200084f9b8c182e98c7d2"
+  },
+  "agent": {
+    "tries": [
+      {
+        "execution_id": "e000001",
+        "number": 1,
+        "submitted": false,
+        "ok": true
+      },
+      {
+        "execution_id": "e000002",
+        "number": 2,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000003",
+        "number": 3,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000004",
+        "number": 4,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000005",
+        "number": 5,
+        "submitted": true,
+        "attempt": 1,
+        "ok": false
+      },
+      {
+        "execution_id": "e000006",
+        "number": 6,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000007",
+        "number": 7,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000008",
+        "number": 8,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000009",
+        "number": 9,
+        "submitted": true,
+        "attempt": 2,
+        "ok": false
+      },
+      {
+        "execution_id": "e000010",
+        "number": 10,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000011",
+        "number": 11,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000012",
+        "number": 12,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000013",
+        "number": 13,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000014",
+        "number": 14,
+        "submitted": true,
+        "attempt": 3,
+        "ok": false
+      },
+      {
+        "execution_id": "e000015",
+        "number": 15,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000016",
+        "number": 16,
+        "submitted": true,
+        "attempt": 4,
+        "ok": false
+      },
+      {
+        "execution_id": "e000017",
+        "number": 17,
+        "submitted": true,
+        "attempt": 5,
+        "ok": false
+      },
+      {
+        "execution_id": "e000018",
+        "number": 18,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000019",
+        "number": 19,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000020",
+        "number": 20,
+        "submitted": false,
+        "ok": false
+      },
+      {
+        "execution_id": "e000021",
+        "number": 21,
+        "submitted": true,
+        "attempt": 6,
+        "ok": false
+      },
+      {
+        "execution_id": "e000022",
+        "number": 22,
+        "submitted": true,
+        "attempt": 7,
+        "ok": false
+      }
+    ],
+    "timeline": [
+      {
+        "id": "0030002a84f841e9b590852c908a953b",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000001",
+        "version_id": null
+      },
+      {
+        "id": "fb46be8eb6f34880b03347a1ff79a9c7",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000002",
+        "version_id": null
+      },
+      {
+        "id": "4be4b42263334325b1e1ba53d61350ad",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000003",
+        "version_id": null
+      },
+      {
+        "id": "798758c672cf41f88706309c3989acfc",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000004",
+        "version_id": null
+      },
+      {
+        "id": "7bb51f16a068443e9d4fd1388c293e65",
+        "kind": "formal_version",
+        "op": "submit",
+        "execution_id": "e000005",
+        "version_id": "v0001"
+      },
+      {
+        "id": "8b5bda3a5315451096655bc65a584d24",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": null,
+        "version_id": null
+      },
+      {
+        "id": "0441fff3eec0499b9f834ae1f358c421",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000006",
+        "version_id": null
+      },
+      {
+        "id": "60554ea34aba4f8ca400e16ee11acf18",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000007",
+        "version_id": null
+      },
+      {
+        "id": "c3f0dc5c6e094425b5c3fe03f526ca98",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000008",
+        "version_id": null
+      },
+      {
+        "id": "fd2fff6eee27433cbb6fb9906b714878",
+        "kind": "formal_version",
+        "op": "submit",
+        "execution_id": "e000009",
+        "version_id": "v0002"
+      },
+      {
+        "id": "5450da7370f74f20aaefc51a7d276ab7",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000010",
+        "version_id": null
+      },
+      {
+        "id": "641876a3461247c7aaeb8e0f1018d576",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000011",
+        "version_id": null
+      },
+      {
+        "id": "3ca32f8dad3942389102eca3d7da4084",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000012",
+        "version_id": null
+      },
+      {
+        "id": "fdca09b983a5489c97558093c02e6cb8",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000013",
+        "version_id": null
+      },
+      {
+        "id": "1ebfd5e92e584cecb9be1e63fbe0466f",
+        "kind": "formal_version",
+        "op": "submit",
+        "execution_id": "e000014",
+        "version_id": "v0003"
+      },
+      {
+        "id": "fc189da5c14e489fb2dbdd51082c329f",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000015",
+        "version_id": null
+      },
+      {
+        "id": "2d476518b68241cf95a4c09dcaf85a7d",
+        "kind": "formal_version",
+        "op": "submit",
+        "execution_id": "e000016",
+        "version_id": "v0004"
+      },
+      {
+        "id": "77c7d74a3dea4a039cf214e7ad5ded41",
+        "kind": "formal_version",
+        "op": "submit",
+        "execution_id": "e000017",
+        "version_id": "v0005"
+      },
+      {
+        "id": "337533eff96b4c44aeabf2b361b39784",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000018",
+        "version_id": null
+      },
+      {
+        "id": "8d2413cbc4b3449d9f3acc8ebf5dd7b6",
+        "kind": "no_eval_execution",
+        "op": "run",
+        "execution_id": "e000019",
+        "version_id": null
+      },
+      {
+        "id": "d553ad94283b4323ac4190b867fa6ec8",
+        "kind": "formal_version",
+        "op": "submit",
+        "execution_id": "e000021",
+        "version_id": "v0006"
+      },
+      {
+        "id": "08d1b4a452de41e2a57a809b246268f7",
+        "kind": "formal_version",
+        "op": "submit",
+        "execution_id": "e000022",
+        "version_id": "v0007"
+      }
+    ]
+  },
+  "dev_session": {
+    "versions": [
+      {
+        "version": 1,
+        "version_id": "v0001",
+        "execution_id": "e000005",
+        "before_attempt": {
+          "checks": 94,
+          "previews": 3,
+          "trials": [
+            {
+              "execution_id": "e000001",
+              "color": "grey",
+              "cause": "trial completed"
+            },
+            {
+              "execution_id": "e000002",
+              "color": "grey",
+              "cause": "move refused, continued"
+            },
+            {
+              "execution_id": "e000003",
+              "color": "red",
+              "cause": "gripper speed limit"
+            },
+            {
+              "execution_id": "e000004",
+              "color": "red",
+              "cause": "fatal SDK fault"
+            }
+          ],
+          "exploration": [
+            "observed scene",
+            "found objects"
+          ],
+          "version_id": "v0001"
+        }
+      },
+      {
+        "version": 2,
+        "version_id": "v0002",
+        "execution_id": "e000009",
+        "before_attempt": {
+          "checks": 10,
+          "previews": 4,
+          "trials": [
+            {
+              "execution_id": "e000006",
+              "color": "red",
+              "cause": "safety limit reached"
+            },
+            {
+              "execution_id": "e000007",
+              "color": "red",
+              "cause": "fatal SDK fault"
+            },
+            {
+              "execution_id": "e000008",
+              "color": "red",
+              "cause": "fatal SDK fault"
+            }
+          ],
+          "version_id": "v0002"
+        }
+      },
+      {
+        "version": 3,
+        "version_id": "v0003",
+        "execution_id": "e000014",
+        "before_attempt": {
+          "checks": 0,
+          "previews": 3,
+          "trials": [
+            {
+              "execution_id": "e000010",
+              "color": "grey",
+              "cause": "move refused, continued"
+            },
+            {
+              "execution_id": "e000011",
+              "color": "red",
+              "cause": "safety limit reached"
+            },
+            {
+              "execution_id": "e000012",
+              "color": "red",
+              "cause": "fatal SDK fault"
+            },
+            {
+              "execution_id": "e000013",
+              "color": "red",
+              "cause": "fatal SDK fault"
+            }
+          ],
+          "version_id": "v0003"
+        }
+      },
+      {
+        "version": 4,
+        "version_id": "v0004",
+        "execution_id": "e000016",
+        "before_attempt": {
+          "checks": 0,
+          "previews": 3,
+          "trials": [
+            {
+              "execution_id": "e000015",
+              "color": "red",
+              "cause": "fatal SDK fault"
+            }
+          ],
+          "version_id": "v0004"
+        }
+      },
+      {
+        "version": 5,
+        "version_id": "v0005",
+        "execution_id": "e000017",
+        "before_attempt": {
+          "checks": 8,
+          "previews": 0,
+          "trials": [],
+          "version_id": "v0005"
+        }
+      },
+      {
+        "version": 6,
+        "version_id": "v0006",
+        "execution_id": "e000021",
+        "before_attempt": {
+          "checks": 13,
+          "previews": 1,
+          "trials": [
+            {
+              "execution_id": "e000018",
+              "color": "red",
+              "cause": "fatal SDK fault"
+            },
+            {
+              "execution_id": "e000019",
+              "color": "red",
+              "cause": "fatal SDK fault"
+            }
+          ],
+          "version_id": "v0006"
+        }
+      }
+    ]
+  },
+  "attempts": []
+}
