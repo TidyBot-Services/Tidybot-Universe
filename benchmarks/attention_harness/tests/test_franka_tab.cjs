@@ -10,7 +10,7 @@ const options=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/run_optio
 const official=JSON.parse(fs.readFileSync(path.join(__dirname,'../franka365/tasks.json'),'utf8'));
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const pure=live.slice(live.indexOf('  // Values shared by the visible limits'),live.indexOf('  function bindLaunch()'));
-const api=vm.runInNewContext(pure+'\n({frankaProfiles,newRunProfiles,fixtureTaskOptions,taskPickerCards,taskPickerFamilies,taskPickerMatches,isFrankaSession,agentLaunchSelection})',{esc,taskName:v=>v,root:{dataset:{}}});
+const api=vm.runInNewContext(pure+'\n({frankaProfiles,newRunProfiles,fixtureTaskOptions,taskPickerCards,taskPickerFamilies,taskPickerMatches,isFrankaSession,agentLaunchSelection,randomSceneSeed,launchSourceProfile})',{esc,taskName:v=>v,root:{dataset:{}}});
 const plain=v=>JSON.parse(JSON.stringify(v));
 
 test('Franka catalog: the exact official 50 tasks in 18 / 16 / 16 groups, independent of OpenArm pictures',()=>{
@@ -59,10 +59,10 @@ test('run lists distinguish the retained gateway config and the execution-profil
 });
 
 // Exercise the actual submit builder, with deterministic versions of the form's values.
-function submitted(franka=false, rules=false, fork=null) {
+function submitted(franka=false, rules=false, fork=null, seed=null) {
   const profile={channel:'dev_v2',task_id:franka?'close_fridge':'pick_place_counter_to_sink',...(rules?{rules_profile:'r5-fixture-20261031'}:{})};
   const field=value=>({value});
-  const form={seed:field(franka?(fork?19:7):102),v2_policy:field('autonomous'),v2_mode:field(fork?'interactive':'experiment'),help_count:field(5),goal_id:field('test-goal'),
+  const form={seed:field(seed??(franka?(fork?19:7):102)),v2_policy:field('autonomous'),v2_mode:field(fork?'interactive':'experiment'),help_count:field(5),goal_id:field('test-goal'),
     dev_model:field('gpt-6.1-sol'),eval_model:field('gpt-6.1-sol'),advisor_model:field('gpt-6-astra'),name_suffix:field(''),querySelector:()=>({value:'ai'})};
   const start=live.indexOf('          let selection={request_key:requestKey');
   const end=live.indexOf('          if(window.Lobby.enabled',start);
@@ -70,7 +70,7 @@ function submitted(franka=false, rules=false, fork=null) {
     frankaMode:franka,profile,form,requestKey:'fixed-client-key',budget:{limits:null},fork,keys:{selection:()=>null},
     options,agentLaunchSelection:api.agentLaunchSelection});
 }
-test('Franka submit keeps the fixed seed, Agent mode and no OpenArm-only keys',()=>{
+test('Franka submit keeps the default seed, Agent mode and no OpenArm-only keys',()=>{
   const {selection}=JSON.parse(submitted(true));
   assert.equal(selection.embodiment,'franka');assert.deepEqual(selection.seeds,[7]);
   assert.equal(selection.dev_mode,'agent');assert.equal(selection.mode,'experiment');
@@ -168,6 +168,7 @@ async function open(t,url='/ui/franka',theme='light',width=1280,gateway=false){
     if(pathname==='/api/runs')return json({runs:[],dev_sessions:[],launches:[]});
     if(pathname==='/api/notices')return json({notices:[]});
     if(pathname==='/api/provider/credentials')return json({credentials:[]});
+    if(pathname==='/ui/tasks/franka/manifest.json')return route.fulfill({contentType:'application/json',body:read('tasks/franka/manifest.json')});
     if(pathname==='/ui/tasks/manifest.json')return route.fulfill({contentType:'application/json',body:read('tasks/manifest.json')});
     if(pathname==='/api/dev-v2/experiments'&&route.request().method()==='POST'){posted=route.request().postData();return json({error:'fixture: selection captured'},409);}
     return json({},503);
@@ -178,7 +179,7 @@ async function open(t,url='/ui/franka',theme='light',width=1280,gateway=false){
   await page.locator('dialog[open] [data-task-card]').first().waitFor();
   return {page,errors,posted:()=>posted};
 }
-for(const gateway of [false,true])browserTest(`Franka tab selected, 50 cards, 3 families, fixed seed (gateway=${gateway})`,async t=>{
+for(const gateway of [false,true])browserTest(`Franka tab selected, 50 cards, 3 families, selectable seed (gateway=${gateway})`,async t=>{
   const {page,errors}=await open(t,'/ui/franka','light',1280,gateway);
   assert.equal(await page.locator('.ab-pages [aria-current="page"]').getAttribute('data-page'),'franka');
   assert.equal(await page.locator('.ab-pages [data-page="run"]').getAttribute('href'),'/ui/');
@@ -189,7 +190,14 @@ for(const gateway of [false,true])browserTest(`Franka tab selected, 50 cards, 3 
   }
   assert.equal(await page.locator('[name="seed"]').inputValue(),'7');
   assert.equal(await page.locator('[data-task-seed]').count(),0);
-  assert.doesNotMatch(await page.locator('dialog[open]').innerText(),/fixture rules|R5|seed 10/);
+  assert.equal(await page.locator('[name="seed"]').getAttribute('type'),'number');
+  await page.locator('[name="seed"]').fill('19');
+  await page.locator('[name="seed"]').dispatchEvent('input');
+  await page.locator('[data-task-preview]').getByText('Example scene (seed 7). Your run draws its 3 scenes from seed 19.').waitFor();
+  await page.locator('[data-random-scene-seed]').click();
+  const random=Number(await page.locator('[name="seed"]').inputValue());
+  assert.ok(random>=1&&random<=9999);
+  assert.doesNotMatch(await page.locator('dialog[open]').innerText(),/fixture rules|R5/);
   assert.deepEqual(errors,[]);
 });
 for(const franka of [false,true])browserTest(`${franka?'Franka':'OpenArm'} browser POST preserves its selection contract`,async t=>{
@@ -221,4 +229,26 @@ for(const theme of ['light','dark'])for(const width of [1280,1000,861,768,390,32
     fs.mkdirSync(process.env.FRANKA_SCREENSHOT_DIR,{recursive:true});
     await page.screenshot({path:path.join(process.env.FRANKA_SCREENSHOT_DIR,`franka-${theme}.png`),fullPage:true});
   }
+});
+
+
+test('Franka seed edits survive updates and task changes; continuation keeps source seed',()=>{
+  const start=live.indexOf('      function syncSeedOptions()');
+  const code=live.slice(start,live.indexOf('      function syncAgentOptions()',start));
+  for(const forkStart of [null,{}]){
+    const note={},random={},form={seed:{value:'19'},querySelector:s=>s==='[data-seed-note]'?note:random};
+    const sync=vm.runInNewContext(code+'\nsyncSeedOptions',{frankaMode:true,forkStart,source:{seed:77},form});
+    sync();sync();
+    assert.equal(form.seed.value,forkStart?'77':'19');
+    assert.equal(form.seed.disabled,!!forkStart);
+    assert.equal(random.disabled,!!forkStart);
+    assert.match(note.textContent,/without screening/);
+  }
+  assert.equal(api.randomSceneSeed(()=>0),1);
+  assert.equal(api.randomSceneSeed(()=>0.999999),9999);
+  for(const seed of [0,19,9999,4294967295])assert.deepEqual(JSON.parse(submitted(true,false,null,seed)).selection.seeds,[seed]);
+  const profile=api.frankaProfiles(options)[0];
+  const source={suite:profile.suite,task_id:profile.task_id,seed:19,execution_profile:'franka',robot:{model:'PandaOmron',execution_arm:'single'}};
+  assert.equal(api.launchSourceProfile(source,[profile],options).profile.task_id,profile.task_id);
+  assert.equal(api.launchSourceProfile({...source,seed:-1},[profile],options).profile,null);
 });

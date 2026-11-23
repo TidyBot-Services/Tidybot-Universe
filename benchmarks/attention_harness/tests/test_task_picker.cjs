@@ -213,3 +213,27 @@ test('Franka scene-0 card and preview use a START image with empty marks and no 
     assert.doesNotMatch(text,/<img/);
   }
 });
+
+
+test('all 50 Franka cards use curated text and honest seed-7 examples, including optional official goals',()=>{
+  const manifest=JSON.parse(fs.readFileSync(path.join(UI,'tasks/franka/manifest.json'),'utf8'));
+  const copy=JSON.parse(fs.readFileSync(path.join(UI,'../franka365/task_text.json'),'utf8'));
+  const cards=api.taskPickerCards(manifest.tasks.map(t=>({value:t.task_id,label:t.env_name,seeds:[19]})),manifest);
+  assert.equal(cards.length,50);
+  for(const card of cards){
+    assert.equal(card.title,copy[card.task_id].title);
+    const html=api.taskCardHtml(card,{seed:19});
+    assert.match(html,/Example scene \(seed 7\). Your run draws its 3 scenes from seed 19\./);
+    assert.match(html,/Goal picture not available/);
+    assert.ok(html.includes(`./tasks/franka/${card.task_id}-start.jpg`));
+    assert.equal((html.match(/<img /g)||[]).length,1);
+    assert.deepEqual(plain(card.sentence),copy[card.task_id].sentence);
+  }
+  const card=cards[0],shown=card.pictures.get(7);
+  shown.done=`franka/${card.task_id}-done.jpg`;
+  shown.alt_done='Example from an official demonstration (not this scene).';
+  const html=api.taskCardHtml(card,{seed:19,picturesOnly:true});
+  assert.match(html,/Example from an official demonstration \(not this scene\)/);
+  assert.equal((html.match(/<img /g)||[]).length,2);
+  assert.doesNotMatch(html,/<button|tp-title/);
+});

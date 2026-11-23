@@ -281,8 +281,9 @@ def test_task_picker_pictures_and_manifest_are_the_only_new_ui_files():
 def test_franka_task_pictures_have_a_separate_strict_allowlist():
     assert policy.ui_asset('tasks/franka/manifest.json') == 'application/json; charset=utf-8'
     for task in ('turn_on_microwave', 'task_365', 'a', 'a' * 64):
-        assert policy.ui_asset(f'tasks/franka/{task}-start.jpg') == 'image/jpeg'
-    for name in ('', 'manifest.json.bak', 'close_fridge-done.jpg', 'close_fridge-start.png',
+        for suffix in ('start', 'done'):
+            assert policy.ui_asset(f'tasks/franka/{task}-{suffix}.jpg') == 'image/jpeg'
+    for name in ('', 'manifest.json.bak', 'close_fridge-goal.jpg', 'close_fridge-start.png',
                  'close_fridge-start.jpeg', 'close_fridge-start.jpg.bak', 'CloseFridge-start.jpg',
                  '-start.jpg', 'a' * 65 + '-start.jpg', 'task-name-start.jpg',
                  '../manifest.json', '%2e%2e/manifest.json', 'a/b-start.jpg',
@@ -315,15 +316,15 @@ def test_franka_generator_manifest_assembly_needs_no_simulator():
     seed = result['tasks'][0]['seeds'][0]
     assert seed['seed'] == 7 and seed['pictures'] is True
     assert seed['start'] == 'franka/turn_on_microwave-start.jpg' and seed['done'] is None
-    assert seed['sentence'] == [{'text': instruction}] and seed['marks'] == []
-    assert seed['alt_start'].startswith('Scene 1 of 3 · the first scene of every submission for this task')
+    assert seed['sentence'] == pictures.task_text(task.id)['sentence'] and seed['marks'] == []
+    assert seed['alt_start'].startswith('Example scene (seed 7), scene 1 of 3')
     assert seed['alt_start'].endswith(instruction) and seed['alt_done'] == ''
     assert policy.ui_asset('tasks/' + seed['start']) == 'image/jpeg'
     for text in ('', instruction):
         failed = pictures.task_entry(task, text, reason='rebuild/render: RuntimeError')['seeds'][0]
         assert failed['pictures'] is False and failed['reason'] == 'rebuild/render: RuntimeError'
         assert failed['start'] is None and failed['done'] is None and failed['marks'] == []
-        assert failed['sentence'] == ([{'text': text}] if text else [])
+        assert failed['sentence'] == pictures.task_text(task.id)['sentence']
 
 
 def test_franka_generator_single_task_is_json_only_and_does_not_write(tmp_path, monkeypatch, capsys):
@@ -344,7 +345,7 @@ def test_franka_generator_single_task_is_json_only_and_does_not_write(tmp_path, 
     assert pictures.main(['--task', task.id, '--out', str(out)]) == 0
     assert calls == [(task, out, False)] and not out.exists()
     entry = json.loads(capsys.readouterr().out)
-    assert entry['task_id'] == task.id and entry['seeds'][0]['sentence'] == [{'text': 'Close the fridge.'}]
+    assert entry['task_id'] == task.id and entry['seeds'][0]['sentence'] == pictures.task_text(task.id)['sentence']
 
 
 def test_home_background_media_are_servable_and_nothing_else_in_media():
@@ -443,7 +444,9 @@ def test_franka_options_and_valid_selection():
     (dict(fixture={}), 'franka_unsupported'),
     (dict(fork={}), 'invalid_body'),
     (dict(memory_authority='x'), 'franka_unsupported'),
-    (dict(seeds=[101]), 'invalid_seed'),
+    (dict(seeds=[-1]), 'invalid_seed'),
+    (dict(seeds=[2**32]), 'invalid_seed'),
+    (dict(seeds=[7.0]), 'invalid_seed'),
     (dict(seeds=[True]), 'invalid_seed'),
     (dict(cross_seed={'extra': 1}), 'invalid_body'),
 ])
@@ -483,3 +486,11 @@ def test_franka_fork_payload_is_identifiers_only():
                    {'carry': 'memory'}, {'cell': 'invalid'}):
         with pytest.raises(policy.Refused):franka_rebuilt(mode='interactive', fork=dict(fork, **change))
     with pytest.raises(policy.Refused):franka_rebuilt(mode='experiment', fork=fork)
+
+
+@pytest.mark.parametrize('seed', [0, 7, 19, 101, 9999, 2**32-1])
+def test_franka_scene_seed_is_not_screened_or_replaced(seed):
+    selection = body(embodiment='franka', tasks=['close_fridge'], seeds=[seed])
+    options = dict(OPTIONS, dev_v2=dict(OPTIONS['dev_v2'], franka=FRANKA))
+    result = policy.rebuild(selection, user='u', options=options, limits=LIMITS, credentials=MINE)
+    assert result['seeds'] == [seed]

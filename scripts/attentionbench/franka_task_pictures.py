@@ -1,6 +1,8 @@
 """Real, unstepped scene-0 Overview pictures for the official Franka target50.
 
 Run --all in the simulation Python to write all pictures and the separate manifest.
+Goal pictures use local, registry-listed official demonstrations only; no downloads.
+Their final state must pass native success and is an example, not the start scene.
 --task ID prints one task's JSON without writing; add --write to save and upsert it.
 Every task renders in a fresh subprocess. Importing this module needs no simulator.
 """
@@ -24,19 +26,111 @@ WIDTH, HEIGHT = 960, 540
 CAMERA = 'robot0_agentview_center'
 MAX_JPEG_BYTES = 80_000  # <= 4 MB for 50 JPEGs, plus the small manifest
 RESULT_PREFIX = 'FRANKA_PICTURE '
+TEXT_PATH = ROOT / 'benchmarks/attention_harness/franka365/task_text.json'
+
+
+def task_text(task_id):
+    return json.loads(TEXT_PATH.read_text(encoding='utf-8'))[task_id]
 
 
 def task_entry(task, instruction='', *, reason=None):
     """Assemble public metadata, including honest text-only entries on failure."""
     pictured = reason is None
+    text = task_text(task.id)
     seed = dict(seed=SEED, pictures=pictured,
                 start=f'franka/{task.id}-start.jpg' if pictured else None, done=None,
-                alt_start=('Scene 1 of 3 · the first scene of every submission for this task · '
+                alt_start=('Example scene (seed 7), scene 1 of 3 · '
                            + instruction) if instruction else '',
-                alt_done='', marks=[], sentence=[dict(text=instruction)] if instruction else [])
+                alt_done='', marks=[], sentence=text['sentence'],
+                rule='Success is checked by the official task in each of the three scenes.')
     if not pictured:
         seed['reason'] = reason
-    return dict(task_id=task.id, env_name=task.env_name, seeds=[seed])
+    return dict(task_id=task.id, env_name=task.env_name, **text, rule=seed['rule'], seeds=[seed])
+
+
+def official_datasets(task):
+    """Only local paths registered upstream; never download or use arbitrary lookalikes."""
+    from robocasa.utils.dataset_registry_utils import get_ds_path
+    seen = set()
+    for split in ('pretrain', 'target'):
+        for source in ('human', 'mg'):
+            registered = get_ds_path(task.env_name, source=source, split=split)
+            if not registered:
+                continue
+            path = Path(registered).expanduser()
+            candidates = ([path] if (path / 'extras/dataset_meta.json').is_file() else [])
+            # Older official downloads use HDF5 beside the registered LeRobot folder.
+            if path.parent.is_dir():
+                candidates += sorted(path.parent.glob('*.hdf5'))
+            for candidate in candidates:
+                if candidate.resolve() not in seen:
+                    seen.add(candidate.resolve())
+                    yield candidate, dict(split=split, source=source)
+
+
+def demo_final_states(path):
+    """Read the official playback metadata and final state, without action replay."""
+    if path.is_dir():
+        from robocasa.utils import lerobot_utils as lu
+        meta = lu.get_env_metadata(path)
+        for episode in lu.get_episodes(path):
+            index = int(episode.name.split('_')[-1])
+            states = lu.get_episode_states(path, index)
+            if len(states):
+                yield meta, episode.name, dict(model=lu.get_episode_model_xml(path, index),
+                    ep_meta=json.dumps(lu.get_episode_meta(path, index)), states=states[-1])
+    else:
+        import h5py
+        with h5py.File(path, 'r') as dataset:
+            meta = json.loads(dataset['data'].attrs['env_args'])
+            for name, episode in sorted(dataset['data'].items()):
+                if 'states' in episode and len(episode['states']):
+                    yield meta, name, dict(model=episode.attrs['model_file'],
+                        ep_meta=episode.attrs.get('ep_meta', '{}'), states=episode['states'][-1])
+
+
+def render_goal(task, out, write):
+    """Reuse upstream dataset playback and native success; never arrange a goal by hand."""
+    import robosuite
+    from robocasa.scripts.dataset_scripts.playback_dataset_hdf5 import reset_to
+    found = False
+    for path, provenance in official_datasets(task):
+        found = True
+        try:
+            for meta, episode, state in demo_final_states(path):
+                kwargs = dict(meta['env_kwargs'])
+                if meta['env_name'] != task.env_name or kwargs.get('robots') not in ('PandaOmron', ['PandaOmron']):
+                    continue
+                kwargs.update(env_name=task.env_name, has_renderer=False, has_offscreen_renderer=True,
+                    use_camera_obs=False, camera_names=[CAMERA], camera_widths=WIDTH,
+                    camera_heights=HEIGHT, randomize_cameras=False)
+                env = robosuite.make(**kwargs)
+                try:
+                    reset_to(env, state)
+                    env.sim.forward()
+                    if not env._check_success():
+                        continue
+                    jpeg = overview_jpeg(env)
+                finally:
+                    env.close()
+                if write:
+                    (out / f'{task.id}-done.jpg').write_bytes(jpeg)
+                return dict(done=f'franka/{task.id}-done.jpg',
+                    alt_done='Example from an official demonstration (not this scene).',
+                    goal_source=dict(kind='official_demonstration', episode=episode, **provenance))
+        except Exception:
+            traceback.print_exc(file=sys.stderr)
+    return dict(goal_reason=('No local official demonstration final state passed native success.' if found
+                             else 'No local official demonstration dataset available.'))
+
+
+def overview_jpeg(env):
+    import numpy as np
+    from PIL import Image
+    raw = np.asarray(env.sim.render(width=WIDTH, height=HEIGHT, camera_name=CAMERA, depth=False))
+    if raw.shape != (HEIGHT, WIDTH, 3) or raw.dtype != np.uint8:
+        raise ValueError(f'Unexpected Overview RGB: {raw.shape}, {raw.dtype}')
+    return encode_jpeg(Image.fromarray(raw[::-1].copy()))
 
 
 def manifest(entries):
@@ -60,8 +154,6 @@ def render_task(task, out, write):
     try:
         from benchmarks.attention_harness.franka365.scenes import sample_scenes, attempt_scenes
         from benchmarks.attention_harness.franka365.environment import create_env
-        import numpy as np
-        from PIL import Image
 
         record = attempt_scenes(sample_scenes(task.env_name, SCENE_COUNT, SEED))[SCENE_INDEX]
         instruction = record['instruction']
@@ -69,17 +161,23 @@ def render_task(task, out, write):
         env = create_env(record, camera_width=WIDTH, camera_height=HEIGHT)
         try:
             env.sim.forward()  # No step, hold action, settling, or goal-state manipulation.
-            raw = np.asarray(env.sim.render(width=WIDTH, height=HEIGHT, camera_name=CAMERA, depth=False))
-            if raw.shape != (HEIGHT, WIDTH, 3) or raw.dtype != np.uint8:
-                raise ValueError(f'Unexpected Overview RGB: {raw.shape}, {raw.dtype}')
-            jpeg = encode_jpeg(Image.fromarray(raw[::-1].copy()))  # MuJoCo is bottom-up.
+            jpeg = overview_jpeg(env)
         finally:
             env.close()
         if write:
             stage = 'write'
             out.mkdir(parents=True, exist_ok=True)
             (out / f'{task.id}-start.jpg').write_bytes(jpeg)
-        return task_entry(task, instruction)
+        entry = task_entry(task, instruction)
+        # Goal failure must not discard a valid start picture.
+        try:
+            entry['seeds'][0].update(render_goal(task, out, write))
+        except Exception:
+            traceback.print_exc(file=sys.stderr)
+            entry['seeds'][0]['goal_reason'] = 'Official demonstration playback unavailable.'
+        if write and not entry['seeds'][0]['done']:
+            (out / f'{task.id}-done.jpg').unlink(missing_ok=True)
+        return entry
     except Exception as exc:
         traceback.print_exc(file=sys.stderr)
         # Tracebacks go to the caller, never into the public manifest (host paths, etc.).
@@ -108,12 +206,13 @@ def fresh(task, out, write):
 
 def write_manifest(out, entries):
     out.mkdir(parents=True, exist_ok=True)
+    # Generated metadata stays small even when all 50 tasks have demo provenance.
     (out / 'manifest.json').write_text(
-        json.dumps(manifest(entries), indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        json.dumps(manifest(entries), separators=(',', ':'), ensure_ascii=False) + '\n', encoding='utf-8')
 
 
 def size_report(out):
-    files = sorted(out.glob('*-start.jpg')) + ([out / 'manifest.json'] if (out / 'manifest.json').is_file() else [])
+    files = sorted(out.glob('*.jpg')) + ([out / 'manifest.json'] if (out / 'manifest.json').is_file() else [])
     sizes = [(p.name, p.stat().st_size) for p in files]
     biggest = max(sizes, key=lambda row: row[1], default=('none', 0))
     print(f'Size report: {sum(size for _, size in sizes):,} total bytes; '
