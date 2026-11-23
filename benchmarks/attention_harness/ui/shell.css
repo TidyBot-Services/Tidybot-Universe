@@ -1049,11 +1049,9 @@ html body #attentionbench-clear .lb-readonly.lb-readonly-line{position:fixed!imp
 html body #attentionbench-clear .lb-readonly.lb-readonly-line .lb-readonly-text>small:last-child{display:none}
 }
 @media (min-width:761px){html body #attentionbench-clear .lb-readonly.lb-readonly-line{left:auto!important;right:var(--ro-right,220px)!important;transform:none!important}}
-/* 11-18 (user): the four attention numbers move off the run page; one chip in the title row, all four in Details */
+/* 11-22 (user): the four attention numbers live only in Details */
 html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] .view [data-b1] .op-attn-filters{display:none!important}
-.op-attn-chip{font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);white-space:nowrap;cursor:help}
 .op-attn-costbox{display:contents}
-.op-attn-chip b{font-weight:700;color:#d94d27}
 .op-attn-costbox .rd-row[data-key="human"] dd b{color:#d94d27}
 /* 11-18 (user: a huge robot icon above the reply box): in the conversation panel the question is already the
    robot's bubble in the feed, and the face's size rules only exist under .op-reply-live; drop the repeat */

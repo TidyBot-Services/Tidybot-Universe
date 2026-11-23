@@ -6454,21 +6454,13 @@
   sidebar.addEventListener('click',e=>{const b=e.target.closest?.('.lc-strip button[data-lc]');if(!b)return;e.preventDefault();if(b.dataset.lc==='runs'&&leftTab!=='runs')leftBack=leftTab;leftTab=b.dataset.lc;applyLeft();
     if(leftTab==='chat'){const feed=view.querySelector('[data-c2-feed]');if(feed)requestAnimationFrame(()=>{feed.scrollTop=feed.scrollHeight;});}});
   new MutationObserver(()=>applyLeft()).observe(view,{childList:true});
-  // 11-18 (user): the four attention numbers leave the run page. The title row keeps one chip (human attention,
-  // hover for all four); the full four sit at the top of Details as "Human cost".
+  // 11-22 (user): attention numbers live only at the top of Details as "Human cost".
+  // Remove any title-row chip left by an earlier render.
   function placeAttnSummary(){
+    view.querySelectorAll('.op-page-title .op-title-actions .op-attn-chip').forEach(chip=>chip.remove());
     const cards=[...view.querySelectorAll('[data-b1] .op-attn-filters>.op-attn-filter')];
-    const actions=view.querySelector('.op-page-title .op-title-actions');
-    if(!cards.length||!actions)return;
+    if(!cards.length)return;
     const rows=cards.map(c=>({key:c.dataset.attnFilter,value:c.querySelector('b')?.textContent?.trim()||'',name:c.querySelector('span')?.textContent?.trim()||'',note:c.title||''}));
-    const human=rows.find(r=>r.key==='human'),all=rows.find(r=>r.key==='all');
-    const none=all&&all.value==='0';
-    const label=none?'No human help':`${human?.value||'0 s'} human attention`;
-    const tip=rows.map(r=>`${r.value} · ${r.name}`).join('\n');
-    let chip=actions.querySelector('.op-attn-chip');
-    if(!chip){chip=document.createElement('span');chip.className='op-attn-chip';actions.prepend(chip);}
-    const chipHtml=none?label:`<b>${esc(human?.value||'0 s')}</b> human attention`;
-    if(chip.innerHTML!==chipHtml)chip.innerHTML=chipHtml;chip.title=tip;chip.dataset.none=String(none);
     const body=view.querySelector('[data-c2] .c2-details .op-run-details-body');
     if(body){
       const html=`<h5>Human cost</h5><dl>${rows.map(r=>`<div class="rd-row"${r.key==='human'?' data-key="human"':''}${r.note?` title="${esc(r.note)}"`:''}><dt>${esc(r.name.split(' · ')[0])}</dt><dd><b>${esc([r.value,...r.name.split(' · ').slice(1)].join(' · '))}</b></dd></div>`).join('')}</dl>`;
