@@ -1926,7 +1926,7 @@
     };
     const lockIcon=size=>`<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
     const picture=(card,seed)=>{
-      if(franka)return card?taskCardHtml(card,{seed,picturesOnly:true}):'<p class="tp-nopic">The same 3 frozen pretrain scenes as the source run.</p>';
+      if(franka)return `${card?taskCardHtml(card,{seed,picturesOnly:true}):''}<p class="tp-sentence">The same 3 frozen pretrain scenes as the source run.</p>`;
       const shown=card?.pictures.get(seed);
       const pic=(file,alt,tag)=>`<span class="tp-pic"><span class="tp-zoom"><img src="./tasks/${esc(file)}" alt="${esc(alt)}" width="640" height="360" decoding="sync"></span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
       if(shown)return `<span class="tp-pics">${pic(shown.start,shown.alt_start||`Start of ${card.title}, seed ${seed}`,'START')}<span class="tp-between" aria-hidden="true">→</span>${pic(shown.done,shown.alt_done||`Done: ${card.title}, seed ${seed}`,'DONE')}</span>`;
