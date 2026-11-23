@@ -134,6 +134,16 @@ def test_an_agent_run_gives_the_cover_its_scene(tmp_path):
     assert home.scene_image({'experiment_id': 'devexp-a', 'key': 'c'}, tmp_path) == frame.resolve()
 
 
+def test_franka_cover_uses_side_first_and_top_as_another_backdrop(tmp_path):
+    root = tmp_path/'devexp-franka/artifacts/devexp-franka/cells/c/agent/private/executions/e000001/franka365-dev-x'
+    for relative in ('camera_initial.png','recording_views/side/000000.jpg','recording_views/top/000000.jpg'):
+        frame = root/relative;frame.parent.mkdir(parents=True, exist_ok=True);frame.write_bytes(b'frame')
+    row = {'experiment_id':'devexp-franka','key':'c','task_id':'close_fridge'}
+    assert home.scene_image(row, tmp_path, 'side') == root/'recording_views/side/000000.jpg'
+    assert home.scenes([row], tmp_path) == [
+        {'experiment_id':'devexp-franka','view':'side'}, {'experiment_id':'devexp-franka','view':'top'}]
+
+
 def test_native_success_agent_run_counts_as_solved():
     # 11-20: the left list said "Not solved" for every Agent run that ended on the simulator's own success check.
     done = {'state': 'completed', 'reason': 'native_success', 'versions': [1, 2, 3]}

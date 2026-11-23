@@ -215,7 +215,8 @@ class Executor:
         from openarm365_dev_v2.perception_boundary import public_state
         if physics and run_storage.exists(physics):public['state_log']=[public_observation(public_state(json.loads(line))) for line in run_storage.read_text(physics).splitlines()]
         from .dev_agent_recording import recording_frames
-        public['frames']=recording_frames(episode,self.config['control_freq']) if episode and ((episode/'recording_frames').is_dir() or (episode/'advisor_replay.mp4').is_file()) else []
+        frame_options = {'views': ('overview', 'side', 'top', 'left_wrist')} if self.config.get('embodiment') == 'franka' else {}
+        public['frames']=recording_frames(episode,self.config['control_freq'],**frame_options) if episode and ((episode/'recording_frames').is_dir() or (episode/'advisor_replay.mp4').is_file()) else []
         return public
 
     def cancel(self):

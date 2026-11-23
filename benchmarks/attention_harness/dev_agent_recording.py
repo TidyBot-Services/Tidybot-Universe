@@ -17,11 +17,11 @@ from .dev_agent_workspace import read_beneath
 VIEWS = ('overview', 'left_wrist', 'right_wrist')
 
 
-def recording_frames(episode, control_freq):
+def recording_frames(episode, control_freq, *, views=VIEWS):
     root = Path(episode)
     if type(control_freq) not in (int, float) or not math.isfinite(control_freq) or control_freq <= 0:
         raise ValueError('invalid_recording_frequency')
-    for view in VIEWS:
+    for view in views:
         folder = root / ('recording_frames' if view == 'overview' else 'recording_views/'+view)
         journal = folder / 'frames.jsonl'
         video = root / ('advisor_replay.mp4' if view == 'overview' else f'advisor_replay_{view}.mp4')

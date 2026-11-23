@@ -78,8 +78,9 @@ test('Franka events have a safe friendly-name fallback and recorded center-camer
     devV2WorkspaceSnapshot:async()=>snapshot,devEvidenceCache:new Map(),readDevEvidence:async()=>frames,
     devFile:(_,file)=>'/public/'+file,addAgentTries:async()=>{},addAgentScenes:async()=>{},agentReplayEvents:e=>e,isFrankaSession:api.isFrankaSession});
   return project({locked:{config:{embodiment:'franka'}}},{key:'k',experiment_id:'e',dev_v2_compat:{help_intervals:[]},agent:{executing:'e000002',limits:{formal_versions:10}}},{}).then(result=>{
-    assert.equal(result.station.camera_monitor_v2,false,'Franka has no live/latest.json producer; show saved evidence');
-    assert.equal(result.station.camera_views,null);
+    assert.equal(result.station.camera_monitor_v2,true);
+    assert.equal(result.station.camera_state_url,'/api/dev-v2/experiments/e/cells/k/live');
+    assert.equal(result.station.camera_views.left_wrist.name,'Wrist');
     assert.equal(result.traces.t.evidence[0].kind,'recording_frame');
     assert.equal(result.traces.t.evidence[0].mime_type,'image/jpeg');
     assert.match(result.traces.t.evidence[0].media_url,/overview-000000-sim-0.000000s.jpg$/);
