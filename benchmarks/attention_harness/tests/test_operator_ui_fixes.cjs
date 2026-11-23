@@ -12,8 +12,9 @@ const source=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
 const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const operator=source.slice(source.indexOf('  // Operator presentation:'),source.indexOf('  // End operator presentation.'));
 const replay=source.slice(source.indexOf('  function replayTarget('),source.indexOf('  function rememberReplay('));
+const embodiment=source.slice(source.indexOf('  function isFrankaSession('),source.indexOf('  function newRunProfiles('));
 const terminal=vm.runInNewContext(source.slice(source.indexOf('  function isTerminal('),source.indexOf('  function executionFailure('))+'\n isTerminal');
-const api=vm.runInNewContext(replay+operator+'\n({operatorState,operatorPageTitle,operatorOutcome,operatorReplayTarget,operatorEvents,operatorExecution})',{
+const api=vm.runInNewContext(embodiment+replay+operator+'\n({operatorState,operatorPageTitle,operatorOutcome,operatorReplayTarget,operatorEvents,operatorExecution})',{
   DEBUG_VIEW:false,esc,isTerminal:terminal,
   operatorLast:s=>s.attempts.at(-1),operatorWaiting:()=>false,devEndSummary:()=>({key:null}),
   plainError:()=>'',executionFailure:()=>null,launches:[],dateTime:()=>'',humanDuration:()=>'',
@@ -107,7 +108,7 @@ test('Dev v2 source matching accepts supported seeds and explains unsupported co
 
 test('terminal Dev v2 projection keeps state and removes live preview endpoints',async()=>{
   const projection=source.slice(source.indexOf('  function devV2State('),source.indexOf('  async function updateV2Snapshot'));
-  const project=vm.runInNewContext(projection+'\n devV2WorkspaceSnapshot',{
+  const project=vm.runInNewContext(embodiment+projection+'\n devV2WorkspaceSnapshot',{
     devWorkspaceSnapshot:async()=>({run:{},station:{camera_url:'/old/frame',camera_preview_url:'/old/frame',camera_state_url:'/old/state'},
       dev_session:{},attempts:[{attempt_id:'a'}],resources:{},requests:[],responses:{},eval:{native_outcomes:{}}}),
     launchOptions:{dev_v2:{policies:[]}},v2MonitorIdentities:new Map(),encodeURIComponent
@@ -139,7 +140,7 @@ test('real review experiment overrides a planned cell throughout status and side
   assert.equal(cell.state,'planned');
   assert.equal(cell.versions.length,0);
   const projection=source.slice(source.indexOf('  function devV2State('),source.indexOf('  async function updateV2Snapshot'));
-  const {devV2State,devV2WorkspaceSnapshot}=vm.runInNewContext(projection+'\n ({devV2State,devV2WorkspaceSnapshot})',{
+  const {devV2State,devV2WorkspaceSnapshot}=vm.runInNewContext(embodiment+projection+'\n ({devV2State,devV2WorkspaceSnapshot})',{
     devWorkspaceSnapshot:async session=>({run:{},station:{},dev_session:session,attempts:[],traces:{},resources:{},
       requests:[],responses:{},eval:{native_outcomes:{}}}),
     launchOptions:{dev_v2:{policies:[]}},v2MonitorIdentities:new Map(),encodeURIComponent

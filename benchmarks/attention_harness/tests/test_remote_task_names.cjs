@@ -10,7 +10,7 @@ function loadResolvedTask(launchOptions){
   const titles=live.match(/const taskTitles = \{[^\n]*\};/)[0];
   const body=live.match(/function resolvedTask\(item\)\{[\s\S]*?\n  \}/)[0];
   const label=v=>String(v).replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
-  return new Function('launchOptions','label',`${titles}\n${body}\nreturn resolvedTask;`)(launchOptions,label);
+  return new Function('launchOptions','label','root',`${titles}\n${body}\nreturn resolvedTask;`)(launchOptions,label,{dataset:{}});
 }
 // The Remote gateway's shape (remote_gateway/policy.filter_options): dev_v2 + hosted only.
 const remoteOptions={dev_v2:{profiles:['categorize_condiments','close_blender_lid','coffee_setup_mug','open_cabinet']
@@ -46,7 +46,7 @@ test('no Archived fold: a run whose task has no known title stays in the list un
   const body=live.match(/function resolvedTask\(item\)\{[\s\S]*?\n  \}/)[0];
   const title=live.match(/function taskTitle\(item\)\{[^\n]*\}/)[0];
   const label=v=>String(v??'—').replaceAll('_',' ');
-  const taskTitle=new Function('launchOptions','label',`${titles}\n${body}\nfunction taskName(value){return taskTitles[value]||label(value);}\n${title}\nreturn taskTitle;`)(remoteOptions,label);
+  const taskTitle=new Function('launchOptions','label','root',`${titles}\n${body}\nfunction taskName(value){return taskTitles[value]||label(value);}\n${title}\nreturn taskTitle;`)(remoteOptions,label,{dataset:{}});
   assert.equal(taskTitle({suite:'robocasa365',task_id:'weigh_ingredients'}),'weigh ingredients','unknown to the host: its task id, readable');
   assert.equal(taskTitle({}),'Unknown task','no task id at all');
   assert.equal(taskTitle(run('open_cabinet')),'Open the cabinet');
