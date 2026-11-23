@@ -332,6 +332,19 @@ def cmd_doctor(cfg, args):
     return 1 if problems else 0
 
 
+def cmd_old_runs(cfg, args):
+    """Patrol check: open old runs (page, replay video, frames) on the LIVE release and its data; report any that fail.
+    abctl old-runs [RUN_ID …]; default sample = largest 3 finished runs + earliest + latest."""
+    script=cfg['live']/'scripts/attentionbench/old_run_check.py'
+    if not script.is_file():script=Path(__file__).resolve().parents[2]/'scripts/attentionbench/old_run_check.py'
+    command=[str(cfg['ws']/'envs/ui/bin/python'),'-B',str(script),'--code-root',str(cfg['live'].resolve()),'--runs-root',str(cfg['data']/'harness/runs'),
+             '--store',str(cfg['data']/'harness/attention.sqlite3')]+[x for r in args.run for x in ('--run',r)]
+    env=dict(os.environ,ATTENTIONBENCH_WORKSPACE=str(cfg['ws']),PYTHONDONTWRITEBYTECODE='1')
+    env.pop('ATTENTIONBENCH_DATA_ROOT_ALIAS',None)
+    if declared_alias(cfg):env['ATTENTIONBENCH_DATA_ROOT_ALIAS']=declared_alias(cfg)   # the live service declares it
+    return run(command,env=env,cwd=cfg['live'].resolve()).returncode
+
+
 def cmd_url(cfg, args):
     say(public_url(cfg) or 'no public URL yet (is the tunnel running? abctl logs tunnel)')
 
@@ -415,6 +428,13 @@ def test_tree(cfg, tree):
     return None
 
 
+def declared_alias(cfg):
+    """The ATTENTIONBENCH_DATA_ROOT_ALIAS value the live harness unit declares for the renamed data dir ('' if none)."""
+    real=Path(cfg['data']/'harness').resolve()
+    olds=[Path(os.path.abspath(cfg['data']/'harness'))]+([Path(cfg['old_data'])/'harness'] if cfg.get('old_data') else [])
+    return os.pathsep.join(f'{old}={real}' for old in dict.fromkeys(olds) if old!=real and old.exists() and old.resolve()==real)
+
+
 def perf_tree(cfg, tree):
     """Measure the candidate on this host before the live symlink or services change."""
     script=Path(tree)/'scripts/attentionbench/perf_check.py'
@@ -424,10 +444,8 @@ def perf_tree(cfg, tree):
     # 11-23: declare a renamed data dir like run_host_harness does, or the gate's fresh harness processes cannot open
     # old runs (their stored paths go through the old name) and the largest runs are skipped instead of measured.
     # 11-22: also the old name (cfg old_data) once cfg data is the real dir, as ab-harness-live.service declares it.
-    real=Path(cfg['data']/'harness').resolve()
-    olds=[Path(os.path.abspath(cfg['data']/'harness'))]+([Path(cfg['old_data'])/'harness'] if cfg.get('old_data') else [])
-    aliases=[f'{old}={real}' for old in dict.fromkeys(olds) if old!=real and old.exists() and old.resolve()==real]
-    if aliases:env['ATTENTIONBENCH_DATA_ROOT_ALIAS']=os.pathsep.join(aliases)
+    alias=declared_alias(cfg)
+    if alias:env['ATTENTIONBENCH_DATA_ROOT_ALIAS']=alias
     command=[str(cfg['ws']/'envs/ui/bin/python'),'-B',str(script),'--code-root',str(tree),
              '--runs-root',str(cfg['data']/'harness/runs'),'--store',str(cfg['data']/'harness/attention.sqlite3'),
              '--finished-only','-n','3','--prepare-cache','--cache-dir',str(cfg['data']/'harness/runs/.view-cache'),'--json']
@@ -452,10 +470,39 @@ def perf_tree(cfg, tree):
     return None
 
 
+def old_run_tree(cfg, tree):
+    """Old-run gate (standards/data-paths.md): the candidate must open every old run the live release opens (page, replay
+    videos, frame manifests) for the largest 3 finished runs plus the earliest and the latest. The candidate and the live
+    release runs as the services do (with the alias the live unit declares); the candidate gets NO alias and must open the
+    old runs by their run id alone (run_paths)."""
+    script=Path(tree)/'scripts/attentionbench/old_run_check.py'
+    if not script.is_file():return 'Old-run gate refused deploy: candidate has no old_run_check.py'
+    say('old-run gate (candidate release opens the runs the live release opens: page, replay video, frames) …')
+    live=cfg['live'].resolve() if cfg['live'].is_symlink() else None
+    command=[str(cfg['ws']/'envs/ui/bin/python'),'-B',str(script),'--code-root',str(tree),'--runs-root',str(cfg['data']/'harness/runs'),
+             '--store',str(cfg['data']/'harness/attention.sqlite3'),'--json']
+    if live and live.is_dir() and live!=Path(tree).resolve():command+=['--baseline-code-root',str(live),'--baseline-alias',declared_alias(cfg)]
+    env=dict(os.environ,ATTENTIONBENCH_WORKSPACE=str(cfg['ws']),PYTHONDONTWRITEBYTECODE='1')
+    env.pop('ATTENTIONBENCH_DATA_ROOT_ALIAS',None)
+    try:
+        done=run(command,capture_output=True,cwd=tree,env=env,timeout=1800)
+        try:report=json.loads(done.stdout)
+        except ValueError:report=None
+        if report is None or not isinstance(report,dict):return 'Old-run gate refused deploy: check failed:\n'+(done.stdout+done.stderr)[-3000:]
+        if done.returncode or report.get('regressions'):
+            lines=[f"  {r['run']} {r['kind']} -> HTTP {r['status']} {r['url']}" for r in report.get('regressions',[])[:20]]
+            return 'Old-run gate refused deploy: runs that open on the live release do not open on the candidate:\n'+'\n'.join(lines)
+        for r in report.get('broken_on_both',[])[:10]:say(f"  also broken on the live release: {r['run']} {r['kind']} HTTP {r['status']}")
+        say(f"old runs open: {report['opened']}/{report['checked']} requests, {len(report['picked'])} runs")
+    except (OSError,subprocess.SubprocessError,ValueError,TypeError) as error:
+        return f'Old-run gate refused deploy: check crashed: {error}'
+    return None
+
+
 def release_checks(cfg, tree):
-    """Everything a release must pass before it may go live: the test gate, then the page performance gate.
+    """Everything a release must pass before it may go live: the test gate, the page performance gate, the old-run gate.
     abctl test, abctl deploy and autodeploy all call this, so they run the same checks."""
-    return test_tree(cfg, tree) or perf_tree(cfg, tree)
+    return test_tree(cfg, tree) or perf_tree(cfg, tree) or old_run_tree(cfg, tree)
 
 
 def release_for(cfg, ref):
@@ -934,6 +981,7 @@ def main(argv=None):
     sub.add_parser('invite').add_argument('--days', type=int, default=1)
     logs = sub.add_parser('logs');logs.add_argument('service', help='live | gateway | tunnel | stage | stage-gateway');logs.add_argument('-n', '--lines', type=int, default=80)
     sub.add_parser('test').add_argument('ref')
+    sub.add_parser('old-runs', help='patrol: do old runs still open (page, replay video, frames)? exit 1 if not').add_argument('run', nargs='*')
     deploy = sub.add_parser('deploy');deploy.add_argument('ref')
     rollback = sub.add_parser('rollback');rollback.add_argument('release', nargs='?')
     adopt = sub.add_parser('adopt');adopt.add_argument('ref', nargs='?', default='main')

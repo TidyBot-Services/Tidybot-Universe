@@ -318,6 +318,7 @@ def test_candidate_performance_gate_before_switch(host, monkeypatch, result):
     _,candidate=abctl.release_for(cfg,'main')
     script=candidate/'scripts/attentionbench/perf_check.py';script.parent.mkdir(parents=True);script.write_text('')
     monkeypatch.setattr(abctl,'test_tree',lambda *a:None)
+    monkeypatch.setattr(abctl,'old_run_tree',lambda *a:None)  # the old-run gate has its own tests
     monkeypatch.setattr(abctl,'wait_idle',lambda *a:None)
     original=abctl.run;seen=[];switched=[]
     def run(command,**kw):
@@ -395,6 +396,7 @@ def test_a_deploy_is_tagged_marked_live_and_pushed(host, github, quiet_switch, m
     abctl.point_live(cfg, abctl.release_for(cfg, 'main~1')[1])
     monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     assert abctl.cmd_deploy(cfg, options()) == 0
     main = rev(cfg['bare'], 'main')
     assert rev(cfg['bare'], 'live') == main == rev(github, 'live') == rev(github, 'main')
@@ -407,6 +409,7 @@ def test_rollback_moves_live_back_and_turns_autodeploy_off(host, github, quiet_s
     abctl.point_live(cfg, abctl.release_for(cfg, 'main~1')[1])
     monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     assert abctl.cmd_deploy(cfg, options()) == 0
     assert abctl.cmd_rollback(cfg, options()) == 0
     assert rev(github, 'live') == rev(cfg['bare'], 'main~1'), 'live may move back on the remote'
@@ -421,6 +424,7 @@ def test_autodeploy_takes_a_merge_from_github_and_deploys_it(host, github, quiet
     tested = []
     monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
     new = rev(github, 'main')
     assert rev(cfg['bare'], 'main') == new and abctl.live_commit(cfg) == new and len(tested) == 1
@@ -471,6 +475,7 @@ def test_autodeploy_deploys_subdirectory_markdown(host, github, quiet_switch, mo
     tested = []
     monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
     assert abctl.live_commit(cfg) == rev(github, 'main') and len(tested) == 1
     assert abctl.autodeploy_state(cfg)['status'] == 'live'
@@ -486,6 +491,7 @@ def test_autodeploy_deploys_code_after_docs_only(host, github, quiet_switch, mon
     tested = []
     monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
     assert abctl.live_commit(cfg) == live and not tested
     assert abctl.autodeploy_state(cfg)['status'] == 'docs-only'
@@ -518,6 +524,7 @@ def test_autodeploy_falls_through_when_doc_diff_is_unavailable(host, github, qui
     tested = []
     monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
     assert abctl.live_commit(cfg) == rev(github, 'main') and len(tested) == 1
     assert abctl.autodeploy_state(cfg)['status'] == 'live'
@@ -529,6 +536,7 @@ def test_autodeploy_waits_for_runs_and_never_retries_a_failed_commit(host, quiet
     tested = []
     monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     monkeypatch.setattr(abctl, 'busy', lambda cfg:(1, '1 run worker(s) executing (devexp-a)'))
     assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
     assert cfg['live'].resolve() == old and abctl.autodeploy_state(cfg)['status'] == 'waiting'
@@ -684,6 +692,7 @@ def test_staging_will_not_stop_its_own_runs(staging, monkeypatch, capsys):
 def test_deploys_never_touch_staging_and_its_runs_never_hold_them_up(staging, quiet_switch, monkeypatch):
     cfg, src, calls = staging
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)  # the page performance gate has its own tests
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     assert abctl.cmd_stage(cfg, options(target='main~1', now=False)) == 0
     staged = cfg['stage'].resolve()
     (cfg['stage_data']/'runs/devexp-stage').mkdir(parents=True)
@@ -787,6 +796,7 @@ def test_a_rolled_back_deploy_puts_the_old_gateway_config_back(host, quiet_switc
     monkeypatch.setattr(abctl, 'restart_and_check', lambda cfg:next(health))
     monkeypatch.setattr(abctl, 'test_tree', lambda *a:None)
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     with pytest.raises(SystemExit, match='rolled back'):abctl.cmd_deploy(cfg, options())
     assert json.loads(cfg['gateway_json'].read_text()) == old
 
@@ -801,6 +811,42 @@ def test_install_leaves_an_existing_gateway_config_to_deploys(host, monkeypatch)
     assert abctl.cmd_install(cfg, abctl.argparse.Namespace(dry_run=False)) == 0
     assert cfg['gateway_json'].read_text() == '{"hand": "edited"}'
 
+
+# ---------- 11-23 data-paths.md: the old-run gate (candidate must open what the live release opens) ----------
+@pytest.mark.parametrize('result', ['pass', 'regression', 'broken-on-both', 'crash', 'bad-json', 'nonzero-no-report'])
+def test_old_run_gate(tmp_path, monkeypatch, result):
+    live = tmp_path/'rel-live'; live.mkdir(); link = tmp_path/'live'; link.symlink_to(live)
+    tree = tmp_path/'release'; script = tree/'scripts/attentionbench/old_run_check.py'
+    script.parent.mkdir(parents=True); script.write_text('')
+    cfg = dict(ws=tmp_path/'ws', data=tmp_path/'data', live=link, state=tmp_path/'state')
+    monkeypatch.setenv('ATTENTIONBENCH_DATA_ROOT_ALIAS', 'a=b')   # the gate must not inherit a lenient alias
+    seen = {}
+    def run(command, **kw):
+        seen.update(command=command, kw=kw)
+        if result == 'crash':raise OSError('boom')
+        report = dict(picked=['r1'], checked=4, opened=4, regressions=[], broken_on_both=[])
+        if result == 'regression':report.update(opened=3, regressions=[dict(run='r1', kind='video', status=404, url='/x', error='')])
+        if result == 'broken-on-both':report.update(opened=3, broken_on_both=[dict(run='r1', kind='video', status=404)])
+        body = 'invalid' if result == 'bad-json' else '' if result == 'nonzero-no-report' else json.dumps(report)
+        return subprocess.CompletedProcess(command, 1 if result in ('regression', 'nonzero-no-report') else 0, stdout=body, stderr='')
+    monkeypatch.setattr(abctl, 'run', run)
+    problem = abctl.old_run_tree(cfg, tree)
+    assert (problem is None) == (result in ('pass', 'broken-on-both'))   # broken on both is reported, not a regression
+    if result == 'regression':assert 'do not open on the candidate' in problem and 'HTTP 404' in problem
+    command = seen['command']
+    assert command[command.index('--baseline-code-root')+1] == str(live)   # the live release is the baseline
+    assert 'ATTENTIONBENCH_DATA_ROOT_ALIAS' not in seen['kw']['env']   # the candidate gets no alias
+    assert '--baseline-alias' in command   # the live baseline gets the one the live unit declares
+
+
+def test_old_run_gate_is_part_of_every_release_check_and_a_missing_script_refuses(host, monkeypatch):
+    cfg, _ = host
+    _, tree = abctl.release_for(cfg, 'main')
+    assert 'no old_run_check.py' in abctl.old_run_tree(cfg, tree)
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:None); monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    assert 'Old-run gate refused' in abctl.release_checks(cfg, tree)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:'Old-run gate refused deploy: x')
+    assert abctl.release_checks(cfg, tree) == 'Old-run gate refused deploy: x'
 
 # ---------- 11-22: old runs keep the old data path; the live harness declares it ----------
 def test_the_live_harness_declares_the_old_data_name_for_old_runs(host):

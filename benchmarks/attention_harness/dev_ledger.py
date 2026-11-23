@@ -375,6 +375,9 @@ class DevV2Store:
     def cell(self,key):
         with self.read() as db:
             c=self.get(db,'cells',key)
+            # data-paths.md: the recorded path is a hint; readers of this read-only view get the run's current location.
+            from .run_paths import reanchor
+            if c.get('artifact_dir'):c['artifact_dir']=str(reanchor(c['artifact_dir']))
             c['jobs']=[{**json.loads(p),'state':s} for s,p in db.execute('SELECT state,payload FROM v2_jobs WHERE cell=? ORDER BY version,kind',(key,))]
             c['versions']=[json.loads(p) for p, in db.execute('SELECT payload FROM v2_versions WHERE cell=? ORDER BY version',(key,))]
             return c

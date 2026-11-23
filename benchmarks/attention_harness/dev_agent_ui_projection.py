@@ -68,7 +68,8 @@ EXTRA_ID = r'x(\d{4})-([1-9])'
 def episode_root(cell, eid):
     """The folder that holds one execution's episode: a Dev execution (eN) or one extra-scene run of a version (xVVVV-K,
     K = its place among that version's cross-seed runs). The seed is read from the private record, never from the id."""
-    base = Path(cell['artifact_dir'])/'agent/private'
+    from .run_paths import anchored
+    base = anchored(cell['artifact_dir'])/'agent/private'
     if re.fullmatch(r'e\d+', eid):
         return base/'executions'/eid
     match = re.fullmatch(EXTRA_ID, eid)
@@ -117,10 +118,10 @@ def episode_path(cell, eid, name):
     """Enumerated display media as a verified local Path (range-capable transport)."""
     if not re.fullmatch(VIDEO+'|'+TRIM_VIDEO, name):
         raise FileNotFoundError('Not agent recording evidence')
-    # 11-23: old runs record paths under qifei's renamed data root; map only the host-declared alias (same rule as
-    # frame_cleanup.safe), then refuse any symlink left on the path as before.
-    from .frame_cleanup import _unalias
-    root = _unalias(Path(os.path.abspath(episode_root(cell, eid))))
+    # 11-23: old runs record paths under a data root that was renamed; find the run again under the current runs root
+    # (run_paths), then refuse any symlink left on the path as before.
+    from .run_paths import anchored
+    root = anchored(episode_root(cell, eid))
     if any(p.is_symlink() for p in (root,*root.parents)):
         raise FileNotFoundError('Agent recording unavailable')
     root = root.resolve()
@@ -647,7 +648,8 @@ def try_replay(cell, eid):
 
 
 def scene_record(cell, vid_number):
-    base = Path(cell['artifact_dir'])/'agent/private'
+    from .run_paths import anchored
+    base = anchored(cell['artifact_dir'])/'agent/private'
     try:
         return json.loads(read_beneath(base, f'cross-seed/v{vid_number}.json', 64*1024*1024))
     except (OSError, ValueError):
