@@ -54,10 +54,10 @@ test('home pauses when hidden and prevents overlapping loads',async()=>{
 test('shell and view start while orchestrator and first view are pending',async()=>{
   const source=read('live.js');
   const start=source.lastIndexOf('  async function refresh() {');
-  const block=source.slice(start,source.indexOf("  view.innerHTML = '<div class=\"op-skeleton",start));
+  const block=source.slice(source.indexOf('  function isFrankaSession('),source.indexOf('  function newRunProfiles('))+source.slice(start,source.indexOf("  view.innerHTML = '<div class=\"op-skeleton",start));
   let finishOrchestrator,finishView;const events=[];
   const context=vm.createContext({
-    document:{hidden:false},refreshing:false,refreshQueued:false,launchOptions:{},launchOptionsLoading:false,
+    frankaMode:false,document:{hidden:false},refreshing:false,refreshQueued:false,launchOptions:{},launchOptionsLoading:false,
     refreshOrchestrator:()=>new Promise(r=>{finishOrchestrator=r;}),
     fetch:async()=>{events.push('list');return {ok:true,json:async()=>({runs:[],dev_sessions:[{session_id:'selected'}]})};},
     root:{dataset:{}},experimentRestored:true,initialExperiment:null,runs:[],devSessions:[],selectedDev:'selected',selectedRun:'selected',

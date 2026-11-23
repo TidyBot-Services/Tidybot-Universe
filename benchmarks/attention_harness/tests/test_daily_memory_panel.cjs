@@ -23,9 +23,9 @@ test('Memory panel, row and other records are absent from the main page',()=>{
 });
 
 // 11-18 (user): the Memory monitor page (its controls, display states and 3D library) was removed;
-// the shell page switcher now offers only Home and Run.
+// the shell keeps Home, Run, Run (Franka), Analysis and About, without a Memory tab.
 test('shell page switcher has no Memory tab',()=>{
  const shell=fs.readFileSync(path.join(root,'ui/shell.js'),'utf8');
- assert.match(shell,/const PAGES = \[\['home', 'Home', '\/ui\/home\.html'\], \['run', 'Run', '\/ui\/'\], \['analysis', 'Analysis', '\/ui\/analysis\.html'\], \['about', 'About', '\/ui\/about\.html'\]\];/);
+ assert.match(shell,/const PAGES = \[\['home', 'Home', '\/ui\/home\.html'\], \['run', 'Run', '\/ui\/'\], \['franka', 'Run \(Franka\)', '\/ui\/franka'\], \['analysis', 'Analysis', '\/ui\/analysis\.html'\], \['about', 'About', '\/ui\/about\.html'\]\];/);
  assert.match(shell,/a\[data-page="memory"\]'\)\.forEach\(a => a\.remove\(\)\)/);
 });

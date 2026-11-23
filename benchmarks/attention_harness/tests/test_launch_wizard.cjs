@@ -33,7 +33,7 @@ function launchForm(remote=false){
   const requests=[],context={form,window:{Lobby:{enabled:remote,snap:{demo:false}}},
     document:{createElement:node},requestAnimationFrame(){},esc:String,
     launchDialog:{querySelector:()=>null},selectedProfile:()=>({enabled:true,task_id:'x',channel:'dev_v2'}),
-    submitting:false,updatePreview(){},launchStartAnimation:()=>({stop(){}}),budget:{valid:true,limits:{}},requestKey:'test',
+    frankaMode:false,submitting:false,updatePreview(){},launchStartAnimation:()=>({stop(){}}),budget:{valid:true,limits:{}},requestKey:'test',
     options:{dev_v2:{}},agentLaunchSelection:selection=>selection,fork:null,keys:{selection:()=>null},root:{dataset:{}},
     controlFetch:async(url,options)=>{requests.push({url,...JSON.parse(options.body)});return {ok:false,json:async()=>({})};},
     providerErrorText:()=> 'test response',launchCreationError:String};
