@@ -2,6 +2,7 @@
 <!-- Derived from NVIDIA cuRobo franka_panda.urdf; PandaOmron frame/limit corrections. -->
 <robot name="panda">
   <link name="panda_link0">
+    <inertial><origin rpy="0 0 0" xyz="0 0 0"/><mass value="0.63"/><inertia ixx="0.003" ixy="0" ixz="0" iyy="0.003" iyz="0" izz="0.003"/></inertial>
     <visual>
       <geometry>
         <mesh filename="meshes/visual/link0.dae" />
@@ -79,7 +80,7 @@
     <inertial>
       <origin rpy="0 0 0" xyz="0.05152 0.01696 -0.02971" />
       <mass value="2.2513" />
-      <inertia ixx="0.006" ixy="0.009" ixz="0.003" iyy="0.0086" iyz="0.009" izz="0.0065" />
+      <inertia ixx="0.006" ixy="0" ixz="0" iyy="0.0086" iyz="0" izz="0.0065" />
     </inertial>
   </link>
   <joint name="panda_joint3" type="revolute">
@@ -208,6 +209,7 @@
     <origin rpy="0 0 -0.7858907877735346" xyz="0 0 0" />
   </joint>
   <link name="panda_hand">
+    <inertial><origin rpy="0 0 0" xyz="0 0 0"/><mass value="0.73"/><inertia ixx="0.002" ixy="0" ixz="0" iyy="0.002" iyz="0" izz="0.002"/></inertial>
     <visual>
       <geometry>
         <mesh filename="meshes/visual/hand.dae" />
@@ -220,6 +222,7 @@
     </collision>
   </link>
   <link name="panda_leftfinger">
+    <inertial><origin rpy="0 0 0" xyz="0 0 0"/><mass value="0.015"/><inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00001" iyz="0" izz="0.00001"/></inertial>
     <visual>
       <geometry>
         <mesh filename="meshes/visual/finger.dae" />
@@ -232,6 +235,7 @@
     </collision>
   </link>
   <link name="panda_rightfinger">
+    <inertial><origin rpy="0 0 0" xyz="0 0 0"/><mass value="0.015"/><inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00001" iyz="0" izz="0.00001"/></inertial>
     <visual>
       <origin rpy="0 0 3.14159265359" xyz="0 0 0" />
       <geometry>
