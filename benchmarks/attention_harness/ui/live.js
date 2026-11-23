@@ -5392,12 +5392,13 @@
     if(currentReplay||!attempt)return '';
     const baseId=attempt.scene_of||attempt.attempt_id,scenes=(snapshot.scene_attempts||[]).filter(s=>s.scene_of===baseId);
     if(!scenes.length)return '';
-    const mark=ok=>ok?'✓':'✕';
-    const button=(id,text,ok,on,tip='')=>`<button type="button" class="op-scene" data-history-select="${esc(id)}" data-tone="${ok?'ok':'fail'}" aria-pressed="${on}"${tip?` title="${tip}"`:''}>${text} ${mark(ok)}</button>`;
+    const mark=ok=>ok===true?' ✓':ok===false?' ✕':'';
+    const button=(id,text,ok,on,tip='')=>`<button type="button" class="op-scene" data-history-select="${esc(id)}" data-tone="${ok===true?'ok':ok===false?'fail':'neutral'}" aria-pressed="${on}"${tip?` title="${tip}"`:''}>${text}${mark(ok)}</button>`;
     const shown=attempt.scene_of?attempt:null;
+    const ownOk=LiteModel.ownScenePassed(snapshot.dev_session?.versions?.find(v=>v.version===attempt.index+1));
     const detail=s=>s.eval?` · ${s.status==='succeeded'?'passed':'failed'}${s.failed_step?` at step ${esc(s.failed_step)} (${esc(s.operation||'unknown')})`:''}${s.reason?` · ${esc(s.reason)}`:''} · Eval: ${esc(s.eval)}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${esc(s.eval_reason)}`:''}`:'';
     const tier=s=>s.tier==='feasible'?'feasible':s.tier==='pending'?'pending':'tier unknown';
-    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,true,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id,`${tier(s)}${detail(s)}`)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
+    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,ownOk,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id,`${tier(s)}${detail(s)}`)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
   }
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
     const shown=currentReplay?null:(attempt?.scene_of||attempt?.attempt_id);
@@ -7525,8 +7526,14 @@
       ||(h.content&&tries.find(t=>t.help?.content&&t.help.content===h.content));
     return t?t.number:null;
   }
+  function agentTimelineTries(snapshot) {
+    // The story has one row per execution; the request timeline names each Try's first execution.
+    // Extra scenes (even one whose registration failed) belong to that same Try.
+    const first=new Set((snapshot.agent?.timeline||[]).filter(r=>r.kind==='no_eval_execution'&&r.execution_id).map(r=>r.execution_id));
+    return (snapshot.agent?.tries||[]).filter(t=>t.submitted||!first.size||first.has(t.execution_id));
+  }
   function looseTries(snapshot) {
-    const tries=snapshot.agent?.tries||[],last=tries.findLastIndex(t=>t.submitted);
+    const tries=agentTimelineTries(snapshot),last=tries.findLastIndex(t=>t.submitted);
     return tries.slice(last+1).map(t=>({color:t.ok?'grey':'red',cause:tryLabel(t)}));
   }
   function agentActivityMarks(snapshot,model) {
@@ -7535,9 +7542,10 @@
     // the caption says "N tries" (the word the replay pill uses), checks/previews moved to the caption tooltip,
     // and a try with a recording opens it in 01 Replay (same data-history-select as the "N tries ▾" list).
     const loose=looseTries(snapshot);let placed=false;
-    const allTries=[...(snapshot.agent?.tries||[])].sort((a,b)=>a.number-b.number),byAttempt=new Map();let pending=[];
+    const allTries=agentTimelineTries(snapshot).sort((a,b)=>a.number-b.number),byAttempt=new Map();let pending=[];
     for(const t of allTries){if(t.submitted){if(!byAttempt.has(t.attempt-1))byAttempt.set(t.attempt-1,pending);pending=[];continue;}pending.push(t);}
     const playable=new Map([...(snapshot.attempts||[]),...(snapshot.try_attempts||[])].filter(a=>a.try_number).map(a=>[a.try_number,a]));
+    const byExecution=new Map(allTries.map(t=>[t.execution_id,t]));
     // 11-20 (user: clicking a try did nothing): an attempt Eval never ran has no submitted try, so grouping by submission
     // shifts every later group and no count matched. When the totals agree, hand the tries out in order instead.
     const ordered=allTries.filter(t=>!t.submitted);let cursor=0;
@@ -7552,21 +7560,25 @@
       const spacing=Math.min(18,Math.max(4,((gapB-gapA)-60)/Math.max(1,trials.length)));
       const r=Math.max(3,Math.min(7,spacing/2-1));
       const group=inOrder?ordered.slice(cursor,cursor+=(activity.trials||[]).length):isLoose?pending:byAttempt.get(a.index)||[];
+      const numbered=trials.map((t,i)=>(t.execution_id&&byExecution.get(t.execution_id))||(group.length===trials.length?group[i]:null));
+      // Keep established numbers even when incomplete evidence prevents a one-to-one match.
+      const nums=(numbered.some(Boolean)?numbered:group).map(t=>t?.number).filter(Number.isFinite);
+      const caption=!trials.length?'':nums.length?(nums.length===1?`Try ${nums[0]}`:`Tries ${Math.min(...nums)}–${Math.max(...nums)}`):`${trials.length} ${trials.length===1?'try':'tries'}`;
       const before=isLoose?'before the next attempt':`before Attempt ${a.index+1}`;
       // 11-21 (user: "Tries 1–x" with many circles read badly): more than 4 tries become one chip, "⊗ 12 tries";
       // clicking it lists them, and a row plays that try (same as clicking a circle).
       if(trials.length>4){
-        const rows=trials.map((t,i)=>{const tr=group.length===trials.length?group[i]:null;return {n:tr?.number??null,red:t.color==='red',cause:t.cause||''};});
+        const rows=trials.map((t,i)=>({n:numbered[i]?.number??null,red:t.color==='red',cause:t.cause||''}));
         const helpsAt=new Map();(model.requests||[]).forEach(q=>{const k=helpTryNumber(snapshot,q);if(k!=null)helpsAt.set(k,[...(helpsAt.get(k)||[]),q.number]);});
         rows.forEach(r=>{if(Number.isFinite(r.n)){(model.tryX||(model.tryX=new Map())).set(r.n,mid);(model.chipTries||(model.chipTries=new Set())).add(r.n);r.help=helpsAt.get(r.n)||[];}});
         const stopped=rows.filter(r=>r.red).length,pickedN=stored(`attention.flow-try:${snapshot.run.run_id}`)||stored(`attention.try:${snapshot.run.run_id}`);
         const picked=rows.find(r=>String(r.n)===pickedN);
         const label=picked?`Try ${picked.n}`:`${trials.length} tries`,w=Math.max(70,label.length*6.6+(stopped?26:16)),cy=model.baseline;
         const tip=`${trials.length} tries ${before}${stopped?` · ${stopped} stopped by a safety limit`:''} · click to list them`;
-        return `<g class="op-try-chip${stopped?' red':''}${picked?' selected':''}" data-try-chip='${esc(JSON.stringify(rows))}' data-try-before="${esc(before)}" role="button" tabindex="0" aria-haspopup="listbox" aria-label="${esc(tip)}"><title>${esc(tip)}</title><rect x="${mid-w/2}" y="${cy-11}" width="${w}" height="22" rx="11"/>${stopped?`<path class="op-try-glyph" d="M ${mid-w/2+9} ${cy-3.5} l 7 7 M ${mid-w/2+16} ${cy-3.5} l -7 7"/>`:''}<text x="${mid+(stopped?6:0)}" y="${cy+4}" text-anchor="middle">${esc(label)} ▾</text></g>${(()=>{const nums=rows.map(r=>r.n).filter(Number.isFinite);const cap=nums.length===rows.length?`Tries ${Math.min(...nums)}–${Math.max(...nums)}`:'';return cap?`<text class="op-agent-activity op-try-caption" x="${mid}" y="${model.baseline+26}" text-anchor="middle">${cap}</text>`:'';})()}`.replace(/^/,`<g data-agent-interval="${a.index+1}">`)+'</g>';
+        return `<g class="op-try-chip${stopped?' red':''}${picked?' selected':''}" data-try-chip='${esc(JSON.stringify(rows))}' data-try-before="${esc(before)}" role="button" tabindex="0" aria-haspopup="listbox" aria-label="${esc(tip)}"><title>${esc(tip)}</title><rect x="${mid-w/2}" y="${cy-11}" width="${w}" height="22" rx="11"/>${stopped?`<path class="op-try-glyph" d="M ${mid-w/2+9} ${cy-3.5} l 7 7 M ${mid-w/2+16} ${cy-3.5} l -7 7"/>`:''}<text x="${mid+(stopped?6:0)}" y="${cy+4}" text-anchor="middle">${esc(label)} ▾</text></g>${nums.length?`<text class="op-agent-activity op-try-caption" x="${mid}" y="${model.baseline+26}" text-anchor="middle">${esc(caption)}</text>`:''}`.replace(/^/,`<g data-agent-interval="${a.index+1}">`)+'</g>';
       }
       const marks=trials.map((t,i)=>{
-        const tr=group.length===trials.length?group[i]:null,rec=tr&&playable.get(tr.number),red=t.color==='red';
+        const tr=numbered[i],rec=tr&&playable.get(tr.number),red=t.color==='red';
         const cx=mid+(i-(trials.length-1)/2)*spacing,cy=model.baseline;
         const tip=`${tr?`Try ${tr.number}`:`Try ${i+1}`} ${before} · ${red?'stopped by a safety limit':'ran through without a safety stop (not a task check)'}${t.cause&&red?': '+t.cause:''}${tr?' · click for details':''}`;
         const glyph=r>=5?(red?`<path class="op-try-glyph" d="M ${cx-r*.45} ${cy-r*.45} L ${cx+r*.45} ${cy+r*.45} M ${cx+r*.45} ${cy-r*.45} L ${cx-r*.45} ${cy+r*.45}"/>`:`<circle class="op-try-dot" cx="${cx}" cy="${cy}" r="${(r*.32).toFixed(2)}"/>`):'';  // a plain dot: the try ran through; no ✓ (it is not a task check)
@@ -7575,9 +7587,6 @@
         return `<g class="op-try-mark ${red?'red':'ok'}${tr?' op-try-link':''}${picked?' selected':''}"${tr?` data-try-number="${esc(tr.number)}" role="button" tabindex="0"`:''} aria-label="${esc(tip)}"><title>${esc(tip)}</title><circle cx="${cx}" cy="${cy}" r="${r}"/>${glyph}</g>`;
       }).join('');
       const extra=agentActivityCaption(activity);
-      // 11-20 (user): the caption names the tries ("Tries 5–8"), the same numbers the conversation uses.
-      const nums=trials.map((_,i)=>group.length===trials.length?group[i]?.number:null).filter(n=>Number.isFinite(n));
-      const caption=!trials.length?'':nums.length===trials.length?(nums.length===1?`Try ${nums[0]}`:`Tries ${Math.min(...nums)}–${Math.max(...nums)}`):`${trials.length} ${trials.length===1?'try':'tries'}`;
       return `<g data-agent-interval="${a.index+1}">${marks}${caption?`<text class="op-agent-activity op-try-caption" x="${mid}" y="${model.baseline+26}" text-anchor="middle">${extra?`<title>${esc(extra)}</title>`:''}${caption}</text>`:''}</g>`;
     }).join('');
   }
