@@ -196,6 +196,12 @@ def test_anyone_can_watch_but_only_an_invite_can_act(world):
     status, body, response = anonymous.send('GET', '/ui/media/home-bg-poster.jpg')
     assert status == 200 and response.getheader('Content-Type') == 'image/jpeg' and response.getheader('Cache-Control') == 'public, max-age=3600'
     assert anonymous.send('GET', '/ui/media/other.mp4')[0] == 404
+    # 11-23: HAIL-Bench logo tab icons are public, so the page's icon shows before login too.
+    for path, kind, head in (('/ui/favicon.svg', 'image/svg+xml', b'<svg'), ('/ui/favicon-32.png', 'image/png', b'\x89PNG'), ('/ui/apple-touch-icon.png', 'image/png', b'\x89PNG')):
+        status, body, response = anonymous.send('GET', path)
+        assert status == 200 and response.getheader('Content-Type') == kind and body.startswith(head), path
+    home = anonymous.send('GET', '/ui/home.html')[1]
+    assert b'rel="icon" href="/ui/favicon.svg"' in home and b'class="hail-mark"' in home and b'-Bench</span>' in home
     before = len(world.harness.calls)
     for method, path in (('POST', '/api/dev-v2/experiments'), (('POST'), f'/api/dev-v2/experiments/{OWN}/run'), ('POST', f'/api/dev-v2/experiments/{OWN}/cancel'), ('GET', '/api/provider/presets'),
                          ('GET', '/api/provider/credentials'), ('PUT', '/api/provider/credentials/mine'), ('GET', '/api/session')):
