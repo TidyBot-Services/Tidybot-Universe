@@ -1221,7 +1221,7 @@ def test_lobby_carries_three_executing_cards_and_host_sim_settings(world):
     assert (board['robot']['sim_in_use'],board['robot']['sim_slots'],board['robot']['sim_per_run'])==(3,4,2)
 
 
-# ---------- 11-23 (yishao): staging over the live data (abctl stage --live-data) ----------
+# ---------- 11-23 (yishao): staging over the live data (abctl stage, its default) ----------
 def test_staging_over_live_data_shows_live_runs_and_changes_nothing(tmp_path, transport):
     from remote_gateway.store import Store
     live = Store(tmp_path / 'live/gateway.sqlite3', clock=lambda: 1000000.0)

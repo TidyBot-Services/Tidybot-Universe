@@ -72,7 +72,7 @@ class Config:
     # Kept for the monitor, which shows who holds it. The gateway no longer takes it: the harness takes the run host's own
     # lock for one execution at a time (benchmarks/attention_harness/sim_timeshare.py).
     sim_lock: Path | None = None
-    # 11-23 (yishao): staging over the live data (abctl stage --live-data): the live gateway's database, read for runs,
+    # 11-23 (yishao): staging over the live data (abctl stage, its default): the live gateway's database, read for runs,
     # owners and names and never written. Logins stay in state_dir. Nothing can start, pause or stop.
     live_view: Path | None = None
     limits: Limits = field(default_factory=Limits)

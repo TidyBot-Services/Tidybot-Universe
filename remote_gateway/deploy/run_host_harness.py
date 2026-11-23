@@ -7,7 +7,7 @@ Runs share N simulator slots (--sim-slots, default 5; --sim-per-run, default 2) 
 (default 3) open at once. The legacy port default is 8860; campus units use 8870.
 --code is the checkout to run (default WS/repos/attentionbench, the live release); the staging
 harness passes WS/repos/attentionbench-stage (11-22, abctl stage).
---read-only serves DATA without changing it (11-23, abctl stage --live-data: staging over the live data). Its view cache
+--read-only serves DATA without changing it (11-23, abctl stage: staging over the live data, its default). Its view cache
 and AttentionStore go in --scratch, outside DATA: a public harness keeps its runs under DATA/runs and nothing in
 DATA/attention.sqlite3 (0 rows on live, 11-23), which a read-only mount cannot open while it has no -shm file.
 --key-source chooses home (~/.litellm-key), stdin (first line), credential (systemd's
@@ -61,6 +61,7 @@ def main(workspace, data, port='8860', key=None, sim_lock=None, run_slots='3', s
     given = Path(data_arg).absolute()
     if given != data:env['ATTENTIONBENCH_DATA_ROOT_ALIAS'] = f'{given}={data}'
     store = data/'attention.sqlite3'
+    if not read_only and not store.exists():store.touch()  # a fresh staging data folder: the harness makes the tables
     if read_only:
         if scratch is None:raise SystemExit('--read-only needs --scratch outside the data it reads')
         scratch = Path(scratch).resolve();scratch.mkdir(mode=0o700, parents=True, exist_ok=True)

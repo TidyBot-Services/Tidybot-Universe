@@ -48,3 +48,5 @@ def test_read_only_reads_the_data_and_keeps_its_own_store_and_cache(tmp_path, mo
     assert argv[argv.index('--store') + 1] == str(tmp_path/'stage/live-view/attention.sqlite3') and (tmp_path/'stage/live-view/attention.sqlite3').is_file()
     assert seen['env']['ATTENTIONBENCH_VIEW_CACHE'] == str(tmp_path/'stage/live-view/view-cache')
     assert sorted(p.name for p in data.iterdir()) == ['gateway.secret'], 'nothing written into the data'
+    host.main(str(ws), str(data))
+    assert (data/'attention.sqlite3').is_file(), 'its own data: a missing (empty) store is made again'

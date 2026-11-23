@@ -553,7 +553,7 @@ def create_server(
     if sim_lock is None and (sim_slots != 5 or sim_per_run != 2):raise ValueError('sim slots require --sim-lock')
     if (sim_lock is None) != (run_slots is None) or (sim_lock is not None and (gateway_secret is None or dev_v2_root is None)):
         raise ValueError('--sim-lock and --run-slots go together, on a --public-gateway-mode instance with --dev-v2-root')
-    # 11-23 (yishao): read_only serves another harness's data (staging over the live site, abctl stage --live-data):
+    # 11-23 (yishao): read_only serves another harness's data (staging over the live site, abctl stage):
     # no recovery, sweeps, workers or indexes here, and every change is refused; that data's own harness does all of it.
     if store is not None and not read_only:
         recover_lost_runs(store)
