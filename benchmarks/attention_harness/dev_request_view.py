@@ -85,6 +85,9 @@ def build_request_view(*,task,question,reasoning='',frames,events=(),failure='',
             'question':question,'reasoning':reasoning,'request_kind':'targeted' if (localization or {}).get('status')=='targeted' else 'generic',
             'frames':frame_rows,'steps':operator_steps(events,failure),'diff':diff,'eval_review':review,
             'shown_video_seconds':float(shown_video_seconds)}
+    if task.get('embodiment') == 'franka':
+        result['task'].update(embodiment='franka', robot='PandaOmron', execution_arm='single')
+        result['camera_labels'] = {'overview':'Overview', 'left_wrist':'Wrist'}
     public_screen(result)
     return result
 
@@ -130,7 +133,10 @@ def display_request_view(view):
            {'label':'Request','value':'Targeted request' if view['request_kind']=='targeted' else 'Generic request'}]
     if view['reasoning']:items.append({'label':'Dev reasoning','value':view['reasoning']})
     names={'overview':'Overview','side':'Side','top':'Top-down','left_wrist':'Left wrist','right_wrist':'Right wrist'}
-    items += [{'label':names[name]+' frames','value':str(counts[name])} for name in VIEWS]
+    views = VIEWS
+    if task.get('embodiment') == 'franka':
+        views = ('overview', 'left_wrist');names = dict(names, left_wrist='Wrist')
+    items += [{'label':names[name]+' frames','value':str(counts[name])} for name in views]
     items.append({'label':'Shown video duration','value':f"{view['shown_video_seconds']:g} s"})
     items.append({'label':'Steps','value':str(len(steps))})
     for step in steps:

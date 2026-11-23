@@ -580,6 +580,27 @@ def test_run_list_avoids_large_event_history_and_preserves_pending_counts(tmp_pa
     assert len(calls) == 0, 'Run list must not deserialize physical traces to count pending hints'
 
 
+def test_franka_route_adds_embodiment_to_existing_run_page(tmp_path, monkeypatch):
+    from benchmarks.attention_harness import ui_server
+    from benchmarks.attention_harness.tests.fakes.byok_http import MemoryServer, exchange
+    # Exercise the real handlers without requiring a listening socket in restricted CI.
+    monkeypatch.setattr(ui_server, 'ThreadingHTTPServer', MemoryServer)
+    store = AttentionStore(tmp_path / 'attention.sqlite3')
+    server = create_server(store=store, port=0)
+    try:
+        status, body, _ = exchange(server, 'GET', '/ui/')
+        assert status == 200
+        openarm = body.decode()
+        status, body, _ = exchange(server, 'GET', '/ui/franka')
+        assert status == 200
+        franka = body.decode()
+        assert 'data-embodiment="franka"' in franka
+        assert franka.replace(' data-embodiment="franka"', '') == openarm
+        assert 'data-mode="live"' in franka and 'data-control-token=' in franka
+    finally:
+        server.server_close()
+
+
 def test_read_only_serves_data_it_cannot_write_and_refuses_changes(tmp_path) -> None:
     # 11-23 (yishao): staging over the live data (abctl stage, its default). As there, the runs are read-only (a mount on the
     # host, file modes here) and the store is staging's own: starting must not recover or sweep, and every change is refused.

@@ -72,12 +72,54 @@ def test_attachment_envelope_inflation_consistent(block):
     assert new.artifact()['grasp_rotation_envelope_rad'] == .10
 
 
-def test_seventh_joint_margin_and_incomplete_arm():
-    names = [f'openarm_left_joint{i}' for i in range(1, 8)]
+@pytest.mark.parametrize('prefix', ['openarm_left_joint', 'openarm_right_joint', 'panda_joint'])
+def test_seventh_joint_margin_and_incomplete_arm(prefix):
+    names = [f'{prefix}{i}' for i in range(1, 8)]
     q = np.zeros(7); q[-1] = .99
     result = es.goal_margin(q, names, [[-1, 1]]*7, execution_settings=es.R3_20261025)
-    assert result['minimum_joint_margin_rad'] == pytest.approx(.01)
-    with pytest.raises(ValueError, match='seven'): es.minimum_arm_margin(q[:6], names[:6], [[-1, 1]]*6)
+    expected = dict(minimum_joint_margin_rad=1. - .99,
+                    joint_margins_rad={**dict.fromkeys(names[:6], 1.), names[-1]: 1. - .99},
+                    joint_margin_limit_rad=.02)
+    assert json.dumps(result) == json.dumps(expected)
+    assert es.goal_margin(q, names, [[-1, 1]]*7) is None
+    assert es.minimum_arm_margin(q, names, [[-1, 1]]*7, names) == {
+        k: v for k, v in expected.items() if k != 'joint_margin_limit_rad'}
+    for missing in range(7):
+        incomplete = names[:missing] + names[missing+1:]
+        for active in (None, names):
+            with pytest.raises(ValueError, match='^goal_joint_margin_rad: all seven named arm joints required$'):
+                es.minimum_arm_margin(np.delete(q, missing), incomplete, [[-1, 1]]*6, active)
+
+
+def test_openarm_margin_selection_unchanged():
+    left = [f'openarm_left_joint{i}' for i in range(1, 8)]
+    right = [f'openarm_right_joint{i}' for i in range(1, 8)]
+    names = left + right
+    q = np.array([.25]*7 + [.75]*7)
+    assert es.minimum_arm_margin(q, names, [[-1, 1]]*14) == dict(
+        minimum_joint_margin_rad=.25,
+        joint_margins_rad={**dict.fromkeys(left, .75), **dict.fromkeys(right, .25)})
+    assert es.minimum_arm_margin(q, names, [[-1, 1]]*14, left) == dict(
+        minimum_joint_margin_rad=.75, joint_margins_rad=dict.fromkeys(left, .75))
+    with pytest.raises(ValueError, match='all seven named arm joints required'):
+        es.minimum_arm_margin(q, names, [[-1, 1]]*14, ['unknown_joint'])
+
+
+@pytest.mark.parametrize('prefix,tool', [
+    ('openarm_left_joint', 'openarm_left_hand_tcp'),
+    ('openarm_right_joint', 'openarm_right_hand_tcp'),
+    ('panda_joint', 'panda_grip_site'),
+])
+def test_ik_path_named_arm_request(monkeypatch, prefix, tool):
+    cls, core, *_ = fake_core(monkeypatch, .1)
+    active = [f'{prefix}{i}' for i in range(1, 8)]
+    assert cls.check_ik_path_request(core, {tool: {}}, active) == tool
+    for invalid in (active[:-1], active[:-1] + [active[0]]):
+        with pytest.raises(ValueError, match='exactly seven active arm joints'):
+            cls.check_ik_path_request(core, {tool: {}}, invalid)
+    for invalid_tool in ('unknown_tcp', 'openarm_left_hand_tcp' if prefix == 'panda_joint' else 'panda_grip_site'):
+        with pytest.raises(ValueError, match='target and active joints must belong to the same arm'):
+            cls.check_ik_path_request(core, {invalid_tool: {}}, active)
 
 
 def test_ik_path_selects_next_margin_candidate(monkeypatch):

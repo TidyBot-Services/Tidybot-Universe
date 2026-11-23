@@ -56,7 +56,7 @@ def project(value):
         return [project(v) for v in value]
     if isinstance(value, dict):
         return {k: ({name: project(number) for name, number in v.items()
-                    if re.fullmatch(r'openarm_(?:left|right)_joint[1-7]', name)}
+                    if re.fullmatch(r'(?:openarm_(?:left|right)_joint[1-7]|panda_joint[1-7])', name)}
                     if k == 'joint_margins_rad' and isinstance(v, dict) else
                     {name: project(item) for name,item in v.items() if re.fullmatch(r'openarm_(?:left|right)_hand_tcp',name)}
                     if k == 'tool_errors' and isinstance(v,dict) else project(v))

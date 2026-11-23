@@ -17,6 +17,9 @@ class FamilyProvisioner(Provisioner):
         from openarm365_dev.policy_validation import validate_generated_policy
         from openarm365_dev_v2.source_policy import DEV_SOURCE_BYTES
         spec=self.client.family_spec
+        from .franka365.selection import reject
+        reject(spec,'memory family')
+        reject(self.client.read('record').get('context'),'memory family')
         target=next(t for t in spec['targets'] if t['seed']==seed)
         task=get_task(spec['target_task_id'])
         baseline=target['baseline_source'];source_ref=dict(uri=baseline['path'],sha256=baseline['sha256'])

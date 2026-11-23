@@ -91,6 +91,7 @@ def require_scene_gate(mode,selection,tasks,seeds):
  policies are no longer compared on equal ground. Fails closed at creation, before any dispatch:
  reproducible reset must be an explicit True, and a seed-keyed scene contract must cover every
  selected (task, seed). Diagnostic and interactive modes are exempt; they exist to look at scenes."""
+ if selection.get('embodiment')=='franka':return
  if mode!='experiment':return
  if selection.get('configuration') is not None:return  # legacy independent-ledger path (daily bridge) cannot express either option; not covered by this gate
  if selection.get('reproducible_reset') is not True:raise ValueError('experiment mode requires reproducible_reset: true')

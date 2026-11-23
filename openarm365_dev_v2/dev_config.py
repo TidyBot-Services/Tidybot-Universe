@@ -58,7 +58,13 @@ def verify_lock(ref,*,expected_source_root=None):
     for name,digest in lock['files'].items():
         if sha(name)!=digest:raise ValueError('resource source drift: '+name)
     planner=lock['planner_lock']
-    if lock.get('planner_deployment_kind')=='dev-local':
+    if lock.get('embodiment')=='franka':
+        folder=expected_root/'benchmarks/attention_harness/franka365'
+        if str(folder) not in lock.get('source_sets',{}):raise ValueError('Franka source set missing')
+        for required in (folder/'tasks.json',expected_root/'curobo_v2/service/curobo_service/assets/franka_omron.yml'):
+            if str(required) not in lock['files']:raise ValueError('Franka resource missing from identity lock')
+        _verify_franka_planner(lock['planner'],planner)
+    elif lock.get('planner_deployment_kind')=='dev-local':
         from curobo_v2.identity import load_lock
         from curobo_v2.dev_local import is_dev_local
         runtime,actual=load_lock(planner['path'],tier='dev',boundary='dev_loop')
@@ -83,7 +89,11 @@ def _source_settings(source,profile=R4_20261027):
     return from_config(replace(profile,planner_deployment={k:snapshot[k] for k in ('lock_path','sha256')}).to_dict())
 
 
-def make_lock(path, *, execution_settings=None, planner_source=None):
+def make_lock(path, *, execution_settings=None, planner_source=None, embodiment='openarm', planner=None):
+    if embodiment not in ('openarm','franka'):raise ValueError('unknown embodiment')
+    if embodiment=='openarm' and planner is not None:raise ValueError('planner is a Franka-only lock option')
+    if embodiment=='franka' and (execution_settings is not None or planner_source is not None):
+        raise ValueError('Franka lock takes its own planner deployment')
     path=Path(path)
     if planner_source is not None:
         _planner_source(planner_source)
@@ -91,6 +101,12 @@ def make_lock(path, *, execution_settings=None, planner_source=None):
     pin=None if execution_settings is None else from_config(execution_settings.to_dict()).planner_deployment
     planner_path=LOCK if pin is None else Path(pin['lock_path'])
     planner_sha=LOCK_SHA if pin is None else pin['sha256']
+    if embodiment=='franka':
+        if planner is None:
+            from benchmarks.attention_harness.franka365.planner import deployment
+            planner=deployment(ROOT)
+        planner_path=Path(planner['lock_path']);planner_sha=sha(planner_path)
+        _verify_franka_planner(planner,dict(path=str(planner_path),sha256=planner_sha))
     # Explicit files; never hash runtime artifacts or the generated lock itself.
     files=[]
     for folder in ['openarm365_dev_v2','openarm365_dev','openarm365','curobo_v2','tidybot_sdk']:
@@ -119,6 +135,13 @@ def make_lock(path, *, execution_settings=None, planner_source=None):
         files.extend(p for p in folder.rglob('*.py') if '__pycache__' not in p.parts)
     models=model_sources();files.extend(Path(p) for p in models)
     value={'model_sources':models,'schema':'attentionbench.dev-identity-lock.v2','source_root':str(ROOT),'source_sets':{str(ROOT/f):sorted(str(p.absolute()) for p in (ROOT/f).rglob('*.py') if '__pycache__' not in p.parts) for f in ['openarm365_dev_v2','openarm365_dev','openarm365','curobo_v2','tidybot_sdk']},'files':{str(p.absolute()):sha(p) for p in sorted(set(files))},'planner_lock':{'path':str(planner_path),'sha256':planner_sha},'sim_python':str(SIM_PYTHON),'sim_source_root':str(ROBocasa),'task_source_root':str(ROBOSUITE),'asset_manifest':str(ASSETS),'formal_eligible':False,'perception_mode':'vision','perception_provider':'oracle'}
+    if embodiment=='franka':
+        folder=ROOT/'benchmarks/attention_harness/franka365'
+        sources=sorted(str(p.absolute()) for p in folder.rglob('*.py') if '__pycache__' not in p.parts)
+        value['source_sets'][str(folder)]=sources
+        extra=[Path(p) for p in sources]+[folder/'tasks.json',ROOT/'curobo_v2/service/curobo_service/assets/franka_omron.yml']
+        value['files'].update({str(p.absolute()):sha(p) for p in extra})
+        value.update(embodiment='franka',planner=copy.deepcopy(planner))
     if execution_settings is not None:
         from curobo_v2.execution_settings import receipt_fields
         labels = receipt_fields(execution_settings)
@@ -255,6 +278,9 @@ def _make_dev_config(task_id,seed,lock,layout_id=11,style_id=34,*,expected_sourc
     return c
 def validate_dev_config(c,*,expected_source_root=None,budget_boundary='dev_loop'):
     if not isinstance(c,dict):raise ValueError('Dev config required')
+    if c.get('embodiment')=='franka':
+        if budget_boundary!='dev_loop':raise ValueError('Franka requires dev_loop boundary')
+        return validate_franka_config(c,expected_source_root=expected_source_root)
     tier=c.get('budget_tier','legacy')
     if 'test_fixture' in c:
         # R5's fixture profile seals its own scene-reset seed; that is not the
@@ -362,4 +388,86 @@ def validate_dev_config(c,*,expected_source_root=None,budget_boundary='dev_loop'
     verify_dev_sdk_seal(c)
     if any(k in c for k in SDK_SEAL_KEYS):expected.update(dev_sdk_seal(c))
     if c!=expected or any(type(c[k]) is not type(v) for k,v in expected.items()):raise ValueError('Dev configuration mismatch')
+    return c
+
+
+FRANKA_SCHEMA='attentionbench.franka365-dev-config.v1'
+
+def _verify_franka_planner(planner,pin):
+    from curobo_v2.identity import load_lock,verify_files
+    from curobo_v2.robot_assets import FRANKA_CONFIG
+    if not isinstance(planner,dict) or set(planner)!={'lock_path','robot_config'}:
+        raise ValueError('Franka planner requires lock_path and robot_config')
+    if pin!={'path':planner['lock_path'],'sha256':sha(planner['lock_path'])}:
+        raise ValueError('Franka planner pin mismatch')
+    runtime,digest=load_lock(planner['lock_path'],tier='dev',boundary='dev_loop')
+    verify_files(runtime)
+    if digest!=pin['sha256'] or Path(planner['robot_config'])!=Path(runtime['project_root'])/FRANKA_CONFIG:
+        raise ValueError('Franka planner asset identity mismatch')
+    # Planner admission verifies the full robot asset closure, including URDF and meshes.
+    return planner
+
+
+def make_franka_config(task_id,seed,lock,*,scene_ref,scene_index=0,base_seed=None,planner=None,
+                       expected_source_root=None,attempt_wall_seconds=None):
+    from benchmarks.attention_harness.franka365.registry import get_task as registry_task
+    from benchmarks.attention_harness.franka365.scene_files import read_scene
+    from benchmarks.attention_harness.dev_tasks import dev_sdk_seal
+    task=registry_task(task_id)
+    validate_selection(task_id,seed,embodiment='franka')
+    if base_seed is None:base_seed=seed
+    if type(base_seed) is not int or seed!=base_seed:raise ValueError('Franka seed must equal scene base seed')
+    if type(scene_index) is not int or scene_index not in (0,1,2):raise ValueError('Franka scene index must be 0, 1 or 2')
+    identity=verify_lock(lock,expected_source_root=expected_source_root)
+    if identity.get('embodiment')!='franka':raise ValueError('Franka identity lock required')
+    planner=copy.deepcopy(identity['planner'] if planner is None else planner)
+    if planner!=identity['planner']:raise ValueError('Franka planner differs from identity lock')
+    scene=read_scene(scene_ref,task_env=task.env_name,base_seed=base_seed,scene_index=scene_index)
+    limits=task_limits('dev')
+    seconds=limits['attempt_seconds'] if attempt_wall_seconds is None else attempt_wall_seconds
+    if type(seconds) is not int or not 1<=seconds<=limits['attempt_seconds']:raise ValueError('SDK attempt wall exceeded')
+    c=dict(schema_version=FRANKA_SCHEMA,suite='robocasa365',embodiment='franka',task_id=task.id,
+           official_env=task.env_name,task_prompt=scene['instruction'],seed=seed,base_seed=base_seed,
+           scene_index=scene_index,scene_ref=copy.deepcopy(scene_ref),robot='PandaOmron',execution_arm='single',
+           budget_tier='dev',runner_boundary='dev_loop',dev_mode='agent',horizon=task.horizon,
+           sdk_call_limit=limits['sdk_calls'],attempt_wall_seconds=seconds,control_freq=20,
+           controller='cuRobo',dev_lock=copy.deepcopy(lock),planner=planner,
+           planner_lock_sha256=identity['planner_lock']['sha256'])
+    c.update(dev_sdk_seal(c))
+    return c
+
+
+def validate_franka_config(c,*,expected_source_root=None):
+    if not isinstance(c,dict) or c.get('embodiment')!='franka':raise ValueError('Franka config required')
+    expected=make_franka_config(c.get('task_id'),c.get('seed'),c.get('dev_lock'),
+        scene_ref=c.get('scene_ref'),scene_index=c.get('scene_index'),base_seed=c.get('base_seed'),
+        planner=c.get('planner'),expected_source_root=expected_source_root,
+        attempt_wall_seconds=c.get('attempt_wall_seconds'))
+    if 'model_source' in c:
+        if c['model_source']!='codex':raise ValueError('Franka agent requires Codex model source')
+        expected['model_source']='codex'
+    if 'agent_policy_version' in c:
+        if c['agent_policy_version']!='agent-policy-v2':raise ValueError('Franka requires agent policy v2')
+        expected['agent_policy_version']='agent-policy-v2'
+    if 'dev_context_profile' in c:
+        from benchmarks.attention_harness.dev_agent_config import context_profile
+        expected['dev_context_profile']=context_profile(c)
+    if 'dev_version_history' in c:
+        if type(c['dev_version_history']) is not bool:raise ValueError('invalid version history gate')
+        expected['dev_version_history']=c['dev_version_history']
+    roles={}
+    if 'agent_provider' in c:
+        from benchmarks.attention_harness.dev_agent_config import provider_roles
+        expected['agent_provider']=provider_roles(c['agent_provider']);roles=expected['agent_provider']['roles']
+    if 'eval_agent' in c:
+        from benchmarks.attention_harness.eval_agent import normalize
+        expected['eval_agent']=normalize(c['eval_agent'],'codex',agent=True,provider_role=roles.get('eval'))
+    if 'advisor_proxy' in c:
+        from benchmarks.attention_harness.dev_advisor_proxy import normalize
+        expected['advisor_proxy']=normalize(c['advisor_proxy'],'codex',agent=True,provider_role=roles.get('advisor'))
+    if 'eval_agent' in expected and 'advisor_proxy' in expected:
+        from benchmarks.attention_harness.dev_configuration import independent_eval_advisor
+        independent_eval_advisor(expected['eval_agent'],expected['advisor_proxy'])
+    if c!=expected or any(type(c[k]) is not type(v) for k,v in expected.items()):
+        raise ValueError('Franka configuration mismatch')
     return c

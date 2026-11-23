@@ -7,6 +7,7 @@ from .config import NOMINAL_WALL_SECONDS
 
 EXPERIMENT = re.compile(r'/api/dev-v2/experiments/(devexp-[a-f0-9]{24})(?:/(.+))?')
 READABLE = re.compile(r'report|export\.json|cells/[a-f0-9]{64}/(?:view|agent/view|live|live/frame|agent/files/.+)')
+FREE_VIEW = re.compile(r'(?:(?:e[0-9]+|v[0-9]{4}/scene-(?:[2-9]|[1-9][0-9]+))/(?:scene\.json|geom\.bin\.gz|poses\.bin\.gz)|live/(?:scene\.json|geom\.bin\.gz|status\.json|poses-[0-9]{1,7}\.bin))')
 COMMANDS = {'run', 'cancel', 'pause'}
 CELL = re.compile(r'[a-f0-9]{64}')
 EXECUTION = re.compile(r'e\d{6}')
@@ -33,7 +34,7 @@ def ui_asset(name):
     if TASK_PICTURE.fullmatch(name):return 'image/jpeg' if name.endswith('.jpg') else 'application/json; charset=utf-8'
     return None
 # Memory runs on the lab's own data, so here it is a page about what is coming.
-UI_PAGES = {'/ui/home.html': 'home.html', '/ui/memory.html': 'memory_soon.html', '/ui/about.html': 'about.html', '/ui/analysis.html': 'analysis.html'}
+UI_PAGES = {'/ui/franka': 'index.html', '/ui/home.html': 'home.html', '/ui/memory.html': 'memory_soon.html', '/ui/about.html': 'about.html', '/ui/analysis.html': 'analysis.html'}
 # Fields the harness keeps for itself: where things live on its disk, and who runs it.
 PRIVATE_FIELDS = {'manifest', 'owner', 'runtime_root', 'runtime', 'planner_deployment', 'identity_lock', 'codex_identity', 'source_root', 'authorization', 'worker', 'pid',
                   'host', 'memory_authority', 'memory_family', 'quota', 'budget_file'}
@@ -59,6 +60,8 @@ def readable(suffix):
     """Whether a part of an owned experiment may be read: its report, its views, and its files by plain names."""
     if suffix is None:return True
     if not READABLE.fullmatch(suffix):return False
+    if '/agent/files/free-view/' in suffix:
+        if not FREE_VIEW.fullmatch(suffix.split('/agent/files/free-view/', 1)[1]):return False
     return all(SEGMENT.fullmatch(part) for part in suffix.split('/'))
 
 
@@ -151,7 +154,7 @@ def board(listing, *, owners, nicknames, queue, viewer, limits, busy_seconds=0, 
 
 def filter_options(options, limits, *, lab_codex=None):
     v2 = options.get('dev_v2') or {}
-    keep = ('enabled', 'budget_tier', 'tasks', 'fixture_tasks', 'agent_policies', 'registered_scene_seeds', 'default_cell_budget', 'default_max_iterations', 'profiles')
+    keep = ('enabled', 'budget_tier', 'tasks', 'fixture_tasks', 'agent_policies', 'registered_scene_seeds', 'default_cell_budget', 'default_max_iterations', 'profiles', 'franka')
     hosted = dict(limits=limits.public())
     if lab_codex is not None:
         # The harness's per-run quota cap (benchmarks.attention_harness.dev_agent_quota.RUN_CAP_POINTS).
@@ -167,7 +170,8 @@ def filter_home(value):
     """The cover for anyone: runs and the lab models' health, without this machine's disk, Codex account or deployment."""
     value = scrub(value)
     readiness = value.get('readiness') or {}
-    recent = [{k: v for k, v in row.items() if k not in ('execution_profile', 'planner_lock_sha256', 'deployment_kind')} for row in value.get('recent') or []]
+    recent = [{**{k: v for k, v in row.items() if k not in ('execution_profile', 'planner_lock_sha256', 'deployment_kind')},
+               **({'embodiment': 'franka'} if row.get('execution_profile') == 'franka' else {})} for row in value.get('recent') or []]
     return {**value, 'readiness': {k: readiness[k] for k in ('glm', 'qwen') if k in readiness}, 'recent': recent}
 
 
@@ -222,8 +226,19 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
     v2 = options.get('dev_v2') or {}
     tasks, seeds, policies = selection.get('tasks'), selection.get('seeds'), selection.get('policies')
     if not all(isinstance(v, list) and len(v) == 1 for v in (tasks, seeds, policies)):raise Refused('single_run_required', 'Choose one task, seed and policy.', 400)
+    embodiment = selection.get('embodiment', 'openarm')
+    if embodiment not in ('openarm', 'franka'):raise Refused('invalid_embodiment', 'Choose OpenArm or Franka.', 400)
+    franka = embodiment == 'franka'
+    if franka:
+        forbidden = {'rules_profile', 'arm_motion', 'fixture', 'bimanual_collaboration', 'test_fixture',
+                     'planner_features', 'memory_authority', 'agent_validation', 'validation_experiment',
+                     'positive_control', 'scene_contract', 'reproducible_reset', 'configuration', 'memory_family', 'run_notes'}
+        if forbidden.intersection(selection):raise Refused('franka_unsupported', 'That option is not supported by Franka.', 400)
+        offered = v2.get('franka') or {}
+        if type(seeds[0]) is not int or seeds != [offered.get('seed')]:raise Refused('invalid_seed', 'Choose the offered Franka seed.', 400)
     rules = selection.get('rules_profile')
     profile = next((p for p in v2.get('profiles', []) if p.get('task_id') == tasks[0] and p.get('rules_profile') == rules and p.get('enabled')), None)
+    if franka:profile = next((t for t in offered.get('tasks', []) if t.get('id') == tasks[0]), None)
     if profile is None:raise Refused('task_not_offered', 'That task is not offered.', 400)
     if policies[0] not in [p.get('policy_id') for p in (v2.get('agent_policies') or {}).get('policies', [])]:raise Refused('policy_not_offered', 'That policy is not offered.', 400)
     if selection.get('mode') not in ('experiment', 'interactive'):raise Refused('invalid_mode', 'Choose a session type.', 400)
@@ -248,9 +263,20 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
     if help_mode != 'ai' and selection['mode'] != 'interactive':raise Refused('invalid_body', 'Only an interactive run can wait for you.', 400)
     if selection['mode'] == 'interactive':result.update(agent_policy_version='agent-policy-v2', help_mode=help_mode)
     if help_mode == 'human_first':result['human_reply_seconds'] = limits.human_reply_seconds
+    if franka:
+        result['embodiment'] = 'franka'
+        if 'fork' in selection:
+            fork = selection['fork']
+            if (not isinstance(fork, dict) or set(fork) != {'experiment_id', 'cell', 'version', 'carry'}
+                    or not isinstance(fork.get('experiment_id'), str) or not re.fullmatch(r'devexp-[a-f0-9]{24}', fork['experiment_id'])
+                    or not isinstance(fork.get('cell'), str) or not CELL.fullmatch(fork['cell'])
+                    or type(fork.get('version')) is not int or fork['version'] < 1 or fork.get('carry') not in ('code', 'feedback')
+                    or selection['mode'] != 'interactive'):
+                raise Refused('invalid_body', 'Choose a source attempt and carry mode for an interactive run.', 400)
+            result['fork'] = dict(fork)
     if rules:result['rules_profile'] = rules
     # 11-12 (user): long arm moves on Remote too. Only the two named values; anything else is refused.
-    motion = selection.get('arm_motion', 'short')
+    motion = 'short' if franka else selection.get('arm_motion', 'short')
     if motion not in ('short', 'long'):raise Refused('invalid_body', 'Arm motion must be short or long.', 400)
     if motion == 'long':result['arm_motion'] = 'long'
     # 11-20 (user): extra-scene confirmation is ON by default for Agent runs. The only value a browser may send is {"extra": 2}.

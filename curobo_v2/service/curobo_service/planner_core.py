@@ -924,7 +924,9 @@ class CuroboPlanner:
         side = tool.removeprefix('openarm_').removesuffix('_hand_tcp')
         if (tool != f'openarm_{side}_hand_tcp' or side not in ('left', 'right')
                 or set(active_joints) != {f'openarm_{side}_joint{i}' for i in range(1, 8)}):
-            raise ValueError('IK path target and active joints must belong to the same arm')
+            if (tool != 'panda_grip_site'
+                    or set(active_joints) != {f'panda_joint{i}' for i in range(1, 8)}):
+                raise ValueError('IK path target and active joints must belong to the same arm')
         return tool
 
     def fk(self, q, locked_joints=None, active_joints=None) -> dict:

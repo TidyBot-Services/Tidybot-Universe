@@ -19,10 +19,10 @@ def robot_values(value):
     return result
 
 
-def vision_record(value):
+def vision_record(value, *, cameras=CAMERAS):
     if not isinstance(value, dict) or value.get('source') != 'vision' or value.get('provider') != 'oracle':
         raise ValueError('public observation requires vision/oracle detections')
-    if value.get('frame') != 'camera_optical' or value.get('camera_id') not in CAMERAS:
+    if value.get('frame') != 'camera_optical' or value.get('camera_id') not in cameras:
         raise ValueError('public observation requires a Dev optical camera')
     result = value['result']
     three_d = value.get('operation', 'segment_camera_3d') != 'segment_camera'
@@ -71,7 +71,8 @@ def vision_record(value):
         metadata['classes'] = list(dict.fromkeys(r['class_name'] for r in rows))
     annotation = value.get('annotated_frame', {})
     file = annotation.get('file', '')
-    if not re.fullmatch(r'perception/\d{6}-(?:overview|left_wrist|right_wrist)\.jpg', file):
+    camera_pattern = '|'.join(re.escape(camera) for camera in cameras)
+    if not re.fullmatch(r'perception/\d{6}-(?:' + camera_pattern + r')\.jpg', file):
         raise ValueError('invalid annotated frame path')
     digest = annotation.get('sha256', '')
     if not re.fullmatch(r'[a-f0-9]{64}', digest): raise ValueError('invalid annotation digest')
@@ -80,6 +81,9 @@ def vision_record(value):
 
 
 def public_observation(obs):
+    if obs.get('embodiment') == 'franka':
+        from benchmarks.attention_harness.franka365.perception_boundary import public_observation as franka_observation
+        return franka_observation(obs)
     record = vision_record(obs['perception'])
     if record['camera_id'] != 'overview' or record['operation'] != 'segment_camera_3d':
         raise ValueError('public snapshot requires overview 3D detections')
@@ -149,9 +153,21 @@ def public_probe_reply(op, reply):
     from benchmarks.attention_harness.dev_agent_diagnostics import public_observation as screen
     if op == 'observe':
         from .scene_instruction import public_instruction
+        if reply.get('embodiment') == 'franka':
+            from benchmarks.attention_harness.franka365.perception_boundary import robot_values as franka_values
+            value = dict(embodiment='franka', state_basis='reset_scene', physics_steps=0,
+                         **public_instruction(reply), observation=franka_values(reply['observation']))
+            if 'perception' in reply:
+                from benchmarks.attention_harness.franka365.perception_boundary import vision_record as franka_record
+                value['perception'] = franka_record(reply['perception'])
+            return value
         return dict(state_basis='reset_scene', physics_steps=0, **public_instruction(reply),
                     observation=robot_values(reply['observation']),
                     perception={'source': 'vision', 'provider': 'oracle', 'values': {}})
+    if op == 'segment_camera_3d' and reply.get('embodiment') == 'franka':
+        from benchmarks.attention_harness.franka365.perception_boundary import vision_record as franka_record
+        return dict(embodiment='franka', state_basis='reset_scene', physics_steps=0,
+                    perception=franka_record(reply['perception']))
     if op in ('segment_camera_3d', 'find_fixtures'):
         return dict(state_basis='reset_scene', physics_steps=0, perception=vision_record(reply['perception']))
     # Planning diagnostics keep the existing recursive allowlist, including base
@@ -172,17 +188,27 @@ def public_sdk_events(events):
         if op == 'find_objects': continue
         row = {k: event[k] for k in ('source', 'operation', 'arguments', 'status', 'error',
                 'physical_arm', 'timestamp', 'timestamp_basis') if k in event}
+        if event.get('embodiment') == 'franka':
+            row['embodiment'] = 'franka'
         result = event.get('result')
         if group == 'yolo' or group == 'sensors' and op == 'find_fixtures':
             if op in ('segment_camera', 'segment_camera_3d', 'find_fixtures') and result is not None:
-                row['result'] = vision_record(result)
+                if event.get('embodiment') == 'franka':
+                    from benchmarks.attention_harness.franka365.perception_boundary import vision_record as franka_record
+                    row['result'] = franka_record(result)
+                else:
+                    row['result'] = vision_record(result)
             elif op == 'to_world' and result is not None:
                 if not isinstance(result, list) or len(result) != 3 or any(
                         type(v) not in (int, float) or not math.isfinite(v) for v in result):
                     raise ValueError('finite world result required')
                 row['result'] = result
         elif group == 'sensors' and op == 'get_observation':
-            row['result'] = robot_values(result or {})
+            if event.get('embodiment') == 'franka':
+                from benchmarks.attention_harness.franka365.perception_boundary import robot_values as franka_values
+                row['result'] = franka_values(result or {})
+            else:
+                row['result'] = robot_values(result or {})
         elif isinstance(result, dict):
             row['result'] = public_action_result(result)
         output.append(row)

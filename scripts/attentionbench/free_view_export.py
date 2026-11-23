@@ -252,10 +252,58 @@ def planner_fixture_joints(m, path):
     return out
 
 
+def load_franka_motion(m, exe: Path, reset, live=False, physics=None):
+    """PandaOmron logs one native row per control step; full scene rows supply objects and fixtures."""
+    from bisect import bisect_right
+    from benchmarks.attention_harness.franka365.names import ARM_JOINTS, BASE_JOINTS
+
+    records = jsonl(exe / 'native-physics.jsonl') if physics is None else [json.loads(line) for line in physics if line.strip()]
+    records = sorted(records, key=lambda r: int(r['sequence']))
+    receipts = jsonl(exe / 'rpc-receipts.jsonl')
+    last_seq = max((int(r['sequence']) for r in records), default=0)
+    if not live:
+        last_seq = max(last_seq, max((int(r.get('response', {}).get('sequence', 0)) for r in receipts), default=0))
+    frames = last_seq + 1
+    # The row count is a control-step count, not a physics-step count as in OpenArm.
+    ratios = [float(r['physics_steps']) / int(r['sequence']) for r in records
+              if int(r['sequence']) > 0 and r.get('physics_steps', 0) > 0]
+    per_seq = max(1, round(ratios[-1])) if ratios else 25
+    scene = sorted(jsonl(exe / 'scene-qpos.jsonl'), key=lambda r: int(r['sequence']))
+    scene_sequences = [int(r['sequence']) for r in scene]
+    native_sequences = [int(r['sequence']) for r in records]
+    arm = [int(m.joint(n).qposadr[0]) for n in ARM_JOINTS]
+    base = [int(m.joint(n).qposadr[0]) for n in BASE_JOINTS]
+    # FrankaExecutor.finger_addresses and sensors use this same sorted joint1 / joint2 order.
+    fingers = [int(m.joint(n).qposadr[0]) for n in ('gripper0_right_finger_joint1', 'gripper0_right_finger_joint2')]
+    d = mujoco.MjData(m)
+    xpos = np.zeros((frames, m.nbody, 3), np.float32)
+    xquat = np.zeros((frames, m.nbody, 4), np.float32)
+    for seq in range(frames):
+        scene_index = bisect_right(scene_sequences, seq) - 1
+        d.qpos[:] = scene[scene_index]['qpos'] if scene_index >= 0 else m.qpos0
+        native_index = bisect_right(native_sequences, seq) - 1
+        if native_index >= 0:
+            rec = records[native_index]
+            d.qpos[arm] = rec['qpos']
+            d.qpos[base] = rec['base_qpos']
+            d.qpos[fingers] = rec['gripper_qpos']
+        mujoco.mj_kinematics(m, d)
+        xpos[seq], xquat[seq] = d.xpos, d.xquat
+    info = dict(frames=frames, seconds_per_frame=float(m.opt.timestep) * per_seq,
+                physics_steps_per_frame=per_seq, task_id=reset.get('task_id'), seed=reset.get('seed'),
+                robot='PandaOmron', holds=[], carry_checks=[], object_observations={},
+                fixture_joints={}, fixture_world_snapshots=[], object_reset_pose_source='scene-qpos.jsonl',
+                scene_state_source='scene-qpos.jsonl: latest full qpos at or before each control step; model defaults before first row',
+                scene_state_rows=len(scene))
+    return xpos, xquat, info
+
+
 def load_motion(m, exe: Path, live=False, physics=None):
     """Poses of every body for each frame.  live=True: the attempt is still running, so the logs are read
     as far as they go, there is no final observation yet and doors and drawers stay where they started."""
     reset = json.loads((exe / "reset_receipt.json").read_text())
+    if reset.get('capabilities', {}).get('robot') == 'PandaOmron':
+        return load_franka_motion(m, exe, reset, live=live, physics=physics)
     cond = reset["execution_conditions"]
     to_native = reset["physical_to_native"]
     if live:
@@ -567,6 +615,10 @@ def scene_json(m, exe, moving, xpos0, geom, info, live=False):
     vbytes, ibytes, ranges, vcount, icount, skipped = geom
     robot = [i for i, b in enumerate(moving) if m.body(int(b)).name.startswith(("robot0_", "mobilebase0_"))]
     centre = xpos0[moving[robot]].mean(axis=0) if robot else xpos0.mean(axis=0)
+    notes = LIVE_NOTES if live else NOTES
+    if info.get('robot') == 'PandaOmron':
+        notes = dict(notes, fixtures='real: full scene qpos from scene-qpos.jsonl at/before each frame; model defaults before first row',
+                     objects='real: full scene qpos from scene-qpos.jsonl at/before each frame; no hold/carry or planner-world reconstruction; model defaults before first row')
     return {
         "format": "attentionbench-free-view-demo-1",
         "display_only": True,
@@ -580,7 +632,7 @@ def scene_json(m, exe, moving, xpos0, geom, info, live=False):
         "skipped_geoms": skipped,
         "source": {"execution": exe.name, "attempt": exe.parent.name, "task_id": info["task_id"], "seed": info["seed"]},
         "motion": info,
-        "notes": LIVE_NOTES if live else NOTES,
+        "notes": notes,
     }
 
 

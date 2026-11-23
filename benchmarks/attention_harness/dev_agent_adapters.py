@@ -23,9 +23,15 @@ class AgentValidationRunRequest(FormalRunRequest):
 
 class Executor:
     def __init__(self, config, *, sim_python, runner_factory=None, validation_arm=None, agent_configuration=None):
-        from openarm365_dev_v2.runner import OpenArm365DevRunnerV2
+        if runner_factory is None:
+            if config.get('embodiment')=='franka':
+                from .franka365.runtime import runner_class
+                runner_factory=runner_class()
+            else:
+                from openarm365_dev_v2.runner import OpenArm365DevRunnerV2
+                runner_factory=OpenArm365DevRunnerV2
         if config.get('budget_tier')!='dev' or config.get('runner_boundary')!='dev_loop':raise ValueError('dev_tier_required')
-        self.config=config;self.python=sim_python;self.runner_factory=runner_factory or OpenArm365DevRunnerV2
+        self.config=config;self.python=sim_python;self.runner_factory=runner_factory
         self.runner=None;self.running=False
         self.validation_arm=validation_arm;self.agent_configuration=agent_configuration
         self.execution_identity = dict(run_id='run:agent', attempt_id='attempt:agent:0')
@@ -37,6 +43,7 @@ class Executor:
     # else (wrong directory, dead worker, Memory validation, close) discards it. Never reused.
     PRESPAWN_SECONDS=3*3600.
     def prespawn(self,directory,*,log=None):
+        if self.config.get('embodiment')=='franka':return False
         from openarm365_dev_v2.runner import OpenArm365DevRunnerV2
         if self.pending is not None or self.running:return False
         if getattr(self,'memory_validation',None) is not None or self.runner_factory is not OpenArm365DevRunnerV2:return False
@@ -225,10 +232,16 @@ class Executor:
 
 class Prober:
     def __init__(self, config, *, sim_python, private_dir, owner_factory=None, run_seconds=21600):
-        from openarm365_dev_v2.owner import NativeOwnerV2
+        if owner_factory is None:
+            if config.get('embodiment')=='franka':
+                from .franka365.runtime import owner_class
+                owner_factory=owner_class()
+            else:
+                from openarm365_dev_v2.owner import NativeOwnerV2
+                owner_factory=NativeOwnerV2
         if config.get('budget_tier')!='dev' or config.get('runner_boundary')!='dev_loop':raise ValueError('dev_tier_required')
         self.config=config;self.python=sim_python;self.private=Path(private_dir)
-        self.owner_factory=owner_factory or NativeOwnerV2;self.owner=None;self.cancelled=threading.Event();self.index=0
+        self.owner_factory=owner_factory;self.owner=None;self.cancelled=threading.Event();self.index=0
         # Local runs: the owner lives at most 6 hours. Remote time-share (run_seconds=None) has no time limit; each probe still has its own deadline.
         from .dev_agent_ledger import UNLIMITED_REMAINING
         self.run_deadline=time.monotonic()+(UNLIMITED_REMAINING if run_seconds is None else run_seconds)
@@ -238,6 +251,9 @@ class Prober:
         self.spawner=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='probe-owner-spawn')
 
     def validate(self,op,payload):
+        if self.config.get('embodiment')=='franka':
+            from .franka365.agent_probe import validate
+            return validate(op, payload, config=self.config)
         from openarm365_dev_v2.agent_probe import validate
         validate(op,payload,config=getattr(self,'config',None))
 
@@ -252,7 +268,7 @@ class Prober:
                 except FileExistsError:continue
             atomic_write(directory,'config.json',encode(self.config))
             atomic_write(directory,'recording_context.json',encode(dict(run_id='run:agent-probe',attempt_id='attempt:probe:0',
-                camera_name='robot0_agentview_left',started_monotonic=time.monotonic(),origin='agent_probe',dev_version='0')))
+                camera_name='robot0_agentview_center' if self.config.get('embodiment')=='franka' else 'robot0_agentview_left',started_monotonic=time.monotonic(),origin='agent_probe',dev_version='0')))
             self.cancelled.clear()
             self.owner=self.owner_factory(python=self.python,config=directory/'config.json',evidence=directory,
                 deadline=self.run_deadline,cancel_check=self.cancelled.is_set,agent_mode=True)

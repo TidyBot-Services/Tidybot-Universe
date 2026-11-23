@@ -301,9 +301,29 @@ def test_the_3d_view_page_runs_inside_the_run_page_only(world):
 
 def test_the_3d_files_are_readable_like_videos_and_nothing_else_is():
     from remote_gateway import policy as rules
-    cell = 'cells/' + 'a' * 64 + '/agent/files/free-view/e000003/'
-    for name in ('scene.json', 'geom.bin.gz', 'poses.bin.gz'):assert rules.readable(cell + name)
-    assert not rules.readable(cell + '../scene.json') and not rules.readable('cells/' + 'a' * 64 + '/agent/free-view/e000003/scene.json')
+    cell = 'cells/' + 'a' * 64 + '/agent/files/free-view/'
+    for route in ('e000003', 'v0001/scene-2', 'v0001/scene-3'):
+        for name in ('scene.json', 'geom.bin.gz', 'poses.bin.gz'):assert rules.readable(cell + route + '/' + name)
+    for name in ('scene.json', 'geom.bin.gz', 'status.json', 'poses-0.bin'):assert rules.readable(cell+'live/'+name)
+    for route in ('e000003/../scene.json', 'e000003/scene.xml', 'v0001/scene-2/native-physics.jsonl',
+                  'v0001/scene-2/geom.bin', 'v0001/scene-2/sub/scene.json', 'v0001/scene-2/../scene.json',
+                  'v0001/scene-1/scene.json', 'v0001/scene-02/scene.json', 'v001/scene-2/scene.json'):
+        assert not rules.readable(cell+route)
+    assert not rules.readable('cells/' + 'a' * 64 + '/agent/free-view/e000003/scene.json')
+
+
+def test_scene_3d_files_are_get_only_on_remote(world):
+    browser = world.person();owned(world, browser)
+    base = f'/api/dev-v2/experiments/{OWN}/cells/{CELL}/agent/files/free-view/v0001/scene-2/'
+    for name in ('scene.json', 'geom.bin.gz', 'poses.bin.gz'):
+        assert browser.send('GET', base+name)[0] == 200
+        assert world.harness.calls[-1][:2] == ('GET', base+name)
+    before = len(world.harness.calls)
+    for method in ('POST', 'PUT', 'DELETE'):
+        assert browser.send(method, base+'scene.json', {})[0] in (403, 404, 405)
+    for name in ('scene.xml', '../scene.json', '%2e%2e/scene.json'):
+        assert browser.send('GET', base+name)[0] == 404
+    assert len(world.harness.calls) == before
 
 
 @pytest.mark.parametrize('method,path', [
@@ -1219,6 +1239,17 @@ def test_lobby_carries_three_executing_cards_and_host_sim_settings(world):
     board=gateway.board(None,listing=dict(dev_sessions=world.harness.rows,sim=dict(slots=4,per_run=2)))
     assert [c['experiment_id'] for c in board['robot']['executing']]==made
     assert (board['robot']['sim_in_use'],board['robot']['sim_slots'],board['robot']['sim_per_run'])==(3,4,2)
+
+
+def test_franka_page_uses_same_shell_and_session_policy(world):
+    for browser in (Browser(world.port), world.person()):
+        status, content, response = browser.send('GET', '/ui/franka')
+        assert status == 200
+        assert b'data-embodiment="franka"' in content and b'data-gateway="1"' in content and b'data-remote="1"' in content
+        if browser.csrf:assert ('data-control-token="' + browser.csrf + '"').encode() in content
+        else:assert b'data-guest="1"' in content
+        assert b'data-embodiment="franka"' not in browser.send('GET', '/ui/')[1]
+        assert response.getheader('Content-Security-Policy')
 
 
 # ---------- 11-23 (yishao): staging over the live data (abctl stage, its default) ----------

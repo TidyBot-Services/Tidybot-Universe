@@ -520,6 +520,19 @@ def public_request_view(helper, eid, decision, *, origin=None, question=None):
     # overview frame). Taking the first N frames showed only the opening 0.45 s of a ~25 s attempt and
     # undercounted the video part of hint_human_seconds.
     frames = [external[m['frame_index']] for m in selected] if selected else spread_frames(external or verified, helper.config['advisor_proxy']['max_selected_frames'])
+    if helper.config.get('embodiment') == 'franka':
+        # Franka has an overview and one wrist. Keep both available to the
+        # helper; the generic v2 projection otherwise drops every wrist frame.
+        limit = helper.config['advisor_proxy']['max_selected_frames']
+        wrist = [r for r in verified if r.get('view') == 'left_wrist']
+        if selected:
+            # Supplement a localized overview only with the same physical
+            # sample, never assume that camera-local indices share a clock.
+            sequences = {r.get('physical_sequence') for r in frames
+                         if type(r.get('physical_sequence')) is int}
+            frames += [r for r in wrist if r.get('physical_sequence') in sequences][:max(0, limit-len(frames))]
+        elif external and wrist and limit >= 2:
+            frames = spread_frames(external, (limit+1)//2) + spread_frames(wrist, limit//2)
     # Match dev_agent_attention.request_view's v1 encoding exactly, after selection.
     visual = []
     for frame in frames:
@@ -535,6 +548,12 @@ def public_request_view(helper, eid, decision, *, origin=None, question=None):
     else:evidence = helper._read_ref(helper.state['executions'][eid]['evidence_ref'])
     reasoning = 'Execution: '+eid+'\nCode:\n'+source+'\n'+tails+'\nEvidence:\n'+json.dumps(evidence,sort_keys=True)
     task = json.loads(read_beneath(helper.workspace.canonical, 'task.json', LIMIT))
+    if helper.config.get('embodiment') == 'franka':
+        task = dict(task, embodiment='franka', robot='PandaOmron', execution_arm='single')
+        # Practice can run a different scene from the initial task.json. Its
+        # public instruction belongs with these frames and this execution.
+        instruction = json.loads(values['result.json'] or b'{}').get('instruction')
+        if isinstance(instruction, str) and instruction.strip():task['task_prompt'] = instruction
     # Advisor's original public request schema and human_seconds formula stay shared.
     return build_request_view(task=task, question=question or policies.question_for_agent(decision['reason'],None),
         reasoning=reasoning, frames=frames, events=events, diff=diff,

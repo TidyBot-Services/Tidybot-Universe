@@ -54,6 +54,11 @@ class Source:
         self.directory=Path(self.cell['artifact_dir'])
         self.config_path=self.directory/'config.json'
         self.config=json.loads(self.config_path.read_bytes())
+        self.franka=self.config.get('embodiment')=='franka'
+        if self.franka:
+            from .franka365.fork import origin
+            origin(dict(source_manifest=self.experiment['manifest'],source_config=_ref(self.config_path),
+                        task_id=self.cell['task_id'],seed=self.cell['seed']))
     def job(self,version,kind):
         from .dev_v2_loop import job_for
         return job_for(self.cell,version,kind)
@@ -119,6 +124,7 @@ class Source:
                 lines=len(_checked(v['source']).read_text().splitlines())))
         return rows
     def has_run_notes(self):
+        if self.franka:return False
         from .memory_run_notes import events,PREFIX
         return any(kind==PREFIX+'created' and e.get('help_version',0)<=self.version for kind,e in events(self.store,self.cell['key']))
 
@@ -160,6 +166,10 @@ def _setting(value):return 'not set' if value is None else str(value)
 def check(rows,level,check_id,title,body=''):rows.append(dict(id=check_id,level=level,title=title,body=body))
 
 def checks(source_config,source_prompt,new_config,*,carry,executed,valid,has_run_notes=False,agent=None):
+    if source_config.get('embodiment')=='franka' or new_config.get('embodiment')=='franka':
+        if source_config.get('embodiment')!=new_config.get('embodiment'):raise ValueError('a continued run keeps the source embodiment')
+        from .franka365.fork import checks as franka_checks
+        return franka_checks(source_config,new_config,carry=carry,executed=executed,valid=valid)
     """Plain-language checks shown before creation and repeated on the real new config at creation.
     level: ok, warn or block. Any block refuses creation."""
     if agent is None:agent=source_config.get('dev_mode')=='agent'
@@ -206,6 +216,7 @@ def checks(source_config,source_prompt,new_config,*,carry,executed,valid,has_run
 
 def preview_config(source_config):
     """The source config with today's frozen defaults: what a new run's config differs in without building a Dev identity lock."""
+    if source_config.get('embodiment')=='franka':return copy.deepcopy(source_config)
     from openarm365_dev_v2 import dev_config as d
     value=copy.deepcopy(source_config)
     # A fork is a new dev run with today's defaults, even for a legacy origin.
@@ -256,7 +267,7 @@ def preview(root,experiment_id,cell_key,version,carry='feedback'):
         else:includes.append('no earlier feedback or trace')
     e=s.experiment
     return dict(experiment_id=experiment_id,cell=cell_key,version=version,carry=carry,task_id=s.cell['task_id'],seed=s.cell['seed'],policy_id=s.cell['policy_id'],
-        created_at=e.get('created_at'),attempts=s.attempts(),checks=rows,blocked=any(r['level']=='block' for r in rows),prompt_includes=includes,
+        **({'embodiment':'franka'} if s.franka else {}),created_at=e.get('created_at'),attempts=s.attempts(),checks=rows,blocked=any(r['level']=='block' for r in rows),prompt_includes=includes,
         carry_options=[dict(id='code',available=s.record['valid']),dict(id='feedback',available=s.record['valid'] and s.executed(version))])
 
 def materialize(root,directory,request):
@@ -309,6 +320,9 @@ def apply(record,configs,sources,*,mode,tasks,seeds):
     if tasks!=[record['task_id']] or seeds!=[record['seed']]:raise ValueError('a continued run keeps the source task and seed')
     source_config=_json(record['source_config'])
     config=configs[f"{record['task_id']}:{record['seed']}"]
+    if source_config.get('embodiment')=='franka':
+        from .franka365.fork import origin
+        origin(record)
     if source_config.get('scene_contract'):
         # Same reset as the source: the registered contract must still describe the same seed.
         from openarm365_dev_v2.scene_contract import registered_contract_ref

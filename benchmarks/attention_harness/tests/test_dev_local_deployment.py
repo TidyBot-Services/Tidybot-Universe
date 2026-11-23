@@ -471,3 +471,26 @@ def test_registry_approval_body_unchanged():
     prior=next(n for n in old.body if isinstance(n,ast.FunctionDef) and n.name=='approved_deployment')
     current=next(n for n in now.body if isinstance(n,ast.FunctionDef) and n.name=='_registered_deployment')
     assert [ast.dump(n) for n in current.body]==[ast.dump(n) for n in prior.body]
+
+
+def test_additional_franka_robot_is_closed_and_dev_only(base):
+    from curobo_v2.robot_assets import FRANKA_CONFIG, robot_manifest
+    root = Path(__file__).resolve().parents[3]
+    resources = robot_manifest(root, FRANKA_CONFIG)
+    for name in resources:
+        dest = base.repo / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / name, dest)
+    default = dl.materialize(base.repo)
+    result = dl.materialize(base.repo, robot_config=FRANKA_CONFIG)
+    assert default['snapshot_key'] != result['snapshot_key']
+    lock, _ = auth.load_lock(result['lock_path'], tier='dev', boundary='dev_loop')
+    config = str(Path(lock['project_root']) / FRANKA_CONFIG)
+    assert lock['robot_configs'][config] == resources[FRANKA_CONFIG]
+    for name, digest in resources.items():
+        assert lock['files'][str(Path(lock['project_root']) / name)] == digest
+    assert dl.materialize(base.repo, robot_config=FRANKA_CONFIG) == result
+    with pytest.raises(auth.IdentityError):
+        auth.load_lock(result['lock_path'], tier='formal', boundary='formal')
+    with pytest.raises(ValueError):
+        dl.materialize(base.repo, robot_config='/tmp/arbitrary.yml')

@@ -206,13 +206,14 @@
       currentStart = startAt;
     }
 
-    // Help: one entry per ask_help event. A person's reply is "hint", anything else is the AI advisor.
+    // Help: one entry per ask_help result; rejected calls with empty results are not exchanges.
+    // A person's reply is "hint", anything else is the AI advisor.
     const questionOf = eid => {
       const iv = (compat.help_intervals || []).find(x => x.execution_id === eid), it = iv && iv.request_view && (iv.request_view.items || []).find(i => i.label === 'Question');
       return it ? clean(it.value) : '';
     };
     let hintNo = 0;
-    const helps = timeline.filter(t => t.kind === 'help' && t.result).map(t => {
+    const helps = timeline.filter(t => t.kind === 'help' && t.result && Object.keys(t.result).length).map(t => {
       const r = t.result, human = r.provider === 'human' || r.provider === 'human_assisted';
       return {at: t.at, executionId: t.execution_id, human, hintNo: human ? ++hintNo : null, content: clean(r.content),
         provider: r.provider, trigger: r.fallback_trigger || (r.flags && r.flags.fallback_trigger) || null, forced: Boolean(r.forced_fallback),

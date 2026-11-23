@@ -25,6 +25,11 @@ class OpenArm365DevRunnerV2:
     # The formal subclass overrides these; the defaults are the Dev behaviour.
     runner_boundary='dev_loop'
     allow_entry_lock=False
+    robot='OpenArm365'
+    execution_arm='both'
+    episode_prefix='openarm365-dev-'
+    recording_camera='robot0_agentview_left'
+    recording_origin='native_pipe://owned-openarm365-v2'
     def __init__(self,*,service_source_root,sim_python,sim_source_root,task_source_root,asset_manifest,
                  record_replay=True,independent_evaluation=True,service_process_observer=None,episode_observer=None,memory_validation=None,agent_mode=False):
         if not independent_evaluation:raise ValueError('Dual-arm Dev requires independent evaluation')
@@ -45,8 +50,31 @@ class OpenArm365DevRunnerV2:
     def safety_record(self,record):
         return record
 
+    def safety_limits(self,config):
+        return config['safety_limits']
+
+    def make_owner(self,**kwargs):
+        return NativeOwner(**kwargs)
+
+    def finalize_extra_views(self,episode):
+        from .extra_views import finalize_extra_views
+        return finalize_extra_views(episode)
+
+    def policy_runtime(self,agent):
+        if agent:
+            from .agent_sandbox import execute_agent_policy
+            from .agent_sdk import build_sdk as agent_sdk
+            return execute_agent_policy,agent_sdk
+        return execute_formal_policy,build_sdk
+
+    def instruction_fields(self,ready):
+        return {key:ready[key] for key in ('instruction','instruction_source')}
+
+    def result_metadata(self):
+        return {}
+
     def policy_context(self,request,c,ready,validation_public,episode):
-        return {'robot':'OpenArm365','task_id':c['task_id'],'task_prompt':c['task_prompt'],'instruction':ready['instruction'],
+        return {'robot':self.robot,'task_id':c['task_id'],'task_prompt':c['task_prompt'],'instruction':ready['instruction'],
             'perception_mode':'vision','perception_provider':'oracle','capabilities':ready['capabilities'],
             **({'memory_validation':validation_public} if validation_public else {})}
 
@@ -58,7 +86,6 @@ class OpenArm365DevRunnerV2:
         if request.entry_lock is not None and not self.allow_entry_lock:raise ValueError('Dev-only runner cannot claim an approved formal entry')
         c=self.load_config(request)
         agent = getattr(self, 'agent_mode', False)
-        policy_executor, sdk_builder = execute_formal_policy, build_sdk
         if agent:
             if self.runner_boundary != 'dev_loop' or c.get('budget_tier') != 'dev':
                 if self.memory_validation is not None:
@@ -68,9 +95,7 @@ class OpenArm365DevRunnerV2:
             if self.memory_validation is not None:
                 from benchmarks.attention_harness.memory_agent_validation import verify_runner_envelope
                 verify_runner_envelope(self.memory_validation,request,c)
-            from .agent_sandbox import execute_agent_policy
-            from .agent_sdk import build_sdk as agent_sdk
-            policy_executor, sdk_builder = execute_agent_policy, agent_sdk
+        policy_executor, sdk_builder = self.policy_runtime(agent)
         from curobo_v2.execution_settings import from_config,receipt_fields
         execution_labels=receipt_fields(from_config(c.get('execution_settings')))
         if 'test_fixture' in c:execution_labels['test_fixture']=True
@@ -90,21 +115,21 @@ class OpenArm365DevRunnerV2:
             if (episode/'config.json').read_bytes()!=request.config_path.read_bytes():raise ValueError('prespawn config differs from this execution')
             if Path(prespawned['owner'].config).resolve()!=(episode/'config.json').resolve():raise ValueError('prespawn owner config mismatch')
         else:
-            episode=request.artifact_root/('openarm365-dev-'+uuid.uuid4().hex[:12]);episode.mkdir(parents=True,exist_ok=False)
+            episode=request.artifact_root/(self.episode_prefix+uuid.uuid4().hex[:12]);episode.mkdir(parents=True,exist_ok=False)
         ids=dict(run_id=request.run_id,attempt_id=request.attempt_id)
         if self.episode_observer:self.episode_observer(str(episode.resolve()))
         binding=dict(suite=self.suite,task_id=request.task_id,seed=c['seed'],policy_sha256=request.policy_sha256,
             config_sha256=request.config_sha256,entry_lock=request.entry_lock,**ids)
         (episode/'policy.py').write_bytes(request.policy_code_path.read_bytes())
         if prespawned is None:(episode/'config.json').write_bytes(request.config_path.read_bytes())
-        recording_context=dict(**ids,camera_name='robot0_agentview_left',started_monotonic=started,
-            origin='native_pipe://owned-openarm365-v2',dev_version=dev_version_label(request.attempt_id),
+        recording_context=dict(**ids,camera_name=self.recording_camera,started_monotonic=started,
+            origin=self.recording_origin,dev_version=dev_version_label(request.attempt_id),
             frame_stride=FRAME_STRIDE)
         write(episode/'recording_context.json',recording_context)
         if prespawned is not None:
             owner=prespawned['owner'];owner.cancel_check=self.cancel_event.is_set
         else:
-            owner=NativeOwner(python=self.python,config=episode/'config.json',evidence=episode,deadline=deadline,
+            owner=self.make_owner(python=self.python,config=episode/'config.json',evidence=episode,deadline=deadline,
                 cancel_check=self.cancel_event.is_set,process_observer=self.process_observer,**({"agent_mode":True} if agent else {}))
         prespawn_receipt=None if prespawned is None else dict(used=True,
             started_before_bind_seconds=round(started-prespawned['spawn_started'],3),
@@ -119,7 +144,7 @@ class OpenArm365DevRunnerV2:
         def event(row):events.append(dict(row,timestamp=time.monotonic()-started,timestamp_basis='relative'))
         try:
             probe=probe_sandbox();ready=owner.bind(deadline) if prespawned is not None else owner.start();attested=True
-            instruction_fields={key:ready[key] for key in ('instruction','instruction_source')}
+            instruction_fields=self.instruction_fields(ready)
             write(episode/'initial_public_observation.json',ready['initial_observation'])
             condition=ready.get('scene_condition')
             write(episode/'scene-condition.json',{'state':ready.get('scene_state'),'validation':condition})
@@ -163,15 +188,14 @@ class OpenArm365DevRunnerV2:
             if video.is_file():recording['video']={'uri':str(video.resolve()),'sha256':hashlib.sha256(video.read_bytes()).hexdigest()}
             # Display-only extra angles: best effort, never changes the recording receipt or the result.
             try:
-                from .extra_views import finalize_extra_views
-                finalize_extra_views(episode)
+                self.finalize_extra_views(episode)
             except Exception:pass
         public_steps=[r for r in owner.ledger if r['group']!='owner']
         violations=[r['error'] for r in public_steps if not r['ok'] and any(s in r.get('error','') for s in
             ('Unexpected physical','Measured native','Stationary base','grasp contact lost','object/hand transform'))]
         artifacts={}
         trace=dict(schema_version='attentionbench.formal-trace.v1',**binding,**instruction_fields,status=status,sdk_events=events,
-            backend_steps=public_steps,robot='OpenArm365',execution_arm='both',controller=c['controller'],
+            backend_steps=public_steps,robot=self.robot,execution_arm=self.execution_arm,controller=c['controller'],
             perception_mode='vision',perception_provider='oracle',error=error,runner_boundary=self.runner_boundary)
         if self.runner_boundary=='formal':trace['grasp_generation']=grasp_generation(c)
         if validation_receipt and outcome is not None:trace['memory_validation']=validation_receipt
@@ -181,7 +205,7 @@ class OpenArm365DevRunnerV2:
             sdk_call_budget={'limit':limit,'requested':outcome.call_count if outcome else 0,
                 'dispatched':min(outcome.call_count,limit) if outcome else 0},outcome_unknown=unknown)
         safety=self.safety_record(dict(**ids,source='native_per_physics_step_monitor',monitor_available=attested,
-            unsafe_attempts=int(bool(violations)),violations=violations,events=[],limits=c['safety_limits']))
+            unsafe_attempts=int(bool(violations)),violations=violations,events=[],limits=self.safety_limits(c)))
         native=dict(native,**ids,status=status)
         if override:
             receipt['diagnostic_budget_override']=override
@@ -193,7 +217,7 @@ class OpenArm365DevRunnerV2:
             trace['dev_tier_budget']=tier
         for name,value in [('trace',trace),('sandbox_receipt',receipt),('safety',safety),('native_result',native)]:
             artifacts[name]=write(episode/(name+'.json'),value)
-        result=dict(schema_version='attentionbench.formal-runner-result.v1',**binding,**instruction_fields,status=status,error=error,
+        result=dict(schema_version='attentionbench.formal-runner-result.v1',**binding,**instruction_fields,**self.result_metadata(),status=status,error=error,
             runner_boundary=self.runner_boundary,formal_eligible=False,native_success=native['native_success'],native_evaluator=native,
             control_interface_status=recording_context['control_interface_status'],infrastructure_failure=not attested,
             outcome_unknown=unknown,sandbox={'process_isolated':probe is not None,'sdk_rpc_only':probe is not None,

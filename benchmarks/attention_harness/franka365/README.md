@@ -1,0 +1,230 @@
+# Franka365 (job 1)
+
+`tasks.py` loads the installed RoboCasa `TARGET_TASKS` (18 atomic seen, 16
+composite seen, 16 composite unseen), validates every exported/registered env
+class, and gets horizons from `get_task_horizon`. `TASKS` contains immutable
+`Task(id, env_name, group, horizon)` records, with ID/env/group lookup tables.
+Import fails loudly on missing classes, duplicates, invalid horizons, or counts.
+
+`sample_scenes(env_name, n, base_seed=7)` creates one official PandaOmron
+pretrain environment and resets it n times. It keeps **every** scene, without
+screening. Records contain zero-based index, task, seed, layout/style, full
+`ep_meta`, instruction, model XML, and flattened initial state. Legacy RNG state
+is scoped/restored and redundant mesh MIME attributes/XML ordering normalized
+for deterministic records. Sampling is synchronous; use separate processes for
+concurrent sampling. `attempt_scenes(records)` selects indices 0, 1, 2.
+`rebuild_scene(record)` uses upstream dataset `reset_to` (metadata + XML + state);
+the caller owns `env.close()`. Camera observations are disabled during sampling.
+
+```python
+from benchmarks.attention_harness.franka365.scenes import sample_scenes, attempt_scenes, rebuild_scene
+records = attempt_scenes(sample_scenes("OpenCabinet", 3))
+env = rebuild_scene(records[0])
+try:
+    pass  # scene is restored; these helpers do not execute policy actions
+finally:
+    env.close()
+```
+
+`assets/franka_omron.yml` under `curobo_v2/service/curobo_service/` uses the
+stock cuRobo `franka_panda.urdf` chain, vendored referenced meshes, and unchanged
+Tidyverse sphere data/collision tuning. Its root is `panda_link0`; only
+`panda_joint1..7` are planned, with both finger joints locked at 0.04. All arm
+limits match robosuite, including joint 6 lower = -0.0175. The stock chain is
+corrected to robosuite's 0.1065 m wrist-to-hand offset, exact rounded
+`right_hand` quaternion, 0.0524 m finger origins, and a tool 0.097 m from the
+hand with the gripper's additional -90 degree rotation. All asset paths are
+relative; the Tidyverse absolute `exact_geometry` block is omitted.
+
+`names.py` supplies joint/body/site bindings, the right-finger sign conversion,
+base joint names, yaw pivot (-0.21 m along base x), and **measured**
+`arm_mount_pose(sim)`. In this installed robosuite, `add_mobile_base` relocates
+`robot0_link0` under `manipulator_mount`: **`robot0_base` is a container, not
+panda_link0**. FK therefore measures relative to `robot0_link0` and also prints
+its pose relative to `robot0_base`. The seed-7 verification measured a mount
+translation of approximately (0, 0, 0.700000022) m in `mobilebase0_base`, with
+identity rotation. This measurement is not hardcoded; remeasure after base or
+torso changes. Hold base and torso still for arm planning/execution; base
+motion remains separate dx/dy/dyaw. No policy SDK or OSC/whole-body IK execution
+is introduced by this package.
+
+Run from the repository root with a simulation Python containing RoboCasa,
+robosuite, MuJoCo, NumPy, PyYAML, and pytest:
+
+```bash
+SIM_PY=/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/bin/python
+export MUJOCO_GL=egl PYTHONDONTWRITEBYTECODE=1 NUMBA_CACHE_DIR=/tmp/franka365-numba
+"$SIM_PY" -m pytest benchmarks/attention_harness/franka365/tests -q
+"$SIM_PY" -m benchmarks.attention_harness.franka365.verify_kinematics --samples 20 --seed 7
+```
+
+For a read-only upstream install (as in the Codex sandbox), first run this
+**test-only** helper without an existing overlay on `PYTHONPATH`, then use that
+prefix for the commands above:
+
+```bash
+"$SIM_PY" benchmarks/attention_harness/franka365/tests/prepare_sim_overlay.py /tmp/franka365-readonly-assets
+export PYTHONPATH=/tmp/franka365-readonly-assets${PYTHONPATH:+:$PYTHONPATH}
+```
+
+The overlay copies source, links original assets, and redirects RoboCasa's
+transient object XML to `/tmp`, resolving its mesh/texture references against
+the original folder. It does not change sampling, controllers, or physics.
+Simulation tests carry the `sim` marker and skip automatically when simulation
+packages are absent; `-m 'not sim'` runs only asset/math checks.
+
+Validation: **8 targeted tests passed**. The missing-dependency check produced
+2 passed / 6 skipped.
+
+Measured over 20 random configurations throughout all seven joint limits:
+**max position error 5.304e-9 mm; max orientation error 1.025e-9 degrees**, using
+NumPy URDF FK against MuJoCo. The verifier asserts <1 mm / <0.1 degree, exact
+joint-limit agreement, and unchanged base/torso joint positions. It uses public
+cuRobo v2 FK when installed in the current Python; `--curobo-python /path/to/python`
+uses another interpreter. A local cuRobo interpreter imported successfully but
+its FK failed with `RuntimeError: No CUDA GPUs are available` in this sandbox.
+CUDA FK, collision planning, policy execution, and full run integration remain
+unverified. No server or existing service is needed by these checks.
+
+## Robot layer (job 2a)
+
+`environment.create_env(record)` replays the job-1 scene XML/state/metadata on
+an official PandaOmron. Its hybrid composite has one absolute `JOINT_POSITION`
+arm controller, the official torso position controller (absolute hold),
+`JOINT_VELOCITY_LEGACY` base control, and the unchanged official Panda gripper
+and actuators. As in OpenArm, reset settles in delta mode, then switches the
+arm and torso to absolute targets at the restored joint positions. No model,
+joint limits, task success predicates, or upstream installations are patched.
+The four cameras are `robot0_agentview_left`, `robot0_agentview_right`,
+`robot0_agentview_center`, and `robot0_eye_in_hand`; RGB is rendered on demand.
+
+`FrankaPlanner` inherits the OpenArm Dev planner's authenticated service
+requests, goal-margin checks, rejection handling, and one-use trajectory ledger.
+Only deployment, joint binding, FK alignment, tool pose conversion and world
+snapshot are embodiment-specific. It maps `robot0_joint1..7` to
+`panda_joint1..7`, measures `mobilebase0_base @ arm_mount_pose(sim)` on every
+snapshot/pose request, and plans for `panda_grip_site`. The measured finger
+positions (including the negative native second-finger sign) are locked for
+planning. All kitchen collision geoms are uploaded as conservative boxes;
+only the named robot's verified body subtree is excluded. No fixture/object
+collision exemptions are applied. CUDA/cuRobo are never imported into the
+simulator: all IK, planning, and FK checks use `curobo_v2.V2Service`/`V2Client`.
+
+`FrankaExecutor` supplies single-arm execution rather than copying the
+OpenArm executor's dual-arm grasp/handoff state machine. It shares the certified
+C2 trajectory sampler, original cuRobo timing, joint-limit/velocity bounds,
+endpoint tracking bound, and durable action/physics receipt shapes. Its
+absolute joint targets drive the native controller; it never writes motion to
+qpos. Arm motion holds the base and torso; base motion holds the arm and torso.
+The complete robot base path uses OpenArm's exact copied-MuJoCo-data geom
+sweep, support rule, clearance checks, and settling test. The small shared
+extension accepts an alternate robot root and coordinate conversion; the
+OpenArm defaults are unchanged. Franka's conversion compensates the Omron
+`(-0.21, 0, 0)` yaw pivot so `dx/dy` describe base-origin displacement in the
+current base frame. Pure rotation keeps that origin fixed at the endpoint.
+The checked path interpolates the corresponding native slide/yaw coordinates.
+The base velocity command compensates the measured model's Coulomb-friction
+dead zone using `dof_frictionloss / actuator_gain`, then normalizes through
+the original actuator ranges; no friction, mass, actuator, or controller gains
+are changed.
+
+`gripper.move_to(width)` means **total aperture** in metres, `0..0.08`;
+each finger travels `0..0.04` (native finger 2 is negative). The executor ramps
+the official gripper's normalized target and uses its original GRIP position
+actuators. A close can stop on an object. This layer does not introduce the
+OpenArm-specific attachment, grasp-search, fixture-contact, or handoff profiles;
+objects remain in the collision world. Transport requiring a separate carried
+object model is outside this robot smoke's acceptance.
+
+`sdk.py` contains the Franka `OPERATIONS`, `SDK`, and short `SDK_PROMPT`.
+`policy_validation.py` reuses the existing Dev AST boundary with that table;
+`agent_sdk.build_sdk` uses the same event, completed-`None`, rejection-value,
+and error-object shapes. Proprioception includes a seven-element
+`robot0_joint_pos`, world `robot0_eef_pos`, xyzw `robot0_eef_quat`, two-element
+`robot0_gripper_qpos`, total `gripper_width`, and world `base_pose`.
+Camera RPCs return lossless PNG in `data_base64`, with camera name and dimensions.
+
+`worker.py` is a private JSON-lines stdin/stdout process. It supports the same
+`spawn`, `ready`, `response`, and `fatal` envelopes, request IDs, duplicate
+receipt replay, durable RPC journal, sequence tracking, recorder frames, owner
+lifetime binding, cancellation/deadline, and owned-service cleanup. Configuration
+is `{ "scene": <scene record>, "planner": { "lock_path": <absolute lock>,
+"robot_config": <absolute frozen franka_omron.yml> } }`. Owner RPCs are
+`observe`, `evaluate`, and `stop`; a new episode uses a new worker. `evaluate`
+uses **only** the official task's `env._check_success()` and is not exposed in
+the policy SDK. UI, launch/config routing, Dev-agent and Eval embodiment routing
+are deliberately left to job 2b.
+
+The other small shared extension is
+`curobo_v2.dev_local.materialize(source_root, robot_config=FRANKA_CONFIG)`.
+It freezes the Franka YAML, sphere file, URDF, and every referenced mesh into
+the existing content-addressed dev-only planner snapshot and explicitly adds
+that configuration to the lock. The registered parent, official runtime,
+identity verification, and formal exclusion stay in force. Calling without
+`robot_config` retains the OpenArm snapshot behavior.
+
+### GPU smoke
+
+On the supervisor's CUDA host, from this worktree root (with its authenticated
+cuRobo dev deployment installed), use a fresh output directory:
+
+```bash
+SIM_PY=/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/bin/python
+export MUJOCO_GL=egl PYTHONDONTWRITEBYTECODE=1 NUMBA_CACHE_DIR=/tmp/franka365-numba
+"$SIM_PY" -B -m benchmarks.attention_harness.franka365.smoke_robot \
+  --task OpenCabinet --seed 7 --out /tmp/franka365-robot-smoke
+```
+
+If the installed RoboCasa assets are read-only, prepare/use the `/tmp` overlay
+from the earlier instructions before this command. No existing server is
+used: like the OpenArm fixture pilot, the smoke freezes a dev-local service,
+starts a pipe-owned simulator worker, and lets `V2Service` reserve a fresh
+loopback socket and own/reap its planner child. Only those new processes are
+stopped. It reads sensors, saves `before.png`, moves the TCP up with
+`arm.move_delta`, requests a nearby reachable world pose with
+`arm.move_to_pose`, opens/closes the gripper, moves the base backward 5 cm with
+0.1 rad yaw, saves `after.png`, and prints/writes `summary.json`. Forward motion
+in the default kitchen is correctly clearance-rejected; backing away avoids
+that furniture. Every exception or rejected command produces a nonzero exit.
+Native task success is recorded but is **not** an acceptance condition.
+`worker.log`, `planner/service.log`, `native-actions.jsonl`, `rpc-receipts.jsonl`,
+and the recorder frames retain diagnostics.
+
+### Targeted validation
+
+The new offline tests cover the SDK table/prompt and event shapes, joint/tool
+binding, world-to-mount requests, finger signs, pivot math, observation shapes,
+upstream-only success, and the frozen robot asset inventory. One simulation
+test builds/replays the official scene, checks controllers and cameras, compares
+pivot compensation against native FK, renders an RGB frame, and exercises the
+native gripper and checked base controls with a state-only planner test double
+(no arm trajectory or IK substitute). Simulation tests skip when the active
+Python lacks simulation dependencies. Use the simulation Python above when it
+is present; a regular Python can run `-m 'not sim'`.
+
+```bash
+"$SIM_PY" -B -m pytest benchmarks/attention_harness/franka365/tests/test_robot_layer.py -q
+"$SIM_PY" -B -m pytest openarm365_dev_v2/tests/test_base_motion.py \
+  openarm365_dev_v2/tests/test_exact_base_motion.py \
+  benchmarks/attention_harness/tests/test_dev_local_deployment.py \
+  benchmarks/attention_harness/tests/test_local_snapshot_official.py -q
+```
+
+CUDA service startup, service FK alignment, collision-free arm planning, arm
+trajectory tracking, and the complete pipe/service GPU smoke remain unverified
+in the CUDA-less sandbox. No task completion, UI, or full Dev run is claimed.
+
+Job-2a validation in this sandbox: **92 passed / 3 deselected** across the new
+robot-layer test file and the four shared-code regression files above. The
+three deselections are pre-existing failures in
+`test_dev_local_deployment.py`: both variants of
+`test_registered_serialization_unchanged` expect an old file inventory without
+`perception_synonyms.json`, and `test_memory_context_and_metadata` expects the
+old memory-context serialization. All three failures were reproduced with
+`HEAD:curobo_v2/dev_local.py` loaded in place of the edited module; those
+unrelated memory/config sources were left unchanged. The default OpenArm
+snapshot byte-comparison test and the exact base-motion regression tests pass.
+The only warnings are upstream RoboCasa string-escape / deprecated logging
+warnings. The new real-simulator check opens/closes the gripper and completes
+the backward base move plus yaw; it also confirms the unsafe forward move is
+rejected without changing simulator state. This is robot-layer evidence only.

@@ -424,6 +424,26 @@ def test_additional_view_first_frames_and_live_mapping(run):
         assert scene_image(dict(artifact_dir=str(cell)),cell.parents[2],view) is not None
 
 
+def test_franka_manifest_with_only_one_wrist_cleans_available_views(run):
+    cell, ep = run
+    renamed = ep.with_name('franka365-dev-test')
+    ep.rename(renamed)
+    ep = renamed
+    journal = ep/'recording_views/left_wrist/frames.jsonl'
+    for i in range(3):
+        write(journal.parent/f'{i:06d}.jpg', {'frame': i})
+    journal.write_text(''.join(json.dumps(dict(file=f'{i:06d}.jpg'))+'\n' for i in range(3)))
+    (ep/'advisor_replay_left_wrist.mp4').write_bytes(b'wrist')
+    write(ep/'camera_views.json', dict(views={
+        'external': dict(label='Overview', video='advisor_replay.mp4', status='saved'),
+        'left_wrist': dict(label='Wrist', video='advisor_replay_left_wrist.mp4', status='saved', frame_count=3)}))
+    result = cleanup.apply(cell)
+    assert result['status'] == 'completed'
+    assert {row['view'] for row in result['views']} == {'overview', 'left_wrist'}
+    assert (journal.parent/'000000.jpg').is_file()
+    assert not (journal.parent/'000001.jpg').exists()
+
+
 def test_cleanup_errors_are_visible_notices(run):
     from types import SimpleNamespace
     from benchmarks.attention_harness.tests.test_notices import ledger,Bridge

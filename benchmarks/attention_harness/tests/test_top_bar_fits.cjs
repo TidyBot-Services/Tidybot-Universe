@@ -10,6 +10,7 @@ const ui = path.join(__dirname, '../ui');
 const read = name => fs.readFileSync(path.join(ui, name), 'utf8');
 const pages = {
   '/ui/': read('index.html').replace('data-mode="demo"', 'data-mode="live"').replace('data-mode="live"', 'data-mode="live" data-control-token="t" data-remote-tab="1"'),
+  '/ui/franka': read('index.html').replace('data-mode="live"', 'data-mode="live" data-embodiment="franka" data-control-token="t" data-remote-tab="1"'),
   '/ui/home.html': read('home.html').replace('<body', '<body data-remote-tab="1"'),
   '/ui/memory.html': read('memory.html').replace('<body', '<body data-remote-tab="1"'),
 };
@@ -44,9 +45,13 @@ const measure = page => page.evaluate(async () => {
     variable: getComputedStyle(document.documentElement).getPropertyValue('--sh-bar').trim()};
 });
 
-for (const [url, name] of [['/ui/', 'Run'], ['/ui/home.html', 'Home']]) for (const width of [1280, 1000, 861, 768, 390, 320]) test(`TOP-BAR: ${name} is no wider than a ${width}px screen`, async t => {
+for (const [url, name] of [['/ui/', 'Run'], ['/ui/franka', 'Run (Franka)'], ['/ui/home.html', 'Home']]) for (const width of [1280, 1000, 861, 768, 390, 320]) test(`TOP-BAR: ${name} is no wider than a ${width}px screen`, async t => {
   const page = await open(t, url, width), seen = await measure(page);
   assert.ok(seen.page <= seen.screen, `the page is ${seen.page}px wide`);
+  assert.equal(await page.locator('.ab-shell-top .ab-pages [data-page="franka"]').count(),1);
+  const tabs=await page.locator('.ab-shell-top .ab-pages a').evaluateAll(nodes=>nodes.map(a=>({nowrap:getComputedStyle(a).whiteSpace,top:a.getBoundingClientRect().top})));
+  assert.ok(tabs.every(a=>a.nowrap==='nowrap'));
+  assert.equal(new Set(tabs.map(a=>a.top)).size,1);
   assert.equal(seen.variable, `${seen.bar}px`);
 });
 

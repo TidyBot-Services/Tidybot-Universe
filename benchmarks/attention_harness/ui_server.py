@@ -886,8 +886,10 @@ def create_server(
                 page = page.replace('data-mode="live"', f'data-mode="live" data-control-token="{control_token}" data-remote="1" data-remote-tab="1"'
                                     , 1)
                 self._send(page.encode("utf-8"), "text/html; charset=utf-8")
-            elif path == "/ui/":
+            elif path in {"/ui/", "/ui/franka"}:
                 page = (UI_DIR / "index.html").read_text(encoding="utf-8")
+                if path == "/ui/franka":
+                    page = page.replace('id="attentionbench-clear"', 'id="attentionbench-clear" data-embodiment="franka"', 1)
                 if store is not None:
                     page = page.replace('data-mode="demo"', 'data-mode="live"', 1)
                     page = page.replace('data-mode="live"',

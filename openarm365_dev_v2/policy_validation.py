@@ -8,6 +8,9 @@ OPERATIONS = {**LEGACY, 'sensors': {'get_observation'},
 
 
 def operations(config=None):
+    if (config or {}).get('embodiment')=='franka':
+        from benchmarks.attention_harness.franka365.sdk import OPERATIONS as FRANKA
+        return FRANKA
     from curobo_v2.fixture_interaction import config_enabled
     if not config_enabled(config): return OPERATIONS
     return {**OPERATIONS, 'sensors': OPERATIONS['sensors'] | {'find_fixtures'},
@@ -24,7 +27,7 @@ class Validator(LegacyValidator):
             raise GeneratedPolicyError('only RoboCasa365 SDK imports allowed')
 
     def visit_Call(self, node):
-        if isinstance(node.func, ast.Attribute) and node.func.attr in {'get_by_class', 'get_closest', 'get_masks', 'get_mask_for', 'get_combined_mask'}:
+        if 'yolo' in self.operations and isinstance(node.func, ast.Attribute) and node.func.attr in {'get_by_class', 'get_closest', 'get_masks', 'get_mask_for', 'get_combined_mask'}:
             # These pure result helpers do not grant additional RPC operations.
             self.generic_visit(node)
         else:
@@ -32,6 +35,9 @@ class Validator(LegacyValidator):
 
 
 def validate_generated_policy(code, *, config=None, manifest=None):
+    if (config or {}).get('embodiment')=='franka':
+        from benchmarks.attention_harness.franka365.policy_validation import validate_generated_policy as validate_franka_policy
+        return validate_franka_policy(code,config=config,manifest=manifest)
     from .source_policy import source_limit
     limit = 20000 if config is None else source_limit(config, manifest)
     if len(code.encode()) > limit: raise GeneratedPolicyError('policy exceeds source size limit')

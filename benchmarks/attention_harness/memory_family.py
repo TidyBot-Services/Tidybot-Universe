@@ -82,6 +82,10 @@ def queue(client,root,spec):
     from .dev_tasks import get_task
     from openarm365_dev.policy_validation import validate_generated_policy
     from openarm365_dev_v2.source_policy import DEV_SOURCE_BYTES
+    from .franka365.selection import reject
+    candidate=read(client,spec['candidate_id'],'record')
+    reject(candidate.get('context'),'memory family')
+    reject(spec,'memory family')
     get_task(spec['target_task_id'])
     for target in spec['targets']:
         baseline=target.get('baseline_source')

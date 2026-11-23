@@ -54,6 +54,10 @@ BASE_PROMPT = ('base.move_delta(dx, dy, dyaw) takes three finite numeric argumen
 
 
 def dev_sdk(config=None):
+    if (config or {}).get('embodiment')=='franka':
+        from .franka365.sdk import SDK as FRANKA_SDK
+        return {**FRANKA_SDK, 'sdk_calls':config['sdk_call_limit'],
+                'control_steps':config['horizon'], 'attempt_seconds':config['attempt_wall_seconds']}
     from openarm365_dev_v2.diag_budget import task_limits
     limits=task_limits()
     if config is not None:
@@ -89,6 +93,11 @@ def dev_sdk(config=None):
     return value
 
 def dev_sdk_prompt(config=None):
+    if (config or {}).get('embodiment')=='franka':
+        from .franka365.sdk import SDK_PROMPT as FRANKA_PROMPT
+        return FRANKA_PROMPT + ('At most %d TOTAL SDK calls, %d control steps, %ds. '
+            'Module-scope Python; use only declared SDK operations and bounded loops.' %
+            (config['sdk_call_limit'],config['horizon'],config['attempt_wall_seconds']))
     limits=dev_sdk(config)
     prompt = SDK_PROMPT.replace('At most 80 TOTAL SDK calls, 2400 control steps, 480s.',
         f"At most {limits['sdk_calls']} TOTAL SDK calls, {limits['control_steps']} control steps, {limits['attempt_seconds']}s.")
@@ -173,7 +182,7 @@ def dev_sdk_seal(config):
     return dict(dev_sdk_sha256=hashlib.sha256(encoded(dict(contract=metadata, prompt=prompt))).hexdigest(),
         dev_sdk_prompt_sha256=hashlib.sha256(prompt.encode('utf-8')).hexdigest(),
         dev_sdk_metadata_sha256=hashlib.sha256(encoded(metadata)).hexdigest(),
-        dev_sdk_description='base enabled; fixture rules (R5)' if config_enabled(config) else 'base enabled' if base_description_enabled(config) else 'base stationary')
+        dev_sdk_description='PandaOmron; base enabled' if (config or {}).get('embodiment')=='franka' else 'base enabled; fixture rules (R5)' if config_enabled(config) else 'base enabled' if base_description_enabled(config) else 'base stationary')
 
 
 def verify_dev_sdk_seal(config):
@@ -189,11 +198,19 @@ class DevTask:
     seeds:tuple=SEEDS
     robot:str="OpenArm365"
     execution_arm:str="both"
+    def _sdk_config(self,config):
+        if config is None and self.robot=='PandaOmron':
+            from .franka365.registry import get_task as registry_task
+            from openarm365_dev_v2.diag_budget import task_limits
+            limits=task_limits('dev')
+            return dict(embodiment='franka',horizon=registry_task(self.task_id).horizon,
+                        sdk_call_limit=limits['sdk_calls'],attempt_wall_seconds=limits['attempt_seconds'])
+        return config
     def public(self,config=None):
         return dict(task_id=self.task_id,official_env=self.official_env,task_prompt=self.task_prompt,
-                    robot=self.robot,execution_arm=self.execution_arm,seeds=list(self.seeds),sdk=dev_sdk(config))
+                    robot=self.robot,execution_arm=self.execution_arm,seeds=list(self.seeds),sdk=dev_sdk(self._sdk_config(config)))
     def system_prompt(self,config=None):
-        return ('You are the AttentionBench Dev policy author. Return ONLY JSON with source (complete Python source) and reason (changes based on public feedback). Make a real bounded attempt for this task: '+self.task_prompt+' Use only supplied public task/configuration/observations/actions/errors. Task scoring is not provided. '+dev_sdk_prompt(config))
+        return ('You are the AttentionBench Dev policy author. Return ONLY JSON with source (complete Python source) and reason (changes based on public feedback). Make a real bounded attempt for this task: '+self.task_prompt+' Use only supplied public task/configuration/observations/actions/errors. Task scoring is not provided. '+dev_sdk_prompt(self._sdk_config(config)))
 TASKS={}  # Default workbench and matrix catalog.
 EXPLICIT_TASKS={}  # Available only when selected by task ID.
 from curobo_v2.fixture_interaction import PILOT_TASKS,PROFILE
@@ -220,12 +237,28 @@ def register_dev_task(task, *, explicit_only=False, verify_frozen=True):
     if task.task_id in TASKS or task.task_id in EXPLICIT_TASKS:raise ValueError("task already registered")
     (EXPLICIT_TASKS if explicit_only else TASKS)[task.task_id]=task
     return task
-def get_task(task_id):
+def get_task(task_id, embodiment='openarm'):
+    if embodiment=='franka':
+        from .franka365.registry import get_task as franka_task
+        task=franka_task(task_id)
+        return DevTask(task.id,task.env_name,'Follow the official scene instruction for '+task.env_name+'.',
+            str(Path(__file__).with_name('franka365')/'vision_observe.py'),seeds=(7,),robot='PandaOmron',execution_arm='single')
+    if embodiment!='openarm':raise ValueError('unknown embodiment')
     if task_id in EXPLICIT_TASKS:
         task=EXPLICIT_TASKS[task_id];_verify_frozen_prompt(task);return task
-    if task_id not in TASKS:raise ValueError("unregistered Dev task")
+    if task_id not in TASKS:
+        from .franka365.registry import TASKS_BY_ID
+        if task_id in TASKS_BY_ID:
+            from .franka365.selection import FrankaUnsupported
+            raise FrankaUnsupported('franka_unsupported: task-only OpenArm lookup; specify embodiment')
+        raise ValueError("unregistered Dev task")
     task=TASKS[task_id];_verify_frozen_prompt(task);return task
-def validate_selection(task_id,seed,layout_id=11,style_id=34,*,fixture=False):
+def validate_selection(task_id,seed,layout_id=11,style_id=34,*,fixture=False,embodiment='openarm'):
+    if embodiment=='franka':
+        if fixture:raise ValueError('franka_unsupported: fixture')
+        if type(seed) is not int or not 0<=seed<2**32:raise ValueError('Franka scene base seed must be in 0..2**32-1')
+        return get_task(task_id,embodiment='franka')
+    if embodiment!='openarm':raise ValueError('unknown embodiment')
     t=FIXTURE_TASKS[task_id] if fixture else get_task(task_id)
     if type(seed) is int and seed in HELD_OUT_SEEDS:raise ValueError("held-out seed is not available to development experiments")
     if type(seed) is not int or seed not in t.seeds:raise ValueError("seed must be a registered development seed (101–125)")

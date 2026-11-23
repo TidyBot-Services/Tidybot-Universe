@@ -14,6 +14,50 @@ function run(cross, native = true) {
   const v = {version: 1, version_id: 'v0001', execution_id: 'e000001', native_success: native, agree: true, ...(cross ? {agent: {cross_seed: cross}} : {})};   // the compat row nests it under agent
   return model.build({view: {experiment_id: 'x', key: 'k', state: 'running', dev_v2_compat: {versions: [v]}, agent: {tries: [{number: 1, execution_id: 'e000001', submitted: true}], timeline: []}}, exp: {selection: {}}, now: 1e9}).attempts[0];
 }
+function helpRun(timeline) {
+  return model.build({view: {experiment_id: 'x', key: 'k', state: 'running', agent: {tries: [], timeline}},
+    exp: {selection: {}}, now: 1e9});
+}
+test('rejected empty help results do not create or number a conversation exchange', () => {
+  const completed = {kind: 'help', op: 'ask_help', status: 'completed', at: 100, execution_id: 'e000004',
+    result: {delivered: true, provider: 'human', content: 'Open the gripper before approaching.'}};
+  const m = helpRun([
+    {kind: 'help', op: 'ask_help', status: 'rejected', result: {}, error: 'busy', at: null}, completed
+  ]);
+  assert.equal(m.helps.length, 1);
+  assert.equal(m.helps[0].hintNo, 1);
+  assert.equal(m.helps[0].content, completed.result.content);
+  assert.deepEqual(m.helps, helpRun([completed]).helps);
+  assert.equal(m.humanHints.length, 1);
+  assert.equal(m.advisorHelps.length, 0);
+  const html = chatWindow.Chat02.feed(m, {});
+  assert.equal((html.match(/data-feed-help=/g) || []).length, 1);
+  assert.match(html, /Help #1 · the robot asks/);
+  assert.match(html, /You · hint 1/);
+  assert.match(html, /Open the gripper before approaching\./);
+  assert.doesNotMatch(html, /Help #2|Answered, but no text was recorded\./);
+});
+test('completed help results retain human, assisted, advisor and help_error exchanges', () => {
+  const results = [
+    {delivered: true, provider: 'human', content: 'Human hint.'},
+    {delivered: true, provider: 'human_assisted', content: 'Assisted hint.'},
+    {delivered: true, provider: 'advisor', content: 'Advisor hint.'},
+    {status: 'help_error', error_class: 'TimeoutError'}
+  ];
+  const m = helpRun(results.map((result, i) => ({kind: 'help', status: 'completed', at: 100 + i, result})));
+  assert.deepEqual(m.helps.map(h => [h.at, h.human, h.hintNo, h.content, h.failed]), [
+    [100, true, 1, 'Human hint.', false], [101, true, 2, 'Assisted hint.', false],
+    [102, false, null, 'Advisor hint.', false], [103, false, null, '', true]
+  ]);
+  assert.equal(m.humanHints.length, 2);
+  assert.equal(m.advisorHelps.length, 2);
+  const html = chatWindow.Chat02.feed(m, {});
+  assert.equal((html.match(/data-feed-help=/g) || []).length, 4);
+  assert.match(html, /Human hint\./);
+  assert.match(html, /Assisted hint\./);
+  assert.match(html, /Advisor hint\./);
+  assert.match(html, /Help #4: no answer arrived\./);
+});
 test('no cross-seed record: unchanged', () => {
   const a = run(null);
   assert.equal(a.solved, true); assert.equal(a.cross, '');

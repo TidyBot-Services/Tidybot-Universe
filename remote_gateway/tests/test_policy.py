@@ -342,3 +342,75 @@ def test_sim_in_use_is_the_hosts_count_when_the_harness_gives_it():
     assert board['robot']['sim_in_use']==3
     board=policy.board(dict(dev_sessions=rows,sim=dict(slots=4,per_run=2,in_use=None)),owners={rows[0]['experiment_id']:'u-1'},nicknames={},queue=[],viewer='u-1',limits=Limits())
     assert board['robot']['sim_in_use']==1
+
+
+FRANKA = dict(tasks=[dict(id='close_fridge', env_name='CloseFridge', group='atomic_seen', horizon=900)],
+              scene_count=3, seed=7, robot='PandaOmron', execution_arm='single')
+
+
+def franka_rebuilt(**changes):
+    options = dict(OPTIONS, dev_v2=dict(OPTIONS['dev_v2'], franka=FRANKA))
+    return policy.rebuild(body(embodiment='franka', tasks=['close_fridge'], seeds=[7], **changes),
+                          user='u-1', options=options, limits=LIMITS, credentials=MINE)
+
+
+def test_franka_options_and_valid_selection():
+    options = dict(OPTIONS, dev_v2=dict(OPTIONS['dev_v2'], franka=FRANKA))
+    assert policy.filter_options(options, LIMITS)['dev_v2']['franka'] == FRANKA
+    for mode in ('interactive', 'experiment'):
+        result = franka_rebuilt(mode=mode, cross_seed={'extra': 2})
+        assert result['embodiment'] == 'franka' and result['tasks'] == ['close_fridge'] and result['seeds'] == [7]
+        assert result['dev_mode'] == 'agent' and result['mode'] == mode
+        assert 'rules_profile' not in result and 'arm_motion' not in result
+
+
+@pytest.mark.parametrize('change,code', [
+    (dict(tasks=['open_cabinet']), 'task_not_offered'),
+    (dict(tasks=['unknown']), 'task_not_offered'),
+    (dict(rules_profile='r5'), 'franka_unsupported'),
+    (dict(rules_profile=None), 'franka_unsupported'),
+    (dict(arm_motion='long'), 'franka_unsupported'),
+    (dict(arm_motion='short'), 'franka_unsupported'),
+    (dict(fixture={}), 'franka_unsupported'),
+    (dict(fork={}), 'invalid_body'),
+    (dict(memory_authority='x'), 'franka_unsupported'),
+    (dict(seeds=[101]), 'invalid_seed'),
+    (dict(seeds=[True]), 'invalid_seed'),
+    (dict(cross_seed={'extra': 1}), 'invalid_body'),
+])
+def test_franka_refuses_unoffered_tasks_and_openarm_options(change, code):
+    selection = body(embodiment='franka', tasks=['close_fridge'], seeds=[7])
+    selection['selection'].update(change)
+    options = dict(OPTIONS, dev_v2=dict(OPTIONS['dev_v2'], franka=FRANKA))
+    with pytest.raises(policy.Refused) as refused:
+        policy.rebuild(selection, user='u-1', options=options, limits=LIMITS, credentials=MINE)
+    assert refused.value.code == code
+
+
+def test_openarm_result_stays_byte_identical_with_franka_offered():
+    import json
+    options = dict(OPTIONS, dev_v2=dict(OPTIONS['dev_v2'], franka=FRANKA))
+    for changes in ({}, dict(arm_motion='long'), dict(tasks=['turn_on_microwave'], rules_profile='r5')):
+        expected = json.dumps(rebuilt(body(**changes)), separators=(',', ':'))
+        for embodiment in ({}, dict(embodiment='openarm')):
+            actual = policy.rebuild(body(**changes, **embodiment), user='u-1', options=options, limits=LIMITS, credentials=MINE)
+            assert json.dumps(actual, separators=(',', ':')) == expected
+    for value in ('unknown', None, {}, ['franka']):
+        with pytest.raises(policy.Refused) as refused:rebuilt(body(embodiment=value))
+        assert refused.value.code == 'invalid_embodiment'
+
+
+def test_home_retains_public_franka_tab_identity_only_for_franka():
+    recent = policy.filter_home(dict(recent=[dict(execution_profile='franka', task_id='close_fridge'),
+                                           dict(execution_profile='legacy', task_id='open_cabinet')]))['recent']
+    assert recent == [dict(task_id='close_fridge', embodiment='franka'), dict(task_id='open_cabinet')]
+
+
+def test_franka_fork_payload_is_identifiers_only():
+    fork = dict(experiment_id='devexp-'+'a'*24, cell='b'*64, version=2, carry='feedback')
+    result = franka_rebuilt(mode='interactive', fork=fork)
+    assert result['fork'] == fork and result['embodiment'] == 'franka'
+    for change in ({'record': {'uri': '/tmp/secret', 'sha256': 'c'*64}}, {'version': True},
+                   {'carry': 'memory'}, {'cell': 'invalid'}):
+        with pytest.raises(policy.Refused):franka_rebuilt(mode='interactive', fork=dict(fork, **change))
+    with pytest.raises(policy.Refused):franka_rebuilt(mode='experiment', fork=fork)

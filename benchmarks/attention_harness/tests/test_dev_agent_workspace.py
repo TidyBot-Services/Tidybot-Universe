@@ -14,6 +14,64 @@ from benchmarks.attention_harness.dev_agent_ui_projection import wire, version_e
 from benchmarks.attention_harness.dev_agent_workspace import atomic_write, encode
 
 
+@pytest.mark.parametrize('episode_name', ['openarm365-dev-abc', 'franka365-dev-abc'])
+@pytest.mark.parametrize('eid', ['e000004', 'x0001-1'])
+def test_recording_readers_find_both_embodiments(tmp_path, episode_name, eid):
+    from benchmarks.attention_harness import dev_agent_ui_projection as ui
+    cell = dict(dev_mode='agent', artifact_dir=str(tmp_path))
+    private = tmp_path/'agent/private'
+    if eid.startswith('x'):
+        private.mkdir(parents=True)
+        atomic_write(private, 'cross-seed/v0001.json', encode(dict(runs=[dict(seed=7)])))
+    episode = ui.episode_root(cell, eid)/episode_name
+    episode.mkdir(parents=True)
+    receipt = dict(video_saved=True)
+    views = dict(views={'left_wrist': dict(video='advisor_replay_left_wrist.mp4')})
+    atomic_write(episode, 'camera_recording.json', encode(receipt))
+    atomic_write(episode, 'camera_views.json', encode(views))
+    for name in ('advisor_replay.mp4', 'advisor_replay_left_wrist.mp4'):
+        atomic_write(episode, name, name.encode())
+    recording, cameras, videos = ui.recording(cell, eid)
+    assert recording == receipt and cameras == views
+    assert set(videos) == {'advisor_replay.mp4', 'advisor_replay_left_wrist.mp4'}
+    for name, ref in videos.items():
+        digest = hashlib.sha256(name.encode()).hexdigest()
+        assert ui.episode_file(cell, eid, name) == name.encode()
+        assert ui.episode_digest(cell, eid, name) == digest == ref['sha256']
+        assert ui.episode_path(cell, eid, name) == episode/name
+        path, mime = artifact(cell, ref['uri'].removeprefix('agent-view/'))
+        assert path == episode/name and mime == 'video/mp4'
+        with pytest.raises(FileNotFoundError, match='digest'):
+            artifact(cell, f'replays/{eid}/{"0"*64}/{name}')
+
+
+@pytest.mark.parametrize('episode_names', [[], ['openarm365-dev-a', 'openarm365-dev-b'],
+    ['franka365-dev-a', 'franka365-dev-b'], ['openarm365-dev-a', 'franka365-dev-abc']])
+def test_recording_readers_require_exactly_one_episode(tmp_path, episode_names):
+    from benchmarks.attention_harness import dev_agent_ui_projection as ui
+    cell = dict(artifact_dir=str(tmp_path))
+    root = ui.episode_root(cell, 'e000004')
+    for name in episode_names:
+        (root/name).mkdir(parents=True)
+        (root/name/'advisor_replay.mp4').write_bytes(b'video')
+    for reader in (ui.episode_file, ui.episode_digest, ui.episode_path):
+        with pytest.raises(FileNotFoundError, match='Agent recording unavailable'):
+            reader(cell, 'e000004', 'advisor_replay.mp4')
+
+
+@pytest.mark.parametrize('episode_name', ['openarm365-dev-abc', 'franka365-dev-abc'])
+def test_recording_readers_refuse_episode_symlinks(tmp_path, episode_name):
+    from benchmarks.attention_harness import dev_agent_ui_projection as ui
+    cell = dict(artifact_dir=str(tmp_path))
+    root = ui.episode_root(cell, 'e000004');root.mkdir(parents=True)
+    target = tmp_path/'elsewhere';target.mkdir()
+    (target/'advisor_replay.mp4').write_bytes(b'video')
+    (root/episode_name).symlink_to(target, target_is_directory=True)
+    for reader in (ui.episode_file, ui.episode_digest, ui.episode_path):
+        with pytest.raises(FileNotFoundError, match='Agent recording unavailable'):
+            reader(cell, 'e000004', 'advisor_replay.mp4')
+
+
 @pytest.fixture
 def workspace_run(tmp_path, offline_dev_identity, monkeypatch):
     class Executor(d5.Executor):

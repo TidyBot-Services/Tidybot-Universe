@@ -227,6 +227,8 @@ def minimum_arm_margin(q, names, limits, active=None):
     selected = set(names if active is None else active)
     sides = [s for s in ('left', 'right') if any(f'openarm_{s}_joint{i}' in selected for i in range(1, 8))]
     joints = [f'openarm_{s}_joint{i}' for s in sides for i in range(1, 8)]
+    if any(f'panda_joint{i}' in selected for i in range(1, 8)):
+        joints.extend(f'panda_joint{i}' for i in range(1, 8))
     if not joints or any(n not in names for n in joints):
         raise ValueError('goal_joint_margin_rad: all seven named arm joints required')
     margins = {n: float(min(q[names.index(n)] - limits[names.index(n), 0],

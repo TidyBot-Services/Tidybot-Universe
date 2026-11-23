@@ -64,26 +64,26 @@ def look_target(env):
 
 
 class ExtraViews:
-    def __init__(self, env, evidence, context, episode, lookat):
+    def __init__(self, env, evidence, context, episode, lookat, *, views=VIEWS, external=EXTERNAL):
         self.sim = env.sim
         self.directory = Path(evidence) / 'recording_views'
         self.live = Path(evidence) / 'live' / 'views'
         self.context = context
         self.episode = episode
         self.lookat = [float(v) for v in lookat]
-        self.active = dict(VIEWS)
-        self.counts = {key: 0 for key in VIEWS}
+        self.active = dict(views)
+        self.counts = {key: 0 for key in views}
         self.errors = {}
         self.last_sequence = -1
         try:
             self.cam = self.sim._render_context_offscreen.cam
             import mujoco
             self.mujoco = mujoco
-            for key in VIEWS:
+            for key in views:
                 (self.directory / key).mkdir(parents=True, exist_ok=True)
                 (self.live / key).mkdir(parents=True, exist_ok=True)
             _json(Path(evidence) / 'live' / 'views.json', dict(schema=SCHEMA, views={
-                'external': dict(label=EXTERNAL['label']), **{k: dict(label=v['label']) for k, v in VIEWS.items()}}))
+                'external': dict(label=external['label']), **{k: dict(label=v['label']) for k, v in views.items()}}))
         except Exception as exc:
             self.active = {}
             self._error('all', exc)
@@ -191,21 +191,21 @@ def _encode(frames, times, target):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def finalize_extra_views(episode):
+def finalize_extra_views(episode, *, views=VIEWS, external=EXTERNAL):
     """Encode one replay per extra view on the main recording's timeline and write camera_views.json.
     Best effort: any failure is recorded in the manifest and never raises."""
     episode = Path(episode)
     manifest = dict(schema=SCHEMA, source='display_only_not_policy_input', views={})
     try:
         main_ok = (episode / 'advisor_replay.mp4').is_file()
-        manifest['views']['external'] = dict(label=EXTERNAL['label'], name=EXTERNAL['name'], width=EXTERNAL['width'],
-                                             height=EXTERNAL['height'], video='advisor_replay.mp4' if main_ok else None,
+        manifest['views']['external'] = dict(label=external['label'], name=external['name'], width=external['width'],
+                                             height=external['height'], video='advisor_replay.mp4' if main_ok else None,
                                              status='saved' if main_ok else 'missing')
         try:
             times_by_sequence = _main_times(episode)
         except (OSError, ValueError, KeyError):
             times_by_sequence = {}
-        for key, spec in VIEWS.items():
+        for key, spec in views.items():
             entry = dict(label=spec['label'], name=spec.get('camera') or 'free', width=WIDTH, height=HEIGHT,
                          video=None, frame_count=0, status='missing', error=None)
             manifest['views'][key] = entry

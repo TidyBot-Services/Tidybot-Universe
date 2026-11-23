@@ -163,7 +163,7 @@ def failure(trace, planner, notes, trace_path='trace.json'):
     return None, None
 
 
-MOVING = {'left_arm', 'right_arm', 'left_gripper', 'right_gripper', 'bimanual', 'base'}
+MOVING = {'arm', 'gripper', 'left_arm', 'right_arm', 'left_gripper', 'right_gripper', 'bimanual', 'base'}
 
 
 def dispatched(call):
@@ -234,7 +234,7 @@ def mapping(value):
 
 
 def target(call, eef, side):
-    if not call or call.get('source') != side + '_arm':
+    if not call or call.get('source') != ('arm' if side=='arm' else side + '_arm'):
         return None
     arguments = mapping(call.get('arguments'))
     args = arguments.get('args', [])
@@ -260,9 +260,10 @@ def target(call, eef, side):
 def robot_at(row, call, trace, index, initial, notes):
     robot = mapping(row.get('robot', row))
     out = {}
-    for side in ('left', 'right'):
+    single='robot0_joint_pos' in robot or 'robot0_eef_pos' in robot or (call or {}).get('source') in ('arm','gripper')
+    for side in (('arm',) if single else ('left', 'right')):
         arm = {}
-        prefix = 'robot0_' + side + '_'
+        prefix = 'robot0_' if single else 'robot0_' + side + '_'
         for source, dest in (('eef_pos', 'eef_pos'), ('gripper_qpos', 'gripper_opening')):
             if prefix + source in robot:
                 arm[dest] = robot[prefix + source]
@@ -285,7 +286,7 @@ def robot_at(row, call, trace, index, initial, notes):
                 for earlier in reversed(trace[:index]):
                     if not isinstance(earlier, dict):
                         continue
-                    if earlier.get('source') in (side+'_arm', 'bimanual', 'base'):
+                    if earlier.get('source') in ('arm' if single else side+'_arm', 'bimanual', 'base'):
                         break
                     result = earlier.get('result')
                     if earlier.get('source') == 'sensors' and isinstance(result, dict):

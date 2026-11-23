@@ -20,7 +20,7 @@ def write(path, value):
     path.write_text(json.dumps(value) if not isinstance(value, str) else value)
 
 
-def fixture(tmp_path):
+def fixture(tmp_path, episode_name='openarm365-dev-123'):
     run = tmp_path / "devexp-abcdef1234"
     cid = "cell1"
     base = run / "artifacts" / run.name / "cells" / cid
@@ -46,10 +46,12 @@ def fixture(tmp_path):
     write(execution / "stdout.txt", "ok\n")
     write(execution / "stderr.txt", "")
     write(execution / "frames/000001.jpg", "excluded")
-    native = base / "agent/private/executions/e000001/openarm365-dev-123"
+    native = base / "agent/private/executions/e000001" / episode_name
     write(native / "native_result.json", {})
     write(native / "scene-condition.json", {})
     (native / "replay.mp4").write_bytes(b"fake-mp4")
+    (native / "advisor_replay.mp4").write_bytes(b"overview-mp4")
+    (native / "advisor_replay_left_wrist.mp4").write_bytes(b"wrist-mp4")
     write(native / "numba-cache/hidden.npy", "excluded")
     store = tmp_path / "store.sqlite3"
     memory = sqlite3.connect(store)
@@ -61,8 +63,9 @@ def fixture(tmp_path):
     return run, store, execution
 
 
-def test_export_synthetic_snapshot(tmp_path):
-    run, store, execution = fixture(tmp_path)
+@pytest.mark.parametrize('episode_name', ['openarm365-dev-abc', 'franka365-dev-abc'])
+def test_export_synthetic_snapshot(tmp_path, episode_name):
+    run, store, execution = fixture(tmp_path, episode_name)
     sources = [run / "selection.json", run / "ledger.sqlite3", store, execution / "trace.json"]
     before = {str(path): (path.stat().st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest()) for path in sources}
     out = tmp_path / "out"
@@ -72,6 +75,12 @@ def test_export_synthetic_snapshot(tmp_path):
         assert "run/selection.json" in names
         assert "memory/notes.json" in names
         assert any(name.endswith("replay.mp4") for name in names)
+        dest = "run/cells/cell1/executions/e000001"
+        for name, data in (("replay.mp4", b"fake-mp4"), ("advisor_replay.mp4", b"overview-mp4"),
+                           ("advisor_replay_left_wrist.mp4", b"wrist-mp4")):
+            assert archive.extractfile(f"{dest}/{name}").read() == data
+        for name in ("native_result.json", "scene-condition.json"):
+            assert json.load(archive.extractfile(f"{dest}/{name}")) == {}
         assert not any(name.endswith((".png", ".jpg", ".jpeg", ".zst", ".npz", ".npy")) for name in names)
         assert not any("numba-cache" in name for name in names)
         manifest = json.load(archive.extractfile("MANIFEST.json"))
@@ -84,6 +93,15 @@ def test_export_synthetic_snapshot(tmp_path):
     after = {str(path): (path.stat().st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest()) for path in sources}
     assert before == after
     assert result["scan"]["hits"] == []
+
+
+def test_export_rejects_ambiguous_episode_files(tmp_path):
+    run, store, execution = fixture(tmp_path)
+    other = execution.parents[2]/'private/executions/e000001/franka365-dev-abc'
+    write(other/'native_result.json', {})
+    write(other/'scene-condition.json', {})
+    with pytest.raises(ValueError, match='expected one native_result.json for e000001; got 2'):
+        export(run, store, tmp_path/'out', load_local_secrets=False)
 
 
 def test_planted_credential_blocks_asset(tmp_path):

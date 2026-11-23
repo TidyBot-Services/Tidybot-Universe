@@ -389,6 +389,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def page(self, session, name='index.html'):
         page = (self.gateway.config.ui_dir / name).read_text(encoding='utf-8')
+        if urlsplit(self.path).path == '/ui/franka':
+            page = page.replace('data-mode="live"', 'data-mode="live" data-embodiment="franka"', 1)
         # The session's CSRF token stands where the operator page has its control token, so the page needs no second code path.
         marks = f'data-control-token="{session["csrf"]}"' if session else 'data-guest="1"'
         page = page.replace('data-mode="live"', f'data-mode="live" {marks} data-gateway="1" data-remote="1"', 1)

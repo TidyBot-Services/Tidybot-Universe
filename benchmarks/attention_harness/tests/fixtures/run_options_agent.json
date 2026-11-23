@@ -1360,6 +1360,314 @@
      }
     ]
    }
-  ]
+  ],
+  "franka": {
+   "tasks": [
+    {
+     "id": "close_blender_lid",
+     "env_name": "CloseBlenderLid",
+     "group": "atomic_seen",
+     "horizon": 900
+    },
+    {
+     "id": "close_fridge",
+     "env_name": "CloseFridge",
+     "group": "atomic_seen",
+     "horizon": 900
+    },
+    {
+     "id": "close_toaster_oven_door",
+     "env_name": "CloseToasterOvenDoor",
+     "group": "atomic_seen",
+     "horizon": 450
+    },
+    {
+     "id": "coffee_setup_mug",
+     "env_name": "CoffeeSetupMug",
+     "group": "atomic_seen",
+     "horizon": 600
+    },
+    {
+     "id": "navigate_kitchen",
+     "env_name": "NavigateKitchen",
+     "group": "atomic_seen",
+     "horizon": 450
+    },
+    {
+     "id": "open_cabinet",
+     "env_name": "OpenCabinet",
+     "group": "atomic_seen",
+     "horizon": 1050
+    },
+    {
+     "id": "open_drawer",
+     "env_name": "OpenDrawer",
+     "group": "atomic_seen",
+     "horizon": 750
+    },
+    {
+     "id": "open_stand_mixer_head",
+     "env_name": "OpenStandMixerHead",
+     "group": "atomic_seen",
+     "horizon": 450
+    },
+    {
+     "id": "pick_place_counter_to_cabinet",
+     "env_name": "PickPlaceCounterToCabinet",
+     "group": "atomic_seen",
+     "horizon": 750
+    },
+    {
+     "id": "pick_place_counter_to_stove",
+     "env_name": "PickPlaceCounterToStove",
+     "group": "atomic_seen",
+     "horizon": 600
+    },
+    {
+     "id": "pick_place_drawer_to_counter",
+     "env_name": "PickPlaceDrawerToCounter",
+     "group": "atomic_seen",
+     "horizon": 750
+    },
+    {
+     "id": "pick_place_sink_to_counter",
+     "env_name": "PickPlaceSinkToCounter",
+     "group": "atomic_seen",
+     "horizon": 900
+    },
+    {
+     "id": "pick_place_toaster_to_counter",
+     "env_name": "PickPlaceToasterToCounter",
+     "group": "atomic_seen",
+     "horizon": 600
+    },
+    {
+     "id": "slide_dishwasher_rack",
+     "env_name": "SlideDishwasherRack",
+     "group": "atomic_seen",
+     "horizon": 450
+    },
+    {
+     "id": "turn_off_stove",
+     "env_name": "TurnOffStove",
+     "group": "atomic_seen",
+     "horizon": 750
+    },
+    {
+     "id": "turn_on_electric_kettle",
+     "env_name": "TurnOnElectricKettle",
+     "group": "atomic_seen",
+     "horizon": 450
+    },
+    {
+     "id": "turn_on_microwave",
+     "env_name": "TurnOnMicrowave",
+     "group": "atomic_seen",
+     "horizon": 450
+    },
+    {
+     "id": "turn_on_sink_faucet",
+     "env_name": "TurnOnSinkFaucet",
+     "group": "atomic_seen",
+     "horizon": 600
+    },
+    {
+     "id": "deliver_straw",
+     "env_name": "DeliverStraw",
+     "group": "composite_seen",
+     "horizon": 2550
+    },
+    {
+     "id": "get_toasted_bread",
+     "env_name": "GetToastedBread",
+     "group": "composite_seen",
+     "horizon": 3000
+    },
+    {
+     "id": "kettle_boiling",
+     "env_name": "KettleBoiling",
+     "group": "composite_seen",
+     "horizon": 1500
+    },
+    {
+     "id": "load_dishwasher",
+     "env_name": "LoadDishwasher",
+     "group": "composite_seen",
+     "horizon": 1800
+    },
+    {
+     "id": "pack_identical_lunches",
+     "env_name": "PackIdenticalLunches",
+     "group": "composite_seen",
+     "horizon": 3900
+    },
+    {
+     "id": "pre_soak_pan",
+     "env_name": "PreSoakPan",
+     "group": "composite_seen",
+     "horizon": 2400
+    },
+    {
+     "id": "prepare_coffee",
+     "env_name": "PrepareCoffee",
+     "group": "composite_seen",
+     "horizon": 1800
+    },
+    {
+     "id": "rinse_sink_basin",
+     "env_name": "RinseSinkBasin",
+     "group": "composite_seen",
+     "horizon": 1350
+    },
+    {
+     "id": "scrub_cutting_board",
+     "env_name": "ScrubCuttingBoard",
+     "group": "composite_seen",
+     "horizon": 1200
+    },
+    {
+     "id": "searing_meat",
+     "env_name": "SearingMeat",
+     "group": "composite_seen",
+     "horizon": 4350
+    },
+    {
+     "id": "set_up_cutting_station",
+     "env_name": "SetUpCuttingStation",
+     "group": "composite_seen",
+     "horizon": 2400
+    },
+    {
+     "id": "stack_bowls_cabinet",
+     "env_name": "StackBowlsCabinet",
+     "group": "composite_seen",
+     "horizon": 2100
+    },
+    {
+     "id": "steam_in_microwave",
+     "env_name": "SteamInMicrowave",
+     "group": "composite_seen",
+     "horizon": 2100
+    },
+    {
+     "id": "stir_vegetables",
+     "env_name": "StirVegetables",
+     "group": "composite_seen",
+     "horizon": 2400
+    },
+    {
+     "id": "store_leftovers_in_bowl",
+     "env_name": "StoreLeftoversInBowl",
+     "group": "composite_seen",
+     "horizon": 2550
+    },
+    {
+     "id": "wash_lettuce",
+     "env_name": "WashLettuce",
+     "group": "composite_seen",
+     "horizon": 1650
+    },
+    {
+     "id": "arrange_bread_basket",
+     "env_name": "ArrangeBreadBasket",
+     "group": "composite_unseen",
+     "horizon": 4350
+    },
+    {
+     "id": "arrange_tea",
+     "env_name": "ArrangeTea",
+     "group": "composite_unseen",
+     "horizon": 2250
+    },
+    {
+     "id": "bread_selection",
+     "env_name": "BreadSelection",
+     "group": "composite_unseen",
+     "horizon": 1950
+    },
+    {
+     "id": "categorize_condiments",
+     "env_name": "CategorizeCondiments",
+     "group": "composite_unseen",
+     "horizon": 1650
+    },
+    {
+     "id": "cutting_tool_selection",
+     "env_name": "CuttingToolSelection",
+     "group": "composite_unseen",
+     "horizon": 1200
+    },
+    {
+     "id": "garnish_pancake",
+     "env_name": "GarnishPancake",
+     "group": "composite_unseen",
+     "horizon": 2700
+    },
+    {
+     "id": "gather_tableware",
+     "env_name": "GatherTableware",
+     "group": "composite_unseen",
+     "horizon": 2250
+    },
+    {
+     "id": "heat_kebab_sandwich",
+     "env_name": "HeatKebabSandwich",
+     "group": "composite_unseen",
+     "horizon": 2700
+    },
+    {
+     "id": "make_ice_lemonade",
+     "env_name": "MakeIceLemonade",
+     "group": "composite_unseen",
+     "horizon": 3000
+    },
+    {
+     "id": "pan_transfer",
+     "env_name": "PanTransfer",
+     "group": "composite_unseen",
+     "horizon": 1800
+    },
+    {
+     "id": "portion_hot_dogs",
+     "env_name": "PortionHotDogs",
+     "group": "composite_unseen",
+     "horizon": 2250
+    },
+    {
+     "id": "recycle_bottles_by_type",
+     "env_name": "RecycleBottlesByType",
+     "group": "composite_unseen",
+     "horizon": 2850
+    },
+    {
+     "id": "separate_freezer_rack",
+     "env_name": "SeparateFreezerRack",
+     "group": "composite_unseen",
+     "horizon": 2400
+    },
+    {
+     "id": "waffle_reheat",
+     "env_name": "WaffleReheat",
+     "group": "composite_unseen",
+     "horizon": 4050
+    },
+    {
+     "id": "wash_fruit_colander",
+     "env_name": "WashFruitColander",
+     "group": "composite_unseen",
+     "horizon": 3150
+    },
+    {
+     "id": "weigh_ingredients",
+     "env_name": "WeighIngredients",
+     "group": "composite_unseen",
+     "horizon": 3000
+    }
+   ],
+   "scene_count": 3,
+   "seed": 7,
+   "robot": "PandaOmron",
+   "execution_arm": "single"
+  }
  }
 }
