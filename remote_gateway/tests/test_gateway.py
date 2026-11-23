@@ -224,7 +224,7 @@ def test_franka_assets_are_public_with_the_existing_picture_and_manifest_cache_r
     jpeg = (UI / 'tasks/turn_on_microwave-101-start.jpg').read_bytes()
     (directory / 'turn_on_microwave-start.jpg').write_bytes(jpeg)
     # Even existing files with these names must be denied.
-    for name in ('manifest.json.bak', 'turn_on_microwave-done.jpg', 'turn_on_microwave-start.png'):
+    for name in ('manifest.json.bak', 'turn_on_microwave-start.png'):
         (directory / name).write_bytes(jpeg)
     monkeypatch.setattr(world.gateway.gateway, 'config', replace(world.config, ui_dir=tmp_path / 'ui'))
     browser = Browser(world.port)
@@ -232,11 +232,14 @@ def test_franka_assets_are_public_with_the_existing_picture_and_manifest_cache_r
     assert status == 200 and json.loads(body) == manifest
     assert response.getheader('Content-Type') == 'application/json; charset=utf-8'
     assert response.getheader('Cache-Control') == 'no-store'
+    # Goal pictures (…-done.jpg) are served like start pictures once they exist.
+    (directory / 'turn_on_microwave-done.jpg').write_bytes(jpeg)
+    assert browser.send('GET', '/ui/tasks/franka/turn_on_microwave-done.jpg')[0] == 200
     status, body, response = browser.send('GET', '/ui/tasks/franka/turn_on_microwave-start.jpg')
     assert status == 200 and body == jpeg
     assert response.getheader('Content-Type') == 'image/jpeg'
     assert response.getheader('Cache-Control') == 'private, max-age=300'
-    for path in ('manifest.json.bak', 'turn_on_microwave-done.jpg', 'turn_on_microwave-start.png',
+    for path in ('manifest.json.bak', 'turn_on_microwave-start.png',
                  'missing-start.jpg', '../manifest.json', '%2e%2e/manifest.json', 'a/b-start.jpg'):
         assert browser.send('GET', '/ui/tasks/franka/' + path)[0] == 404, path
 
