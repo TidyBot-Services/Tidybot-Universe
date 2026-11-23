@@ -108,7 +108,7 @@ test('host drift and differing hosts are visible on the run page', () => {
 
 test('between tries an Agent run keeps its black stage with the last frame and what the AI is doing', () => {
   const start = source.indexOf('  function operatorHeldStage(');
-  const held = source.slice(start, source.indexOf('\n  }\n', start) + 4);
+  const held = source.slice(source.indexOf('  function isFrankaSession('), source.indexOf('  function newRunProfiles(')) + source.slice(start, source.indexOf('\n  }\n', start) + 4);
   const stage = (snapshot, frame = null, attempts = [{attempt_id: 'a', try_number: 2}]) => vm.runInNewContext(held + '\noperatorHeldStage(snapshot,attempts,"model",{short:"Model working",text:"The robot is not executing it."})', {
     esc, snapshot, attempts, heldFrame: () => frame, attemptName: a => `Try ${a.try_number}`,
   });

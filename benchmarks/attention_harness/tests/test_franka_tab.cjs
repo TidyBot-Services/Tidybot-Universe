@@ -120,9 +120,14 @@ test('shared Run URLs preserve each tab and OpenArm URL bytes',()=>{
 });
 
 // FRANKA_SKIP_BROWSER=1 runs the checks above on hosts where system Chrome cannot start.
-const browserTest=process.env.FRANKA_SKIP_BROWSER==='1'?test.skip:test;
+let chromium;
+try { ({chromium}=require('playwright')); } catch (error) {
+  if(error.code!=='MODULE_NOT_FOUND')throw error;
+}
+const skipBrowser=process.env.FRANKA_SKIP_BROWSER==='1'||!chromium;
+const browserTest=skipBrowser?test.skip:test;
 let browser;
-before(async()=>{if(process.env.FRANKA_SKIP_BROWSER!=='1')browser=await require('playwright').chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});});
+before(async()=>{if(!skipBrowser)browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});});
 after(async()=>{await browser?.close();});
 async function open(t,url='/ui/franka',theme='light',width=1280,gateway=false){
   const page=await browser.newPage({viewport:{width,height:900}});t.after(()=>page.close());
