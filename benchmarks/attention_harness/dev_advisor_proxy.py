@@ -139,7 +139,10 @@ def ask(evidence, config, client, *, cache_dir=None):
             if not frames:raise ValueError('no_frames')
             content=[{'type':'text','text':vision.encoded({**{k:v for k,v in text.items() if k!='scene_overview'},'frame_manifest':[{k:f[k] for k in ('view','sha256','filename')} for f in frames]})}]
             for index,frame in enumerate(frames,1):
-                content.extend(({'type':'text','text':f'frame #{index} ({frame["view"]})'},
+                label = frame['view']
+                if isinstance(evidence.get('task'), dict) and evidence['task'].get('embodiment') == 'franka':
+                    label = {'overview':'Overview', 'left_wrist':'Wrist'}.get(label, label)
+                content.extend(({'type':'text','text':f'frame #{index} ({label})'},
                                 {'type':'image_url','image_url':{'url':frame['data_url']}}))
             system = LEGACY_SYSTEM if config['prompt_version']==LEGACY_PROMPT_VERSION else SYSTEM
             if config['prompt_version']==PROMPT_VERSION and text.get('scene_overview'):
