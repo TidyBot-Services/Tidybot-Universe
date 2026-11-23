@@ -15,6 +15,7 @@ body{margin:0;background:var(--sh-bg);color:var(--sh-ink);font:15px/1.55 "DM San
 .pg-small{font-size:13px;color:var(--sh-mut)}
 .pg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin:0 0 18px}
 .pg-grid>.pg-card{margin:0}
+.pg-steps{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}
 .pg-num{font:700 15px/1 "IBM Plex Mono",ui-monospace,monospace;color:var(--sh-acc);margin:0 0 10px;display:block}
 .pg a{color:var(--sh-acc)}
 /* Analysis */
