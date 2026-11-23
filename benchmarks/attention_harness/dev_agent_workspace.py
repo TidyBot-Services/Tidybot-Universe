@@ -285,6 +285,9 @@ class Workspace:
 
     def prepare(self, task, config, success_condition=None, budget=None, wall_unlimited=False, scenes=None):
         from curobo_v2.fixture_interaction import config_enabled
+        franka=config.get('embodiment')=='franka'
+        instruction_text=("The exact official scene instruction is context['instruction'] at runtime, "
+            "also in observe results and docs/scenes/scene-K/instruction.txt. Read each scene's instruction.") if franka else INSTRUCTION_TEXT
         if config_enabled(config):self.fixture_config=config
         from .dev_tasks import dev_sdk, dev_sdk_prompt
         import hashlib
@@ -302,6 +305,7 @@ class Workspace:
         prompt = re.sub(r'The SDK raises RuntimeError carrying.*?Never bypass',
             'Authenticated pre-dispatch refusals return a rejected result so another safe action can be tried. Never bypass',
             prompt)
+        if franka:prompt=dev_sdk_prompt(config)  # Franka refusals and None returns already match its runtime.
         prompt += ' In agent mode print(..., file=stderr) writes the separate authored stderr stream.'
         prompt = prompt.replace('Repair runtime errors before the next full attempt.',
                                 'Recoverable rejections do not alone fail a completed execution.')
@@ -310,29 +314,33 @@ class Workspace:
         # so it skips the observation filter, which would withhold any text with punctuation.
         if scenes is not None:task_json['scenes'] = scenes
         if scenes and 'docs/scenes/scene-K/' in scenes:task_json['scene_files']=[dict(scene=k,instruction=f'docs/scenes/scene-{k}/instruction.txt',initial_observation=f'docs/scenes/scene-{k}/initial_observation.json') for k in (1,2,3)]
-        task_json['instruction'] = INSTRUCTION_TEXT
+        task_json['instruction'] = instruction_text
+        if franka:task_json.update(embodiment='franka',robot='PandaOmron',execution_arm='single')
         task_json['perception_note'] = PERCEPTION_NOTE
         self.publish('task.json', task_json)
-        prompt += (' Shape notes: the observe probe returns "observation" with the same flat'
-            ' robot0_* keys as sensors.get_observation(), and "perception" as a sibling key.'
-            ' Successful motion calls (move_delta, move_joints, gripper open/close) return'
-            ' {ok:true,rejected:false}; pre-dispatch refusals return'
-            ' {ok:false,rejected:true,reason,diagnostics}.')
+        if not franka:
+            prompt += (' Shape notes: the observe probe returns "observation" with the same flat'
+                ' robot0_* keys as sensors.get_observation(), and "perception" as a sibling key.'
+                ' Successful motion calls (move_delta, move_joints, gripper open/close) return'
+                ' {ok:true,rejected:false}; pre-dispatch refusals return'
+                ' {ok:false,rejected:true,reason,diagnostics}.')
         # Only the frozen, hash-bound SDK prompt is published verbatim: the path
         # heuristic withheld all of it in r4 ("open()/close()", "dict.get/keys").
         # Run-derived files keep their screening; a forbidden term is a hard error.
         trusted = hashlib.sha256(dev_sdk_prompt(config).encode()).hexdigest() == config.get('dev_sdk_prompt_sha256')
         if FORBIDDEN.search(prompt):raise ValueError('sdk_doc_forbidden_term')
-        self.publish('docs/sdk.md', ((prompt if trusted else screen_text(prompt))+'\n'+INSTRUCTION_TEXT+'\n').encode())
+        self.publish('docs/sdk.md', ((prompt if trusted else screen_text(prompt))+'\n'+instruction_text+'\n').encode())
         self.publish('docs/sdk.json', dev_sdk(config))
         self.publish('docs/safety.json', dict(translation_coordinate_m=.30 if config.get('arm_motion')=='long' else .05, rotation_rad=.5,
-            joint_margin_rad=.02, base_clearance_m=.010, sdk_calls=320, control_steps=9600,
-            execution_seconds=1920, versions=budget['versions'] if budget else 10, executions=40, probes=300,
+            joint_margin_rad=.02, base_clearance_m=.010, sdk_calls=config['sdk_call_limit'] if franka else 320,
+            control_steps=config['horizon'] if franka else 9600,
+            execution_seconds=config['attempt_wall_seconds'] if franka else 1920, versions=budget['versions'] if budget else 10, executions=40, probes=300,
             wall_seconds=None if wall_unlimited else budget['wall_seconds'] if budget else 21600,
-            **(dict(no_progress_seconds=7200) if wall_unlimited else {})))
+            **(dict(no_progress_seconds=7200) if wall_unlimited else {}),
+            **(dict(base_translation_m=.20,base_yaw_rad=.30,gripper_width_range_m=[0.,.08]) if franka else {})))
         self.publish('docs/devtool.py', Path(__file__).with_name('dev_agent_tools.py').read_bytes())
-        tools = TOOLS_V2 if config.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2' else TOOLS
-        if scenes and 'docs/scenes/scene-K/' in scenes:tools=scene_tools_v3(tools)
+        tools = FRANKA_TOOLS if franka else TOOLS_V2 if config.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2' else TOOLS
+        if not franka and scenes and 'docs/scenes/scene-K/' in scenes:tools=scene_tools_v3(tools)
         if budget:
             # Runtime wording only: the frozen TOOLS text (and its hashes) stay as they are.
             was='Limits: 10 formal versions, 40 executions, 300 probes, 6 hours total wall time;'
@@ -357,7 +365,7 @@ class Workspace:
             tools+=OUTPUT_RULE
             for module in ('dev_agent_diagnose.py', 'dev_agent_exec_summary.py'):
                 self.publish('docs/'+module, Path(__file__).with_name(module).read_bytes())
-        if not (config.get('agent_policy_version')=='agent-policy-v2' and config.get('agent_policy_id')=='trace_aware_hint_only'):
+        if not franka and not (config.get('agent_policy_version')=='agent-policy-v2' and config.get('agent_policy_id')=='trace_aware_hint_only'):
             tools += MEMORY_CITATION_RULE
         if config_enabled(config):tools+='\nfind_fixtures: {}. Compatibility probe for visible overview fixture/part detections in the camera optical frame; no joint/door state.\n'
         if success_condition:
@@ -578,4 +586,22 @@ MEMORY_CITATION_RULE = """
 When you apply a Memory note, write `Using note <memory_id>: <why>` in your reasoning
 or a Python code comment. When you consider a note and decide it does not apply,
 write `Not using note <memory_id>: <why>`. Use its exact ID from memory/vN.json.
+"""
+
+
+FRANKA_TOOLS = """# Dev tools (agent-policy-v2; file protocol v1)
+Run /usr/bin/python3 docs/devtool.py OP. Paths are relative to this workspace.
+PandaOmron has one Panda arm (panda_joint1 through panda_joint7), a gripper and an Omron base.
+observe [--scene K]: read-only reset robot observation and official scene instruction; payload {}.
+run --no-eval --entry work/main.py [--scene K ...]: practice from selected reset scenes (default scene 1).
+submit --entry work/main.py --summary "Plan in 80 characters or fewer" [--reason TEXT]:
+one formal version, the same policy executed on all three scenes, each with Eval feedback.
+Use scene numbers 1, 2, 3. Instructions and initial observations are in docs/scenes/scene-K/.
+Moving calls use arm, gripper and base; read docs/sdk.md for the exact SDK and camera names.
+Safety: arm coordinates <= 0.05 m / 0.5 rad per action,
+base translation <= 0.20 m and yaw <= 0.30 rad; gripper aperture 0..0.08 m.
+cuRobo plans arm motion; all collision, identity and physical checks remain required.
+Limits: 10 formal versions, 40 executions, 300 probes, 6 hours total wall time;
+320 SDK calls per execution, the task's official horizon in control steps, 1920 seconds per execution.
+Only the observe probe is supported. Run and submit start fresh scene replays.
 """

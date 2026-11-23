@@ -80,6 +80,9 @@ def vision_record(value):
 
 
 def public_observation(obs):
+    if obs.get('embodiment') == 'franka':
+        from benchmarks.attention_harness.franka365.perception_boundary import robot_values as franka_values
+        return dict(embodiment='franka', robot=franka_values(obs['robot']))
     record = vision_record(obs['perception'])
     if record['camera_id'] != 'overview' or record['operation'] != 'segment_camera_3d':
         raise ValueError('public snapshot requires overview 3D detections')
@@ -149,6 +152,10 @@ def public_probe_reply(op, reply):
     from benchmarks.attention_harness.dev_agent_diagnostics import public_observation as screen
     if op == 'observe':
         from .scene_instruction import public_instruction
+        if reply.get('embodiment') == 'franka':
+            from benchmarks.attention_harness.franka365.perception_boundary import robot_values as franka_values
+            return dict(embodiment='franka', state_basis='reset_scene', physics_steps=0,
+                        **public_instruction(reply), observation=franka_values(reply['observation']))
         return dict(state_basis='reset_scene', physics_steps=0, **public_instruction(reply),
                     observation=robot_values(reply['observation']),
                     perception={'source': 'vision', 'provider': 'oracle', 'values': {}})
@@ -182,7 +189,11 @@ def public_sdk_events(events):
                     raise ValueError('finite world result required')
                 row['result'] = result
         elif group == 'sensors' and op == 'get_observation':
-            row['result'] = robot_values(result or {})
+            if event.get('embodiment') == 'franka':
+                from benchmarks.attention_harness.franka365.perception_boundary import robot_values as franka_values
+                row['result'] = franka_values(result or {})
+            else:
+                row['result'] = robot_values(result or {})
         elif isinstance(result, dict):
             row['result'] = public_action_result(result)
         output.append(row)

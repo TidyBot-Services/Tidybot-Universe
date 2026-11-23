@@ -16,8 +16,11 @@ from openarm365_dev_v2.diag_budget import DEV_TIER_BUDGET_SCALE,task_limits
 # connectivity retries are declared separately in the manifest and request.
 MODEL={'model':'parcc/GLM','temperature':0,'max_tokens':8192,'reasoning_effort':'low','provider_retries':0}
 CELL_BUDGET=dict(LIMITS,dev_calls=2,advisor_calls=1,executions=2,provider_tokens=60000,input_tokens=60000,output_tokens=20480,sdk_calls=160,control_steps=4800,help_credits=1,help_count=1,execution_seconds=1000,model_seconds=360,help_wait_seconds=180)
-ALLOWED_SELECTION_FIELDS={'request_key','tasks','seeds','policies','help_budget','mode','policy_parameters','trace_visible','configuration','name_suffix','eval_agent','advisor_proxy','human_proxy','budget_tier','model_source','fork','planner_source','dev_mode','dev_model','dev_reasoning_effort','eval_model','quota_stop_percent','advisor_model','agent_policy_version','agent_provider','agent_limits','human_reply_seconds','help_mode','bimanual_collaboration','rules_profile','arm_motion','dev_context_profile','cross_seed'}|FIELDS
+ALLOWED_SELECTION_FIELDS={'embodiment','request_key','tasks','seeds','policies','help_budget','mode','policy_parameters','trace_visible','configuration','name_suffix','eval_agent','advisor_proxy','human_proxy','budget_tier','model_source','fork','planner_source','dev_mode','dev_model','dev_reasoning_effort','eval_model','quota_stop_percent','advisor_model','agent_policy_version','agent_provider','agent_limits','human_reply_seconds','help_mode','bimanual_collaboration','rules_profile','arm_motion','dev_context_profile','cross_seed'}|FIELDS
 def validate_selection_fields(selection):
+    if isinstance(selection,dict):
+        from .franka365.selection import normalize as normalize_embodiment
+        normalize_embodiment(selection)
     if isinstance(selection,dict) and 'test_fixture' in selection:raise ValueError('product run creation rejects test_fixture')
     if not isinstance(selection,dict) or set(selection)-ALLOWED_SELECTION_FIELDS:raise ValueError('bounded explicit experiment selection required')
 def validate_help_budget(help_budget):
@@ -67,8 +70,12 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     from .dev_agent_config import reject_secret_fields
     reject_secret_fields(selection)
     validate_selection_fields(selection)
+    from .franka365.selection import normalize as normalize_embodiment,FrankaUnsupported
+    selection=normalize_embodiment(selection)
+    franka=selection.get('embodiment')=='franka'
+    if franka and validation_origin is not None:raise FrankaUnsupported('franka_unsupported: memory validation')
     from .dev_fixture_tasks import prepare_selection,PROFILE,task_record,SCENE_VERIFICATION
-    selection=prepare_selection(selection)
+    selection=selection if franka else prepare_selection(selection)
     fixture=selection.get('rules_profile')==PROFILE
     agent_options=None
     if selection.get('dev_mode','one_call') not in ('one_call','agent'):raise ValueError('unknown_dev_mode')
@@ -163,7 +170,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     if not isinstance(policies,list) or not policies or len(set(policies))!=len(policies) or any(p not in policy_ids for p in policies):raise ValueError('unique supported policy list required')
     if mode=='interactive' and (len(tasks),len(seeds),len(policies))!=(1,1,1):raise ValueError('interactive session has one task/seed/policy')
     for t in tasks:
-        for seed in seeds:validate_selection(t,seed,**({'fixture':True} if fixture else {}))
+        for seed in seeds:validate_selection(t,seed,**({'embodiment':'franka'} if franka else {'fixture':True} if fixture else {}))
     require_scene_gate(mode,selection,tasks,seeds)
     if selection.get('cross_seed') not in (None,{'extra':2}) and 'cross_seed' in selection:raise ValueError('cross_seed must be {"extra": 2} or null')
     help_budget=selection.get('help_budget',1)
@@ -189,6 +196,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         if any(legacy_configuration['cell_budget'].get(k,0)>legacy_configuration['experiment_budget'].get(k,0) for k in RESOURCES):raise ValueError('cell exceeds experiment resource budget')
     exp_id='devexp-'+hashlib.sha256(key.encode()).hexdigest()[:24]
     normalized=dict(request_key=key,tasks=tasks,seeds=seeds,policies=policies,help_budget=help_budget,mode=mode,policy_parameters=parameters,trace_visible=trace_visible)
+    if franka:normalized['embodiment']='franka'
     if fixture:normalized['rules_profile']=PROFILE
     if planner_source is not None:normalized['planner_source']=dict(planner_source)
     if 'bimanual_collaboration' in selection:normalized['bimanual_collaboration']=collaboration
@@ -250,7 +258,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     # manifest. New legacy experiment cells need the same physical scene gate
     # as v3; interactive and diagnostic cells retain their original reset path.
     legacy_scene_ref=None
-    if legacy_configuration is not None and mode=='experiment' and not fixture:
+    if legacy_configuration is not None and mode=='experiment' and not fixture and not franka:
         from openarm365_dev_v2.scene_contract import registered_contract_ref,load_contract,seed_entry
         legacy_scene_ref=registered_contract_ref()
         contract=load_contract(legacy_scene_ref)
@@ -263,15 +271,27 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         original=json.loads(checked(validation_origin['manifest']).read_bytes())
         from .memory_source_drift import current_identity,execution_config
         ref,source_drift=current_identity(json.loads(checked(validation_origin['config']).read_bytes()),original['identity_lock'],directory)
+    elif franka:
+        from .franka365.scene_files import generate
+        sampled=generate(directory, get_task(tasks[0],embodiment='franka').official_env,seeds[0],
+                         ROOT if planner_source is None else planner_source['source_root'])
+        ref={'path':str(lock_path),'sha256':sha(lock_path)} if lock_path.exists() else make_lock(
+            lock_path,embodiment='franka',planner=sampled['planner'])
+        settings=None
     else:
         settings=new_execution_settings(budget_tier=budget_tier,**planner_args,**(dict(rules_profile=PROFILE,fixture_telemetry_hz=20) if fixture else {}))
         ref={'path':str(lock_path),'sha256':sha(lock_path)} if lock_path.exists() else make_lock(lock_path,
             **({} if settings is None else dict(execution_settings=settings)),**planner_args)
     if validation_origin is not None:verify_lock(ref,expected_source_root=json.loads(Path(ref['path']).read_bytes())['source_root'])
     else:verify_lock(ref)
-    configs=copy.deepcopy(original['configs']) if validation_origin is not None else {f'{t}:{s}':make_dev_config(t,s,ref,budget_tier=budget_tier,execution_settings=settings,**planner_args,**({} if 'bimanual_collaboration' not in selection else dict(bimanual_collaboration=collaboration)),**({} if motion!='long' else dict(arm_motion='long'))) for t in tasks for s in seeds}
+    configs={} if franka else copy.deepcopy(original['configs']) if validation_origin is not None else {f'{t}:{s}':make_dev_config(t,s,ref,budget_tier=budget_tier,execution_settings=settings,**planner_args,**({} if 'bimanual_collaboration' not in selection else dict(bimanual_collaboration=collaboration)),**({} if motion!='long' else dict(arm_motion='long'))) for t in tasks for s in seeds}
     if any('test_fixture' in config for config in configs.values()):raise ValueError('product run creation rejects test_fixture')
-    records={t:task_record(t) if fixture else get_task(t) for t in tasks}
+    if franka:
+        from openarm365_dev_v2.dev_config import make_franka_config
+        configs={f'{tasks[0]}:{seeds[0]}':make_franka_config(tasks[0],seeds[0],ref,
+            scene_ref=sampled['scenes'][0],planner=sampled['planner'],
+            attempt_wall_seconds=configuration['attempt_wall_seconds'])}
+    records={t:task_record(t) if fixture else get_task(t,embodiment='franka') if franka else get_task(t) for t in tasks}
     sources={t:{'source':Path(records[t].initial_policy).read_text(),'sha256':sha(records[t].initial_policy)} for t in tasks}
     demos={t:original['demos'][t] for t in tasks} if validation_origin is not None else {t:DemoProvider().freeze(t,task_record=records[t],config=configs[f'{t}:{seeds[0]}']) for t in tasks}
     # All base conditions live once, outside the policy specifications.
@@ -304,9 +324,10 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     elif legacy_configuration is None:store.ensure_goal(GOAL,task_goal_limits(budget_tier),task_goal_wall_limit(budget_tier))
     manifest=dict(schema='attentionbench.dev-experiment.v2',experiment_id=exp_id,selection=normalized,
         model=({**MODEL,'model':'gpt-6-astra','reasoning_effort':'high'} if source=='codex' else MODEL),cell_budget=budget,goal_limits=task_goal_limits(budget_tier),wall_limit=task_goal_wall_limit(budget_tier),opening=[] if v3 else store.goal()['opening'],
-        robot='OpenArm365',execution_arm='both',configs=configs,initial_sources=sources,identity_lock=ref,
+        robot='PandaOmron' if franka else 'OpenArm365',execution_arm='single' if franka else 'both',configs=configs,initial_sources=sources,identity_lock=ref,
         memory=EMPTY_MEMORY,help_pricing=({**HELP_PRICING,'cache':{'credits':0,'count':0}} if v3 else HELP_PRICING),demos=demos,policies=parameters,trace_visible=trace_visible,
         cells=cells,schedule=schedule,formal_eligible=False,report_scope='engineering small sample, no statistical/formal claim')
+    if franka:manifest['embodiment']='franka'
     if 'run_notes' in selection:manifest['run_notes']=selection['run_notes']
     if 'memory_family' in selection:manifest['memory_family']=selection['memory_family']
     if fork_record is not None:
@@ -384,12 +405,15 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         if agent_v2 and validation_origin is None and selection.get('cross_seed',{'extra':2}) is not None:
             # Default ON for new Agent v2 runs (11-20). The candidates are drawn now and frozen with the policy.
             from .dev_agent_cross_seed import build_block
-            block=build_block(configs,tasks[0],seeds[0],key)
+            if franka:
+                from .dev_agent_cross_seed import build_franka_block
+                block=build_franka_block(configs,tasks[0],seeds[0],sampled['scenes'])
+            else:block=build_block(configs,tasks[0],seeds[0],key)
             if block:manifest['cross_seed']=block
         if agent_v2:
             from .dev_agent_policy_freeze import freeze
             freeze(manifest)
-        if agent_v2 and validation_origin is None:
+        if agent_v2 and validation_origin is None and not franka:
             # Eval-only simulator success criteria for the own seed and every cross-seed candidate (eval-vs-native-success v1).
             from .dev_native_criteria import EVAL_RULE as NATIVE_RULE,for_manifest
             criteria=for_manifest(configs,manifest.get('cross_seed'))
@@ -400,7 +424,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         condition_configs=dict(configs)
         if manifest.get('cross_seed',{}).get('visibility') in ('full-v2','scenes-v3'):
             condition_configs.update({f'{tasks[0]}:{seed}': config for seed,config in manifest['cross_seed']['configs'].items()})
-        conditions=for_configs(condition_configs) if not fixture else {}
+        conditions=for_configs(condition_configs) if not fixture and not franka else {}
         if conditions:manifest.update(success_conditions=conditions,eval_success_rule=EVAL_RULE,success_condition_dev_visible=True)
     if fixture:
         from .dev_agent_success import for_configs
@@ -562,6 +586,22 @@ def verify_manifest(exp):
     for t,r in m['initial_sources'].items():
         if hashlib.sha256(r['source'].encode()).hexdigest()!=r['sha256']:raise DevConflict('initial source drift')
     for d in m['demos'].values():DemoProvider().result(d)
+    if m.get('embodiment')=='franka':
+        from .franka365.selection import normalize as normalize_embodiment
+        normalize_embodiment(m['selection'])
+        if m['selection'].get('embodiment')!='franka' or (m['robot'],m['execution_arm'])!=('PandaOmron','single'):
+            raise DevConflict('Franka manifest identity mismatch')
+        block=m.get('cross_seed',{})
+        if block.get('candidates')!=[1,2] or block.get('redraws')!=0 or block.get('visibility')!='scenes-v3' or set(block.get('configs',{}))!={'1','2'}:
+            raise DevConflict('Franka requires three frozen scenes without spares')
+        primary=next(iter(m['configs'].values()))
+        for i,c in enumerate([primary,block['configs']['1'],block['configs']['2']]):
+            validate_dev_config(c)
+            if (c.get('embodiment')!='franka' or c['scene_index']!=i or c['base_seed']!=primary['base_seed']
+                    or c['dev_lock']!=m['identity_lock'] or c['task_id']!=primary['task_id']):
+                raise DevConflict('Franka scene identity mismatch')
+            if not Path(c['scene_ref']['uri']).resolve().is_relative_to(Path(exp['manifest']['uri']).resolve().parent):
+                raise DevConflict('Franka scene outside experiment directory')
     return m
 
 def snapshot(store,exp_id):
@@ -902,7 +942,8 @@ def options():
     import benchmarks,openarm365_dev_v2
     from .dev_agent_policies import policy_options
     from .dev_fixture_tasks import options as fixture_options
-    return {**task_options(),'fixture_tasks':fixture_options(),'agent_policies':policy_options(),'policies':list(POLICY_IDS),'cell_budget':task_cell_budget(),'model':MODEL,'configuration':normalize_configuration({}), 'help_budget_range':[0,10],
+    from .franka365.registry import options as franka_options
+    return {**task_options(),'franka':franka_options(),'fixture_tasks':fixture_options(),'agent_policies':policy_options(),'policies':list(POLICY_IDS),'cell_budget':task_cell_budget(),'model':MODEL,'configuration':normalize_configuration({}), 'help_budget_range':[0,10],
         'source_canary':{'benchmarks':benchmarks.__file__,'openarm365_dev_v2':openarm365_dev_v2.__file__,'source_root':str(ROOT)}}
 
 def main():

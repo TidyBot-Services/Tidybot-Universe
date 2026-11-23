@@ -21,6 +21,8 @@ def read(ref):return json.loads(checked(ref).read_bytes())
 
 def target_config(origin):
     config=read(origin['config'])
+    from .franka365.selection import reject
+    reject(config,'memory validation')
     target=origin.get('cross_seed')
     if target:
         config=dict(config,seed=target['seed'],scene_contract=target['contract'])
@@ -55,6 +57,8 @@ def validate_creation(selection,origin):
     """Additional checks for the private validation branch of experiment.create."""
     if set(origin)-{'manifest','config','source','cell','version','cross_seed'} or not {'manifest','config','source','cell','version'}<=set(origin):raise DevConflict('complete sealed validation origin required')
     manifest=read(origin['manifest']);config=read(origin['config']);checked(origin['source'])
+    from .franka365.selection import reject
+    reject(config,'memory validation')
     cell=next((c for c in manifest['cells'] if c['key']==origin['cell']),None)
     if not cell or manifest['configs'].get(f"{cell['task_id']}:{cell['seed']}")!=config:raise DevConflict('origin frozen configuration differs')
     count=arm_count(origin)
@@ -196,6 +200,8 @@ class Provisioner:
         if not re.fullmatch('[A-Za-z0-9_.-]{8,100}',operation):raise DevConflict('Stable validation operation id required')
         resolved=self.resolve(note)  # Also recheck originals on every retry.
         config=resolved['config'];origin=resolved['sealed']
+        from .franka365.selection import reject
+        reject(config,'memory validation')
         agent=config.get('dev_mode')=='agent'
         if agent and config.get('attempt_wall_seconds')!=1920:raise DevConflict('agent_memory_validation_unsupported: exact approved arm required')
         candidate_id='validation-'+operation

@@ -1,6 +1,7 @@
 """Private pipe-owned native Franka process; policy code never enters it."""
 import argparse
 import ctypes
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,24 +18,64 @@ def native_evaluation(env, config=None):
     return dict(evaluated=True, native_success=bool(env._check_success()))
 
 
-def observe(env, executor, episode):
+def load_scene(config):
+    """Resolve a frozen scene reference before creating any simulator resources."""
+    if 'scene_ref' not in config:
+        return config['scene']
+    ref = config['scene_ref']
+    if not isinstance(ref, dict) or set(ref) != {'uri', 'sha256'}:
+        raise ValueError('Invalid Franka scene_ref')
+    raw = Path(ref['uri']).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != ref['sha256']:
+        raise ValueError('Franka scene_ref sha256 mismatch')
+    record = json.loads(raw)
+    if not isinstance(record, dict):
+        raise ValueError('Franka scene record must be a mapping')
+    return record
+
+
+def recording_context(evidence, config):
+    from .environment import CAMERAS
+    context = dict(run_id=config.get('run_id', 'run:franka-robot'),
+                   attempt_id=config.get('attempt_id', 'attempt:robot:0'),
+                   camera_name=CAMERAS[2], started_monotonic=time.monotonic(), frame_stride=4)
+    path = Path(evidence) / 'recording_context.json'
+    if path.is_file():
+        context.update(json.loads(path.read_bytes()))
+    if context['camera_name'] not in CAMERAS:
+        raise ValueError('Unknown PandaOmron recording camera')
+    if type(context['frame_stride']) is not int or not 1 <= context['frame_stride'] <= 8:
+        raise ValueError('recording frame_stride must be an integer 1..8')
+    return context
+
+
+def observe(env, executor, episode, instruction=None):
     from .sensors import robot_observation
-    return dict(episode_id=episode, sequence=executor.sequence, robot=robot_observation(env, executor))
+    value = dict(embodiment='franka', episode_id=episode, sequence=executor.sequence,
+                 robot=robot_observation(env, executor))
+    if instruction is not None:
+        value.update(instruction=instruction, instruction_source='scene')
+    return value
 
 
-def dispatch(env, executor, request, episode):
+def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=None):
     from . import sensors
     from .sdk import OPERATIONS
     group, operation = request['group'], request['operation']
     args, kwargs = request.get('args', []), request.get('kwargs', {})
     rid = request['request_id']
     if group == 'owner':
+        if operation == 'agent_probe' and agent_mode:
+            if args or set(kwargs) != {'op', 'payload'}:
+                raise ValueError('Invalid agent probe arguments')
+            from .agent_probe import probe
+            return probe(env, executor, lambda: observe(env, executor, episode, instruction), **kwargs)
         if args or kwargs:
             raise ValueError('Owner reads take no arguments')
         if operation == 'evaluate':
             return native_evaluation(env)
         if operation == 'observe':
-            return observe(env, executor, episode)
+            return observe(env, executor, episode, instruction)
         raise ValueError('Unauthorized owner operation')
     if operation not in OPERATIONS.get(group, ()):
         raise ValueError('Unauthorized native SDK operation')
@@ -55,7 +96,8 @@ def dispatch(env, executor, request, episode):
     return None
 
 
-def serve_requests(stream, send, env, executor, episode, evidence, stop, deadline, capture):
+def serve_requests(stream, send, env, executor, episode, evidence, stop, deadline, capture,
+                   *, agent_mode=False, instruction=None):
     import numpy as np
     from openarm365_dev_v2.agent_rejection import RecoverablePlanRejection
     cache = {}
@@ -79,7 +121,8 @@ def serve_requests(stream, send, env, executor, episode, evidence, stop, deadlin
         before = executor.sequence
         state = env.sim.get_state().flatten().copy()
         try:
-            value = dispatch(env, executor, request, episode)
+            executor.active_request_id = rid
+            value = dispatch(env, executor, request, episode, agent_mode=agent_mode, instruction=instruction)
             response = dict(kind='response', request_id=rid, ok=True, value=value)
         except Exception as exc:
             response = dict(kind='response', request_id=rid, ok=False,
@@ -89,6 +132,8 @@ def serve_requests(stream, send, env, executor, episode, evidence, stop, deadlin
                 response = dict(kind='response', request_id=rid, ok=True, value=exc.public())
             with (evidence / 'native-errors.jsonl').open('a') as output:
                 output.write(json.dumps(dict(request_id=rid, traceback=traceback.format_exc())) + '\n')
+        finally:
+            executor.active_request_id = None
         response.update(sequence=executor.sequence, start_sequence=before)
         from curobo_v2.execution_settings import receipt_fields
         response.update(receipt_fields(executor.execution_settings))
@@ -134,7 +179,7 @@ def main(argv=None):
         from .executor import FrankaExecutor
         from benchmarks.attention_harness.robocasa365.recording import StepRecorder
         config = json.loads(args.config.read_bytes())
-        record = config['scene']
+        record = load_scene(config)
         env = create_env(record, camera_width=config.get('camera_width', 320),
                          camera_height=config.get('camera_height', 240))
         planner = FrankaPlanner(env, **config['planner'], evidence=args.evidence / 'planner',
@@ -142,33 +187,32 @@ def main(argv=None):
         send(dict(kind='spawn', pid=planner.owner.process.pid))
         planner.prepare()
         episode = uuid.uuid4().hex
-        context = dict(run_id=config.get('run_id', 'run:franka-robot'),
-                       attempt_id=config.get('attempt_id', 'attempt:robot:0'),
-                       camera_name=CAMERAS[2], started_monotonic=time.monotonic(), frame_stride=4)
+        context = recording_context(args.evidence, config)
         recorder = StepRecorder(args.evidence, context)
 
         def capture(sequence, boundary=False):
-            if not boundary and sequence % 4:
+            if not boundary and sequence % context['frame_stride']:
                 return
             width, height = env.franka_camera_size
-            raw = env.sim.render(width=width, height=height, camera_name=CAMERAS[2], depth=False)
-            recorder.capture({CAMERAS[2] + '_image': raw}, episode, sequence)
+            camera = context['camera_name']
+            raw = env.sim.render(width=width, height=height, camera_name=camera, depth=False)
+            recorder.capture({camera + '_image': raw}, episode, sequence)
             if recorder.error:
                 raise RuntimeError(recorder.error)
 
         executor = FrankaExecutor(env, planner, evidence=args.evidence, deadline=args.deadline,
                                   cancel_check=stop.is_set, frame_callback=capture)
         capture(0)
-        initial = observe(env, executor, episode)
+        initial = observe(env, executor, episode, record['instruction'])
         ready = dict(kind='ready', episode_id=episode, initial_observation=initial,
-                     instruction=record['instruction'], capabilities=dict(
+                     instruction=record['instruction'], instruction_source='scene', capabilities=dict(
                          robot='PandaOmron', execution_arm='single', base_mode='commanded_motion',
                          arm_frame='world', quaternion='xyzw', camera_names=list(CAMERAS),
                          controller='HYBRID_MOBILE_BASE / authenticated V2 joint trajectories', formal_eligible=False))
         (args.evidence / 'reset_receipt.json').write_text(json.dumps(ready, indent=2) + '\n')
         send(ready)
         serve_requests(sys.stdin, send, env, executor, episode, args.evidence,
-                       stop, args.deadline, capture)
+                       stop, args.deadline, capture, agent_mode=args.agent_mode, instruction=record['instruction'])
     except BaseException as exc:
         failed = True
         send(dict(kind='fatal', error=f'{type(exc).__name__}: {exc}'[:1200]))

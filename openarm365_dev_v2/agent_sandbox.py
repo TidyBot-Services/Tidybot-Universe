@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import selectors
 import subprocess
+import sys
 import time
 from openarm365_dev.sandbox import _bwrap_prefix, _json_safe, _meter_sdk_call, FormalPolicyOutcome
 from .policy_validation import OPERATIONS,operations
@@ -43,13 +44,15 @@ def sandbox_numpy_root():
 
 def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_check=None,
                          max_sdk_calls=320, source_config=None, memory_limit_mb=512,
-                         unsafe_test_transport=False, file_limit_bytes=OUTPUT_LIMIT):
+                         unsafe_test_transport=False, file_limit_bytes=OUTPUT_LIMIT,
+                         groups=None, validator=None):
     if type(file_limit_bytes) is not int or file_limit_bytes not in (1024*1024, OUTPUT_LIMIT):
         raise ValueError('policy file size limit')
-    validate_source(code,config=source_config)
-    allowed=operations(source_config)
+    (validate_source if validator is None else validator)(code,config=source_config)
+    allowed=operations(source_config) if groups is None else groups
     from curobo_v2.fixture_interaction import config_enabled,PROFILE
     profile_fields={'fixture_profile':PROFILE} if config_enabled(source_config) else {}
+    if groups is not None:profile_fields['groups']={g:sorted(ops) for g,ops in groups.items()}
     if not 0 < max_sdk_calls <= 320: raise ValueError('agent SDK limit')
     if memory_limit_mb != 512: raise ValueError('agent memory limit')
     worker = Path(__file__).with_name('agent_policy_worker.py')
@@ -74,7 +77,9 @@ def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_ch
         # fails to load and every policy dies at `import numpy` before its first SDK call. Symlinks only.
         prefix += ['--ro-bind-try', '/etc/alternatives', '/etc/alternatives']
     protocol_read, protocol_write = os.pipe()
-    command = (['/usr/bin/python3', '-I', str(worker)] if unsafe_test_transport else
+    # Offline transport must use the same ABI as its host NumPy. Production
+    # keeps the isolated system interpreter and its separately probed dependency.
+    command = ([sys.executable, '-I', str(worker)] if unsafe_test_transport else
                # bwrap 0.6.1 has no --preserve-fds; it passes inherited (pass_fds) fds through.
                prefix + ['/usr/bin/python3', '-I', '/worker/worker.py'])
     command += [str(memory_limit_mb), str(protocol_write), dependency_dir]

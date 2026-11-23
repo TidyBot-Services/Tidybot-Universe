@@ -68,6 +68,8 @@ def sdk_interface_sha256(identity):
 
 
 def context(config, namespace, *, contract_catalog=None):
+    from .franka365.selection import reject
+    reject(config,'memory')
     required=('task_id','robot','controller','perception_mode','scene_id','object_set_id',
               'camera_names','camera_width','camera_height','randomize_cameras',
               'official_env','layout_id','style_id','base_mode','task_prompt','seed',

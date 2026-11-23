@@ -144,7 +144,9 @@ class FrankaExecutor:
         self.env.sim.forward()
         self.sequence += 1
         self.log('native-physics.jsonl', dict(sequence=self.sequence, physics_steps=self.physics_steps,
-                 qpos=self.planner.state().tolist(), base_qpos=self.base_state().tolist()))
+                 physics_step=self.physics_steps, request_id=getattr(self, 'active_request_id', None),
+                 qpos=self.planner.state().tolist(), base_qpos=self.base_state().tolist(),
+                 gripper_qpos=np.asarray(self.env.sim.data.qpos[self.finger_addresses]).tolist()))
         if self.frame_callback:
             self.frame_callback(self.sequence)
 

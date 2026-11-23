@@ -32,11 +32,6 @@ OPERATIONS = {
 # Keep BLAS within the policy process's existing 512 MiB address-space limit.
 os.environ['OPENBLAS_NUM_THREADS'] = '1'
 os.environ['OMP_NUM_THREADS'] = '1'
-if len(sys.argv) != 4:
-    raise ValueError('trusted SDK dependency directory required')
-sys.path.insert(0, sys.argv[3])
-import numpy as np
-
 PROTOCOL = None
 
 def send(value):
@@ -244,7 +239,11 @@ def main():
     # gate. The outer namespace removes network and host workspace access.
     # This argument is chosen by the parent from the approved camera config,
     # before any policy source is received. It cannot be raised by policy code.
-    global PROTOCOL
+    global PROTOCOL, np
+    if len(sys.argv) != 4:
+        raise ValueError('trusted SDK dependency directory required')
+    sys.path.insert(0, sys.argv[3])
+    import numpy as np
     PROTOCOL = os.fdopen(int(sys.argv[2]), "w", buffering=1)
     memory_limit_mb = int(sys.argv[1])
     if len(sys.argv) != 4 or memory_limit_mb not in (512, 2048):
@@ -260,12 +259,13 @@ def main():
     resource.setrlimit(resource.RLIMIT_FSIZE, (file_limit_bytes, file_limit_bytes))
     code = request["code"]
     context = request["context"]
-    allowed = {**OPERATIONS}
+    groups = request.get('groups')
+    allowed = {g:set(ops) for g,ops in (OPERATIONS if groups is None else groups).items()}
     if request.get('fixture_profile') == 'r5-fixture-20261031':
         allowed['sensors'] = OPERATIONS['sensors'] | {'find_fixtures'}
         for group in ('left_gripper','right_gripper'):allowed[group] = OPERATIONS[group] | {'move_to'}
     module = types.ModuleType("robot_sdk")
-    for group in OPERATIONS:
+    for group in allowed:
         setattr(module, group, Proxy(group, allowed[group]))
 
     def safe_import(name, globals=None, locals=None, fromlist=(), level=0):

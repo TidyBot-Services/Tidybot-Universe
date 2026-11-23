@@ -3,6 +3,11 @@ from curobo_v2.execution_settings import D05_SHA
 
 
 def config_metadata(config):
+    if config.get('embodiment')=='franka':
+        from .dev_tasks import SDK_SEAL_KEYS
+        return dict(execution_profile='franka',planner_lock_sha256=config['planner_lock_sha256'],
+                    deployment_kind='dev-local',formal_eligible=False,
+                    **{k:config[k] for k in SDK_SEAL_KEYS if k in config})
     block=config.get('execution_settings')
     value=dict(execution_profile=block['profile'] if block else 'legacy',
                 planner_lock_sha256=block['planner_deployment']['sha256'] if block else D05_SHA)

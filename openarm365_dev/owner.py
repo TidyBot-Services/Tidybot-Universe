@@ -7,6 +7,7 @@ from .policy_validation import OPERATIONS
 class OutcomeUnknown(RuntimeError):pass
 
 class NativeOwner:
+    public_operations = OPERATIONS
     def __init__(self,*,python,config,evidence,deadline,cancel_check,process_observer=None):
         self.python=str(python);self.config=Path(config);self.evidence=Path(evidence)
         self.deadline,self.cancel_check=deadline,cancel_check;self.process_observer=process_observer
@@ -52,7 +53,7 @@ class NativeOwner:
             self.buffer.extend(chunk)
             if len(self.buffer)>8_000_000:raise OutcomeUnknown('Native response exceeded bounded message size')
     def rpc(self,group,operation,args=(),kwargs=None,*,request_id=None):
-        if group!='owner' and operation not in OPERATIONS.get(group,()):raise ValueError('Unauthorized public SDK operation')
+        if group!='owner' and operation not in self.public_operations.get(group,()):raise ValueError('Unauthorized public SDK operation')
         request=dict(request_id=request_id or uuid.uuid4().hex,group=group,operation=operation,args=list(args),kwargs=kwargs or {})
         canonical=json.dumps(request,sort_keys=True,allow_nan=False)
         rid=request['request_id']

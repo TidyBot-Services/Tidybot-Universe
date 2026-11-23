@@ -42,11 +42,13 @@ def test_sdk_event_shapes():
             return self.value
     owner = Owner()
     sdk = build_sdk(owner, events.append)
-    assert sdk.arm.move_joints([0.] * 7) is None
+    assert sdk.arm.move_joints([0.] * 7) == dict(ok=True, rejected=False)
     assert events[-1]['status'] == 'completed'
     assert owner.request == ('arm', 'move_joints', ([0.] * 7,), {})
     owner.value = dict(ok=False, rejected=True, reason='ik_failed', diagnostics={})
-    assert sdk.arm.move_delta(dz=.01) == owner.value
+    value = sdk.arm.move_delta(dz=.01)
+    assert value['rejected'] and value['reason'] == 'ik_failed'
+    assert value['diagnostics']['diagnostics_complete'] is False
     assert events[-1]['status'] == 'rejected'
     owner.value = RuntimeError('OutcomeUnknown')
     with pytest.raises(RuntimeError):

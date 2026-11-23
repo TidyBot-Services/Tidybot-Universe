@@ -62,7 +62,7 @@ REASON_TEXT = {
 def strip_seed(value):
     """Remove run layout identifiers from every structured Dev-visible scene artifact."""
     if isinstance(value, dict):
-        return {k: strip_seed(v) for k, v in value.items() if k not in ('seed', 'global_random_seed', 'scene_reset_seed')}
+        return {k: strip_seed(v) for k, v in value.items() if k not in ('seed', 'global_random_seed', 'scene_reset_seed', 'scene_index', 'base_seed')}
     if isinstance(value, list):return [strip_seed(v) for v in value]
     return value
 
@@ -576,3 +576,22 @@ def best_scene(rows):
         if best is None or k > best['passed_of']:
             best = dict(version_id=row['version_id'], passed_of=k, total=EXTRA + 1)
     return best
+
+
+def build_franka_block(configs,task,dev_seed,scenes):
+    """The other two unfiltered pretrain scenes, with no screened pool or spares."""
+    import copy
+    from .franka365.scene_files import read_scene
+    from openarm365_dev_v2.dev_config import validate_franka_config
+    primary=configs[f'{task}:{dev_seed}']
+    if len(scenes)!=3 or primary.get('embodiment')!='franka' or primary['scene_index']!=0 or primary['scene_ref']!=scenes[0]:
+        raise ValueError('Franka requires scenes 0, 1 and 2')
+    out={}
+    for i in (1,2):
+        scene=read_scene(scenes[i],task_env=primary['official_env'],base_seed=primary['base_seed'],scene_index=i)
+        c=copy.deepcopy(primary)
+        c.update(scene_ref=copy.deepcopy(scenes[i]),scene_index=i,task_prompt=scene['instruction'],agent_policy_version='agent-policy-v2')
+        validate_franka_config(c)
+        out[str(i)]=c
+    return dict(extra=2,redraws=0,required=3,visibility='scenes-v3',candidates=[1,2],configs=out,
+                tier_source='pretrain',tiers={'1':'unfiltered','2':'unfiltered'})

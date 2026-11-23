@@ -54,6 +54,8 @@ class Source:
         self.directory=Path(self.cell['artifact_dir'])
         self.config_path=self.directory/'config.json'
         self.config=json.loads(self.config_path.read_bytes())
+        from .franka365.selection import reject
+        reject(self.config,'fork')
     def job(self,version,kind):
         from .dev_v2_loop import job_for
         return job_for(self.cell,version,kind)
@@ -160,6 +162,8 @@ def _setting(value):return 'not set' if value is None else str(value)
 def check(rows,level,check_id,title,body=''):rows.append(dict(id=check_id,level=level,title=title,body=body))
 
 def checks(source_config,source_prompt,new_config,*,carry,executed,valid,has_run_notes=False,agent=None):
+    from .franka365.selection import reject
+    reject(source_config,'fork');reject(new_config,'fork')
     """Plain-language checks shown before creation and repeated on the real new config at creation.
     level: ok, warn or block. Any block refuses creation."""
     if agent is None:agent=source_config.get('dev_mode')=='agent'

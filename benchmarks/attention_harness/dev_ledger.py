@@ -74,7 +74,7 @@ def frozen_simulation_target(cell, experiment, config):
         if hashlib.sha256(raw).hexdigest()!=ref['sha256']:return False
         manifest=json.loads(raw)
         frozen=manifest['configs'][f"{cell['task_id']}:{cell['seed']}"]
-        official_env=get_task(cell['task_id']).official_env
+        official_env=get_task(cell['task_id'],embodiment=config.get('embodiment','openarm')).official_env
         if (config!=frozen or cell.get('planner_features')!=manifest.get('planner_features')
                 or cell.get('memory_authority')!=manifest.get('memory_authority')
                 or cell.get('run_notes')!=manifest.get('run_notes')
@@ -82,6 +82,14 @@ def frozen_simulation_target(cell, experiment, config):
                 or not any(row['key']==cell['key'] for row in manifest['cells'])):return False
     except (KeyError,TypeError,ValueError,OSError):
         return False
+    if config.get('embodiment')=='franka':
+        try:
+            from openarm365_dev_v2.dev_config import validate_franka_config
+            validate_franka_config(config)
+            return (manifest.get('embodiment')=='franka' and manifest['selection'].get('embodiment')=='franka'
+                    and manifest.get('robot')=='PandaOmron' and config['official_env']==official_env
+                    and config['task_id']==cell['task_id'] and config['seed']==cell['seed'])
+        except (KeyError,TypeError,ValueError,OSError,RuntimeError):return False
     return (config.get('schema_version')=='attentionbench.openarm365-dual-dev-config.v2'
             and config.get('suite')=='robocasa365'
             and config.get('runner_boundary')=='dev_loop'

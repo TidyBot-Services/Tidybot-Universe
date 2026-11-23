@@ -1,0 +1,42 @@
+"""Franka creation restrictions, shared by daily and direct creation."""
+from .registry import get_task
+
+class FrankaUnsupported(ValueError):
+    """An OpenArm-only feature was requested for Franka."""
+
+def reject(config, feature):
+    if (config or {}).get('embodiment') == 'franka' or (config or {}).get('robot') == 'PandaOmron':
+        raise FrankaUnsupported('franka_unsupported: ' + feature)
+
+def normalize(selection):
+    embodiment = selection.get('embodiment', 'openarm')
+    if embodiment not in ('openarm', 'franka'):
+        raise ValueError('embodiment must be openarm or franka')
+    if embodiment != 'franka':
+        return {k: v for k, v in selection.items() if k != 'embodiment'} if 'embodiment' in selection else selection
+    if selection.get('dev_mode') != 'agent':
+        raise FrankaUnsupported('franka_requires_agent_mode')
+    if selection.get('mode', 'experiment') not in ('experiment', 'interactive'):
+        raise FrankaUnsupported('franka_requires_experiment_or_interactive')
+    for key in ('rules_profile', 'fixture', 'bimanual_collaboration', 'arm_motion',
+                'test_fixture', 'fork', 'planner_features', 'memory_authority',
+                'agent_validation', 'validation_experiment', 'positive_control',
+                'scene_contract', 'reproducible_reset', 'configuration'):
+        if key in selection:
+            raise FrankaUnsupported('franka_unsupported: ' + key)
+    if selection.get('memory_family') or selection.get('run_notes'):
+        raise FrankaUnsupported('franka_unsupported: memory')
+    if selection.get('budget_tier', 'dev') != 'dev':
+        raise FrankaUnsupported('franka_requires_dev_tier')
+    if selection.get('agent_policy_version', 'agent-policy-v2') != 'agent-policy-v2':
+        raise FrankaUnsupported('franka_requires_agent_policy_v2')
+    if 'cross_seed' in selection and selection['cross_seed'] != {'extra': 2}:
+        raise FrankaUnsupported('franka_requires_three_scenes')
+    tasks = selection.get('tasks')
+    seeds = selection.get('seeds', [7])
+    if not isinstance(tasks, list) or len(tasks) != 1:
+        raise ValueError('franka requires one official task')
+    get_task(tasks[0])
+    if not isinstance(seeds, list) or len(seeds) != 1 or type(seeds[0]) is not int or not 0 <= seeds[0] < 2**32:
+        raise ValueError('franka requires one scene base seed in 0..2**32-1')
+    return {**selection, 'seeds': seeds}

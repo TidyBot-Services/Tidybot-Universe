@@ -32,6 +32,8 @@ def policy_parameters(policy,parameters=None):
 class HelpProvider:
     provider_id=None
     def packet(self,task,source,feedback,trace_visible=True,*,config=None):
+        from .franka365.selection import reject
+        reject(config,'legacy help')
         public_screen(source);public_screen(feedback)
         f=copy.deepcopy(feedback)
         if not trace_visible:f.pop('action_trace',None)
@@ -50,7 +52,7 @@ class AdvisorProvider(HelpProvider):
 class DemoProvider(HelpProvider):
     provider_id='demo'
     def freeze(self,task,*,task_record=None,config=None):
-        t=get_task(task) if task_record is None else task_record;source=Path(t.initial_policy).read_text();public_screen(source)
+        t=get_task(task,embodiment=(config or {}).get("embodiment","openarm")) if task_record is None else task_record;source=Path(t.initial_policy).read_text();public_screen(source)
         from openarm365_dev_v2.policy_validation import validate_generated_policy
         validate_generated_policy(source,**({} if config is None else dict(config=config)))
         return {'provider':'demo','content':source,'source':{'uri':t.initial_policy,'sha256':sha(t.initial_policy)},

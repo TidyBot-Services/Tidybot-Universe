@@ -274,6 +274,8 @@ def feedback_for(cell):
     return feedback,source,failures,prior
 
 def model_messages(config,previous,feedback,attention,remaining,trace_visible=True,source_size_limit_bytes=None,*,validation_memory=False,version_history=None,success_condition=None):
+    from .franka365.selection import reject
+    reject(config,'one-call policy generation')
     from .eval_agent import visible_review
     if validation_memory:
         if set(attention)!={'memory'} or not isinstance(attention['memory'],list) or len(attention['memory'])>1 or any(set(e)!={'content'} or not isinstance(e['content'],str) for e in attention['memory']):raise DevConflict('clean validation Memory required')

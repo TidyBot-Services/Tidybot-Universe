@@ -3,6 +3,7 @@ import json,os,selectors,subprocess,time
 from pathlib import Path
 from openarm365_dev.owner import NativeOwner
 class NativeOwnerV2(NativeOwner):
+    worker_module = 'openarm365_dev_v2.worker'
     def __init__(self,*args,source_root=None,agent_mode=False,prespawn=False,**kwargs):
         super().__init__(*args,**kwargs);self.source_root=Path(source_root) if source_root is not None else None
         self.startup_response=None;self.agent_mode=agent_mode
@@ -42,7 +43,7 @@ class NativeOwnerV2(NativeOwner):
             PYTHONPATH=str(project),
             XDG_CACHE_HOME=str(self.evidence/'cache'),NUMBA_CACHE_DIR=str(self.evidence/'numba-cache'))
         self.log=(self.evidence/'native-service.log').open('ab')
-        self.process=subprocess.Popen([self.python,'-B','-u','-m','openarm365_dev_v2.worker',
+        self.process=subprocess.Popen([self.python,'-B','-u','-m',self.worker_module,
             '--config',str(self.config),'--evidence',str(self.evidence),'--deadline',str(self.deadline),
             '--owner-pid',str(os.getpid()),*(['--agent-mode'] if self.agent_mode else []),
             *(['--prespawn'] if self.prespawn else [])],env=env,cwd=project,stdin=subprocess.PIPE,
