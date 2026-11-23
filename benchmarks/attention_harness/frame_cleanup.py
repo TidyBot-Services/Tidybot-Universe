@@ -299,7 +299,7 @@ def plan(run_dir):
                 group(episode, view)['already_missing'].add(path)
     for path in files:
         rel = path.relative_to(root)
-        if path.name in {'camera_initial.png', 'camera_final.png'} or set(rel.parts) & {'replay_trim', 'free_view_v1'}:
+        if path.name in {'camera_initial.png', 'camera_final.png'} or set(rel.parts) & {'replay_trim', 'free_view_v1', 'free_view_v2'}:
             continue
         if path.parent.name == 'objects' and path.parent.parent.name == 'snapshots':
             agent = path.parent.parent.parent.parent

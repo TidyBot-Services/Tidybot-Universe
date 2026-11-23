@@ -1,5 +1,6 @@
 """3D replay route: built once, for people only, never inside what Dev can read."""
 import gzip, os, time
+import json
 from pathlib import Path
 
 import pytest
@@ -251,3 +252,130 @@ def test_live_view_says_when_the_robot_is_standing_still():
     html = (Path(__file__).resolve().parents[1] / 'ui' / 'free_view.html').read_text(encoding='utf-8')
     assert 'lastMoveAt = Date.now(); }' in html  # new frames reset the clock
     assert "'Robot is still · last moved '" in html
+
+
+# ---------------------------------------------------------------- recorded scene state (FK only, no physics steps)
+@pytest.fixture
+def motion_recording(tmp_path):
+    import mujoco
+    from scripts.attentionbench import free_view_export as export
+
+    model = mujoco.MjModel.from_xml_string('''<mujoco><worldbody>
+      <body name="mobilebase0_base"><joint name="mobilebase0_joint_mobile_forward" type="slide" axis="1 0 0"/>
+        <joint name="mobilebase0_joint_mobile_side" type="slide" axis="0 1 0"/>
+        <joint name="mobilebase0_joint_mobile_yaw" axis="0 0 1"/><geom size=".01"/>
+        <body name="robot0_arm"><joint name="robot0_arm"/><geom size=".01"/>
+          <body name="gripper0_r_hand"><joint name="gripper0_r_finger" type="slide"/>
+            <geom size=".01"/><site name="gripper0_r_grip_site"/>
+          </body>
+        </body>
+      </body>
+      <body pos="1 2 3" quat=".9238795325 0 0 .3826834324">
+        <body name="cabinet_door" pos=".3 0 0"><joint name="door" pos="-.2 .1 0" axis="0 0 1" ref=".2"/>
+          <geom name="door_collision" type="box" pos=".2 0 0" size=".2 .02 .3"/>
+          <body name="drawer"><joint name="drawer" type="slide" axis="0 1 0"/>
+            <geom name="drawer_collision" type="box" size=".1 .1 .1"/>
+          </body>
+        </body>
+      </body>
+      <body name="obj_main" pos="9 8 7"><freejoint name="obj_joint0"/><geom size=".02"/></body>
+      <body name="distr_main" pos="7 8 9"><freejoint name="distr_joint0"/><geom size=".02"/></body>
+    </worldbody></mujoco>''')
+    def write(name, value):
+        path = tmp_path/name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value))
+    def receipt(seq, op='get_observation', value=None, group='sensors', **extra):
+        return dict(request=dict(operation=op, group=group), response=dict(sequence=seq, value=value, **extra))
+    def receipts(rows):
+        (tmp_path/'rpc-receipts.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in rows))
+    write('reset_receipt.json', dict(execution_conditions=dict(joint_names=['arm']), physical_to_native=dict(left='r')))
+    write('initial_public_observation.json', dict(sequence=0, perception=dict(provider='oracle', result=dict(detections=[]))))
+    write('final_public_observation.json', dict(sequence=4, perception=dict(provider='oracle', result=dict(detections=[]))))
+    receipts([receipt(4)])
+    (tmp_path/'native-physics.jsonl').write_text((json.dumps(dict(qpos=[0], base_qpos=[0, 0, 0], gripper_qpos=dict(left=[0])))+'\n')*4)
+    def world(name, door, drawer):
+        # Save the real geometry in a rotated/translated planner frame, as the recorder does.
+        import numpy as np
+        data = mujoco.MjData(model)
+        data.qpos[model.joint('door').qposadr[0]] = door
+        data.qpos[model.joint('drawer').qposadr[0]] = drawer
+        mujoco.mj_kinematics(model, data)
+        transform = np.array([[0, -1, 0, 4], [1, 0, 0, -2], [0, 0, 1, .5], [0, 0, 0, 1]])
+        boxes, inventory = [], []
+        for geom_name in ['door_collision', 'drawer_collision']:
+            g = model.geom(geom_name).id
+            key = f'mujoco:{g}:{geom_name}'
+            quat = np.zeros(4)
+            mujoco.mju_mat2Quat(quat, (transform[:3, :3] @ data.geom_xmat[g].reshape(3, 3)).reshape(-1))
+            boxes.append(dict(name=key, center=(transform[:3, :3] @ data.geom_xpos[g] + transform[:3, 3]).tolist(), quat_wxyz=quat.tolist()))
+            inventory.append(dict(name=key, geom_id=g, body_name=model.body(int(model.geom_bodyid[g])).name))
+        write(name, dict(cuboids=boxes, inventory=inventory, planner_from_world=transform.tolist()))
+        return data
+    return export, model, tmp_path, write, receipt, receipts, world
+
+
+def test_oracle_format_restores_open_reset_fixture_and_last_recorded_fixture(motion_recording):
+    import numpy as np
+    export, model, path, write, receipt, receipts, world = motion_recording
+    reset = world('planner/world-0001.json', 1.1, .15)
+    final = world('planner/world-0002.json', .4, .05)
+    xpos, xquat, info = export.load_motion(model, path)
+    for body in ['cabinet_door', 'drawer']:
+        b = model.body(body).id
+        np.testing.assert_allclose(xpos[0, b], reset.xpos[b], atol=1e-6)
+        np.testing.assert_allclose(xquat[0, b], reset.xquat[b], atol=1e-6)
+        np.testing.assert_allclose(xpos[-1, b], final.xpos[b], atol=1e-6)
+    assert info['fixture_joints']['door'] == [1.1, .4]
+    assert info['fixture_joints']['drawer'] == [.15, .05]
+    live_pos, live_quat, _ = export.load_motion(model, path, live=True, physics=(path/'native-physics.jsonl').read_text().splitlines())
+    np.testing.assert_allclose(live_pos[-1, model.body('drawer').id], reset.xpos[model.body('drawer').id], atol=1e-6)
+
+
+def test_oracle_format_restores_every_object_reset_pose_before_later_find_objects(motion_recording):
+    import numpy as np
+    export, model, path, write, receipt, receipts, world = motion_recording
+    write('scene-condition.json', dict(state=dict(objects=dict(
+        obj_pos=[.05, .01, .02], obj_quat=[0, 0, .6, .8],
+        distr_pos=[1, 2, 3], distr_quat=[.6, 0, 0, .8]))))
+    receipts([receipt(3, 'find_objects', [dict(name='obj', frame='world', position=[.2, .3, .4])]), receipt(4)])
+    xpos, xquat, info = export.load_motion(model, path)
+    np.testing.assert_allclose(xpos[0, model.body('obj_main').id], [.05, .01, .02])
+    np.testing.assert_allclose(xquat[0, model.body('obj_main').id], [.8, 0, 0, .6])
+    np.testing.assert_allclose(xpos[3, model.body('obj_main').id], [.2, .3, .4])
+    np.testing.assert_allclose(xpos[:, model.body('distr_main').id], [[1, 2, 3]]*5)
+    np.testing.assert_allclose(xquat[:, model.body('distr_main').id], [[.8, .6, 0, 0]]*5)
+    assert info['object_reset_pose_source'] == 'scene-condition.json:state.objects'
+
+
+def test_reset_object_orientation_survives_grasp_and_release(motion_recording):
+    import numpy as np
+    export, model, path, write, receipt, receipts, world = motion_recording
+    write('scene-condition.json', dict(state=dict(objects=dict(obj_pos=[.05, 0, 0], obj_quat=[0, 0, .6, .8]))))
+    receipts([receipt(1, 'close', group='left_gripper'), receipt(3, 'open', group='left_gripper', start_sequence=2), receipt(4)])
+    xpos, xquat, info = export.load_motion(model, path)
+    assert info['holds'][0]['object'] == 'obj'
+    np.testing.assert_allclose(xquat[:, model.body('obj_main').id], [[.8, 0, 0, .6]]*5)
+    np.testing.assert_allclose(xpos[:, model.body('obj_main').id], [[.05, 0, 0]]*5)
+
+
+@pytest.mark.parametrize('planner_snapshots', [False, True])
+def test_legacy_fixture_observations_and_upright_find_objects_still_work(motion_recording, planner_snapshots):
+    import numpy as np
+    export, model, path, write, receipt, receipts, world = motion_recording
+    def fixtures(value):
+        return dict(fixtures=[dict(interaction_parts=[dict(axes=[dict(joint='door', position=value)])])])
+    # Direct joint readings override a geometry snapshot if both exist.
+    if planner_snapshots:
+        world('planner/world-0001.json', .7, 0)
+        world('planner/world-0002.json', .8, 0)
+    write('initial_public_observation.json', fixtures(1.2))
+    write('final_public_observation.json', fixtures(.2))
+    receipts([receipt(2, 'find_objects', [dict(name='obj', frame='world', position=[1, 2, 3])]), receipt(4)])
+    xpos, xquat, info = export.load_motion(model, path)
+    assert info['fixture_joints']['door'] == [1.2, .2]
+    b = model.body('cabinet_door').id
+    # The midpoint is a linear joint interpolation, including a nonzero model reference.
+    np.testing.assert_allclose(xquat[2, b], world('expected.json', .7, 0).xquat[b], atol=1e-6)
+    np.testing.assert_allclose(xpos[:, model.body('obj_main').id], [[1, 2, 3]]*5)
+    np.testing.assert_allclose(xquat[:, model.body('obj_main').id], [[1, 0, 0, 0]]*5)
