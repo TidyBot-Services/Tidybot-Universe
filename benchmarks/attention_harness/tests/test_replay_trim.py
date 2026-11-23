@@ -190,17 +190,18 @@ def test_franka_replay_trim_accepts_overview_and_single_wrist(tmp_path):
     assert json.loads((root/'camera_views.json').read_text()) == manifest
 
 
-def projection_fixture(tmp_path,monkeypatch):
+def projection_fixture(tmp_path,monkeypatch,episode_name='openarm365-dev-fixture',views=('side',)):
     from benchmarks.attention_harness import dev_agent_ui_projection as projection
     cell=dict(artifact_dir=str(tmp_path),key='fixture',policy_id='fixture')
-    episode=execution(tmp_path/'agent/private/executions/e000002/openarm365-dev-fixture',views=('side',))
+    episode=execution(tmp_path/'agent/private/executions/e000002'/episode_name,views=views)
     monkeypatch.setattr(projection,'public',lambda cell,name,default=None:default)
     version=dict(version=1,execution_id='e000002')
     return projection,cell,version,episode
 
 
-def test_projection_public_shape_and_range_path(tmp_path,monkeypatch):
-    projection,cell,version,root=projection_fixture(tmp_path,monkeypatch)
+@pytest.mark.parametrize('episode_name', ['openarm365-dev-abc', 'franka365-dev-abc'])
+def test_projection_public_shape_and_range_path(tmp_path,monkeypatch,episode_name):
+    projection,cell,version,root=projection_fixture(tmp_path,monkeypatch,episode_name,views=('side','left_wrist'))
     original,assets=projection.version_evidence(cell,version)
     assert 'trim' not in original['recording']
     value=trim.build(root)
@@ -221,6 +222,10 @@ def test_projection_public_shape_and_range_path(tmp_path,monkeypatch):
     path,mime=projection.evidence(cell,uri.removeprefix('agent-view/'))
     assert path==root/'replay_trim/overview.mp4' and mime=='video/mp4'
     assert projection.file_digest(path)==value['videos']['overview']['sha256']
+    assert set(public['videos'])=={'overview','side','left_wrist'}
+    for view,video in public['videos'].items():
+        path,mime=projection.evidence(cell,video['uri'].removeprefix('agent-view/'))
+        assert path==root/f'replay_trim/{view}.mp4' and mime=='video/mp4'
     with pytest.raises(FileNotFoundError):projection.evidence(cell,'replays/e000002/'+'0'*64+'/trim/overview.mp4')
     for filename in ('trim/../overview.mp4','trim/evil.mp4','replay_trim/overview.mp4'):
         with pytest.raises(FileNotFoundError):projection.episode_path(cell,'e000002',filename)
@@ -251,7 +256,7 @@ def test_tamper_falls_back_and_rejects_serving(tmp_path,monkeypatch,tamper):
     with pytest.raises(FileNotFoundError):projection.evidence(cell,uri)
 
 
-def seed_run(root,name,state='completed',job_state='settled',agent_job=None):
+def seed_run(root,name,state='completed',job_state='settled',agent_job=None,episode_name='openarm365-dev-fixture'):
     run=root/name;run.mkdir(parents=True)
     with sqlite3.connect(run/'ledger.sqlite3') as db:
         db.execute('CREATE TABLE v2_experiments (payload TEXT)')
@@ -259,12 +264,13 @@ def seed_run(root,name,state='completed',job_state='settled',agent_job=None):
         db.execute('CREATE TABLE v2_jobs (state TEXT)');db.execute('INSERT INTO v2_jobs VALUES (?)',(job_state,))
         if agent_job:
             db.execute('CREATE TABLE v2_agent_jobs (state TEXT)');db.execute('INSERT INTO v2_agent_jobs VALUES (?)',(agent_job,))
-    episode=execution(run/'artifacts/run/cells/cell/agent/private/executions/e000002/openarm365-dev-fixture')
+    episode=execution(run/'artifacts/run/cells/cell/agent/private/executions/e000002'/episode_name)
     return episode
 
 
-def test_backfill_dry_run_execute_skip_force_and_disk_guard(tmp_path,capsys,monkeypatch):
-    root=tmp_path/'runs';ready=seed_run(root,'devexp-ready')
+@pytest.mark.parametrize('episode_name', ['openarm365-dev-abc', 'franka365-dev-abc'])
+def test_backfill_dry_run_execute_skip_force_and_disk_guard(tmp_path,capsys,monkeypatch,episode_name):
+    root=tmp_path/'runs';ready=seed_run(root,'devexp-ready',episode_name=episode_name)
     seed_run(root,'devexp-running',state='running')
     seed_run(root,'devexp-claimed',job_state='claimed')
     seed_run(root,'devexp-agent-review',agent_job='needs_review')

@@ -10,8 +10,8 @@ from benchmarks.attention_harness import dev_agent_view, free_view
 EID = 'e000003'
 
 
-def make_cell(tmp_path, sources=free_view.SOURCES, video=True):
-    episode = tmp_path/'cell/agent/private/executions'/EID/'openarm365-dev-abc123'
+def make_cell(tmp_path, sources=free_view.SOURCES, video=True, episode_name='openarm365-dev-abc123'):
+    episode = tmp_path/'cell/agent/private/executions'/EID/episode_name
     episode.mkdir(parents=True)
     for name in sources:(episode/name).write_text('{}')
     if video:(episode/'advisor_replay.mp4').write_bytes(b'video')
@@ -38,8 +38,9 @@ def calls(monkeypatch):
     return made
 
 
-def test_first_request_builds_once_and_later_ones_read(tmp_path, calls):
-    cell, episode = make_cell(tmp_path)
+@pytest.mark.parametrize('episode_name', ['openarm365-dev-abc', 'franka365-dev-abc'])
+def test_first_request_builds_once_and_later_ones_read(tmp_path, calls, episode_name):
+    cell, episode = make_cell(tmp_path, episode_name=episode_name)
     path, kind = dev_agent_view.artifact(cell, f'free-view/{EID}/geom.bin.gz')
     assert kind == 'application/octet-stream' and gzip.decompress(path.read_bytes()) == b'G'*5000
     assert gzip.decompress(dev_agent_view.artifact(cell, f'free-view/{EID}/poses.bin.gz')[0].read_bytes()) == b'P'*3000
@@ -49,6 +50,38 @@ def test_first_request_builds_once_and_later_ones_read(tmp_path, calls):
     folder = episode/free_view.FOLDER
     assert sorted(p.name for p in folder.iterdir()) == ['geom.bin.gz', 'poses.bin.gz', 'scene.json']
     assert not folder.with_name(folder.name+'.tmp').exists()
+
+
+@pytest.mark.parametrize('episode_name', ['openarm365-dev-abc', 'franka365-dev-abc'])
+def test_preview_finds_finished_and_live_recordings_without_a_server(tmp_path, monkeypatch, episode_name):
+    import http.server
+    import runpy
+    import sys
+    from types import SimpleNamespace
+
+    root = tmp_path/'runs';cache = tmp_path/'cache'
+    episode = root/'devexp-abc/artifacts/devexp-abc/cells/cell/agent/private/executions'/EID/episode_name
+    episode.mkdir(parents=True)
+    script = Path(__file__).resolve().parents[3]/'scripts/attentionbench/free_view_preview.py'
+    monkeypatch.setattr(sys, 'argv', [str(script), str(tmp_path/'ui'), '0', str(root), 'unused-python', str(cache)])
+    monkeypatch.setattr(http.server, 'ThreadingHTTPServer', lambda *a: SimpleNamespace(serve_forever=lambda: None))
+    # run_path configures these module globals; let monkeypatch restore them afterwards.
+    monkeypatch.setattr(free_view, 'LIVE_ROOT', free_view.LIVE_ROOT)
+    monkeypatch.setattr(free_view, '_sim_python', free_view._sim_python)
+    builds = []
+    def build(source, out, export):
+        builds.append(source)
+        return out
+    monkeypatch.setattr(free_view, 'build', build)
+    preview = runpy.run_path(str(script))
+    assert preview['live_cell']('devexp-abc', 'cell')['active_episode'] == str(episode)
+    (episode/'native_result.json').write_text('{}')
+    assert preview['live_cell']('devexp-abc', 'cell')['active_episode'] is None
+    assert preview['bundle']('devexp-abc', 'cell', EID) == (cache/'devexp-abc/cell'/EID, None)
+    assert builds == [episode]
+    (episode.parent/'franka365-dev-other').mkdir()
+    assert preview['bundle']('devexp-abc', 'cell', EID)[0] is None
+    assert builds == [episode]
 
 
 def test_files_stay_outside_everything_dev_can_read(tmp_path, calls):

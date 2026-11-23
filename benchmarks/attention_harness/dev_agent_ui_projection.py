@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 
 from .dev_agent_workspace import read_beneath
+from .episode_paths import EPISODE_GLOBS
 
 ROOT = 'agent-view'
 VIDEO = r'advisor_replay(?:_(?:side|top|left_wrist|right_wrist))?\.mp4'
@@ -90,7 +91,7 @@ def episode_file(cell, eid, name):
     if not re.fullmatch(VIDEO+r'|camera_recording\.json|camera_views\.json', name):
         raise FileNotFoundError('Not agent recording evidence')
     root = episode_root(cell, eid)
-    episodes = [p for p in root.glob('openarm365-dev-*') if p.is_dir() and not p.is_symlink()]
+    episodes = [p for pattern in EPISODE_GLOBS for p in root.glob(pattern) if p.is_dir() and not p.is_symlink()]
     if len(episodes) != 1:
         raise FileNotFoundError('Agent recording unavailable')
     try:
@@ -104,7 +105,7 @@ def episode_digest(cell,eid,name):
     from .dev_agent_workspace import _digest_raw_beneath
     if not re.fullmatch(VIDEO,name):raise FileNotFoundError('Not agent recording evidence')
     root=episode_root(cell,eid)
-    episodes=[p for p in root.glob('openarm365-dev-*') if p.is_dir() and not p.is_symlink()]
+    episodes=[p for pattern in EPISODE_GLOBS for p in root.glob(pattern) if p.is_dir() and not p.is_symlink()]
     if len(episodes)!=1:raise FileNotFoundError('Agent recording unavailable')
     try:
         return _digest_raw_beneath(root,episodes[0].name+'/'+name,512*1024*1024)
@@ -125,7 +126,7 @@ def episode_path(cell, eid, name):
     if any(p.is_symlink() for p in (root,*root.parents)):
         raise FileNotFoundError('Agent recording unavailable')
     root = root.resolve()
-    episodes = [p for p in root.glob('openarm365-dev-*') if p.is_dir() and not p.is_symlink()]
+    episodes = [p for pattern in EPISODE_GLOBS for p in root.glob(pattern) if p.is_dir() and not p.is_symlink()]
     if len(episodes) != 1:
         raise FileNotFoundError('Agent recording unavailable')
     if name.startswith('trim/'):

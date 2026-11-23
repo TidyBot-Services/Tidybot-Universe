@@ -17,6 +17,7 @@ import tempfile
 import numpy as np
 
 from .ffmpeg_hold import final_hold
+from .episode_paths import EPISODE_GLOBS
 
 SCHEMA = 'attentionbench.replay-trim.v1'
 VIEWS = ('overview','side','top','left_wrist','right_wrist')
@@ -353,7 +354,8 @@ def backfill(args):
     root=Path(args.root).absolute();rows=[];stopped=False
     for run in sorted(root.iterdir()):
         if not run.is_dir() or run.is_symlink() or (args.run and not any(run.name.startswith(p) for p in args.run)):continue
-        for receipt in sorted(run.glob('**/executions/e*/openarm365-dev-*/camera_recording.json')):
+        for receipt in sorted(p for pattern in EPISODE_GLOBS
+                              for p in run.glob(f'**/executions/e*/{pattern}/camera_recording.json')):
             episode=receipt.parent
             row=dict(run=run.name,eid=episode.parent.name,episode=str(episode.relative_to(root)),status='skipped',predicted_extra_bytes='unknown')
             try:

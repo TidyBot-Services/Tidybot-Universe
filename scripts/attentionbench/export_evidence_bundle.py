@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from benchmarks.attention_harness import run_storage
+from benchmarks.attention_harness.episode_paths import EPISODE_GLOBS
 from urllib.parse import quote
 
 try:
@@ -308,11 +309,13 @@ def export(run_root: Path, memory_store: Path, out: Path, *, extra_secret_files:
                     verdict_source = "generated:export_evidence_bundle.py (absence checked in v2_versions)"
                 add(f"{dest}/eval-verdict.json", dump(verdict_record), verdict_source)
                 for name in ("native_result.json", "scene-condition.json"):
-                    matches = list((private_executions / eid).glob(f"openarm365-dev-*/{name}"))
+                    matches = [p for pattern in EPISODE_GLOBS
+                               for p in (private_executions / eid).glob(f"{pattern}/{name}")]
                     if len(matches) != 1:
                         raise ValueError(f"expected one {name} for {eid}; got {len(matches)}")
                     copy(matches[0], f"{dest}/{name}")
-                for video in sorted((private_executions / eid).glob("openarm365-dev-*/*.mp4")):
+                for video in sorted(p for pattern in EPISODE_GLOBS
+                                    for p in (private_executions / eid).glob(f"{pattern}/*.mp4")):
                     copy(video, f"{dest}/{video.name}")
 
         memory = db(memory_store)

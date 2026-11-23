@@ -17,6 +17,7 @@ a minute after the last request, or shortly after the attempt ends, and removes 
 stay where they started until the attempt ends (their final position is only known then).
 """
 from . import run_storage
+from .episode_paths import EPISODE_GLOBS
 import gzip, json, os, re, shutil, subprocess, threading, time
 from pathlib import Path
 
@@ -152,7 +153,7 @@ def running_episode(cell):
         from .dev_agent_try_story import active_execution
         private = root/'agent/private'
         eid = active_execution(private)
-        found = [d for prefix in ('openarm365-dev-*', 'franka365-dev-*')
+        found = [d for prefix in EPISODE_GLOBS
                  for d in (private/'executions'/eid).glob(prefix) if d.is_dir()] if eid else []
         if len(found) != 1:raise FileNotFoundError('No attempt is running right now.')
         episode = found[0].resolve()
