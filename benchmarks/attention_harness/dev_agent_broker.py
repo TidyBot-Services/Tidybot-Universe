@@ -258,7 +258,7 @@ class Broker:
                         from .dev_agent_bundle import bundle
                         from curobo_v2.fixture_interaction import config_enabled
                         config=getattr(self.workspace,'fixture_config',None)
-                        with self.quiesce():frozen=bundle(self.workspace.ws,entry,**({'config':config} if config_enabled(config) else {}))
+                        with self.quiesce():frozen=bundle(self.workspace.ws,entry,**({'config':config} if config_enabled(config) or (config or {}).get('embodiment')=='franka' else {}))
                         source=frozen.script
                     except (ValueError, SyntaxError, UnicodeError, OSError) as exc:
                         invalid=True;validation_error=screen_text(str(exc))

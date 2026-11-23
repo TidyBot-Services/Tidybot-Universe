@@ -66,11 +66,19 @@ class FrankaPlanner(AgentPlanner):
         self.client = self.owner.__enter__()
         self.client.agent_mode = True
 
+    @staticmethod
+    def finger_lock(value, lower=0.0, upper=0.04, tolerance=1e-3):
+        """A finger sits a few micrometres past its URDF stop when fully open or closed under
+        contact; snap only that overshoot (< 1 mm) back, so the service's limit check stays strict."""
+        if lower - tolerance <= value < lower or upper < value <= upper + tolerance:
+            return min(max(value, lower), upper)
+        return value
+
     def body(self, active):
         from curobo_v2.execution_settings import request_fields
         # Fingers are locked at their measured current widths for each plan.
         return dict(env_id='franka365', current_q=self.state().tolist(), joint_names=self.names,
-                    locked_joints={n: float(self.env.sim.data.qpos[a]) * self.lock_signs[n]
+                    locked_joints={n: self.finger_lock(float(self.env.sim.data.qpos[a]) * self.lock_signs[n])
                                    for n, a in self.lock_addresses.items()},
                     active_joints=list(active), **request_fields(self.execution_settings))
 

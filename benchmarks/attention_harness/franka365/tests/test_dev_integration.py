@@ -307,3 +307,13 @@ def test_single_arm_diagnostics_preserve_panda_joint_margins():
     notes=[]
     robot=robot_at(dict(robot=dict(robot0_joint_pos=[0.]*7,robot0_eef_pos=[0.,0.,1.],robot0_gripper_qpos=[.04,.04])),None,[],0,{},notes)
     assert set(robot)=={'arm'} and not notes
+
+
+def test_bundle_accepts_franka_sdk_only_with_franka_config(tmp_path):
+    # Regression (usability smoke): the broker must hand the Franka config to source validation.
+    from benchmarks.attention_harness.dev_agent_bundle import bundle
+    (tmp_path / 'work').mkdir()
+    (tmp_path / 'work' / 'main.py').write_text('from robot_sdk import sensors, arm, gripper, base\nsensors.get_observation()\n')
+    assert bundle(tmp_path, 'work/main.py', config={'embodiment': 'franka'}).script
+    with pytest.raises(ValueError, match='invalid_policy'):
+        bundle(tmp_path, 'work/main.py')

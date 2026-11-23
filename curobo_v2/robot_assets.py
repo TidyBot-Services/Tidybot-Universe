@@ -2,8 +2,6 @@
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-import yaml
-
 ASSETS = Path('curobo_v2/service/curobo_service/assets')
 FRANKA_CONFIG = str(ASSETS / 'franka_omron.yml')
 
@@ -12,6 +10,7 @@ def robot_manifest(repo, config):
     # Additional embodiments are explicit; no arbitrary files or external URDFs.
     if config != FRANKA_CONFIG:
         raise ValueError('Unsupported additional dev robot configuration')
+    import yaml  # lazy: the create subprocess may run without PyYAML
     from .dev_local import checked_source, sha
     document = yaml.safe_load(checked_source(repo, config).read_text())
     kin = document['robot_cfg']['kinematics']

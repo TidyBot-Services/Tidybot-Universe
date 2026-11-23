@@ -260,3 +260,10 @@ def test_smoke_fails_nonzero_and_keeps_json_on_exception(tmp_path, monkeypatch, 
     assert summary['status'] == 'failed'
     assert summary['error'] == 'RuntimeError: deliberate smoke startup failure'
     assert json.loads(capsys.readouterr().out) == summary
+
+
+def test_finger_lock_snaps_only_tiny_overshoot():
+    from benchmarks.attention_harness.franka365.planner import FrankaPlanner
+    snap = FrankaPlanner.finger_lock
+    assert snap(0.04000268) == 0.04 and snap(-2e-6) == 0.0 and snap(0.02) == 0.02
+    assert snap(0.0415) == 0.0415 and snap(-0.002) == -0.002  # real violations still reach the service check

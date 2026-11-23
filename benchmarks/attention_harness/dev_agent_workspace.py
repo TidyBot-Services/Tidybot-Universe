@@ -288,7 +288,7 @@ class Workspace:
         franka=config.get('embodiment')=='franka'
         instruction_text=("The exact official scene instruction is context['instruction'] at runtime, "
             "also in observe results and docs/scenes/scene-K/instruction.txt. Read each scene's instruction.") if franka else INSTRUCTION_TEXT
-        if config_enabled(config):self.fixture_config=config
+        if config_enabled(config) or franka:self.fixture_config=config  # Franka also needs its config for source validation
         from .dev_tasks import dev_sdk, dev_sdk_prompt
         import hashlib
         from .dev_agent_diagnostics import public_observation, FORBIDDEN, screen_text

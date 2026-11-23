@@ -15,7 +15,13 @@ def base_pose(env):
 
 
 def robot_observation(env, executor):
+    # forward() only refreshes derived kinematics, but it perturbs the solver warm start
+    # (~1e-12); restore it so a read never changes the state fingerprint.
+    warmstart = getattr(env.sim.data, 'qacc_warmstart', None)
+    warmstart = None if warmstart is None else warmstart.copy()
     env.sim.forward()
+    if warmstart is not None:
+        env.sim.data.qacc_warmstart[:] = warmstart
     pose = tcp_pose(env)
     return dict(robot0_joint_pos=executor.planner.state().tolist(),
                 robot0_eef_pos=pose[:3, 3].tolist(),
