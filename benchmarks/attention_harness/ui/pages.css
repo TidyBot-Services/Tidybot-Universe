@@ -55,3 +55,29 @@ body{margin:0;background:var(--sh-bg);color:var(--sh-ink);font:15px/1.55 "DM San
 .pg-person small{font-size:13px;color:var(--sh-mut)}
 .pg-person small.pg-link{color:var(--sh-acc)}
 .pg-person span.pg-initials{display:grid;place-items:center;flex-direction:row}
+/* 11-23: About page from the RSS Stage 1 deck */
+.pg h2.pg-section{margin:8px 0 14px}
+.pg-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 14px}
+.pg-stats>div{background:var(--sh-card);border:1px solid var(--sh-line2);border-radius:12px;padding:10px 12px}
+.pg-stats b{display:block;font:700 26px/1.1 "DM Sans",system-ui,sans-serif;color:var(--sh-acc)}
+.pg-stats small{display:block;font-size:12px;line-height:1.35;color:var(--sh-mut);margin-top:4px}
+.pg-stats-wide b{font-size:34px}
+.pg-quote{margin:4px 0 12px;padding:10px 14px;border-left:3px solid var(--sh-acc);background:var(--sh-card);border-radius:0 10px 10px 0;font:600 19px/1.4 "DM Sans",system-ui,sans-serif}
+.pg-quote small{display:block;margin-top:4px;font:400 12px/1.4 "DM Sans",system-ui,sans-serif;color:var(--sh-mut)}
+.pg-arch{display:flex;flex-direction:column;align-items:stretch;gap:10px;margin-top:16px}
+.arch-row{display:flex;align-items:stretch;gap:10px}
+.arch-row>.arch-box{flex:1}
+.arch-box{background:var(--sh-card);border:1px solid var(--sh-line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.arch-box b{font-size:15px}
+.arch-box small{font-size:13px;color:var(--sh-mut);line-height:1.4}
+.arch-new{border-color:var(--sh-acc);box-shadow:inset 0 0 0 1px var(--sh-acc)}
+.arch-new b{color:var(--sh-acc)}
+.arch-later{border-style:dashed}
+.arch-arrow,.arch-down{display:flex;align-items:center;justify-content:center;color:var(--sh-mut);font-size:20px}
+.arch-down{line-height:1}
+.pg-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:4px 0 12px}
+.pg-pair>div{background:var(--sh-card);border:1px solid var(--sh-line2);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.pg-pair b{color:var(--sh-acc);font-size:17px}
+.pg-plan{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px}
+.pg-plan li{display:flex;flex-direction:column;gap:2px;padding-left:14px;border-left:3px solid var(--sh-line)}
+@media (max-width:640px){.arch-row{flex-direction:column}.arch-arrow{transform:rotate(90deg)}.pg-pair{grid-template-columns:1fr}.pg-stats{grid-template-columns:1fr}}

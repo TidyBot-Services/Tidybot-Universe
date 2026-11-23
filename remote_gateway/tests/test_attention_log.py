@@ -73,7 +73,7 @@ def test_gateway_records_signed_in_people_only(world):
 def test_about_and_analysis_pages_are_public(world):
     """11-23: About and Analysis pages, open to visitors like Home; Analysis reads the public run list."""
     anonymous = Browser(world.port)
-    for path, text in (('/ui/about.html', b'What is new'), ('/ui/analysis.html', b'id="an-wage"')):
+    for path, text in (('/ui/about.html', b'When should agentic robots'), ('/ui/analysis.html', b'id="an-wage"')):
         status, body, _ = anonymous.send('GET', path)
         assert status == 200 and text in body and b'data-page="analysis">Analysis</a>' in body and b'data-page="about">About</a>' in body
     for path, kind in (('/ui/analysis.js', 'text/javascript'), ('/ui/pages.css', 'text/css')):
@@ -81,6 +81,7 @@ def test_about_and_analysis_pages_are_public(world):
         assert status == 200 and response.getheader('Content-Type').startswith(kind)
     assert b'data-page="about">About</a>' in anonymous.send('GET', '/ui/home.html')[1]
     # The About page's author photo is served from the site itself (the page policy allows only its own images).
-    status, body, response = anonymous.send('GET', '/ui/author-yifei-shao.jpg')
-    assert status == 200 and response.getheader('Content-Type') == 'image/jpeg' and body[:2] == b'\xff\xd8'
+    for photo in ('/ui/author-yifei-shao.jpg', '/ui/author-zhuohan-fang.jpg'):
+        status, body, response = anonymous.send('GET', photo)
+        assert status == 200 and response.getheader('Content-Type') == 'image/jpeg' and body[:2] == b'\xff\xd8'
     assert b'href="https://shaoyifei96.github.io/"' in anonymous.send('GET', '/ui/about.html')[1]
