@@ -499,7 +499,8 @@ class Broker:
             artifacts[name] = self.workspace.publish(base + name, value)
         frames=[];export_deadline=self.budget.deadline
         for row in result.get('frames',[]):
-            if self.closing.is_set() or time.monotonic()>=export_deadline:raise TimeoutError('recording_export_timeout')
+            if self.closing.is_set():raise RuntimeError('run_stopped_during_export')
+            if time.monotonic()>=export_deadline:raise TimeoutError('recording_export_timeout')
             if row.get('view') not in ('overview', 'left_wrist', 'right_wrist'): continue
             data=row['data'];entry={k:v for k,v in row.items() if k!='data'}
             entry['sha256']=hashlib.sha256(data).hexdigest()
