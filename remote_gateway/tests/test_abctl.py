@@ -434,6 +434,99 @@ def test_autodeploy_takes_a_merge_from_github_and_deploys_it(host, github, quiet
     assert abctl.autodeploy_tick(cfg, options(by=None)) == 0 and len(tested) == 1, 'nothing new: no second test run'
 
 
+def test_autodeploy_skips_docs_only_and_does_not_repeat_it(host, github, quiet_switch, monkeypatch, capsys):
+    cfg, src = host
+    live, old = abctl.release_for(cfg, 'main');abctl.point_live(cfg, old)
+    (src/'notes').mkdir();(src/'notes/x.md').write_text('notes')
+    (src/'CLAUDE.md').write_text('instructions')
+    git('add', '-A', cwd=src);git('-c', 'user.name=t', '-c', 'user.email=t@x', 'commit', '-qm', 'docs only', cwd=src)
+    publish(src, github)
+    monkeypatch.setattr(abctl, 'release_for', lambda *a:pytest.fail('must not prepare a docs-only release'))
+    monkeypatch.setattr(abctl, 'release_checks', lambda *a:pytest.fail('must not test docs-only changes'))
+    monkeypatch.setattr(abctl, 'switch', lambda *a:pytest.fail('must not switch docs-only changes'))
+    monkeypatch.setattr(abctl, 'restart_and_check', lambda *a:pytest.fail('must not restart for docs-only changes'))
+    capsys.readouterr()
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
+    new = rev(github, 'main')
+    state = abctl.autodeploy_state(cfg)
+    detail = f'2 doc files changed since live {live[:12]}; live stays on the previous code release'
+    assert state['commit'] == new and state['status'] == 'docs-only' and state['detail'] == detail
+    assert abctl.live_commit(cfg) == live and cfg['live'].resolve() == old
+    lines = capsys.readouterr().out.splitlines()
+    assert [line for line in lines if line.startswith('autodeploy:')] == [f'autodeploy: {new[:12]} docs-only: {detail}']
+    saved = cfg['autodeploy_state'].read_text()
+    original_git = abctl.git
+    def no_diff(cfg, *args, **kw):
+        assert args[0] != 'diff', 'a docs-only commit is not checked again'
+        return original_git(cfg, *args, **kw)
+    monkeypatch.setattr(abctl, 'git', no_diff)
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
+    assert capsys.readouterr().out == '' and cfg['autodeploy_state'].read_text() == saved
+    assert abctl.live_commit(cfg) == live and cfg['live'].resolve() == old
+
+
+@pytest.mark.parametrize('path', ['docs/something.md', 'remote_gateway/foo.md'])
+def test_autodeploy_deploys_subdirectory_markdown(host, github, quiet_switch, monkeypatch, path):
+    cfg, src = host
+    abctl.point_live(cfg, abctl.release_for(cfg, 'main')[1])
+    target = src/path;target.parent.mkdir(parents=True);target.write_text('runtime document')
+    git('add', '-A', cwd=src);git('-c', 'user.name=t', '-c', 'user.email=t@x', 'commit', '-qm', 'runtime markdown', cwd=src)
+    publish(src, github)
+    tested = []
+    monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
+    monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
+    assert abctl.live_commit(cfg) == rev(github, 'main') and len(tested) == 1
+    assert abctl.autodeploy_state(cfg)['status'] == 'live'
+    assert (cfg['live']/path).read_text() == 'runtime document'
+
+
+def test_autodeploy_deploys_code_after_docs_only(host, github, quiet_switch, monkeypatch):
+    cfg, src = host
+    live, old = abctl.release_for(cfg, 'main');abctl.point_live(cfg, old)
+    (src/'notes').mkdir();(src/'notes/x.md').write_text('notes')
+    git('add', '-A', cwd=src);git('-c', 'user.name=t', '-c', 'user.email=t@x', 'commit', '-qm', 'docs only', cwd=src)
+    publish(src, github)
+    tested = []
+    monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
+    monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
+    assert abctl.live_commit(cfg) == live and not tested
+    assert abctl.autodeploy_state(cfg)['status'] == 'docs-only'
+    add_commit(src, 'code after docs');publish(src, github)
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
+    new = rev(github, 'main')
+    assert abctl.live_commit(cfg) == new and len(tested) == 1
+    assert abctl.autodeploy_state(cfg)['status'] == 'live'
+    assert (cfg['live']/'notes/x.md').read_text() == 'notes'
+    assert (cfg['live']/'f.txt').read_text() == 'code after docs'
+
+
+@pytest.mark.parametrize('listing', ['empty', 'failed', 'os-error', 'no-live'])
+def test_autodeploy_falls_through_when_doc_diff_is_unavailable(host, github, quiet_switch, monkeypatch, listing):
+    cfg, src = host
+    if listing != 'no-live':abctl.point_live(cfg, abctl.release_for(cfg, 'main')[1])
+    else:
+        original_live_commit = abctl.live_commit
+        monkeypatch.setattr(abctl, 'live_commit', lambda cfg:original_live_commit(cfg) if cfg['live'].exists() else None)
+    git('-c', 'user.name=t', '-c', 'user.email=t@x', 'commit', '--allow-empty', '-qm', 'empty commit', cwd=src)
+    publish(src, github)
+    original_git = abctl.git
+    def diff_listing(cfg, *args, **kw):
+        if args[0] == 'diff':
+            assert listing != 'no-live', 'no diff without a live commit'
+            if listing == 'failed':raise SystemExit('diff failed')
+            if listing == 'os-error':raise OSError('cannot run git diff')
+        return original_git(cfg, *args, **kw)
+    monkeypatch.setattr(abctl, 'git', diff_listing)
+    tested = []
+    monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
+    monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
+    assert abctl.live_commit(cfg) == rev(github, 'main') and len(tested) == 1
+    assert abctl.autodeploy_state(cfg)['status'] == 'live'
+
+
 def test_autodeploy_waits_for_runs_and_never_retries_a_failed_commit(host, quiet_switch, monkeypatch):
     cfg, src = host
     old = abctl.release_for(cfg, 'main~1')[1];abctl.point_live(cfg, old)

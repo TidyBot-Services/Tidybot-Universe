@@ -8,7 +8,7 @@ and the gateway (never the tunnel, so the public URL stays), checks health and s
 
 Only main goes live (11-22): every successful switch is tagged deploy/<time> or rollback/<time>, the branch `live`
 points at what runs, and main, live and the tag are pushed to the remote `origin` (GitHub) when it exists.
-`abctl autodeploy run` (a systemd timer, every 5 min) fast-forwards main from origin and deploys it when it moves.
+`abctl autodeploy run` (a systemd timer, every 5 min) fast-forwards main from origin and deploys it when it moves, skipping changes limited to notes/ and root *.md files.
 
 Staging (11-22): for hand testing a branch. `abctl stage <branch>` starts the staging harness (8860) and its own gateway
 (8862) on WS/repos/attentionbench-stage, a second link, with the public site's settings and key but its own data
@@ -737,7 +737,7 @@ def autodeploy_line(cfg):
 
 
 def autodeploy_tick(cfg, args):
-    """One look: deploy main if it moved. Never waits: when runs are executing it says so and the next tick tries again.
+    """One look: deploy main if it moved, skipping changes limited to notes/ and root *.md files. Never waits: when runs are executing it says so and the next tick tries again.
     A commit whose tests failed, or that was rolled back, is not tried again; the next commit on main is."""
     if cfg['autodeploy_off'].exists():say(f'autodeploy is off: {cfg["autodeploy_off"].read_text().strip()}');return 0
     args.by = args.by or 'autodeploy'
@@ -749,10 +749,17 @@ def autodeploy_tick(cfg, args):
         commit, live = git(cfg, 'rev-parse', cfg['deploy_branch']), live_commit(cfg)
         if commit == live:return 0
         state = autodeploy_state(cfg)
-        if state.get('commit') == commit and state.get('status') == 'failed':return 0  # reported already
+        if state.get('commit') == commit and state.get('status') in ('failed', 'docs-only'):return 0  # reported already
         if live and not is_ancestor(cfg, live, commit):
             save_autodeploy(cfg, commit, 'failed', f'{cfg["deploy_branch"]} does not contain the live commit {live[:12]}')
             say(f'!! {cfg["deploy_branch"]} ({commit[:12]}) does not contain the live commit {live[:12]}; not deploying');return 1
+        if live:
+            try:changed = git(cfg, 'diff', '--name-only', live, commit).splitlines()
+            except (SystemExit, OSError):changed = []  # listing failure must not suppress a deploy
+            if changed and all(path.startswith('notes/') or ('/' not in path and path.endswith('.md')) for path in changed):
+                detail = f'{len(changed)} doc files changed since live {live[:12]}; live stays on the previous code release'
+                save_autodeploy(cfg, commit, 'docs-only', detail)
+                say(f'autodeploy: {commit[:12]} docs-only: {detail}');return 0
         commit, tree = release_for(cfg, commit)
         if not (state.get('commit') == commit and state.get('status') == 'waiting'):
             say(f'autodeploy: testing {commit[:12]} ({out(["git", "log", "-1", "--format=%s", commit], cwd=tree)})')
@@ -984,7 +991,7 @@ def main(argv=None):
         p.add_argument('--wait-hours', type=float)
     deploy.add_argument('--allow-drop', action='store_true')
     deploy.add_argument('--allow-branch', action='store_true', help='deploy a ref that is not on main (asks you to type yes)')
-    auto = sub.add_parser('autodeploy', help='deploy main when it moves (run by the ab-autodeploy timer)')
+    auto = sub.add_parser('autodeploy', help='deploy main when it moves, skipping changes limited to notes/ and root *.md files (run by the ab-autodeploy timer)')
     auto.add_argument('action', choices=['run', 'status', 'on', 'off'], nargs='?', default='status')
     auto.add_argument('--reason', help='with off: why, shown in abctl status')
     stage = sub.add_parser('stage', help='hand testing on the staging site: abctl stage <branch> | down | invite')
