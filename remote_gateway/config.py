@@ -112,7 +112,8 @@ def load(path):
     value = json.loads(Path(path).read_text(encoding='utf-8'))
     known = {f.name for f in fields(Config)}
     if not isinstance(value, dict) or set(value) - known:raise ValueError('unknown gateway settings')
-    limits = Limits(**value.pop('limits', {}))
+    # Deprecated execution/probe caps in older gateway.json files never constrain new runs.
+    limits = Limits(**{k:v for k,v in value.pop('limits', {}).items() if k not in ('moving_executions','read_only_probes')})
     lock = value.pop('sim_lock', None)
     disk = value.pop('disk_path', None)
     live = value.pop('live_view', None)

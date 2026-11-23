@@ -49,15 +49,16 @@ def fatal_cause(broker, session_failures):
 def bootstrap(workspace, ledger, policy):
     from .dev_agent_prompts import DEV_PROMPT
     prompt=DEV_PROMPT
-    if (workspace.canonical/'docs/previous-run.md').is_file():
+    if workspace is not None and (workspace.canonical/'docs/previous-run.md').is_file():
         prompt+='\nRead docs/previous-run.md for the earlier run’s history up to the selected attempt.'
     if 'trial_runs' in ledger.limits:
         prompt=prompt.replace('10 formal versions, 40 moving executions, 300 read-only probes','1 formal version, 4 no-eval trial runs, 60 read-only probes').replace('21600 active wall seconds','1920 active wall seconds')
-    elif (ledger.limits['formal_versions'],ledger.wall_seconds)!=(10,21600):
-        # Reduced budget: the hashed prompt is untouched, only the numbers shown to Dev change at run time.
+    else:
+        # Keep hash-bound historical prompts intact; show this run's frozen budget at runtime.
         was=('10 formal versions, 40 moving executions, 300 read-only probes','21600 active wall seconds')
         if any(text not in prompt for text in was):raise ValueError('prompt_budget_text_missing')
-        prompt=prompt.replace(was[0],f"{ledger.limits['formal_versions']} formal versions, {ledger.limits['moving_executions']} moving executions, {ledger.limits['read_only_probes']} read-only probes").replace(was[1],f'{ledger.wall_seconds} active wall seconds')
+        count=lambda key:'unlimited' if ledger.limits[key] is None else str(ledger.limits[key])
+        prompt=prompt.replace(was[0],f"{ledger.limits['formal_versions']} formal versions, {count('moving_executions')} moving executions, {count('read_only_probes')} read-only probes").replace(was[1],f'{ledger.wall_seconds} active wall seconds')
     if getattr(ledger,'wall_unlimited',False):
         sentence='The run has %d active wall seconds.'%ledger.wall_seconds
         if sentence not in prompt:raise ValueError('prompt_budget_text_missing')
@@ -378,7 +379,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             if response['op']=='ask_help':event['help']=response.get('result')
             events.append(event);workspace.publish('events/evt%06d.json'%len(events),event);save()
         snap=ledger.snapshot()
-        if snap['remaining']['formal_versions']<=0 or snap['remaining']['moving_executions']<=0:
+        if any(snap['remaining'][k] is not None and snap['remaining'][k]<=0 for k in ('formal_versions','moving_executions')):
             broker.stop_reason=broker.stop_reason or 'budget_exhausted'
         progress(snap)
     try:
@@ -448,7 +449,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             snap=ledger.snapshot()
             if snap['wall_remaining']<=0 or (external_deadline is not None and time.time()>=external_deadline):stop='wall_stop';break
             if broker.stop_reason=='no_progress' or stalled():stop='no_progress';break
-            if snap['remaining']['formal_versions']<=0 or snap['remaining']['moving_executions']<=0:
+            if any(snap['remaining'][k] is not None and snap['remaining'][k]<=0 for k in ('formal_versions','moving_executions')):
                 stop='budget_exhausted';break
             if quota:quota.check('before_resume' if session.thread_id else 'before_turn')
             jid='turn:t%06d'%(session.turn+1)
@@ -623,7 +624,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
             from .dev_agent_policy_freeze import validate
             validate(manifest)
             if cell.get('agent_policy_version')!='agent-policy-v2':raise ValueError('agent_policy_cell_version_mismatch')
-        ledger=AgentLedger(store.path,key,help_limit=manifest['selection']['help_budget'],validation=validation is not None,budget=manifest.get('agent_limits'),wall_unlimited=sim_lock is not None)
+        ledger=AgentLedger(store.path,key,help_limit=manifest['selection']['help_budget'],validation=validation is not None,budget=manifest.get('agent_limits'),run_budget=manifest.get('agent_budget'),wall_unlimited=sim_lock is not None)
         ledger.resume()
         import uuid
         setup_id='setup:'+uuid.uuid4().hex
@@ -635,7 +636,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         if not (workspace.canonical/'task.json').exists():
             workspace.prepare(dict(task_id=cell['task_id'],task_prompt=config['task_prompt']),
                 dict(config,agent_policy_id=cell['policy_id']) if config.get('agent_policy_version')=='agent-policy-v2' else config,success_condition=dev_condition,
-                budget=manifest.get('agent_limits'),wall_unlimited=sim_lock is not None,scenes=scenes_for(manifest,validation))
+                budget=manifest.get('agent_limits'),run_budget=ledger.limits,wall_unlimited=sim_lock is not None,scenes=scenes_for(manifest,validation))
             atomic_write(workspace.ws,'work/main.py',manifest['initial_sources'][cell['task_id']]['source'].encode())
         if manifest.get('fork'):
             from .dev_fork import publish_history

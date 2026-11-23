@@ -112,3 +112,46 @@ test('a host with a default below its maximum: the default is not reduced, a lar
   assert.deepEqual({...api.agentBudgetCheck(3,21600,host).limits},{versions:3,wall_seconds:21600});
   assert.equal(api.agentBudgetCheck(21,21600,host).valid,false);
 });
+
+const resourceFns=vm.runInNewContext(
+  source.slice(source.indexOf('  function resourceRows('),source.indexOf('  // ---- operator polish helpers ----'))+
+  source.slice(source.indexOf('  function operatorBudgetCard('),source.indexOf('  function operatorUnavailableResourceCard('))+
+  source.slice(source.indexOf('  function compactRunDetails('),source.indexOf('  function operatorThreeParts('))+
+  '\n({resourceRows,operatorBudgetCard,compactRunDetails})',
+  {number:String,pct:(used,limit)=>limit>0?Math.min(100,used/limit*100):0,esc});
+const unlimitedSnapshot={agent:{counts:{formal_versions:1,moving_executions:61,read_only_probes:451,help:0,eval_runs:1},
+  limits:{formal_versions:15,moving_executions:null,read_only_probes:null,help:5,eval_runs:15}},resources:{}};
+
+test('Tries and Probes show counts with no limit in resource cards, compact details, and lite setup',()=>{
+  const rows=resourceFns.resourceRows(unlimitedSnapshot);
+  for(const key of ['executions','probes']){
+    const [,name,value]=rows.find(row=>row[0]===key);
+    const card=resourceFns.operatorBudgetCard(name,value);
+    assert.match(card,/no limit/);assert.match(card,new RegExp(String(value.used)));
+    assert.doesNotMatch(card,/Used up|op-budget-track|\/ —/);
+    assert.match(resourceFns.operatorBudgetCard(name,{...value,used:0}),/no limit/);
+  }
+  const compact=resourceFns.compactRunDetails(unlimitedSnapshot,'','');
+  assert.match(compact,/61 · no limit/);assert.match(compact,/451 · no limit/);assert.match(compact,/1 \/ 15/);
+  const lite=require('../ui/lite_model.js').build({view:{...unlimitedSnapshot,key:'c',experiment_id:'e'}});
+  assert.equal(lite.setup.find(([name])=>name==='Tries')[1],'61 · no limit');
+  assert.equal(lite.setup.find(([name])=>name==='Probes')[1],'451 · no limit');
+});
+
+test('historical numeric caps still show count / limit and exhaustion',()=>{
+  const old=structuredClone(unlimitedSnapshot);
+  old.agent.limits.moving_executions=60;old.agent.limits.read_only_probes=450;
+  const tries=resourceFns.resourceRows(old).find(row=>row[0]==='executions');
+  const card=resourceFns.operatorBudgetCard(tries[1],tries[2]);
+  assert.match(card,/\/ 60/);assert.match(card,/Used up/);assert.doesNotMatch(card,/no limit/);
+  assert.match(resourceFns.compactRunDetails(old,'',''),/61 \/ 60/);
+  const lite=require('../ui/lite_model.js').build({view:{...old,key:'c',experiment_id:'e'}});
+  assert.equal(lite.setup.find(([name])=>name==='Probes')[1],'451 / 450');
+});
+
+test('launch summary says no limit and drops old client execution and probe fields',()=>{
+  assert.match(api.agentReasonText('lab',{versions:10,wall:21600}),/executions and read-only probes: no limit/);
+  const selection=api.agentLaunchSelection(base,{...gate,limits:{versions:2,wall_seconds:7200,moving_executions:1,read_only_probes:2}});
+  assert.deepEqual({...selection.agent_limits},{versions:2,wall_seconds:7200});
+  assert.doesNotMatch(source,/<input[^>]*name="(?:moving_executions|read_only_probes)"/);
+});

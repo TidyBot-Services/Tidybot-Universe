@@ -548,6 +548,7 @@ def test_loop_final_snapshot_and_stop_reason(tmp_path,mode):
     if mode in ('versions','executions'):
         # Real ledger resource holds cause the last allowed request to end the run.
         resource='formal_versions' if mode=='versions' else 'moving_executions'
+        if mode=='executions':r.ledger.limits[resource]=40  # historical capped run
         r.ledger.reserve('prefill','fixture',{resource:r.ledger.limits[resource]-1});r.ledger.claim('prefill');r.ledger.settle('prefill',{})
     elif mode=='session_failure':scripts=[['submit'],['failure']]
     elif mode in ('cancel','pause','wall'):
