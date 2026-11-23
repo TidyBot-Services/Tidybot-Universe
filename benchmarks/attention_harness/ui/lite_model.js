@@ -76,6 +76,14 @@
     if (state === 'completed') return 'unsolved';
     return 'running';
   }
+  function ownScenePassed(ver) {
+    const c = ver && (ver.cross_seed || (ver.agent && ver.agent.cross_seed));
+    const own = c?.scenes?.find(s => s.scene === 1);
+    // Before v3, extra scenes only ran after the own scene passed.
+    if (!own) return ver?.scenes_total === 3 ? null : true;
+    return own.native === 'passed' ? true : own.native === 'failed' ? false : null;
+  }
+
   // 11-20: a native success on the run's own scene is only "solved" once the same code also passed 2 other scenes.
   function crossOf(ver, operatorScenes = []) {
     // The run view carries it on the row itself, and the compat copy under row.agent.
@@ -156,7 +164,7 @@
       const cross = crossOf(ver, a.scenes?.[ver.version_id] || []), solved = cross.here;
       attempts.push({
         n: i + 1, version: ver.version || i + 1, executionId: sub.execution_id, start: prevEnd, end,
-        solved, partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean((ver.story && ver.story.short) || 'not solved'),
+        solved, ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean((ver.story && ver.story.short) || 'not solved'),
         sentence: clean(solved ? (ver.story && ver.story.sentence) || '' : sub.wrong || (ver.story && ver.story.sentence) || sub.why),
         wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
         practice: practice.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null})),
@@ -185,7 +193,7 @@
         const cross = crossOf(ver, a.scenes?.[ver.version_id] || []), solved = cross.here, story = ver.story || {};
         const row = {
           n: ver.version || i + 1, version: ver.version || i + 1, executionId: ver.execution_id || null, start: startAt, end, solved,
-          partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
+          ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
           sentence: clean(solved ? story.sentence || '' : sub.wrong || story.sentence || sub.why || ''),
           wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
           practice: practice.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null})),
@@ -296,7 +304,7 @@
     return d < 90 ? d + ' s ago' : d < 5400 ? Math.round(d / 60) + ' min ago' : d < 172800 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' days ago';
   }
 
-  const api = {build, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS};
+  const api = {build, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.LiteModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);
