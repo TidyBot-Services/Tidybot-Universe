@@ -5962,7 +5962,7 @@
     // ("Help #1–#3 · 383.4 s ▾"); a click lists them. The flow loses the extra rows the stack needed.
     // 11-22 (user: "如果attempt有求助 就分开来"): a help asked right after an Attempt's own execution (it points at the
     // Attempt circle) is never folded in; it keeps its own label and stem. Only helps that point into the tries of a gap
-    // (try dots or the "N tries" chip) share a group label. Each gap then needs one row per label, lowest first in order.
+    // (try dots) share a group label. Each gap then needs one row per label, lowest first in order.
     const helpGroups=new Map();
     if(snapshot.agent){
       const tries=snapshot.agent.tries||[];
@@ -6014,7 +6014,7 @@
     // 11-20 (user: "help needs to point to the timeline, not across timeline points"): an Agent help is asked after one
     // try, so it is drawn as a pointer to that try's dot instead of an arc over the whole gap.
     // 11-22 (user: "help 不是应该是一个箭头指向下面的 try 吗"): every Agent help is a pointer, never an arc. It points at the
-    // try dot (or the "N tries" chip that hides it); a help asked right after an attempt's own execution points at that
+    // try dot; a help asked right after an attempt's own execution points at that
     // Attempt circle, stopping at its top edge; with no matching try, at the attempt it came after (or Start).
     const helpTarget=r=>{
       if(!snapshot.agent)return null;
@@ -6041,9 +6041,7 @@
       const tag=`${r.kind==='demo'?'Example #':'Help #'}${r.number}`;
       const cost=snapshot.agent?((r.help.delivered||r.help.charged===true)?`${r.seconds.toFixed(1)} s`:'not delivered'):r.responder==='human'?attentionTime(r.seconds).replace(/s$/,' s'):'1 credit';
       // 11-18 (user): Agent runs show the human time inside the Help label ("Help #1 · 420.1 s"), no bar below.
-      // 11-21 (user): a help that points at a "N tries" chip names its try, since the chip hides the circles
-      const onChip=snapshot.agent&&model.chipTries?.has(helpTryNumber(snapshot,r))?` · after Try ${helpTryNumber(snapshot,r)}`:'';
-      const shown=snapshot.agent&&(r.help.delivered||r.help.charged===true)?`${tag}${onChip} · ${cost}`:`${tag}${onChip}`;
+      const shown=snapshot.agent&&(r.help.delivered||r.help.charged===true)?`${tag} · ${cost}`:tag;
       return {tag,cost,shown,pill:Math.max(66,shown.length*6.6+18)};
     };
     // 11-22: a label sits over what it points at; labels on the same row that would overlap move apart (half each),
@@ -6167,7 +6165,7 @@
     for(let i=0;i<=n;i++){
       const v=i<n?snapshot.dev_session.versions.find(v=>v.version===i+1):null;
       let t=0;if(v)t=(v.before_attempt?.trials||[]).length;else if(i<n&&loose){t=loose;loose=0;}
-      gaps.push({tries:t,width:Math.max(i===0?100:110,64+Math.min(t,4)*20,(helps.get(i)||0)*92+48)});  // 11-21: more than 4 tries = one chip
+      gaps.push({tries:t,width:Math.max(i===0?100:110,64+t*20,(helps.get(i)||0)*92+48)});  // 11-23 (user): keep full-size circles side by side for every try
     }
     // 11-22 (user): captions under the circles must not overlap ("Attempt 10 · solved here · 1/3" ran into Attempt 11).
     // A gap is at least half of each neighbouring caption plus a margin; widths are estimated from the text length.
@@ -6661,8 +6659,6 @@
     const attemptIdOf=n=>(currentSnapshot?.attempts||[]).find(a=>!a.try_number&&a.index+1===Number(n))?.attempt_id;
     const playAttempt=id=>{if(!id)return false;const pill=[...view.querySelectorAll('.op-pill-attempt[data-history-select]')].find(b=>b.dataset.historySelect===id);if(!pill)return false;pill.click();chatPlaySoon();return true;};
     const playTry=n=>{const id=recordingOfTry(n);if(!id||!openTryRecording(id))return false;chatPlaySoon();return true;};
-    const chip=t.closest?.('[data-try-chip]');
-    if(chip){e.preventDefault();e.stopPropagation();openTryChip(chip);return;}
     const hg=t.closest?.('[data-help-group]');
     if(hg){e.preventDefault();e.stopPropagation();openHelpGroup(hg);return;}
     const hrow=t.closest?.('.op-help-row[data-help-id]');
@@ -7537,23 +7533,6 @@
     const close=e=>{if(e.type==='keydown'&&e.key!=='Escape')return;if(e.type==='pointerdown'&&(pop.contains(e.target)||group.contains(e.target)))return;pop.remove();document.removeEventListener('pointerdown',close,true);document.removeEventListener('keydown',close);};
     document.addEventListener('pointerdown',close,true);document.addEventListener('keydown',close);
   }
-  function openTryChip(chip){
-    const old=view.querySelector('.op-try-pop');const same=old&&old.dataset.for===chip.dataset.tryChip;old?.remove();if(same)return;
-    const panel=chip.closest('[data-attention-efficiency]');if(!panel)return;
-    let rows=[];try{rows=JSON.parse(chip.dataset.tryChip);}catch(_){return;}
-    const picked=stored(`attention.flow-try:${currentSnapshot?.run?.run_id}`)||stored(`attention.try:${currentSnapshot?.run?.run_id}`);
-    const pop=document.createElement('div');pop.className='op-try-pop';pop.dataset.for=chip.dataset.tryChip;pop.setAttribute('role','listbox');pop.setAttribute('aria-label',`Tries ${chip.dataset.tryBefore||''}`);
-    pop.innerHTML=`<div class="op-try-pop-head">Tries ${esc(chip.dataset.tryBefore||'')}</div>`+rows.map(r=>`<button type="button" role="option" class="${Number.isFinite(r.n)?'op-try-link ':''}op-try-row${r.red?' red':''}" ${Number.isFinite(r.n)?`data-try-number="${esc(r.n)}"`:'disabled'} aria-selected="${String(r.n)===picked}"><span class="op-try-ico" aria-hidden="true">${r.red?'⊗':'○'}</span><b>${Number.isFinite(r.n)?`Try ${esc(r.n)}`:'Try'}</b><span>${esc(r.red?(r.cause||'Stopped by a safety limit'):'Ran through')}${(r.help||[]).length?` <i class="op-try-help">${r.help.map(n=>`Help #${esc(n)}`).join(' · ')}</i>`:''}</span></button>`).join('');
-    view.append(pop);  // fixed to the window: the flow panel clips anything that hangs below it
-    const cr=chip.getBoundingClientRect(),room=innerHeight-cr.bottom-14;
-    pop.style.left=`${Math.max(8,Math.min(cr.left+cr.width/2-150,innerWidth-308))}px`;pop.style.top=`${cr.bottom+6}px`;pop.style.maxHeight=`${Math.max(160,Math.min(320,room))}px`;
-    // the page itself scrolling or resizing moves the chip away from the list: close it (inner panels scrolling do not)
-    const away=e=>{if(e.type==='scroll'&&e.target!==document&&!e.target?.contains?.(chip))return;pop.remove();removeEventListener('scroll',away,true);removeEventListener('resize',away);};
-    addEventListener('scroll',away,true);addEventListener('resize',away);
-    const close=e=>{if(e.type==='keydown'&&e.key!=='Escape')return;if(e.type==='pointerdown'&&(pop.contains(e.target)||chip.contains(e.target)))return;pop.remove();document.removeEventListener('pointerdown',close,true);document.removeEventListener('keydown',close);};
-    document.addEventListener('pointerdown',close,true);document.addEventListener('keydown',close);
-    pop.querySelector('[aria-selected="true"],button:not([disabled])')?.focus({preventScroll:true});
-  }
   function helpTryNumber(snapshot,r){
     const tries=snapshot.agent?.tries||[],h=r?.help||{};
     const t=(h.after_execution_id&&tries.find(t=>t.execution_id===h.after_execution_id))
@@ -7574,7 +7553,7 @@
     // 11-18 (user, ui改动 02): each try is a small Attempt-style circle (dot = ran through / ✕ = stopped by a safety limit; no ✓,
     // a try that ran is not a solved task),
     // the caption says "N tries" (the word the replay pill uses), checks/previews moved to the caption tooltip,
-    // and a try with a recording opens it in 01 Replay (same data-history-select as the "N tries ▾" list).
+    // and a try with a recording opens it in 01 Replay.
     const loose=looseTries(snapshot);let placed=false;
     const allTries=agentTimelineTries(snapshot).sort((a,b)=>a.number-b.number),byAttempt=new Map();let pending=[];
     for(const t of allTries){if(t.submitted){if(!byAttempt.has(t.attempt-1))byAttempt.set(t.attempt-1,pending);pending=[];continue;}pending.push(t);}
@@ -7599,18 +7578,7 @@
       const nums=(numbered.some(Boolean)?numbered:group).map(t=>t?.number).filter(Number.isFinite);
       const caption=!trials.length?'':nums.length?(nums.length===1?`Try ${nums[0]}`:`Tries ${Math.min(...nums)}–${Math.max(...nums)}`):`${trials.length} ${trials.length===1?'try':'tries'}`;
       const before=isLoose?'before the next attempt':`before Attempt ${a.index+1}`;
-      // 11-21 (user: "Tries 1–x" with many circles read badly): more than 4 tries become one chip, "⊗ 12 tries";
-      // clicking it lists them, and a row plays that try (same as clicking a circle).
-      if(trials.length>4){
-        const rows=trials.map((t,i)=>({n:numbered[i]?.number??null,red:t.color==='red',cause:t.cause||''}));
-        const helpsAt=new Map();(model.requests||[]).forEach(q=>{const k=helpTryNumber(snapshot,q);if(k!=null)helpsAt.set(k,[...(helpsAt.get(k)||[]),q.number]);});
-        rows.forEach(r=>{if(Number.isFinite(r.n)){(model.tryX||(model.tryX=new Map())).set(r.n,mid);(model.chipTries||(model.chipTries=new Set())).add(r.n);r.help=helpsAt.get(r.n)||[];}});
-        const stopped=rows.filter(r=>r.red).length,pickedN=stored(`attention.flow-try:${snapshot.run.run_id}`)||stored(`attention.try:${snapshot.run.run_id}`);
-        const picked=rows.find(r=>String(r.n)===pickedN);
-        const label=picked?`Try ${picked.n}`:`${trials.length} tries`,w=Math.max(70,label.length*6.6+(stopped?26:16)),cy=model.baseline;
-        const tip=`${trials.length} tries ${before}${stopped?` · ${stopped} stopped by a safety limit`:''} · click to list them`;
-        return `<g class="op-try-chip${stopped?' red':''}${picked?' selected':''}" data-try-chip='${esc(JSON.stringify(rows))}' data-try-before="${esc(before)}" role="button" tabindex="0" aria-haspopup="listbox" aria-label="${esc(tip)}"><title>${esc(tip)}</title><rect x="${mid-w/2}" y="${cy-11}" width="${w}" height="22" rx="11"/>${stopped?`<path class="op-try-glyph" d="M ${mid-w/2+9} ${cy-3.5} l 7 7 M ${mid-w/2+16} ${cy-3.5} l -7 7"/>`:''}<text x="${mid+(stopped?6:0)}" y="${cy+4}" text-anchor="middle">${esc(label)} ▾</text></g>${nums.length?`<text class="op-agent-activity op-try-caption" x="${mid}" y="${model.baseline+26}" text-anchor="middle">${esc(caption)}</text>`:''}`.replace(/^/,`<g data-agent-interval="${a.index+1}">`)+'</g>';
-      }
+      // 11-23 (user): no dropdown for many tries; lay them out side by side like 1–4.
       const marks=trials.map((t,i)=>{
         const tr=numbered[i],rec=tr&&playable.get(tr.number),red=t.color==='red';
         const cx=mid+(i-(trials.length-1)/2)*spacing,cy=model.baseline;
