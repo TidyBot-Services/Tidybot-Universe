@@ -6,7 +6,7 @@
   const doc = global.document;
   const THEME_KEY = 'attention.theme', OLD_MEMORY_KEY = 'attention.memory.theme';
   // 11-18 (user, ui改动): the Memory page is gone; note reuse is confirmed in the Run page's 02 section.
-  const PAGES = [['home', 'Home', '/ui/home.html'], ['run', 'Run', '/ui/']];
+  const PAGES = [['home', 'Home', '/ui/home.html'], ['run', 'Run', '/ui/'], ['franka', 'Run (Franka)', '/ui/franka']];
   // Run status words, the same as the main UI's task list (live.js recordStatus).
   const TAGS = {completed: ['bad', 'Not solved'], needs_review: ['', 'Needs review'], failed: ['bad', 'Failed'], cancelled: ['', 'Stopped'], stopped: ['', 'Stopped'],
     condition_invalid: ['bad', 'Condition invalid'], budget_exhausted: ['', 'Budget reached'], running: ['run', 'Running'], planned: ['run', 'Waiting'], not_started: ['', 'Not started']};
@@ -134,7 +134,10 @@
     }
   }
 
-  function setRunHref(href) { for (const a of doc.querySelectorAll('.ab-pages a[data-page="run"]')) a.href = href; }
+  function setRunHref(href) {
+    const page = href.startsWith('/ui/franka') ? 'franka' : 'run';
+    for (const a of doc.querySelectorAll(`.ab-pages a[data-page="${page}"]`)) a.href = href;
+  }
 
   // Tasks shows or hides the rail; the choice is remembered per page, T toggles it like in the main UI.
   function drawer({button, wrap, key, open}) {
@@ -148,7 +151,7 @@
   }
 
   const clock = t => new Date(t * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
-  const runUrl = r => `/ui/?dev=v2-${encodeURIComponent(r.key)}#exp=${encodeURIComponent(r.experiment_id)}`;
+  const runUrl = r => `${r.embodiment==='franka'||r.execution_profile==='franka'||r.locked?.config?.embodiment==='franka'?'/ui/franka':'/ui/'}?dev=v2-${encodeURIComponent(r.key)}#exp=${encodeURIComponent(r.experiment_id)}`;
 
   function outcome(r) {
     if (r.solved) return ['ok', 'Solved'];

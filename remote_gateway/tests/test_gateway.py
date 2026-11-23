@@ -1213,3 +1213,14 @@ def test_lobby_carries_three_executing_cards_and_host_sim_settings(world):
     board=gateway.board(None,listing=dict(dev_sessions=world.harness.rows,sim=dict(slots=4,per_run=2)))
     assert [c['experiment_id'] for c in board['robot']['executing']]==made
     assert (board['robot']['sim_in_use'],board['robot']['sim_slots'],board['robot']['sim_per_run'])==(3,4,2)
+
+
+def test_franka_page_uses_same_shell_and_session_policy(world):
+    for browser in (Browser(world.port), world.person()):
+        status, content, response = browser.send('GET', '/ui/franka')
+        assert status == 200
+        assert b'data-embodiment="franka"' in content and b'data-gateway="1"' in content and b'data-remote="1"' in content
+        if browser.csrf:assert ('data-control-token="' + browser.csrf + '"').encode() in content
+        else:assert b'data-guest="1"' in content
+        assert b'data-embodiment="franka"' not in browser.send('GET', '/ui/')[1]
+        assert response.getheader('Content-Security-Policy')
