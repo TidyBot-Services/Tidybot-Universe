@@ -54,6 +54,7 @@ def recording_capture(env, evidence, context, episode):
     import numpy as np
     from benchmarks.attention_harness.robocasa365.human_camera import capture_human_view
     from benchmarks.attention_harness.robocasa365.recording import StepRecorder
+    from openarm365_dev_v2.extra_views import publish_recorded_frame, LIVE_KEEP
     from .extra_views import ExtraViews
 
     evidence = Path(evidence)
@@ -75,6 +76,12 @@ def recording_capture(env, evidence, context, episode):
         except Exception:
             pass  # A scene-state logging fault must never fail execution.
         capture_human_view(recorder, env, episode, sequence)
+        # Same strided capture and monitor contract as OpenArm; reuse the HD
+        # JPEG already encoded by StepRecorder, never render/encode for polling.
+        try:
+            publish_recorded_frame(recorder, evidence, context, episode, sequence, keep=LIVE_KEEP)
+        except Exception:
+            pass  # A live display fault must not fail the recording or execution.
         if extra is not None:
             try:
                 extra.capture(sequence)
@@ -200,7 +207,10 @@ def main(argv=None):
     parser.add_argument('--deadline', required=True, type=float)
     parser.add_argument('--owner-pid', required=True, type=int)
     parser.add_argument('--agent-mode', action='store_true')  # Same RPC mode; always typed refusals.
+    parser.add_argument('--prespawn', action='store_true')
     args = parser.parse_args(argv)
+    if args.prespawn and not args.agent_mode:
+        raise ValueError('prespawn requires agent mode')
     output = os.fdopen(os.dup(sys.stdout.fileno()), 'w', buffering=1)
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     sys.stdout = sys.stderr
@@ -234,11 +244,23 @@ def main(argv=None):
                                deadline=args.deadline, cancel_check=stop.is_set)
         send(dict(kind='spawn', pid=planner.owner.process.pid))
         planner.prepare()
+        if args.prespawn:
+            # Same one-use bind protocol as OpenArm: the frozen scene is prepared now,
+            # but recording identity and the execution deadline arrive only at adoption.
+            from openarm365_dev_v2.prespawn import wait_for_bind, tighten
+            waited = time.monotonic()
+            send(dict(kind='prespawned'))
+            args.deadline = wait_for_bind(sys.stdin, args.deadline, stop)
+            tighten(planner, args.deadline)
+            (args.evidence / 'prespawn.json').write_text(json.dumps(dict(
+                waited_for_bind_seconds=round(time.monotonic() - waited, 3),
+                bound_deadline=args.deadline), indent=2) + '\n')
         episode = uuid.uuid4().hex
         context = recording_context(args.evidence, config)
         capture = recording_capture(env, args.evidence, context, episode)
 
         executor = FrankaExecutor(env, planner, evidence=args.evidence, deadline=args.deadline,
+                                  arm_motion=config.get('arm_motion', 'short'),
                                   cancel_check=stop.is_set, frame_callback=capture)
         from tidybot_sdk.perception import ModeBoundPerceptionBackend
         from .oracle_perception import FrankaPerception

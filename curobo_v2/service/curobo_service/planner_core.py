@@ -64,6 +64,12 @@ class CuroboPlanner:
         self._load_robot()
         self.geometry = None
         if self.settings.get("exact_geometry"):
+            if self._config["kinematics"]["tool_frames"] == ["panda_grip_site"]:
+                exact = self.settings["exact_geometry"]
+                declared = (Path(robot_cfg).parent / exact["urdf_path"]).resolve()
+                if str(declared) != self._config["kinematics"]["urdf_path"]:
+                    raise IdentityError("Panda exact geometry must use the locked kinematics URDF")
+                exact["urdf_path"] = str(declared)
             from .geometry import ExactGeometryValidator
             self.geometry = ExactGeometryValidator(self.settings["exact_geometry"],self.joint_names)
 

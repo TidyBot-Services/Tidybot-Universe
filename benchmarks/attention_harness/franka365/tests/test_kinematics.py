@@ -14,7 +14,7 @@ def test_portable_fixed_arm_assets():
     assert kin["base_link"] == "panda_link0"
     assert kin["cspace"]["joint_names"] == list(CUROBO_ARM_JOINTS)
     assert kin["lock_joints"] == {"panda_finger_joint1": 0.04, "panda_finger_joint2": 0.04}
-    assert "service" not in yaml.safe_load(DEFAULT_CONFIG.read_text())
+    assert set(yaml.safe_load(DEFAULT_CONFIG.read_text()).get("service", {})) <= {"exact_geometry"}  # only the exact-geometry URDF binding (held-object attachment)
     root = ET.parse(kin["urdf_path"]).getroot()
     assert float(root.find("joint[@name='panda_joint6']/limit").get("lower")) == -0.0175
     assert [joint.get("name") for joint in root.findall("joint") if joint.get("type") == "revolute"] == list(CUROBO_ARM_JOINTS)

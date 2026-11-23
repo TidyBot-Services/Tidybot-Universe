@@ -13,7 +13,7 @@ SUPPORT_PROXIMITY_M = 0.010
 # MuJoCo returns distmax when shapes are farther apart; keep it above the rule.
 SUPPORT_DISTANCE_QUERY_MAX_M = 0.011
 
-def bilateral_contacts(env):
+def bilateral_contacts(env, *, finger_geoms=None):
     sim=env.sim;objects=set(getattr(env,'obj_body_id',{}).values());result={'left':{},'right':{}}
     for index,c in enumerate(sim.data.contact):
         if c.dist>0:continue
@@ -22,8 +22,11 @@ def bilateral_contacts(env):
         for fg,og in [(int(c.geom1),int(c.geom2)),(int(c.geom2),int(c.geom1))]:
             name=sim.model.geom_id2name(fg) or '';other=int(sim.model.geom_bodyid[og])
             for side in ('left','right'):
-                if f'openarm_{side}_' not in name:continue
-                finger=next((f for f in ('left','right') if f'_{f}_finger_' in name),None)
+                if finger_geoms is None:
+                    if f'openarm_{side}_' not in name:continue
+                    finger=next((f for f in ('left','right') if f'_{f}_finger_' in name),None)
+                else:
+                    finger=next((f for f,geoms in finger_geoms.get(side,{}).items() if name in geoms),None)
                 if finger is None:continue
                 for obj in objects:
                     if is_descendant(sim.model,other,obj):result[side].setdefault(obj,set()).add(finger)
@@ -95,9 +98,10 @@ def support_decisions(inventory,contacts,support_names,proximity_distances=None)
     return result
 
 
-def dump_attachment(env,signature,world,context,attachment,evidence,proximity_distances):
+def dump_attachment(env,signature,world,context,attachment,evidence,proximity_distances, *,
+                    robot_root_name='robot0_openarm_body_link0'):
     sim=env.sim;m=sim.model;native_model=m._model;native_data=sim.data._data
-    bid=signature['target_id'];robot=m.body_name2id('robot0_openarm_body_link0')
+    bid=signature['target_id'];robot=m.body_name2id(robot_root_name)
     object_gids=[gid for gid in range(m.ngeom) if is_descendant(m,int(m.geom_bodyid[gid]),bid)]
     object_set=set(object_gids)
     robot_gids={gid for gid in range(m.ngeom) if is_descendant(m,int(m.geom_bodyid[gid]),robot)}
@@ -169,12 +173,14 @@ def retain_declared_supports(context, retention, inventory):
     return result
 
 
-def planner_context(env,signature,world,tools,evidence=None):
+def planner_context(env,signature,world,tools,evidence=None, *,
+                    robot_root_name='robot0_openarm_body_link0', mount_pose_provider=None,
+                    tcp_pose_provider=None, tool_frame=None):
     dump=attachment_dump_enabled()
     if signature is None:return None
     side=signature['holder'];bid=signature['target_id']
     from .environment import mount_pose
-    local=np.linalg.inv(mount_pose(env));target=object_pose(env,bid);tcp=tcp_pose(env,side)
+    local=np.linalg.inv((mount_pose_provider or mount_pose)(env));target=object_pose(env,bid);tcp=(tcp_pose_provider(env) if tcp_pose_provider else tcp_pose(env,side))
     support_ids=set();m=env.sim.model
     for c in env.sim.data.contact:
         if c.dist>0:continue
@@ -182,13 +188,13 @@ def planner_context(env,signature,world,tools,evidence=None):
         for first,other in [bodies,bodies[::-1]]:
             if is_descendant(m,first,bid) and not is_descendant(m,other,bid):support_ids.add(other)
     proximity_distances=proximity_support_distances(
-        world['inventory'],bid,m.body_name2id('robot0_openarm_body_link0'),
+        world['inventory'],bid,m.body_name2id(robot_root_name),
         m.geom_bodyid,m.body_parentid,m.body_jntnum,
         lambda obj,other:float(mujoco.mj_geomDistance(m._model,env.sim.data._data,
             obj,other,SUPPORT_DISTANCE_QUERY_MAX_M,None)))
     support_ids.update(proximity_distances)
     context=dict(signature,object_pose=(local@target).tolist(),tcp_object_transform=(np.linalg.inv(tcp)@target).tolist(),
-        tool_frame=f'openarm_{side}_hand_tcp',
+        tool_frame=tool_frame or f'openarm_{side}_hand_tcp',
         shape_names=[c['name'] for c in world['inventory'] if is_descendant(m,c['body_id'],bid)],
         support_names=[c['name'] for c in sorted(world['inventory'],key=lambda row:(row['body_id'],row['geom_id']))
             if c['body_id'] in support_ids])
@@ -196,5 +202,6 @@ def planner_context(env,signature,world,tools,evidence=None):
     attachment=SingleArmAttachment(context,world['cuboids'],tools)
     if dump:
         if evidence is None:raise ValueError('Attachment dump requires an evidence directory')
-        dump_attachment(env,signature,world,context,attachment,evidence,proximity_distances)
+        dump_attachment(env,signature,world,context,attachment,evidence,proximity_distances,
+                        **({} if robot_root_name=='robot0_openarm_body_link0' else dict(robot_root_name=robot_root_name)))
     return context

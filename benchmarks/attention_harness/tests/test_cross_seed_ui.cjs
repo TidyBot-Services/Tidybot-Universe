@@ -14,10 +14,16 @@ function run(cross, native = true) {
   const v = {version: 1, version_id: 'v0001', execution_id: 'e000001', native_success: native, agree: true, ...(cross ? {agent: {cross_seed: cross}} : {})};   // the compat row nests it under agent
   return model.build({view: {experiment_id: 'x', key: 'k', state: 'running', dev_v2_compat: {versions: [v]}, agent: {tries: [{number: 1, execution_id: 'e000001', submitted: true}], timeline: []}}, exp: {selection: {}}, now: 1e9}).attempts[0];
 }
-function helpRun(timeline) {
-  return model.build({view: {experiment_id: 'x', key: 'k', state: 'running', agent: {tries: [], timeline}},
-    exp: {selection: {}}, now: 1e9});
+function helpRun(timeline, help_intervals = []) {
+  return model.build({view: {experiment_id: 'x', key: 'k', state: 'running', agent: {tries: [], timeline},
+    dev_v2_compat: {help_intervals}}, exp: {selection: {human_reply_seconds: 120}}, now: 1e9});
 }
+const helpInterval = (execution_id, question, content, provider = 'advisor', delivered = true) => ({
+  execution_id, request_view: {items: [{label: 'Question', value: question}]},
+  help_content: {delivered, status: 'delivered', provider, content}
+});
+const timeoutHelp = (at, question, seconds = 120) => ({kind: 'help', op: 'ask_help', status: 'completed', at, question,
+  result: {status: 'help_error', error_class: 'TimeoutError', message: `collaborator_timeout after ${seconds}.0 s`}});
 test('rejected empty help results do not create or number a conversation exchange', () => {
   const completed = {kind: 'help', op: 'ask_help', status: 'completed', at: 100, execution_id: 'e000004',
     result: {delivered: true, provider: 'human', content: 'Open the gripper before approaching.'}};
@@ -57,6 +63,96 @@ test('completed help results retain human, assisted, advisor and help_error exch
   assert.match(html, /Assisted hint\./);
   assert.match(html, /Advisor hint\./);
   assert.match(html, /Help #4: no answer arrived\./);
+});
+test('journal-only asks recover late Advisor answers around a refused call, in time order', () => {
+  const first = timeoutHelp(100, 'My left-arm approach needs help within 9600 control steps?');
+  const refused = {kind: 'help', op: 'ask_help', status: 'completed', at: 200,
+    question: 'How should I align a left-arm pinch?', result: {status: 'not_eligible', reason: 'not_eligible'}};
+  const last = timeoutHelp(300, 'The upper-arc grasp now confirms contact?');
+  const m = helpRun([last, first, refused], [
+    helpInterval('e000003', '  My left-arm approach\n needs help within 9600 control steps?  ', 'Back off and observe the left wrist.'),
+    helpInterval('e000006', last.question, 'Raise the wrist before lifting.')
+  ]);
+  assert.deepEqual(m.helps.map(h => [h.at, h.refused, h.late, h.failed]), [
+    [100, false, true, false], [200, true, false, false], [300, false, true, false]
+  ]);
+  assert.equal(m.advisorHelps.length, 2);
+  assert.equal(m.humanHints.length, 0);
+  const html = chatWindow.Chat02.feed(m, {});
+  assert.equal((html.match(/data-feed-help=/g) || []).length, 3);
+  assert.match(html, /Help #1 · the robot asks/);
+  assert.match(html, /Help #2: the request was not accepted \(not eligible\)\. The robot carried on\./);
+  assert.match(html, /Help #3 · the robot asks/);
+  for (const question of [first.question, refused.question, last.question]) assert.ok(html.includes(question));
+  assert.match(html, /Back off and observe the left wrist\./);
+  assert.match(html, /Raise the wrist before lifting\./);
+  assert.equal((html.match(/the robot&#39;s call timed out at 120 s; the AI advisor answered afterwards/g) || []).length, 2);
+  assert.doesNotMatch(html, /no answer arrived|not recorded|you did not reply within/);
+  assert.ok(html.indexOf('Help #1') < html.indexOf('Help #2') && html.indexOf('Help #2') < html.indexOf('Help #3'));
+});
+test('refusals use system notes, plain reasons, escaped questions, and no answered-help counts', () => {
+  const results = [{status: 'not_eligible'}, {status: 'busy', reason: 'another_help_is_active', provider: 'human'},
+    {status: 'policy_denied', reason: '<policy> & budget'}];
+  const m = helpRun(results.map((result, i) => ({kind: 'help', at: 100 + i, question: '<Where> & why?', result})));
+  assert.ok(m.helps.every(h => h.refused && h.hintNo === null));
+  assert.equal(m.humanHints.length, 0);
+  assert.equal(m.advisorHelps.length, 0);
+  const html = chatWindow.Chat02.feed(m, {});
+  assert.equal((html.match(/the request was not accepted/g) || []).length, 3);
+  assert.match(html, /\(another help is active\)/);
+  assert.match(html, /\(&lt;policy&gt; &amp; budget\)/);
+  assert.match(html, /&lt;Where&gt; &amp; why\?/);
+  assert.doesNotMatch(html, /AI advisor|You · hint|c2-bubble|not recorded/);
+});
+test('timeouts without a matching delivered answer retain their question and no-answer note', () => {
+  const question = 'Where is the handle at (1, 2, 3)?';
+  const m = helpRun([timeoutHelp(100, question)], [
+    helpInterval('e000001', question, 'Undelivered answer.', 'advisor', false),
+    helpInterval('e000002', question, ''),
+    helpInterval('e000003', 'Where is the handle at (4, 5, 6)?', 'Different question.')
+  ]);
+  assert.equal(m.helps[0].failed, true);
+  assert.equal(m.helps[0].late, false);
+  const html = chatWindow.Chat02.feed(m, {});
+  assert.match(html, /Help #1: no answer arrived\./);
+  assert.match(html, /Where is the handle/);
+  assert.doesNotMatch(html, /Undelivered answer|Different question|c2-bubble|not recorded/);
+});
+test('late human and assisted replies use their provider and the call timeout, with hint numbers in time order', () => {
+  for (const provider of ['human', 'human_assisted']) {
+    const m = helpRun([timeoutHelp(200, 'Second question?', 45), timeoutHelp(100, 'First question?', 30)], [
+      helpInterval('e000001', 'First question?', 'First human answer.', provider),
+      helpInterval('e000002', 'Second question?', 'Second human answer.', provider)
+    ]);
+    assert.deepEqual(m.humanHints.map(h => h.hintNo), [1, 2]);
+    assert.equal(m.advisorHelps.length, 0);
+    const html = chatWindow.Chat02.feed(m, {});
+    assert.match(html, /You · hint 1/);
+    assert.match(html, /You · hint 2/);
+    assert.match(html, /timed out at 30 s; you answered afterwards/);
+    assert.match(html, /timed out at 45 s; you answered afterwards/);
+    assert.match(html, /First human answer\./);
+    assert.doesNotMatch(html, /AI advisor|120 s|no answer arrived/);
+  }
+});
+test('question fallback supports old execution-linked data and only truly missing text gets placeholders', () => {
+  const result = {status: 'delivered', provider: 'advisor', content: 'Recorded answer.'};
+  const m = helpRun([
+    {kind: 'help', at: 100, question: 'Journal question?', execution_id: 'e000001', result},
+    {kind: 'help', at: 200, execution_id: 'e000001', result},
+    {kind: 'help', at: 300, result: {status: 'completed', provider: 'advisor'}},
+    {kind: 'help', at: 400, result: {status: 'unavailable', content: 'Still a recorded answer.'}}
+  ], [helpInterval('e000001', 'Legacy interval question?', 'Interval answer.')]);
+  assert.deepEqual(m.helps.map(h => h.question), ['Journal question?', 'Legacy interval question?', '', '']);
+  assert.equal(m.helps[3].refused, false);
+  const html = chatWindow.Chat02.feed(m, {});
+  assert.match(html, /Journal question\?/);
+  assert.match(html, /Legacy interval question\?/);
+  assert.equal((html.match(/The question text was not recorded\./g) || []).length, 2);
+  assert.equal((html.match(/Answered, but no text was recorded\./g) || []).length, 1);
+  assert.match(html, /Still a recorded answer\./);
+  const missing = helpRun([timeoutHelp(100, '')], [helpInterval('e000009', '', 'Unrelated answer.')]);
+  assert.equal(missing.helps[0].late, false);
 });
 test('no cross-seed record: unchanged', () => {
   const a = run(null);

@@ -243,7 +243,8 @@ def test_advisor_delivered_from_franka_episode_and_charged_once(rig):
     assert projected['help_content']['charged'] and projected['help_content']['actual_help_count']==1
     assert projected['help_content']['ask_kind']=='agent_initiated'
     labels = [item['label'] for item in projected['request_view']['items']]
-    assert 'Wrist frames' in labels and not {'Left wrist frames','Right wrist frames','Side frames','Top-down frames'} & set(labels)
+    assert {'Wrist frames','Side frames','Top-down frames'} <= set(labels)
+    assert not {'Left wrist frames','Right wrist frames'} & set(labels)
 
 
 @pytest.mark.parametrize('mode,skip,provider',[('human_first',False,'human'),('human_first',True,'advisor'),('human_only',False,'human'),('human_only',True,None)])
@@ -358,6 +359,65 @@ def test_franka_targeted_wrist_requires_matching_physical_sample(rig):
     rig.helper.state['executions'][EID]['context_ref'] = rig.helper._ref('executions/'+EID+'/execution.json')
     view = public_request_view(rig.helper,EID,{'reason':'agent_initiated_help'},question='Where?')
     assert {f['view'] for f in view['frames']}=={'overview'}
+
+
+@pytest.mark.parametrize('targeted', [False, True])
+def test_franka_request_shows_all_four_views_within_budget(rig, targeted):
+    from benchmarks.attention_harness.dev_agent_workspace import read_beneath
+    for name in ('side','top'):
+        for row in list(rig.frames):
+            if row['view'] != 'left_wrist': continue
+            filename = row['filename'].replace('left_wrist-', name+'-')
+            raw = read_beneath(rig.ws.canonical, 'executions/'+EID+'/'+row['filename'], shared=True)
+            rig.ws.publish('executions/'+EID+'/'+filename, raw)
+            rig.frames.append(dict(row, filename=filename, view=name))
+    if targeted:
+        for row in rig.frames: row['timestamp_basis'] = 'relative'
+    rig.metadata['artifacts']['frames.json'] = rig.ws.publish('executions/'+EID+'/frames.json',rig.frames)
+    rig.ws.publish('executions/'+EID+'/execution.json',rig.metadata)
+    rig.helper.state['executions'][EID]['context_ref'] = rig.helper._ref('executions/'+EID+'/execution.json')
+    view = public_request_view(rig.helper,EID,{'reason':'agent_initiated_help'},question='Where?')
+    assert {f['view'] for f in view['frames']} == {'overview','side','top','left_wrist'}
+    assert len(view['frames']) <= 10
+    assert view['camera_labels'] == {'overview':'Overview','side':'Side','top':'Top-down','left_wrist':'Wrist'}
+    assert {'Overview frames','Side frames','Top-down frames','Wrist frames'} <= {
+        item['label'] for item in display_request_view(view)['items']}
+    if targeted:
+        physical = {r['filename']:r['physical_sequence'] for r in rig.frames}
+        sequences = {physical[f['filename']] for f in view['frames'] if f['view']=='overview'}
+        assert all(physical[f['filename']] in sequences for f in view['frames'])
+
+
+def test_franka_executor_exports_all_angles_to_broker_and_eval(rig, tmp_path):
+    import shutil
+    import threading
+    from benchmarks.attention_harness.dev_agent_broker import Broker
+    from benchmarks.attention_harness.dev_agent_eval import build_workspace
+    root = tmp_path/'four-view-episode'
+    make_episode(root)
+    for view in ('side','top'):
+        shutil.copytree(root/'recording_views/left_wrist', root/'recording_views'/view)
+    def factory(**kwargs):
+        def execute(*args, **unused):
+            kwargs['episode_observer'](root)
+            return dict(status='completed', recording={})
+        return NS(execute=execute)
+    executor = Executor(rig.helper.config, sim_python='/unused', runner_factory=factory)
+    (rig.ws.private/'executions/e000002').mkdir()
+    result = executor.execute(SOURCE, rig.ws.private/'executions/e000002', deadline=time.monotonic()+30)
+    result['frames'] = list(result['frames'])
+    for phase in ('initial','final'):
+        result[phase+'_observation'] = dict(embodiment='franka', robot=dict(robot0_joint_pos=[0.]*7))
+    assert {f['view'] for f in result['frames']} == {'overview','side','top','left_wrist'}
+    broker = Broker.__new__(Broker)
+    broker.workspace = rig.ws;broker.budget = NS(deadline=time.monotonic()+30)
+    broker.closing = threading.Event();broker.agent_policy_version = 'agent-policy-v2'
+    broker._execution('e000002', SOURCE, result, history=False)
+    rows = json.loads((rig.ws.canonical/'executions/e000002/frames.json').read_bytes())
+    assert {f['view'] for f in rows} == {'overview','side','top','left_wrist'}
+    rig.ws.publish('versions/v0001/bundle.py', SOURCE)
+    eval_ws = build_workspace(rig.ws, dict(version_id='v0001', execution_id='e000002'))
+    assert all((eval_ws/f['filename']).is_file() for f in rows)
 
 
 def test_openarm_projection_keeps_existing_fields_and_camera_rows():

@@ -521,18 +521,25 @@ def public_request_view(helper, eid, decision, *, origin=None, question=None):
     # undercounted the video part of hint_human_seconds.
     frames = [external[m['frame_index']] for m in selected] if selected else spread_frames(external or verified, helper.config['advisor_proxy']['max_selected_frames'])
     if helper.config.get('embodiment') == 'franka':
-        # Franka has an overview and one wrist. Keep both available to the
-        # helper; the generic v2 projection otherwise drops every wrist frame.
+        # Supplement the overview from the same public camera journals as
+        # OpenArm, with one Franka wrist and both fixed external angles.
         limit = helper.config['advisor_proxy']['max_selected_frames']
-        wrist = [r for r in verified if r.get('view') == 'left_wrist']
+        groups = [[r for r in verified if r.get('view') == view]
+                  for view in ('side', 'top', 'left_wrist')]
+        groups = [rows for rows in groups if rows]
         if selected:
             # Supplement a localized overview only with the same physical
             # sample, never assume that camera-local indices share a clock.
             sequences = {r.get('physical_sequence') for r in frames
                          if type(r.get('physical_sequence')) is int}
-            frames += [r for r in wrist if r.get('physical_sequence') in sequences][:max(0, limit-len(frames))]
-        elif external and wrist and limit >= 2:
-            frames = spread_frames(external, (limit+1)//2) + spread_frames(wrist, limit//2)
+            matches = [[r for r in rows if r.get('physical_sequence') in sequences] for rows in groups]
+            for i in range(max((len(rows) for rows in matches), default=0)):
+                for rows in matches:
+                    if i < len(rows) and len(frames) < limit: frames.append(rows[i])
+        elif external and groups and limit >= 2:
+            cameras = [external, *groups]
+            frames = [r for i, rows in enumerate(cameras)
+                      for r in spread_frames(rows, (limit+len(cameras)-1-i)//len(cameras))]
     # Match dev_agent_attention.request_view's v1 encoding exactly, after selection.
     visual = []
     for frame in frames:

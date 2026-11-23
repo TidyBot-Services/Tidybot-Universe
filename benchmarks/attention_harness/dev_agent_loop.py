@@ -717,7 +717,8 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
             def scene_evaluator_factory(seed):
                 scene_condition=manifest.get('success_conditions',{}).get(f"{cell['task_id']}:{seed}")
                 # Standard eval-vs-native-success v1: the extra scene's Eval also reads that scene's own simulator criteria.
-                scene_criteria=for_seed(manifest,cell['task_id'],seed)
+                scene_criteria=(for_seed(manifest,cell['task_id'],config['base_seed'],scene_index=seed)
+                    if config.get('embodiment')=='franka' else for_seed(manifest,cell['task_id'],seed))
                 # A missing rule still gets an Eval, without the container instruction.
                 scene_eval=Evaluator(workspace,model=manifest['eval_model'],quota=quota if providers['eval'] is None else None,
                     success_condition=scene_condition,provider=providers['eval'],redact=True,native_criteria=scene_criteria,
@@ -733,7 +734,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,
-            prespawn=prespawn and not (cross_seed and cross_seed.v3),cross_seed=cross_seed,scene_evaluator_factory=scene_evaluator_factory,first_success=lambda rec:store.update_cell(key,first_success=rec),
+            prespawn=prespawn and (config.get('embodiment')=='franka' or not (cross_seed and cross_seed.v3)),cross_seed=cross_seed,scene_evaluator_factory=scene_evaluator_factory,first_success=lambda rec:store.update_cell(key,first_success=rec),
             scene_best=lambda best:store.update_cell(key,best_scene=best),
             tier_marks=lambda marks:store.update_cell(key,**marks),
             eval_precision=lambda value:store.update_cell(key,eval_native_precision=value),

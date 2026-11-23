@@ -32,9 +32,9 @@ def is_descendant(model, bid, root):
         bid=int(model.body_parentid[bid])
     return root==0
 
-def movable_object_roots(env):
+def movable_object_roots(env, *, robot_root_name='robot0_openarm_body_link0'):
     """Only independent free-joint task objects may leave the arm planner world."""
-    m=env.sim.model;robot=m.body_name2id('robot0_openarm_body_link0')
+    m=env.sim.model;robot=m.body_name2id(robot_root_name)
     result={}
     for name,raw in sorted(getattr(env,'obj_body_id',{}).items()):
         bid=int(raw)
@@ -45,16 +45,17 @@ def movable_object_roots(env):
         if joints==[0]:result[name]=bid
     return result
 
-def snapshot(env, *, chassis_binding=None, exempt_body_ids=None, attached_body_id=None, execution_settings=None):
-    sim=env.sim;m=sim.model;root=m.body_name2id('robot0_openarm_body_link0')
-    transform=np.linalg.inv(mount_pose(env));cuboids=[];inventory=[];excluded=[]
+def snapshot(env, *, chassis_binding=None, exempt_body_ids=None, attached_body_id=None, execution_settings=None,
+             robot_root_name='robot0_openarm_body_link0', mount_pose_provider=None, robot_label='OpenArm'):
+    sim=env.sim;m=sim.model;root=m.body_name2id(robot_root_name)
+    transform=np.linalg.inv((mount_pose_provider or mount_pose)(env));cuboids=[];inventory=[];excluded=[]
     requested=set(exempt_body_ids or ());exempted=[];full_cuboids=[];full_inventory=[]
     from curobo_v2.fixture_interaction import enabled,interaction_geoms,neighbourhood_geoms,WHITELIST_ID,WHITELIST_SHA256,NEIGHBOURHOOD_M
     fixture_mode=enabled(execution_settings)
     parts=interaction_geoms(env,execution_settings) if fixture_mode else {}
     neighbours=neighbourhood_geoms(env,execution_settings,parts) if fixture_mode else {}
     before_parts=[];exempted_parts=[];exempted_neighbours=[];split_neighbours=[];kept_neighbours=[]
-    if requested and (not requested<=set(movable_object_roots(env).values())):
+    if requested and (not requested<=set(movable_object_roots(env,robot_root_name=robot_root_name).values())):
         raise WorldError('Collision exemption includes a nonmovable or unregistered body')
     if attached_body_id is not None and attached_body_id not in requested:
         raise WorldError('Attached body must be a registered exemptable object')
@@ -71,7 +72,7 @@ def snapshot(env, *, chassis_binding=None, exempt_body_ids=None, attached_body_i
                 raise WorldError('Native chassis geometry differs from authenticated robot URDF')
             chassis=True
         if is_descendant(m,bid,root) or chassis:
-            excluded.append({'geom_id':gid,'name':name,'reason':'authenticated OpenArm full robot model'})
+            excluded.append({'geom_id':gid,'name':name,'reason':f'authenticated {robot_label} full robot model'})
             continue
         center,half=shape_box(m,gid)
         pose=np.eye(4);pose[:3,:3]=sim.data.geom_xmat[gid].reshape(3,3);pose[:3,3]=sim.data.geom_xpos[gid]
@@ -111,7 +112,7 @@ def snapshot(env, *, chassis_binding=None, exempt_body_ids=None, attached_body_i
     if exempt_body_ids is not None:
         full_identity={'cuboids':full_cuboids,'planner_from_world':transform.tolist()}
         result.update(exempted_geoms=exempted,exempted_geom_count=len(exempted),
-            exempted_objects=[{'name':name,'body_id':bid} for name,bid in movable_object_roots(env).items()
+            exempted_objects=[{'name':name,'body_id':bid} for name,bid in movable_object_roots(env,robot_root_name=robot_root_name).items()
                 if bid in requested and bid!=attached_body_id],
             complete_shape_count_unexempted=len(full_cuboids),
             world_sha256_unexempted=hashlib.sha256(json.dumps(full_identity,sort_keys=True,allow_nan=False).encode()).hexdigest(),

@@ -190,6 +190,17 @@ def test_franka_replay_trim_accepts_overview_and_single_wrist(tmp_path):
     assert json.loads((root/'camera_views.json').read_text()) == manifest
 
 
+def test_franka_replay_trim_and_frame_export_include_side_top_and_one_wrist(tmp_path):
+    from benchmarks.attention_harness.dev_agent_recording import recording_frames
+    root = execution(tmp_path/'franka365-dev-angles', views=('side','top','left_wrist'))
+    result = trim.build(root)
+    assert set(result['videos']) == {'overview','side','top','left_wrist'}
+    assert trim.load_verified(root) == result
+    frames = list(recording_frames(root, 20, views=('overview','side','top','left_wrist')))
+    assert {f['view'] for f in frames} == set(result['videos'])
+    assert all(f['data'].startswith(b'\xff\xd8') for f in frames)
+
+
 def projection_fixture(tmp_path,monkeypatch,episode_name='openarm365-dev-fixture',views=('side',)):
     from benchmarks.attention_harness import dev_agent_ui_projection as projection
     cell=dict(artifact_dir=str(tmp_path),key='fixture',policy_id='fixture')

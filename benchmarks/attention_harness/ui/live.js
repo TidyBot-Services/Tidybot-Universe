@@ -1912,7 +1912,7 @@
       const values={benchmark:source.suite,task_id:taskKey,
         v2_mode:'interactive',seed:String(source.seed),robot_model:source.robot?.model,execution_arm:source.robot?.execution_arm};
       for(const [name,value] of Object.entries(values)){
-        form[name].innerHTML=`<option value="${esc(value)}">${esc(value)}</option>`;
+        if(!franka||name!=='seed')form[name].innerHTML=`<option value="${esc(value)}">${esc(value)}</option>`;
         form[name].value=String(value??'');form[name].disabled=true;
         form[name].closest('label').hidden=true;
       }
@@ -1926,7 +1926,7 @@
     };
     const lockIcon=size=>`<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
     const picture=(card,seed)=>{
-      if(franka)return '<p class="tp-nopic">The same 3 frozen pretrain scenes as the source run.</p>';
+      if(franka)return `${card?taskCardHtml(card,{seed,picturesOnly:true}):''}<p class="tp-sentence">The same 3 frozen pretrain scenes as the source run.</p>`;
       const shown=card?.pictures.get(seed);
       const pic=(file,alt,tag)=>`<span class="tp-pic"><span class="tp-zoom"><img src="./tasks/${esc(file)}" alt="${esc(alt)}" width="640" height="360" decoding="sync"></span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
       if(shown)return `<span class="tp-pics">${pic(shown.start,shown.alt_start||`Start of ${card.title}, seed ${seed}`,'START')}<span class="tp-between" aria-hidden="true">→</span>${pic(shown.done,shown.alt_done||`Done: ${card.title}, seed ${seed}`,'DONE')}</span>`;
@@ -2005,7 +2005,7 @@
       } catch(error) {if(seq===state.seq)state.error=error.message;}
       finally {if(seq===state.seq){state.loading=false;render();}}
     }
-    if(!franka)loadTaskPickerManifest().then(manifest=>{state.manifest=manifest;},error=>{state.pictureError=error?.message||String(error);}).then(render);
+    (franka?loadFrankaTaskPickerManifest():loadTaskPickerManifest()).then(manifest=>{state.manifest=manifest;},error=>{state.pictureError=error?.message||String(error);}).then(render);
     load();
     return {lock,ready:()=>Boolean(profile&&state.preview&&!state.preview.blocked&&!state.loading&&!state.error),
       request:()=>({experiment_id:eid,cell:key,version:state.version,carry:state.carry})};
@@ -2143,6 +2143,14 @@
       return response.json();
     }).catch(error=>{taskPickerManifestLoad=null;throw error;});
     return taskPickerManifestLoad;
+  }
+  let frankaTaskPickerManifestLoad=null;
+  function loadFrankaTaskPickerManifest() {
+    if(!frankaTaskPickerManifestLoad)frankaTaskPickerManifestLoad=fetch('./tasks/franka/manifest.json',{cache:'no-cache'}).then(response=>{
+      if(!response.ok)throw new Error(`HTTP ${response.status} for tasks/franka/manifest.json`);
+      return response.json();
+    }).catch(()=>{frankaTaskPickerManifestLoad=null;return {tasks:[]};});
+    return frankaTaskPickerManifestLoad;
   }
   // 11-10 flicker fix: a task picture is fetched and decoded once per page; the preview swaps only when the
   // new pictures are ready, so the old card stays on screen instead of a blank frame.
@@ -2727,6 +2735,9 @@
   // 11-10 (user): every R5 fixture task the server offers is a New run task (the server already leaves out
   // set-aside tasks such as OpenStandMixerHead); legacy Dev v2 records without the fixture rules stay hidden.
   const FRANKA_FAMILIES={atomic_seen:'Atomic · seen',composite_seen:'Composite · seen',composite_unseen:'Composite · unseen'};
+  function randomSceneSeed(random=Math.random) {
+    return 1+Math.floor(random()*9999);
+  }
   function frankaProfiles(options) {
     const offered=options?.dev_v2?.franka, defaults=options?.dev_v2?.profiles?.find(p=>p.channel==='dev_v2')||{};
     return (offered?.tasks||[]).map(task=>({id:task.id,suite:'robocasa365',task_id:task.id,task_title:task.env_name,
@@ -2773,10 +2784,11 @@
   function taskPickerCards(options,manifest) {
     const byTask=new Map((manifest?.tasks||[]).map(t=>[t.task_id,t]));
     return options.map(o=>{
-      const id=o.value.split('@')[0],m=o.family?null:byTask.get(id);
+      const id=o.value.split('@')[0],m=o.family&&manifest?.schema!=='attentionbench.task-picker.franka.v1'?null:byTask.get(id);
       const badges=[o.value.includes('@')?'R5 fixture rules':'',/held-out/.test(o.label)?'held-out':'',/^Presets/.test(o.group||'')?'preset':''].filter(Boolean);
       return {value:o.value,task_id:id,title:m?.title||o.label,family:o.family||m?.family||'',family_label:o.family_label||m?.family_label||manifest?.families?.[m?.family]||'',
         sentence:m?.sentence||[{text:o.label}],rule:m?.rule||'',note:m?.note||'',defect:m?.defect||'',badges,seeds:o.seeds||[],
+        ...(manifest?.schema==='attentionbench.task-picker.franka.v1'?{embodiment:'franka'}:{}),
         pictures:new Map((m?.seeds||[]).filter(s=>s.pictures).map(s=>[s.seed,s])),missing:new Map((m?.seeds||[]).filter(s=>!s.pictures).map(s=>[s.seed,s.reason||'']))};
     });
   }
@@ -2863,21 +2875,24 @@
   }
   // One card. seed: the seed whose pictures to show (the form's seed for the selected card).
   // 11-10 (user): only the description under the title; counts, seeds, the done rule and known gaps are not shown.
-  function taskCardHtml(card,{selected=false,seed=null}={}) {
-    const shown=card.pictures.get(seed)||null;
+  function taskCardHtml(card,{selected=false,seed=null,picturesOnly=false}={}) {
+    const franka=card.embodiment==='franka';
+    const shown=card.pictures.get(seed)||(franka?card.pictures.get(7):null)||null;
+    const caption=franka&&shown?`Example scene (seed 7). Your run draws its 3 scenes from seed ${seed}.`:'';
     const crop=shown?taskCrop(shown.marks):null;
     const zoom=crop?` style="transform:scale(${(960/crop.w).toFixed(4)}) translate(${(-crop.x/9.6).toFixed(3)}%,${(-crop.y/5.4).toFixed(3)}%)"`:'';
-    const pic=(file,alt,tag,marks)=>`<span class="tp-pic"><span class="tp-zoom"${marks?zoom:''}><img src="./tasks/${esc(file)}" alt="${esc(alt)}" width="640" height="360" decoding="sync" data-tp-img>${marks||''}</span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
+    const pic=(file,alt,tag,marks)=>`<span class="tp-pic"><span class="tp-zoom"${marks?zoom:''}><img src="./tasks/${esc(file)}" alt="${esc(alt)}"${tag==='START'&&file?.startsWith('franka/')?` title="${esc(alt)}"`:''} width="640" height="360" decoding="sync" data-tp-img>${marks||''}</span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
     const steps=shown?taskSteps(card.task_id,shown.sentence||card.sentence,shown.marks):null;
     const why=card.missing.has(seed)?card.missing.get(seed):'';
     const none=tag=>`<span class="tp-pic tp-nopic"><span>${tag==='START'?`No picture${seed!=null?` for seed ${esc(seed)}`:''}${why?`: ${esc(why)}`:''}`:'Goal picture not available'}</span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
     const uid=`${card.value}-${seed}`.replace(/[^A-Za-z0-9_-]/g,'_');
-    const pics=shown?`${pic(shown.start,shown.alt_start||`Start of ${card.title}, seed ${seed}`,'START',taskMarksSvg(shown.marks,uid))}<span class="tp-between" aria-hidden="true">→</span>${pic(shown.done,shown.alt_done||`Done: ${card.title}, seed ${seed}`,'DONE','')}`
+    const pics=shown?`${pic(shown.start,shown.alt_start||`Start of ${card.title}, seed ${seed}`,'START',taskMarksSvg(shown.marks,uid))}<span class="tp-between" aria-hidden="true">→</span>${shown.done?pic(shown.done,shown.alt_done||`Done: ${card.title}, seed ${seed}`,'DONE',''):none('DONE')}`
       :`${none('START')}<span class="tp-between" aria-hidden="true">→</span>${none('DONE')}`;
+    if(picturesOnly)return `<span class="tp-pics">${pics}</span>${caption?`<p class="tp-sentence">${esc(caption)}</p>`:''}${franka&&shown?.done?'<p class="tp-sentence">Example from an official demonstration (not this scene).</p>':''}`;
     return `<button type="button" class="tp-card${selected?' is-selected':''}${card.defect?' has-defect':''}" role="radio" aria-checked="${selected}" data-task-card="${esc(card.value)}">
       <span class="tp-pics">${pics}</span>
       <span class="tp-body"><span class="tp-title-row"><b class="tp-title">${esc(card.title)}</b>${card.badges.map(b=>`<span class="tp-badge">${esc(b)}</span>`).join('')}${selected?'<span class="tp-selected">Selected</span>':''}</span>
-      <span class="tp-sentence">${taskSentenceHtml(steps?(shown?.sentence||card.sentence).map(x=>({...x,text:x.text.replace(/[①-⑨]\s*/g,'')})):(shown?.sentence||card.sentence))}</span>
+      ${caption?`<span class="tp-sentence">${esc(caption)}</span>`:''}${franka&&shown?.done?`<span class="tp-sentence">Example from an official demonstration (not this scene).</span>`:''}<span class="tp-sentence">${taskSentenceHtml(steps?(shown?.sentence||card.sentence).map(x=>({...x,text:x.text.replace(/[①-⑨]\s*/g,'')})):(shown?.sentence||card.sentence))}</span>
       ${steps?`<span class="tp-steps">${steps.map((t,i)=>`<span class="tp-step" data-tp-step="${i+1}"><span class="tp-step-n">${i+1}</span>${esc(t)}</span>`).join('')}</span>`:''}</span>
     </button>`;
   }
@@ -2939,7 +2954,7 @@
     const matching=profiles.filter(p=>p.enabled && (!source.execution_profile||source.execution_profile==='legacy'? !p.rules_profile : source.execution_profile==='r5-fixture-20261031'?p.rules_profile===source.execution_profile:!p.rules_profile) && p.suite===source.suite && p.task_id===source.task_id
       && p.robot===source.robot?.model && p.execution_arm===source.robot?.execution_arm);
     const seeded=matching.filter(p=>p.channel==='dev_v2'
-      ? (p.seeds||options?.dev_v2?.tasks?.find(t=>t.task_id===p.task_id)?.seeds||[p.seed]).includes(source.seed)
+      ? (p.embodiment==='franka'?Number.isInteger(source.seed)&&source.seed>=0&&source.seed<2**32:(p.seeds||options?.dev_v2?.tasks?.find(t=>t.task_id===p.task_id)?.seeds||[p.seed]).includes(source.seed))
       : p.seed===source.seed);
     return {profile:seeded[0]||null,
       reason:!matching.length?'The task, robot and arm combination is no longer supported.'
@@ -3526,7 +3541,7 @@
           <div class="ab-launch-grid">
             <label class="ab-launch-field">Benchmark<select name="benchmark" aria-label="Benchmark" required></select></label>
             <label class="ab-launch-field" hidden data-task-select>Task<select name="task_id" aria-label="Task" required></select></label>
-            <label class="ab-launch-field" ${frankaMode?'hidden':''}>Scene seed<select name="seed" aria-label="Scene seed"></select><small data-seed-note role="status"></small></label>
+            ${frankaMode?`<label class="ab-launch-field">Scene seed<input type="number" name="seed" aria-label="Scene seed" min="0" max="4294967295" step="1" required value="${options.dev_v2.franka.seed}"><button class="ab-button-quiet" type="button" data-random-scene-seed>Random</button><small data-seed-note role="status"></small></label>`:'<label class="ab-launch-field" >Scene seed<select name="seed" aria-label="Scene seed"></select><small data-seed-note role="status"></small></label>'}
             <label class="ab-launch-field">Session type<select name="v2_mode"><option value="experiment">Frozen policy comparison</option><option value="interactive">Interactive · excluded from comparison</option></select></label>
             <label class="ab-launch-field">Robot <small class="ab-field-meta">· Set by task</small><output data-robot-summary>OpenArm365 · both arms</output><select name="robot_model" aria-label="Robot" required></select><select name="execution_arm" aria-label="Execution mode" required></select></label>
             <label class="ab-launch-field">Name suffix (optional)<input name="name_suffix" aria-label="Name suffix" maxlength="80" placeholder="e.g. lower-grasp-v2"><small data-launch-name-preview aria-live="polite"></small></label>
@@ -3635,7 +3650,13 @@
         return taskProfiles().find(p => p.robot === form.robot_model.value && p.execution_arm === form.execution_arm.value);
       }
       function syncSeedOptions() {
-        if(frankaMode&&!forkStart){form.seed.innerHTML=`<option value="${options.dev_v2.franka.seed}">${options.dev_v2.franka.seed}</option>`;form.seed.value=String(options.dev_v2.franka.seed);form.seed.disabled=true;form.querySelector('[data-seed-note]').textContent='';return;}
+        if(frankaMode){
+          form.seed.disabled=!!forkStart;
+          if(forkStart)form.seed.value=String(source.seed);
+          form.querySelector('[data-random-scene-seed]').disabled=!!forkStart;
+          form.querySelector('[data-seed-note]').textContent='Three scenes drawn from pretrain, without screening.';
+          return;
+        }
         if(forkStart){form.seed.innerHTML=`<option value="${esc(source.seed)}">${esc(source.seed)}</option>`;form.seed.value=String(source.seed);return;}
         const profile=selectedProfile(),v2=profile?.channel==='dev_v2';
         const registered=profile?.rules_profile?profile.seeds:options?.dev_v2?.registered_scene_seeds||[];
@@ -3722,7 +3743,7 @@
         if(!profile){preview.textContent='';return;}
         const mine=keys.summary();
         const label=(role,lab)=>mine[role]?`${mine[role].model} (your key ${mine[role].keyName}${mine[role].thinking?` · thinking ${mine[role].thinking}`:''}${mine[role].textOnly?' · no images':''})`:labCodex&&lab===labCodex.model?`${lab} (Lab Codex · reasoning ${labCodex.reasoning_effort||'high'})`:lab;
-        const base=frankaMode?`PandaOmron · one arm + mobile base · 3 scenes per submission · up to ${form.max_attempts.value} versions · ${form.help_count.value} help requests`:runConfigSummary({robot:profile.robot,arm:'both arms',seed:form.seed.value,layout:profile.layout_id??11,
+        const base=frankaMode?`PandaOmron · one arm + mobile base · scene seed ${form.seed.value} · 3 scenes per submission · up to ${form.max_attempts.value} versions · ${form.help_count.value} help requests`:runConfigSummary({robot:profile.robot,arm:'both arms',seed:form.seed.value,layout:profile.layout_id??11,
           style:profile.style_id??34,versions:form.max_attempts.value,help:form.help_count.value});
         preview.textContent=base.replace(' · up to ','\nUp to ')+` · Agent · Dev ${label('dev',form.dev_model.value)} · Eval ${label('eval',form.eval_model.value)}${mine.advisor||labCodex?` · Advisor ${label('advisor',form.advisor_model?.value||'')}`:''}${budget.reduced?`\nREDUCED BUDGET · ${form.max_attempts.value} of ${limits.versions} versions · ${Number(form.wall_seconds.value)/3600} of ${hoursText(limits.wall)} · not directly comparable with the official 10-version results`:''}`;
       }
@@ -3743,7 +3764,7 @@
         syncSeedOptions();
         // Remote defaults to seed 101: every Remote task has a real run solved on it, while 102 failed its scene contract on the qifei host (11-08).
         const firstSeed=frankaMode?String(options.dev_v2.franka.seed):root.dataset.remote==='1'?'101':'102';
-        if([...form.seed.options].some(o=>o.value===firstSeed))form.seed.value=firstSeed;
+        if([...(form.seed.options||[])].some(o=>o.value===firstSeed))form.seed.value=firstSeed;
         form.attempt_wall_seconds.value = profile?.attempt_wall_seconds ?? '';
         form.querySelector('#ab-launch-message').textContent = '';
         updatePreview();
@@ -3770,7 +3791,7 @@
       // Task picker: cards drive the hidden Task select and the Seed select, which stay the form's values.
       const picker={tab:'all',query:'',manifest:null,html:''};
       function cardSeeds(value) {
-        if(frankaMode)return [];
+        if(frankaMode)return [Number(form.seed.value)];
         const matching=devProfiles.filter(p=>p.suite===form.benchmark.value&&fixtureTaskKey(p)===value);
         const profile=matching.find(p=>p.enabled)||matching[0];
         if(!profile)return [];
@@ -3785,7 +3806,7 @@
       function pickerCards() {
         const opts=[...form.task_id.options].map(o=>({value:o.value,label:o.textContent,group:o.parentElement?.tagName==='OPTGROUP'?o.parentElement.label:'',seeds:cardSeeds(o.value)}));
         if(frankaMode)for(const opt of opts){const p=devProfiles.find(p=>p.task_id===opt.value);opt.family=p?.family;opt.family_label=p?.family_label;}
-        return taskPickerCards(opts,frankaMode?null:picker.manifest);
+        return taskPickerCards(opts,picker.manifest);
       }
       function renderTaskPicker(toolbar=false) {
         if(forkStart)return;
@@ -3802,7 +3823,7 @@
         picker.rest=(visible.find(c=>c.value===form.task_id.value)||visible[0])?.value||form.task_id.value;  // shown when the pointer leaves the list
         const previewed=visible.find(c=>c.value===picker.preview)||visible.find(c=>c.value===form.task_id.value)||visible[0];
         picker.showSeed=showSeed;
-        const seedOptions=[...form.seed.options].filter(o=>!o.disabled).map(o=>Number(o.value));
+        const seedOptions=[...(form.seed.options||[])].filter(o=>!o.disabled).map(o=>Number(o.value));
         // Remote: the seed is fixed per task, so there is nothing to choose and no seed chips.
         const chips=frankaMode||root.dataset.remote==='1'&&seedOptions.length<=1?'':taskSeedChipsHtml(seedOptions,form.seed.value,form.seed.disabled);
         picker.chips=chips;
@@ -3906,8 +3927,8 @@
         const next=all[(i+(event.key==='ArrowRight'||event.key==='ArrowDown'?1:-1)+all.length)%all.length];
         if(next){event.preventDefault();next.focus();}
       });
-      (frankaMode?Promise.resolve({tasks:[]}):loadTaskPickerManifest()).then(manifest=>{picker.manifest=manifest;picker.html='';renderTaskPicker(true);
-        if(forkStart)return;
+      (frankaMode?loadFrankaTaskPickerManifest():loadTaskPickerManifest()).then(manifest=>{picker.manifest=manifest;picker.html='';renderTaskPicker(true);
+        if(forkStart||frankaMode)return;
         // 11-10 (user): one seed control. The picker's seed chips drive the form's seed select, so the old
         // "Scene seed" dropdown is hidden (it still submits) and its note moves under the chips.
         const seedField=form.seed.closest('label'),note=form.querySelector('[data-seed-note]'),box=form.querySelector('[data-task-picker]');
@@ -3928,14 +3949,14 @@
         syncArm();
         form.execution_arm.value = sourceProfile.execution_arm;
         syncProfile();
-        if([...form.seed.options].some(option=>Number(option.value)===source.seed))form.seed.value=String(source.seed);
+        if(frankaMode||[...(form.seed.options||[])].some(option=>Number(option.value)===source.seed))form.seed.value=String(source.seed);
       }
       if(repeat && sourceProfile) {
         const set=(name,value)=>{if(value!=null)form[name].value=String(value);};
         const pick=(name,value)=>{if([...form[name].options].some(option=>option.value===value))form[name].value=value;};
         set('v2_mode',repeat.mode);
         syncSeedOptions();
-        if([...form.seed.options].some(option=>Number(option.value)===repeat.seed))set('seed',repeat.seed);
+        if(frankaMode||[...(form.seed.options||[])].some(option=>Number(option.value)===repeat.seed))set('seed',repeat.seed);
         pick('v2_policy',repeat.policy);
         set('model_source',repeat.modelSource);
         if(repeat.modelSource==='parcc')keys.labSource('parcc',{dev:repeat.devModel,eval:repeat.evalModel,advisor:repeat.advisorModel});
@@ -3955,6 +3976,11 @@
         if(!event.target.matches('[data-policy-card]'))return;
         form.v2_policy.value=event.target.value;
         form.v2_policy.dispatchEvent(new Event('change',{bubbles:true}));
+      });
+      form.querySelector('[data-random-scene-seed]')?.addEventListener('click',()=>{
+        form.seed.value=String(randomSceneSeed());
+        form.seed.dispatchEvent(new Event('input',{bubbles:true}));
+        form.seed.dispatchEvent(new Event('change',{bubbles:true}));
       });
       form.addEventListener('input',updatePreview);
       form.addEventListener('change',updatePreview);
@@ -4013,7 +4039,7 @@
             selection.fork=fork.request();
           }
           // 11-21 (user): the Arm motion choice is gone; every new run uses long moves.
-          if(!frankaMode)selection.arm_motion='long';
+          selection.arm_motion='long';
           const helpMode=form.querySelector('[name="help_mode"]:checked')?.value;
           if(helpMode&&selection.dev_mode==='agent')selection.help_mode=selection.mode==='interactive'?helpMode:'ai';
           const provider=keys.selection();if(provider)selection.agent_provider=provider;
@@ -4908,8 +4934,15 @@
   function operatorHeading(number, title, question) {
     return `<div class="panel-title op-heading"><span class="op-number">${number}</span><h3>${title}</h3><span>${question}</span></div>`;
   }
-  function plainAction(operation, debug = DEBUG_VIEW) {
+  function plainAction(operation, debug = DEBUG_VIEW, parameters = null, previousWidth = null) {
     if (debug) return String(operation || 'Robot action');
+    // Single-arm Franka names; keep the existing OpenArm labels below unchanged.
+    const franka={'arm.move_joints':'Moved the arm to a pose','sensors.get_joint_positions':"Read the robot's position",'sensors.get_eef_pose':"Read the robot's position",'sensors.get_gripper_width':'Checked gripper width','sensors.get_base_pose':'Checked base position','sensors.get_camera_frame':'Looked with the camera'};
+    if(franka[operation])return franka[operation];
+    if(operation==='gripper.move_to'){
+      const grip=frankaGripperCommand(operation,parameters,previousWidth);
+      return {close:'Closed the gripper',open:'Opened the gripper'}[grip.operation]||'Moved the gripper';
+    }
     const bare={find_objects:'Looked for the objects',segment_camera_3d:'Looked with the camera',segment_camera:'Looked with the camera',to_world:'Converted a camera point to the world',get_observation:'Checked arm position',pixel_to_world:'Located a point in the camera image',move_to_position:'Moved the arm to a target',move_delta:'Moved the arm a small step',move_normalized:'Moved the base',plan_to_position:'Planned the arm path',open:'Opened the gripper',close:'Closed the gripper',run_policy:'Ran the robot plan'};
     if (bare[operation]) return bare[operation];
     const exact = {'sensors.find_objects':'Looked for the objects','yolo.segment_camera_3d':'Looked with the camera','yolo.segment_camera':'Looked with the camera','yolo.to_world':'Converted a camera point to the world','sensors.get_observation':'Checked arm position','sensors.pixel_to_world':'Located a point in the camera image','base.move_delta':'Moved the base','base.move_normalized':'Moved the base','base.get_state':'Checked base position','base.get_full_state':'Checked base position'};
@@ -4920,7 +4953,17 @@
     const actions = {open:`Opened ${side}gripper`,close:`Closed ${side}gripper`,move_delta:`Moved ${side}arm a small step`,move_to_position:`Moved ${side}arm to a target`,move_to_pose:`Moved ${side}arm to a target`,plan_to_position:`Planned ${side}arm path`};
     return ((match[2] === 'gripper' && ['open','close'].includes(match[3])) || (match[2] === 'arm' && !['open','close'].includes(match[3]))) ? actions[match[3]] : 'Robot action';
   }
-  function plainEvent(event) {
+  function frankaGripperCommand(operation, parameters, previousWidth = null) {
+    if(!/^gripper\.(open|close|move_to)$/.test(String(operation||'')))return null;
+    const op=operation.split('.').at(-1);
+    if(op!=='move_to')return {operation:op,width:op==='open'?.08:0};
+    const width=parameters?.args?.[0]??parameters?.kwargs?.width;
+    if(typeof width!=='number'||!Number.isFinite(width)||width<0||width>.08)return {operation:op,width:null};
+    // Prefer direction after a successful command; without history use the aperture midpoint.
+    const direction=previousWidth!==null&&width!==previousWidth?(width<previousWidth?'close':'open'):(width<=.04?'close':'open');
+    return {operation:direction,width};
+  }
+  function plainEvent(event, previousWidth = null) {
     const op=event?.operation||event?.event_type, type=String(event?.event_type||'');
     if (DEBUG_VIEW) return String(op || 'Robot action');
     const skill={left_motion:'Moved the left arm',right_motion:'Moved the right arm',synchronous_motion:'Moved both arms together',left_gripper_open_close:'Operated the left gripper',right_gripper_open_close:'Operated the right gripper'};
@@ -4929,7 +4972,8 @@
     if (type==='sdk.bimanual_control') return op==='state'?'Checked both arms':'Moved both arms';
     if (type==='sdk.gripper_command' && op==='grasp') return 'Grasped with the gripper';
     if (type==='sdk.arm_command' && op==='move_joints') return 'Moved the arm';
-    return plainAction(op);
+    const qualified=event?.embodiment==='franka'&&event.source&&!String(op||'').includes('.')?`${event.source}.${op}`:op;
+    return plainAction(qualified,DEBUG_VIEW,event?.arguments,previousWidth);
   }
   function plainError(error) {
     let text = String(error || '').trim();
@@ -5202,11 +5246,14 @@
   // replay_stages(): each SDK action maps to a stage; a stage starts at its first action. A rejected action marks the stop.
   const REPLAY_STAGES=['Find objects','Pre-grasp','Descent','Close','Lift','Carry','Release'];
   function replayChapters(events){
-    const first=new Map();let stop=null,closed=false,reached=false,lifted=false;
+    const first=new Map();let stop=null,closed=false,reached=false,lifted=false,gripperWidth=null;
     (events||[]).forEach((event,index)=>{
       if(['started','running'].includes(event.status))return;
-      const op=String(event.operation||'').split('.').at(-1),source=String(event.source||''),result=event.result||{};
+      let op=String(event.operation||'').split('.').at(-1);
+      const source=String(event.source||''),result=event.result||{};
       const rejected=['failed','blocked','rejected'].includes(event.status)||(result&&typeof result==='object'&&result.rejected===true);
+      const grip=frankaGripperCommand(String(event.operation||'').includes('.')?event.operation:`${source}.${op}`,event.arguments,gripperWidth);
+      if(grip){op=grip.operation;if(!rejected&&grip.width!==null)gripperWidth=grip.width;if(op==='move_to')return;}
       const args=event.arguments?.args||[];let stage=null;
       if(op==='find_objects'||op==='segment_camera_3d')stage=0;else if(op==='close')stage=3;else if(op==='open'&&closed)stage=6;
       else if(op.startsWith('move')){
@@ -5224,10 +5271,13 @@
   }
   function operatorEvents(trace, hasVideo) {
     const groups=[];
+    let gripperWidth=null;
     const events=trace?.events||[];
     events.forEach((event,index)=>{
       if (!DEBUG_VIEW && event.status!=='failed' && (event.status==='started' || event.event_type==='sdk.sensor_read' || /(^|\.)get_observation$/.test(String(event.operation||'')) || (event.event_type==='sdk.bimanual_control' && event.operation==='state'))) return;
-      const previous=groups.at(-1), operation=event.operation || event.event_type, text=plainEvent(event);
+      const previous=groups.at(-1), operation=event.operation || event.event_type, text=plainEvent(event,gripperWidth);
+      const grip=frankaGripperCommand(String(operation||'').includes('.')?operation:`${event.source}.${operation}`,event.arguments,gripperWidth);
+      if(grip&&!['started','running','failed','blocked','rejected'].includes(event.status)&&event.result?.rejected!==true&&grip.width!==null)gripperWidth=grip.width;
       if (previous && previous.text === text && previous.event.status === event.status) previous.count++;
       else groups.push({operation,event,index,count:1,text});
     });
@@ -5256,7 +5306,7 @@
     const stageHead=(gi)=>{const list=stageAt.get(gi);if(!list)return '';const g=groups[gi],t=operatorReplayTarget(events,g.index,trace?.recording,hasVideo).seconds;
       const stopped=stageStop&&list.includes(stageStop.stage);
       return `<div class="op-stage-h" data-kind="${STAGE_KIND[list[0]]}"${stopped?' data-stopped="true"':''}${Number.isFinite(t)?` data-replay-seconds="${t}" role="button" tabindex="0" title="Jump to this stage"`:''}><span>${esc(list.map(k=>REPLAY_STAGES[k]).join(' · '))}${stopped?' · stopped here':''}</span><i></i>${Number.isFinite(t)?`<time>${operatorTime(t)}</time>`:''}</div>`;};
-    const stepKind=event=>{const op=String(event.operation||'').split('.').at(-1);return op==='find_objects'||/look|observe|camera|segment/.test(op)?'find':op==='close'||op==='open'||/grip/.test(op)?'grip':op.startsWith('move')?'move':'act';};
+    const stepKind=event=>{const op=String(event.operation||'').split('.').at(-1);if(event.operation==='gripper.move_to'||event.source==='gripper'&&op==='move_to')return 'grip';return op==='find_objects'||/look|observe|camera|segment/.test(op)?'find':op==='close'||op==='open'||/grip/.test(op)?'grip':op.startsWith('move')?'move':'act';};
     return chapters+groups.map(({operation,event,index,count,text},gi)=>pending(event)+stageHead(gi)+(()=>{
       const target=operatorReplayTarget(events,index,trace?.recording,hasVideo);
       const seconds=hasVideo ? target.seconds : (event.timestamp_basis==='relative' && Number.isFinite(event.timestamp) ? event.timestamp : null);
@@ -5398,10 +5448,9 @@
     const nowEvent=(liveTrace?.events||[]).filter(e=>e.event_type!=='skill.started').at(-1);
     const prepText={model:"The AI is writing the robot's plan…",advisor:'The advisor is preparing guidance for the next attempt…',start:'Getting the robot ready…'}[prep];
     const tryLive=Boolean(snapshot.agent&&station.camera_monitor_v2),tryBetween=Boolean(snapshot.agent&&!tryLive&&!isTerminal(snapshot));
-    const strip=tryLive||tryBetween?`<div class="op-live-strip" data-state="${tryLive?'live':'prep'}"><i class="op-live-dot" aria-hidden="true"></i><b>${tryLive?'LIVE':'WORKING'}</b><span>${tryLive?'The robot is moving':isFrankaSession(snapshot.dev_session)&&snapshot.agent?.executing?'Franka try is running · recording available when it finishes':'Between tries · the AI is working on its next step'}</span></div>`:`<div class="op-live-strip" data-state="${active?'live':prep?'prep':'idle'}"><i class="op-live-dot" aria-hidden="true"></i><b>${active?'LIVE':prep?'WORKING':'CURRENT VIEW'}</b><span>${active?`Attempt ${(last?.index??0)+1} · Now: <em data-op-now data-events="${nowEvent?1:0}">${esc(nowEvent?plainEvent(nowEvent):'Getting ready')}</em>`:prep?esc(prepText):'The robot is not running right now'}</span>${active&&epoch(last?.started_at)!=null?`<time data-op-since="${epoch(last.started_at)}"></time>`:''}</div>`;
+    const strip=tryLive||tryBetween?`<div class="op-live-strip" data-state="${tryLive?'live':'prep'}"><i class="op-live-dot" aria-hidden="true"></i><b>${tryLive?'LIVE':'WORKING'}</b><span>${tryLive?'The robot is moving':'Between tries · the AI is working on its next step'}</span></div>`:`<div class="op-live-strip" data-state="${active?'live':prep?'prep':'idle'}"><i class="op-live-dot" aria-hidden="true"></i><b>${active?'LIVE':prep?'WORKING':'CURRENT VIEW'}</b><span>${active?`Attempt ${(last?.index??0)+1} · Now: <em data-op-now data-events="${nowEvent?1:0}">${esc(nowEvent?plainEvent(nowEvent):'Getting ready')}</em>`:prep?esc(prepText):'The robot is not running right now'}</span>${active&&epoch(last?.started_at)!=null?`<time data-op-since="${epoch(last.started_at)}"></time>`:''}</div>`;
     let live;
-    if (isFrankaSession(snapshot.dev_session)&&!attempt) live=`${strip}${operatorHeldStage(snapshot,attempts,'sdk',{short:snapshot.agent?.executing?'Franka try is running':'Franka recording',text:'The recorded camera appears when the try finishes. Choose an attempt to replay it.'})}`;
-    else if (lifecycle && lifecycle.phase!=='sdk' && tryBetween) live=`${strip}${operatorHeldStage(snapshot,attempts,lifecycle.phase,lifecycleCopy)}`;
+    if (lifecycle && lifecycle.phase!=='sdk' && tryBetween) live=`${strip}${operatorHeldStage(snapshot,attempts,lifecycle.phase,lifecycleCopy)}`;
     else if (lifecycle && lifecycle.phase!=='sdk') live=`${strip}<div class="op-idle" data-lifecycle="${esc(lifecycle.phase)}"><b>${esc(lifecycleCopy?.short)}</b><p>${esc(lifecycleCopy?.text)}</p>${lifecycle.phase==='prepared'?'<p>No simulator or camera has been started.</p>':''}</div>`;
     else if (station.camera_url) live=`${strip}<div class="op-stage" data-op-stage="live" data-op-phase="${prep}" data-op-ended="${busy||tryLive?'false':'true'}" data-op-key="${esc(previewKey(snapshot))}" data-state="loading"><div class="ab-station-camera"><img id="ab-camera-frame" ${station.camera_image_transform==='flip_y'?'style="transform:scaleY(-1)"':''} ${streaming?`hidden data-live-stream-key="${esc(previewKey(snapshot))}" data-preview-url="${esc(station.camera_preview_url)}"`:`src="${esc(station.camera_url)}"`} alt="${esc(cameraSuite)} camera frame"><span>${esc(cameraLabel)}</span></div>${loadingOverlay('live')}</div>${streaming?'<span data-preview-freshness role="status">Connecting to live preview…</span>':''}`;
     else if (busy) live=`${strip}<div class="op-stage" data-op-stage="live" data-op-phase="${prep}" data-state="loading"><div class="ab-camera-empty" data-camera-empty></div>${loadingOverlay('live')}</div>`;
@@ -7848,7 +7897,7 @@
     const agentCell=`/api/dev-v2/experiments/${encodeURIComponent(cell.experiment_id)}/cells/${encodeURIComponent(cell.key)}`;
     snapshot.agent.files_base=agentCell+'/agent/files/';
     const liveView=(key,name)=>[key,{name,preview_url:`${agentCell}/live/frame${key==='external'?'':`?view=${key}`}`,state_url:`${agentCell}/live${key==='external'?'':`?view=${key}`}`}];
-    Object.assign(snapshot.station,cell.agent.executing&&!isFrankaSession(s)?{camera_url:agentCell+'/live/frame',camera_preview_url:agentCell+'/live/frame',camera_state_url:agentCell+'/live',camera_views:Object.fromEntries((isFrankaSession(s)?[['external','Recorded camera']]:[['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Left wrist'],['right_wrist','Right wrist']]).map(row=>liveView(...row))),camera_monitor_v2:true,camera_monitor_terminal:false,camera_monitor_identity:`${cell.key}:${cell.agent.executing}`}
+    Object.assign(snapshot.station,cell.agent.executing?{camera_url:agentCell+'/live/frame',camera_preview_url:agentCell+'/live/frame',camera_state_url:agentCell+'/live',camera_views:Object.fromEntries((isFrankaSession(s)?[['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Wrist']]:[['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Left wrist'],['right_wrist','Right wrist']]).map(row=>liveView(...row))),camera_monitor_v2:true,camera_monitor_terminal:false,camera_monitor_identity:`${cell.key}:${cell.agent.executing}`}
       :{camera_url:null,camera_preview_url:null,camera_state_url:null,camera_views:null,camera_monitor_v2:false});
     await Promise.all([addAgentTries(snapshot,cell,session),addAgentScenes(snapshot,cell,session)]);
     // 11-22: each attempt's frame list is read all at once up front (it was read one attempt after another).
@@ -7977,7 +8026,7 @@
     v2MonitorIdentities.set(cell.key,{episode,version});
     // Extra live angles exist only while an attempt runs; a finished run is browsed through its saved replays.
     const liveViews=terminal?null:Object.fromEntries([['external','Overview',1920,1080],['side','Side',960,540],['top','Top-down',960,540],['left_wrist','Left wrist',960,540],['right_wrist','Right wrist',960,540]]
-      .filter(([key])=>(!isFrankaSession(s)&&!launchOptions?.dev_v2?.bridge_schema)||key==='external').map(([key,name,width,height]) => [key,{name,width,height,preview_url:monitorBase+'/frame'+(key==='external'?'':'?view='+key),state_url:monitorBase+(key==='external'?'':'?view='+key)}]));
+      .filter(([key])=>isFrankaSession(s)?key!=='right_wrist':!launchOptions?.dev_v2?.bridge_schema||key==='external').map(([key,name,width,height]) => [key,{name:isFrankaSession(s)&&key==='left_wrist'?'Wrist':name,width,height,preview_url:monitorBase+'/frame'+(key==='external'?'':'?view='+key),state_url:monitorBase+(key==='external'?'':'?view='+key)}]));
     if(terminal)Object.assign(snapshot.station,{camera_url:null,camera_preview_url:null,camera_state_url:null,camera_views:null,camera_monitor_v2:false,camera_monitor_terminal:true});
     else if(!lifecycle || lifecycle.phase==='sdk')Object.assign(snapshot.station,{camera_url:monitorBase+'/frame',camera_preview_url:monitorBase+'/frame',camera_views:liveViews,
       camera_state_url:monitorBase,camera_monitor_v2:true,camera_monitor_terminal:terminal,

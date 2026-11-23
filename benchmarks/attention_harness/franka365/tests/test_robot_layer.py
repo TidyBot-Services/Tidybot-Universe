@@ -118,13 +118,14 @@ def test_observation_shape_and_upstream_success_only():
 def test_planner_binding_and_world_pose_request_without_cuda(tmp_path):
     from benchmarks.attention_harness.franka365.planner import FrankaPlanner
     planner = object.__new__(FrankaPlanner)
-    planner.env = NS(sim=NS(model=NS(body_name2id=lambda name: {'mobilebase0_base': 0, 'robot0_link0': 1}[name]),
-                            data=NS(body_xpos=np.array([[2., 0., 0.], [2., 0., .7]]),
+    planner.env = NS(sim=NS(forward=lambda: None, model=NS(site_name2id=lambda name: 0, body_name2id=lambda name: {'mobilebase0_base': 0, 'robot0_link0': 1}[name]),
+                            data=NS(site_xpos=np.zeros((1,3)), site_xmat=np.eye(3).reshape(1,9), body_xpos=np.array([[2., 0., 0.], [2., 0., .7]]),
                                     body_xmat=np.array([np.eye(3), np.eye(3)]))))
     planner.names = list(names.CUROBO_ARM_JOINTS)
-    planner.plan = lambda path, extra, active, epoch: (path, extra, active, epoch)
+    planner.select_contact_target = lambda position: None
+    planner.plan = lambda path, extra, active, epoch, **kwargs: (path, extra, active, epoch)
     path, body, active, epoch = planner.plan_pose([2.4, 0., 1.], np.eye(3), epoch='test')
-    assert path == '/plan' and active == list(names.CUROBO_ARM_JOINTS) and epoch == 'test'
+    assert path == '/plan/ik_path' and active == list(names.CUROBO_ARM_JOINTS) and epoch == 'test'
     np.testing.assert_allclose(body['targets'][names.TOOL_FRAME]['position'], [.4, 0., .3])
     assert body['targets'][names.TOOL_FRAME]['quaternion_wxyz'] == [1., 0., 0., 0.]
     assert planner.plan_joints([0.] * 7, epoch='test')[0] == '/plan/joint'

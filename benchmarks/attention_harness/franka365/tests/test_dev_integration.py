@@ -76,6 +76,15 @@ def test_snapshot_matches_upstream_when_importable():
         pytest.skip('RoboCasa not installed')
     from benchmarks.attention_harness.franka365.tasks import TASKS
     assert [asdict(t) for t in registry.TASKS]==[asdict(t) for t in TASKS]
+    import inspect
+    import robocasa
+    from benchmarks.attention_harness.franka365.native_criteria import sources,source_root
+    index=sources(str(source_root()))
+    for task in TASKS:
+        cls=getattr(robocasa,task.env_name)
+        owner=next(c for c in cls.__mro__ if '_check_success' in vars(c))
+        source_owner,_,path=index.method(task.env_name,'_check_success')
+        assert source_owner==owner.__name__ and path.resolve()==Path(inspect.getsourcefile(owner)).resolve()
 
 
 def test_selection_default_and_official_task_identity():
@@ -99,7 +108,7 @@ def test_selection_default_and_official_task_identity():
 
 @pytest.mark.parametrize('change',[
     dict(dev_mode='one_call'),dict(mode='diagnostic'),dict(rules_profile=None),
-    dict(fixture=False),dict(bimanual_collaboration='none'),dict(arm_motion='short'),
+    dict(fixture=False),dict(bimanual_collaboration='none'),
     dict(test_fixture=True),dict(memory_authority={}),dict(memory_family=True),
     dict(run_notes=True),dict(planner_features={}),dict(agent_validation={}),
     dict(validation_experiment=True),dict(positive_control=True),
@@ -115,6 +124,7 @@ def test_config_roundtrip_and_digest_binding(config):
     assert config['horizon']==registry.TASKS_BY_ID['open_cabinet'].horizon
     assert config['task_prompt']=='Open the cabinet door in scene 1.'
     assert config['robot']=='PandaOmron' and config['controller']=='cuRobo'
+    assert config['arm_motion']=='long'
     assert not {'scene','model_xml','initial_state','scene_contract','layout_id'} & config.keys()
     for change in (dict(unknown=True),dict(robot='OpenArm365'),dict(execution_arm='both'),
                    dict(horizon=9600),dict(scene_index=True),dict(base_seed=8),dict(sdk_call_limit=321),
@@ -160,7 +170,10 @@ def test_workspace_docs_and_initial_policy(config,tmp_path):
     assert 'Limits: 2 formal versions' in tools
     safety=json.loads(read_beneath(ws.canonical,'docs/safety.json'))
     assert safety['control_steps']==config['horizon']
-    assert safety['translation_coordinate_m']==.05 and safety['base_translation_m']==.20 and safety['base_yaw_rad']==.30
+    assert safety['translation_coordinate_m']==.30 and safety['base_translation_m']==.60 and safety['base_yaw_rad']==.60
+    assert 'unlimited executions, unlimited probes' in tools
+    assert f"{config['sdk_call_limit']} SDK calls per execution" in tools
+    assert f"{config['attempt_wall_seconds']} seconds per execution" in tools
     assert safety['gripper_width_range_m']==[0.,.08]
     assert json.loads(read_beneath(ws.canonical,'docs/sdk.json'))['groups']==['sensors','arm','gripper','base','yolo']
     source=Path(get_task('open_cabinet',embodiment='franka').initial_policy).read_text()
@@ -185,32 +198,46 @@ def test_options_and_matrix_preserve_openarm_payload():
     assert [r['task'] for r in rows[:-1]]==list(TASKS)
 
 
-def test_create_verify_and_simulation_approval_boundary(tmp_path,identity,monkeypatch):
+@pytest.mark.parametrize('base_seed', [7, 19])
+def test_create_verify_and_simulation_approval_boundary(tmp_path,identity,monkeypatch,base_seed):
     from benchmarks.attention_harness.dev_ledger import DevV2Store,frozen_simulation_target
     from benchmarks.attention_harness.franka365 import scene_files
     pin,planner=identity
+    selection=dict(SELECTION,seeds=[base_seed])
+    drawn=[]
     def generate(directory,task,seed,root):
+        drawn.append(seed)
         return dict(scenes=scenes(Path(directory)/'scenes',task,seed),planner=planner)
     monkeypatch.setattr(scene_files,'generate',generate)
     monkeypatch.setattr(exp,'make_dev_config',lambda *a,**k:pytest.fail('OpenArm config constructor invoked'))
     store=DevV2Store(tmp_path/'ledger.db')
-    result=exp.create(store,tmp_path/'runs',SELECTION)
+    result=exp.create(store,tmp_path/'runs',selection)
     m=exp.verify_manifest(result)
     assert m['embodiment']=='franka' and m['robot']=='PandaOmron' and m['execution_arm']=='single'
-    assert m['selection']['seeds']==[7] and 'scene_contract' not in m
-    c=m['configs']['open_cabinet:7']
+    assert m['selection']['seeds']==[base_seed] and 'scene_contract' not in m
+    c=m['configs'][f'open_cabinet:{base_seed}']
+    assert drawn==[base_seed] and c['seed']==c['base_seed']==base_seed
+    assert all(extra['seed']==extra['base_seed']==base_seed for extra in m['cross_seed']['configs'].values())
     assert len(m['cross_seed']['configs'])==2
+    from benchmarks.attention_harness.dev_native_criteria import EVAL_RULE,for_seed
+    assert set(m['native_criteria'])=={f'open_cabinet:{base_seed}:scene:{i}' for i in range(3)}
+    assert m['eval_native_criteria_rule']==EVAL_RULE
+    assert 'success_condition_dev_visible' not in m and 'success_conditions' not in m
+    for i in range(3):
+        criteria=for_seed(m,'open_cabinet',base_seed,scene_index=i)
+        assert criteria['instruction']==f'Open the cabinet door in scene {i+1}.'
+        assert criteria['scene_index']==i and 'initial' not in criteria
     assert frozen_simulation_target(result['cells'][0],result,c)
     assert not frozen_simulation_target(result['cells'][0],result,dict(c,robot='OpenArm365'))
     before=Path(result['manifest']['uri']).read_bytes()
-    assert exp.create(store,tmp_path/'runs',SELECTION)['manifest']==result['manifest']
+    assert exp.create(store,tmp_path/'runs',selection)['manifest']==result['manifest']
     assert Path(result['manifest']['uri']).read_bytes()==before
     # A fixture-named official task must never enter prepare_selection's OpenArm/R5 path.
-    other=exp.create(store,tmp_path/'runs',dict(SELECTION,request_key='franka-drawer-002',tasks=['open_drawer']))
-    assert exp.verify_manifest(other)['configs']['open_drawer:7']['embodiment']=='franka'
+    other=exp.create(store,tmp_path/'runs',dict(selection,request_key='franka-drawer-002',tasks=['open_drawer']))
+    assert exp.verify_manifest(other)['configs'][f'open_drawer:{base_seed}']['embodiment']=='franka'
 
 
-def test_runtime_adapters_are_lazy_and_prespawn_is_off(config,tmp_path,monkeypatch):
+def test_runtime_adapters_are_lazy_and_custom_runner_is_not_prespawned(config,tmp_path,monkeypatch):
     from benchmarks.attention_harness.dev_agent_adapters import Executor,Prober
     runner=object();owner=object()
     monkeypatch.setitem(sys.modules,'benchmarks.attention_harness.franka365.runtime',types.SimpleNamespace(
@@ -234,21 +261,23 @@ def test_task_only_legacy_and_memory_entrypoints_reject(config):
     with pytest.raises(FrankaUnsupported):get_task('navigate_kitchen')
 
 
-def test_scene_generation_uses_registered_sim_python(tmp_path,monkeypatch):
+@pytest.mark.parametrize('base_seed', [7, 19, 4294967295])
+def test_scene_generation_uses_registered_sim_python(tmp_path,monkeypatch,base_seed):
     from benchmarks.attention_harness.franka365 import scene_files
     from benchmarks.attention_harness import workspace_paths
     monkeypatch.setattr(workspace_paths,'get',lambda key:Path('/fake/sim-python'))
     def run(command,**kwargs):
         assert command[:4]==['/fake/sim-python','-B','-m','benchmarks.attention_harness.franka365.scene_files']
-        assert command[5:7]==['OpenCabinet','7']
+        assert command[5:7]==['OpenCabinet',str(base_seed)]
         assert kwargs['check'] is True
-        folder=Path(command[4]);refs=scenes(folder)
+        folder=Path(command[4]);refs=scenes(folder,base_seed=base_seed)
         (folder/'sampling.json').write_text(json.dumps(dict(scenes=refs,planner={})))
     monkeypatch.setattr(scene_files.subprocess,'run',run)
-    assert len(scene_files.generate(tmp_path,'OpenCabinet',7,dc.ROOT)['scenes'])==3
+    assert len(scene_files.generate(tmp_path,'OpenCabinet',base_seed,dc.ROOT)['scenes'])==3
 
 
-def test_daily_forwards_franka_without_openarm_contract_or_memory(tmp_path,identity,monkeypatch):
+@pytest.mark.parametrize('base_seed', [7, 19])
+def test_daily_forwards_franka_without_openarm_contract_or_memory(tmp_path,identity,monkeypatch,base_seed):
     from benchmarks.attention_harness import daily_dev_v2 as daily
     from benchmarks.attention_harness.franka365 import scene_files
     from benchmarks.attention_harness.dev_ledger import DevV2Store
@@ -267,13 +296,13 @@ def test_daily_forwards_franka_without_openarm_contract_or_memory(tmp_path,ident
         exp.create(DevV2Store(arg('--store')),arg('--artifacts'),selection)
         return types.SimpleNamespace(returncode=0)
     monkeypatch.setattr(daily.subprocess,'run',create_subprocess)
-    result=bridge.create(dict(selection=dict(SELECTION,goal_key='franka-daily-goal'),start=False))
+    result=bridge.create(dict(selection=dict(SELECTION,seeds=[base_seed],goal_key='franka-daily-goal'),start=False))
     selection=seen[0]
-    assert selection['embodiment']=='franka' and selection['seeds']==[7]
+    assert selection['embodiment']=='franka' and selection['seeds']==[base_seed]
     assert not {'scene_contract','reproducible_reset','memory_authority','run_notes','memory_family'} & selection.keys()
     assert result['selection']['embodiment']=='franka'
     # Repeat the same request through the persisted daily selection boundary.
-    assert bridge.create(dict(selection=dict(SELECTION,goal_key='franka-daily-goal'),start=False))['experiment_id']==result['experiment_id']
+    assert bridge.create(dict(selection=dict(SELECTION,seeds=[base_seed],goal_key='franka-daily-goal'),start=False))['experiment_id']==result['experiment_id']
     launched=[]
     def launch(command,**kwargs):
         launched.append((command,kwargs))
@@ -318,3 +347,14 @@ def test_bundle_accepts_franka_sdk_only_with_franka_config(tmp_path):
     assert bundle(tmp_path, 'work/main.py', config={'embodiment': 'franka'}).script
     with pytest.raises(ValueError, match='invalid_policy'):
         bundle(tmp_path, 'work/main.py')
+
+
+def test_explicit_short_config_is_sealed_and_described(config):
+    short=dc.make_franka_config(config['task_id'],config['seed'],config['dev_lock'],
+        scene_ref=config['scene_ref'],planner=config['planner'],arm_motion='short')
+    assert short['arm_motion']=='short' and dc.validate_franka_config(short)==short
+    prompt=dev_sdk_prompt(short)
+    assert 'each component at most 0.05 m' in prompt
+    assert 'maximum translation 0.20 m and yaw 0.30 rad' in prompt
+    with pytest.raises(ValueError):
+        dc.validate_franka_config(dict(short,arm_motion='long'))

@@ -1,0 +1,1046 @@
+{
+  "close_blender_lid": {
+    "title": "Close the blender lid",
+    "sentence": [
+      {
+        "text": "Place the "
+      },
+      {
+        "text": "lid",
+        "mark": "o"
+      },
+      {
+        "text": " securely on top of the "
+      },
+      {
+        "text": "blender",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "close_fridge": {
+    "title": "Close the fridge",
+    "sentence": [
+      {
+        "text": "Push the "
+      },
+      {
+        "text": "fridge doors",
+        "mark": "o"
+      },
+      {
+        "text": " closed."
+      }
+    ]
+  },
+  "close_toaster_oven_door": {
+    "title": "Close the toaster oven door",
+    "sentence": [
+      {
+        "text": "Push the "
+      },
+      {
+        "text": "toaster oven's open door",
+        "mark": "o"
+      },
+      {
+        "text": " closed."
+      }
+    ]
+  },
+  "coffee_setup_mug": {
+    "title": "Set a mug under the coffee machine",
+    "sentence": [
+      {
+        "text": "Move the "
+      },
+      {
+        "text": "mug",
+        "mark": "o"
+      },
+      {
+        "text": " from the counter under the "
+      },
+      {
+        "text": "coffee machine dispenser",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "navigate_kitchen": {
+    "title": "Move to the kitchen station",
+    "sentence": [
+      {
+        "text": "Drive to the "
+      },
+      {
+        "text": "kitchen station",
+        "mark": "b"
+      },
+      {
+        "text": " named in the scene's instructions."
+      }
+    ]
+  },
+  "open_cabinet": {
+    "title": "Open the cabinet",
+    "sentence": [
+      {
+        "text": "Pull the "
+      },
+      {
+        "text": "cabinet door",
+        "mark": "o"
+      },
+      {
+        "text": " open."
+      }
+    ]
+  },
+  "open_drawer": {
+    "title": "Open the drawer",
+    "sentence": [
+      {
+        "text": "Pull the "
+      },
+      {
+        "text": "drawer",
+        "mark": "o"
+      },
+      {
+        "text": " named in the scene's instructions open."
+      }
+    ]
+  },
+  "open_stand_mixer_head": {
+    "title": "Open the stand mixer head",
+    "sentence": [
+      {
+        "text": "Lift the "
+      },
+      {
+        "text": "stand mixer head",
+        "mark": "o"
+      },
+      {
+        "text": " open."
+      }
+    ]
+  },
+  "pick_place_counter_to_cabinet": {
+    "title": "Put the counter item in the cabinet",
+    "sentence": [
+      {
+        "text": "Pick up the "
+      },
+      {
+        "text": "item on the counter",
+        "mark": "o"
+      },
+      {
+        "text": " and place it in the "
+      },
+      {
+        "text": "cabinet",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "pick_place_counter_to_stove": {
+    "title": "Put the food in the pan",
+    "sentence": [
+      {
+        "text": "Move the "
+      },
+      {
+        "text": "food on the plate",
+        "mark": "o"
+      },
+      {
+        "text": " into the "
+      },
+      {
+        "text": "pan on the stove",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "pick_place_drawer_to_counter": {
+    "title": "Take the item out of the drawer",
+    "sentence": [
+      {
+        "text": "Move the "
+      },
+      {
+        "text": "item in the drawer",
+        "mark": "o"
+      },
+      {
+        "text": " onto the "
+      },
+      {
+        "text": "counter",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "pick_place_sink_to_counter": {
+    "title": "Take the item out of the sink",
+    "sentence": [
+      {
+        "text": "Move the "
+      },
+      {
+        "text": "item in the sink",
+        "mark": "o"
+      },
+      {
+        "text": " onto the "
+      },
+      {
+        "text": "plate on the counter",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "pick_place_toaster_to_counter": {
+    "title": "Put the toast on a plate",
+    "sentence": [
+      {
+        "text": "Take the "
+      },
+      {
+        "text": "toasted item",
+        "mark": "o"
+      },
+      {
+        "text": " out of the toaster and place it on the "
+      },
+      {
+        "text": "plate",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "slide_dishwasher_rack": {
+    "title": "Slide the dishwasher rack",
+    "sentence": [
+      {
+        "text": "Slide the "
+      },
+      {
+        "text": "dishwasher rack",
+        "mark": "o"
+      },
+      {
+        "text": " fully in or out as the scene's instructions ask."
+      }
+    ]
+  },
+  "turn_off_stove": {
+    "title": "Turn off the stove burner",
+    "sentence": [
+      {
+        "text": "Turn the "
+      },
+      {
+        "text": "knob",
+        "mark": "o"
+      },
+      {
+        "text": " to switch off the "
+      },
+      {
+        "text": "active stove burner",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "turn_on_electric_kettle": {
+    "title": "Turn on the electric kettle",
+    "sentence": [
+      {
+        "text": "Press down the "
+      },
+      {
+        "text": "lever",
+        "mark": "o"
+      },
+      {
+        "text": " to turn on the "
+      },
+      {
+        "text": "electric kettle",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "turn_on_microwave": {
+    "title": "Start the microwave",
+    "sentence": [
+      {
+        "text": "Press the "
+      },
+      {
+        "text": "start button",
+        "mark": "o"
+      },
+      {
+        "text": " on the "
+      },
+      {
+        "text": "microwave",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "turn_on_sink_faucet": {
+    "title": "Turn on the sink faucet",
+    "sentence": [
+      {
+        "text": "Turn on the "
+      },
+      {
+        "text": "sink faucet",
+        "mark": "o"
+      },
+      {
+        "text": " so the water runs."
+      }
+    ]
+  },
+  "deliver_straw": {
+    "title": "Put a straw in the glass",
+    "sentence": [
+      {
+        "text": "Take a "
+      },
+      {
+        "text": "straw",
+        "mark": "o"
+      },
+      {
+        "text": " from the drawer and put it in the "
+      },
+      {
+        "text": "glass on the dining counter",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "get_toasted_bread": {
+    "title": "Toast and serve the bread",
+    "sentence": [
+      {
+        "text": "Start the toaster, wait for the lever to pop up, then put the "
+      },
+      {
+        "text": "bread",
+        "mark": "o"
+      },
+      {
+        "text": " on the "
+      },
+      {
+        "text": "plate on the dining counter",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "kettle_boiling": {
+    "title": "Heat the kettle on the stove",
+    "sentence": [
+      {
+        "text": "Move the "
+      },
+      {
+        "text": "kettle",
+        "mark": "o"
+      },
+      {
+        "text": " from the counter onto a "
+      },
+      {
+        "text": "stove burner",
+        "mark": "b"
+      },
+      {
+        "text": " and turn that burner on."
+      }
+    ]
+  },
+  "load_dishwasher": {
+    "title": "Load and close the dishwasher",
+    "sentence": [
+      {
+        "text": "Put the "
+      },
+      {
+        "text": "cup and bowl",
+        "mark": "o"
+      },
+      {
+        "text": " from the counter on the "
+      },
+      {
+        "text": "dishwasher's top rack",
+        "mark": "b"
+      },
+      {
+        "text": ", then close the dishwasher fully."
+      }
+    ]
+  },
+  "pack_identical_lunches": {
+    "title": "Pack two matching lunches",
+    "sentence": [
+      {
+        "text": "Take the "
+      },
+      {
+        "text": "meat and vegetables",
+        "mark": "o"
+      },
+      {
+        "text": " from the fridge and put one of each in each of the "
+      },
+      {
+        "text": "two lunch containers",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "pre_soak_pan": {
+    "title": "Soak the pan and sponge",
+    "sentence": [
+      {
+        "text": "Put the "
+      },
+      {
+        "text": "pan and sponge",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "sink",
+        "mark": "b"
+      },
+      {
+        "text": " and turn on the water."
+      }
+    ]
+  },
+  "prepare_coffee": {
+    "title": "Make a cup of coffee",
+    "sentence": [
+      {
+        "text": "Take the "
+      },
+      {
+        "text": "mug",
+        "mark": "o"
+      },
+      {
+        "text": " from the cabinet, put it under the "
+      },
+      {
+        "text": "coffee machine dispenser",
+        "mark": "b"
+      },
+      {
+        "text": ", and press start."
+      }
+    ]
+  },
+  "rinse_sink_basin": {
+    "title": "Rinse the sink",
+    "sentence": [
+      {
+        "text": "Turn on the water and move the "
+      },
+      {
+        "text": "faucet spout",
+        "mark": "o"
+      },
+      {
+        "text": " left and right to rinse the "
+      },
+      {
+        "text": "whole sink basin",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "scrub_cutting_board": {
+    "title": "Clean the cutting board",
+    "sentence": [
+      {
+        "text": "Use the "
+      },
+      {
+        "text": "sponge",
+        "mark": "o"
+      },
+      {
+        "text": " from the counter to scrub or press on the "
+      },
+      {
+        "text": "cutting board",
+        "mark": "b"
+      },
+      {
+        "text": ", then let go of the sponge."
+      }
+    ]
+  },
+  "searing_meat": {
+    "title": "Cook the meat in the pan",
+    "sentence": [
+      {
+        "text": "Take the "
+      },
+      {
+        "text": "pan",
+        "mark": "o"
+      },
+      {
+        "text": " from the cabinet, put it on the "
+      },
+      {
+        "text": "specified stove burner",
+        "mark": "b"
+      },
+      {
+        "text": ", add the meat, and turn that burner on."
+      }
+    ]
+  },
+  "set_up_cutting_station": {
+    "title": "Set up the cutting board",
+    "sentence": [
+      {
+        "text": "Move the "
+      },
+      {
+        "text": "knife",
+        "mark": "o"
+      },
+      {
+        "text": " from the drawer and the meat from its plate onto the "
+      },
+      {
+        "text": "cutting board",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "stack_bowls_cabinet": {
+    "title": "Stack the bowls in the cabinet",
+    "sentence": [
+      {
+        "text": "Move the "
+      },
+      {
+        "text": "bowls",
+        "mark": "o"
+      },
+      {
+        "text": " from the counter into the "
+      },
+      {
+        "text": "open cabinet",
+        "mark": "b"
+      },
+      {
+        "text": ", stacking the smaller bowl on the larger one."
+      }
+    ]
+  },
+  "steam_in_microwave": {
+    "title": "Steam the vegetable",
+    "sentence": [
+      {
+        "text": "Put the "
+      },
+      {
+        "text": "vegetable",
+        "mark": "o"
+      },
+      {
+        "text": " from the sink in the bowl, put the bowl in the "
+      },
+      {
+        "text": "microwave",
+        "mark": "b"
+      },
+      {
+        "text": ", close the door, and press start."
+      }
+    ]
+  },
+  "stir_vegetables": {
+    "title": "Stir the vegetables",
+    "sentence": [
+      {
+        "text": "Put the "
+      },
+      {
+        "text": "vegetables",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "pot",
+        "mark": "b"
+      },
+      {
+        "text": " and use the spatula to stir them lightly."
+      }
+    ]
+  },
+  "store_leftovers_in_bowl": {
+    "title": "Store the leftovers in the fridge",
+    "sentence": [
+      {
+        "text": "Move the "
+      },
+      {
+        "text": "meat and vegetable",
+        "mark": "o"
+      },
+      {
+        "text": " from their plates into the bowl, then put the bowl in the "
+      },
+      {
+        "text": "fridge",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "wash_lettuce": {
+    "title": "Wash the lettuce",
+    "sentence": [
+      {
+        "text": "Hold the "
+      },
+      {
+        "text": "lettuce",
+        "mark": "o"
+      },
+      {
+        "text": " under running water in the "
+      },
+      {
+        "text": "sink",
+        "mark": "b"
+      },
+      {
+        "text": " to wash it."
+      }
+    ]
+  },
+  "arrange_bread_basket": {
+    "title": "Bring the bread basket to the table",
+    "sentence": [
+      {
+        "text": "Take the "
+      },
+      {
+        "text": "bread",
+        "mark": "o"
+      },
+      {
+        "text": " from the cabinet, put it in the basket, and move the basket to the "
+      },
+      {
+        "text": "dining counter",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "arrange_tea": {
+    "title": "Set out the kettle and mug",
+    "sentence": [
+      {
+        "text": "Put the "
+      },
+      {
+        "text": "kettle and mug",
+        "mark": "o"
+      },
+      {
+        "text": " on the "
+      },
+      {
+        "text": "tray",
+        "mark": "b"
+      },
+      {
+        "text": ", taking the mug from the cabinet, then close the cabinet doors."
+      }
+    ]
+  },
+  "bread_selection": {
+    "title": "Set out a croissant and jam",
+    "sentence": [
+      {
+        "text": "Put the "
+      },
+      {
+        "text": "croissant",
+        "mark": "o"
+      },
+      {
+        "text": " from the counter and the jar of jam from the cabinet on the "
+      },
+      {
+        "text": "cutting board",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "categorize_condiments": {
+    "title": "Sort the condiments",
+    "sentence": [
+      {
+        "text": "Move the "
+      },
+      {
+        "text": "shaker and condiment bottle",
+        "mark": "o"
+      },
+      {
+        "text": " from the counter next to their "
+      },
+      {
+        "text": "matching containers in the cabinet",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "cutting_tool_selection": {
+    "title": "Choose the cutting tool",
+    "sentence": [
+      {
+        "text": "Choose the "
+      },
+      {
+        "text": "knife or peeler",
+        "mark": "o"
+      },
+      {
+        "text": " suited to the food and put it on the "
+      },
+      {
+        "text": "cutting board",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "garnish_pancake": {
+    "title": "Top the pancake with a strawberry",
+    "sentence": [
+      {
+        "text": "Take the "
+      },
+      {
+        "text": "strawberry",
+        "mark": "o"
+      },
+      {
+        "text": " from the fridge and put it on the "
+      },
+      {
+        "text": "pancake on the dining counter",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "gather_tableware": {
+    "title": "Gather and sort the tableware",
+    "sentence": [
+      {
+        "text": "Gather the "
+      },
+      {
+        "text": "glasses and bowls",
+        "mark": "o"
+      },
+      {
+        "text": " into "
+      },
+      {
+        "text": "one cabinet",
+        "mark": "b"
+      },
+      {
+        "text": " and group them on opposite sides."
+      }
+    ]
+  },
+  "heat_kebab_sandwich": {
+    "title": "Heat the kebab sandwich",
+    "sentence": [
+      {
+        "text": "Put the "
+      },
+      {
+        "text": "kebab skewer and bread",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "toaster oven",
+        "mark": "b"
+      },
+      {
+        "text": ", close the door, and start the timer."
+      }
+    ]
+  },
+  "make_ice_lemonade": {
+    "title": "Add lemon and ice to the lemonade",
+    "sentence": [
+      {
+        "text": "Take a "
+      },
+      {
+        "text": "lemon wedge",
+        "mark": "o"
+      },
+      {
+        "text": " from the fridge and an ice cube from the ice bowl and put both in the "
+      },
+      {
+        "text": "glass of lemonade",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "pan_transfer": {
+    "title": "Serve the vegetables from the pan",
+    "sentence": [
+      {
+        "text": "Tip the "
+      },
+      {
+        "text": "vegetables",
+        "mark": "o"
+      },
+      {
+        "text": " from the pan onto the "
+      },
+      {
+        "text": "plate",
+        "mark": "b"
+      },
+      {
+        "text": ", then return the pan to the stove."
+      }
+    ]
+  },
+  "portion_hot_dogs": {
+    "title": "Divide the hot dogs between two plates",
+    "sentence": [
+      {
+        "text": "Take the "
+      },
+      {
+        "text": "buns and sausages",
+        "mark": "o"
+      },
+      {
+        "text": " from the bowl and put exactly one of each on each of the "
+      },
+      {
+        "text": "two plates",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "recycle_bottles_by_type": {
+    "title": "Sort the bottles for recycling",
+    "sentence": [
+      {
+        "text": "Move the "
+      },
+      {
+        "text": "bottles in the middle",
+        "mark": "o"
+      },
+      {
+        "text": " into their matching "
+      },
+      {
+        "text": "plastic and glass groups",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "separate_freezer_rack": {
+    "title": "Sort the freezer containers",
+    "sentence": [
+      {
+        "text": "Put the "
+      },
+      {
+        "text": "meat container",
+        "mark": "o"
+      },
+      {
+        "text": " on the second highest freezer rack and the vegetable container on the "
+      },
+      {
+        "text": "highest rack",
+        "mark": "b"
+      },
+      {
+        "text": "."
+      }
+    ]
+  },
+  "waffle_reheat": {
+    "title": "Reheat the waffle",
+    "sentence": [
+      {
+        "text": "Put the "
+      },
+      {
+        "text": "bowl with the waffle",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "microwave",
+        "mark": "b"
+      },
+      {
+        "text": ", close the door, and turn it on."
+      }
+    ]
+  },
+  "wash_fruit_colander": {
+    "title": "Wash the fruit in a colander",
+    "sentence": [
+      {
+        "text": "Put the "
+      },
+      {
+        "text": "fruit",
+        "mark": "o"
+      },
+      {
+        "text": " in the colander in the "
+      },
+      {
+        "text": "sink",
+        "mark": "b"
+      },
+      {
+        "text": " and run water over it."
+      }
+    ]
+  },
+  "weigh_ingredients": {
+    "title": "Weigh the ingredient",
+    "sentence": [
+      {
+        "text": "Put the "
+      },
+      {
+        "text": "ingredient container",
+        "mark": "o"
+      },
+      {
+        "text": " on the "
+      },
+      {
+        "text": "digital scale",
+        "mark": "b"
+      },
+      {
+        "text": " and close the cabinet."
+      }
+    ]
+  }
+}

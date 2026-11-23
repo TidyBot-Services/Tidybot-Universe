@@ -158,9 +158,10 @@ def _walk(stmts, st, k_normal, k_break, ctx):
         return _walk(rest, state, k_normal, k_break, ctx)
 
     if isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name):
-        yield from nxt(st.copy(assigns={**st.assigns, s.targets[0].id: (s.value, st.loops)}))
+        value = ctx.assignment(s.value, st.assigns) if hasattr(ctx, 'assignment') else s.value
+        yield from nxt(st.copy(assigns={**st.assigns, s.targets[0].id: (value, st.loops)}))
     elif isinstance(s, ast.If):
-        if _static(s.test):
+        if getattr(ctx, 'is_static', _static)(s.test):
             taken = bool(ctx.eval(s.test))
             ctx.branches.append(dict(test=_src(s.test), value=taken))
             yield from _walk(s.body if taken else s.orelse, st, nxt, k_break, ctx)
@@ -196,27 +197,38 @@ def _resolve(expr, assigns, depth=0):
     return expr
 
 
-def _require(expr, want, assigns, out):
+def _require(expr, want, assigns, out, adapter=None):
     """Flatten `expr must be `want`` into atoms. Returns False if the path is impossible (e.g. `return False`)."""
     e = _resolve(expr, assigns)
+    if adapter is not None:
+        e = adapter.expand(e, assigns)
     if isinstance(e, ast.Constant) and isinstance(e.value, bool):
         return e.value == want
     if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.Not):
-        return _require(e.operand, not want, assigns, out)
+        return _require(e.operand, not want, assigns, out, adapter)
     if isinstance(e, ast.BoolOp):
         conj = isinstance(e.op, ast.And) == want
         if conj:
-            return all(_require(v, want, assigns, out) for v in e.values)
+            return all(_require(v, want, assigns, out, adapter) for v in e.values)
         groups = []
         for v in e.values:
             g = []
-            if _require(v, want, assigns, g):
+            if _require(v, want, assigns, g, adapter):
                 groups.append(g)
         out.append(dict(kind='any', groups=groups))
         return bool(groups)
     if isinstance(e, ast.IfExp):
+        if adapter is not None:
+            groups = []
+            for choice, branch in ((True, e.body), (False, e.orelse)):
+                g = []
+                if (_require(e.test, choice, assigns, g, adapter)
+                        and _require(branch, want, assigns, g, adapter)):
+                    groups.append(g)
+            out.append(dict(kind='any', groups=groups))
+            return bool(groups)
         out.append(dict(kind='atom', expr=e.test, want=True, assigns=assigns, note='（该条件在下式之前判断）'))
-        return _require(e.body, want, assigns, out)
+        return _require(e.body, want, assigns, out, adapter)
     out.append(dict(kind='atom', expr=e, want=want, assigns=assigns))
     return True
 
@@ -226,25 +238,31 @@ def success_paths(cls, env, ns):
     owner = next(k for k in cls.__mro__ if '_check_success' in k.__dict__)
     fn = ast.parse(textwrap.dedent(inspect.getsource(owner._check_success))).body[0]
     ctx = _Ctx(env, ns)
+    return owner, fn, ctx, ast_success_paths(fn, ctx)
+
+
+def ast_success_paths(fn, ctx):
+    """Shared AST walk; an optional source/embodiment adapter leaves legacy output unchanged."""
     paths = []
+    adapter = getattr(ctx, 'adapter', None)
     for st, value in _walk(fn.body, _State(), lambda s: iter(()), lambda s: iter(()), ctx):
         atoms = []
         ok = True
         for test, want, loops in st.guards:
-            ok = ok and _require(test, want, st.assigns, atoms)
+            ok = ok and _require(test, want, st.assigns, atoms, adapter)
             for a in atoms:
                 a.setdefault('loops', loops)
                 a.setdefault('return_loops', st.loops)
         if value is not None:
             tail = []
-            ok = ok and _require(value, True, st.assigns, tail)
+            ok = ok and _require(value, True, st.assigns, tail, adapter)
             for a in tail:
                 a.setdefault('loops', st.loops)
                 a.setdefault('return_loops', st.loops)
             atoms += tail
         if ok:
             paths.append(atoms)
-    return owner, fn, ctx, paths
+    return paths
 
 
 # ------------------------------------------------------------------ atom -> structured item

@@ -499,10 +499,11 @@ class Broker:
         for name, value in public.items():
             artifacts[name] = self.workspace.publish(base + name, value)
         frames=[];export_deadline=self.budget.deadline
+        frame_views = ('overview', 'side', 'top', 'left_wrist') if (getattr(self.workspace, 'fixture_config', None) or {}).get('embodiment') == 'franka' else ('overview', 'left_wrist', 'right_wrist')
         for row in result.get('frames',[]):
             if self.closing.is_set():raise RuntimeError('run_stopped_during_export')
             if time.monotonic()>=export_deadline:raise TimeoutError('recording_export_timeout')
-            if row.get('view') not in ('overview', 'left_wrist', 'right_wrist'): continue
+            if row.get('view') not in frame_views: continue
             data=row['data'];entry={k:v for k,v in row.items() if k!='data'}
             entry['sha256']=hashlib.sha256(data).hexdigest()
             self.workspace.publish(base+entry['filename'],data);frames.append(entry)
@@ -585,6 +586,11 @@ class Broker:
                         self.cross_seed.slots()['slots'][str(first_scene)]['seed']))
                     eid = response['execution_id']
                     directory = self.workspace.private / 'executions' / eid
+                    if first_scene!=1 and getattr(self.executor,'config',{}).get('embodiment')=='franka':
+                        # Franka can pre-start scene 1 in a three-scene run. A practice
+                        # request for another scene needs its own fresh worker/folder.
+                        self.executor.discard_prespawn('scene_mismatch')
+                        self.executor.clear_stale_prespawn(directory)
                     # A pre-started worker (try speed-up 2) already created exactly this folder.
                     claim=getattr(active_executor,'claim_prespawn',None) if first_scene==1 else None
                     claimed=bool(claim and claim(directory))

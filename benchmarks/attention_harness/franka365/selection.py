@@ -18,7 +18,7 @@ def normalize(selection):
         raise FrankaUnsupported('franka_requires_agent_mode')
     if selection.get('mode', 'experiment') not in ('experiment', 'interactive'):
         raise FrankaUnsupported('franka_requires_experiment_or_interactive')
-    for key in ('rules_profile', 'fixture', 'bimanual_collaboration', 'arm_motion',
+    for key in ('rules_profile', 'fixture', 'bimanual_collaboration',
                 'test_fixture', 'planner_features', 'memory_authority',
                 'agent_validation', 'validation_experiment', 'positive_control',
                 'scene_contract', 'reproducible_reset', 'configuration'):
@@ -42,4 +42,6 @@ def normalize(selection):
     get_task(tasks[0])
     if not isinstance(seeds, list) or len(seeds) != 1 or type(seeds[0]) is not int or not 0 <= seeds[0] < 2**32:
         raise ValueError('franka requires one scene base seed in 0..2**32-1')
-    return {**selection, 'seeds': seeds}
+    if selection.get('arm_motion', 'long') not in ('short', 'long'):
+        raise ValueError('arm_motion must be short or long')
+    return {**selection, 'seeds': seeds, 'arm_motion': selection.get('arm_motion', 'long')}

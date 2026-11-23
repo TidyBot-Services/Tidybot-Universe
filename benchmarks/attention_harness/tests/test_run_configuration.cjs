@@ -16,7 +16,7 @@ function repeatForm(values={}) {
     eval_model:select('gpt-6.1-sol','gpt-6-astra'),advisor_model:select('gpt-6.1-sol','gpt-6-astra'),max_attempts:field('10'),help_count:field('5'),
     wall_seconds:field('21600'),goal_id:field(''),name_suffix:field(''),v2_mode:field('experiment'),...values};
 }
-const replay=(repeat,form,keys={labSource(){}})=>{vm.runInNewContext(repeatBlock(),{repeat,sourceProfile:{channel:'dev_v2'},form,keys,syncSeedOptions:()=>{},updatePreview:()=>{},showQuota:()=>{}});};
+const replay=(repeat,form,keys={labSource(){}})=>{vm.runInNewContext(repeatBlock(),{repeat,sourceProfile:{channel:'dev_v2'},frankaMode:false,form,keys,syncSeedOptions:()=>{},updatePreview:()=>{},showQuota:()=>{}});};
 
 test('Run again reads a saved Agent selection and falls back for absent values',()=>{
   const values=runConfigDefaultsFromSelection({dev_mode:'agent',seeds:[114],policies:['reactive_help'],mode:'interactive',model_source:'codex',help_budget:3,

@@ -166,7 +166,9 @@ def test_selection_fork_and_memory_are_independent():
     assert normalize(dict(SELECTION, fork=REQUEST))['fork'] == REQUEST
     for change in ({'carry': 'memory'}, {'version': True}, {'extra': 1}):
         with pytest.raises(ValueError):normalize(dict(SELECTION, fork=dict(REQUEST, **change)))
-    for field in ('run_notes', 'memory_family', 'memory_authority', 'planner_features', 'scene_contract', 'arm_motion'):
+    with pytest.raises(ValueError, match='arm_motion'):
+        normalize(dict(SELECTION, fork=REQUEST, arm_motion=True))
+    for field in ('run_notes', 'memory_family', 'memory_authority', 'planner_features', 'scene_contract'):
         with pytest.raises(FrankaUnsupported):normalize(dict(SELECTION, fork=REQUEST, **{field: True}))
 
 
@@ -274,6 +276,7 @@ def test_franka_checks_block_sdk_scene_and_planner_changes(source):
     config = source.manifest['configs']['open_cabinet:19']
     for change, check_id in ((dict(dev_sdk_sha256='0'*64), 'sdk'),
                               (dict(planner_lock_sha256='0'*64), 'franka_settings'),
+                              (dict(arm_motion='short'), 'franka_settings'),
                               (dict(scene_ref=dict(config['scene_ref'], sha256='0'*64)), 'scene')):
         target = copy.deepcopy(config); target.update(change)
         rows = dev_fork.checks(config, None, target, carry='feedback', executed=True, valid=True)

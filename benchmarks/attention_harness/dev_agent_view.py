@@ -304,6 +304,9 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
         records.append(dict(id=rid,kind='formal_version' if op=='submit' else 'no_eval_execution' if op=='run' else 'help' if op=='ask_help' else 'probe',
             op=op,status=response['status'],sequence=response.get('sequence'),at=job.get('reserved_at'),version_id=vid or result.get('version_id'),execution_id=eid or result.get('execution_id'),probe_id=pid,
             result=clean(result),error=clean(response.get('error')),links=links(names)))
+        if op=='ask_help':
+            question=record.get('request',{}).get('payload',{}).get('question')
+            if isinstance(question,str) and question.strip():records[-1]['question']=clean(question)
     demo=soft(public,'events/demo.json')
     if demo is not None:
         job=next((j for j in jobs if j['id']=='help:demo'),{})

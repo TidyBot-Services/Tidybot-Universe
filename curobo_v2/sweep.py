@@ -112,6 +112,8 @@ class SweepValidator:
             else:
                 self.tools=dict(attachment['tool_frames']);self.transforms={s:np.asarray(t,float)for s,t in attachment['tcp_object_transforms'].items()};carried_names={attachment['object_name']}
             self.primary=next(iter(self.tools));self.supports=set(attachment['support_names']);self.allowed={f'openarm_{s}_{finger}_finger'for s in self.tools for finger in ['left','right']}
+            if self.tools=={'right':'panda_grip_site'}:
+                self.allowed={'panda_leftfinger','panda_rightfinger'}
             if attachment.get('handoff_receiver_fingers') is not None:
                 # Test-fixture handoff (user-approved): the receiver's two fingers may touch the donor-held object,
                 # exactly as the holder's do. Same declaration the planner attachment validates.

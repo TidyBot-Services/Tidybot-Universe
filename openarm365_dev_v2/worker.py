@@ -155,7 +155,7 @@ def main():
                 bound_deadline=args.deadline),indent=2)+'\n')
         from benchmarks.attention_harness.robocasa365.recording import StepRecorder
         from benchmarks.attention_harness.robocasa365.human_camera import capture_human_view
-        from .extra_views import live_version
+        from .extra_views import publish_recorded_frame
         context=json.loads((args.evidence/'recording_context.json').read_bytes())
         recorder=StepRecorder(args.evidence,context)
         # Display-only extra angles (side, top, both wrists). Never policy input; every failure is contained.
@@ -172,15 +172,7 @@ def main():
             if not boundary and sequence%stride:return
             capture_human_view(recorder,env,episode,sequence)
             # Copy the actual just-captured RGB, atomic metadata publication.
-            if recorder.count and recorder.last_sequence==sequence:
-                import shutil
-                live=args.evidence/'live';live.mkdir(exist_ok=True)
-                image=live/f'frame-{sequence:06d}.jpg'
-                shutil.copyfile(recorder.directory/f'{recorder.count-1:06d}.jpg',image)
-                row={'episode_id':episode,'version':live_version(context), 'sequence':sequence,
-                     'control_step':sequence,'monotonic':time.monotonic(),'wall_time':time.time(),
-                     'file':image.name,'sha256':hashlib.sha256(image.read_bytes()).hexdigest()}
-                tmp=live/'latest.tmp';tmp.write_text(json.dumps(row));tmp.replace(live/'latest.json')
+            if publish_recorded_frame(recorder,args.evidence,context,episode,sequence):
                 if extra is not None:
                     try:extra.capture(sequence)
                     except Exception:pass

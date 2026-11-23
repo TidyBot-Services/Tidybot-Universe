@@ -209,7 +209,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     if fixture:normalized['rules_profile']=PROFILE
     if planner_source is not None:normalized['planner_source']=dict(planner_source)
     if 'bimanual_collaboration' in selection:normalized['bimanual_collaboration']=collaboration
-    if motion=='long':normalized['arm_motion']='long'
+    if motion=='long' or franka:normalized['arm_motion']=motion
     if 'run_notes' in selection:normalized['run_notes']=selection['run_notes']
     if 'memory_family' in selection:normalized['memory_family']=selection['memory_family']
     if fork_record is not None:normalized['fork']=dict(selection['fork'])
@@ -305,7 +305,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
             from .franka365.fork import base_config
             configs={f'{tasks[0]}:{seeds[0]}':base_config(fork_record,ref,sampled['scenes'][0])}
         else:
-            configs={f'{tasks[0]}:{seeds[0]}':make_franka_config(tasks[0],seeds[0],ref,
+            configs={f'{tasks[0]}:{seeds[0]}':make_franka_config(tasks[0],seeds[0],ref,arm_motion=motion,
                 scene_ref=sampled['scenes'][0],planner=sampled['planner'],
                 attempt_wall_seconds=configuration['attempt_wall_seconds'])}
     records={t:task_record(t) if fixture else get_task(t,embodiment='franka') if franka else get_task(t) for t in tasks}
@@ -430,7 +430,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         if agent_v2:
             from .dev_agent_policy_freeze import freeze
             freeze(manifest)
-        if agent_v2 and validation_origin is None and not franka:
+        if agent_v2 and validation_origin is None:
             # Eval-only simulator success criteria for the own seed and every cross-seed candidate (eval-vs-native-success v1).
             from .dev_native_criteria import EVAL_RULE as NATIVE_RULE,for_manifest
             criteria=for_manifest(configs,manifest.get('cross_seed'))
