@@ -14,6 +14,44 @@ from benchmarks.attention_harness.dev_agent_ui_projection import wire, version_e
 from benchmarks.attention_harness.dev_agent_workspace import atomic_write, encode
 
 
+@pytest.mark.parametrize('robot', ['openarm', 'franka'])
+def test_ask_help_timeline_preserves_only_nonempty_clean_questions(tmp_path, robot):
+    import sqlite3
+    from types import SimpleNamespace
+
+    store = SimpleNamespace(path=tmp_path/'ledger.sqlite3')
+    with sqlite3.connect(store.path) as db:
+        db.execute('CREATE TABLE v2_experiments(id TEXT PRIMARY KEY,payload TEXT)')
+        db.execute('INSERT INTO v2_experiments VALUES (?,?)', ('run', json.dumps(dict(
+            selection=dict(agent_policy_version='agent-policy-v2', embodiment=robot), state='completed'))))
+    cell = dict(key='cell', experiment_id='run', dev_mode='agent', state='completed',
+                policy_id='agent_initiated_help', embodiment=robot, artifact_dir=str(tmp_path/'artifacts'))
+    private = Path(cell['artifact_dir'])/'agent/private'
+    journal = private/'journal';journal.mkdir(parents=True)
+    questions = ['Where should I move next?', 'Inspect /tmp/private/frame.png with token=abc?',
+                 '', '  \n ', None, 42]
+    for n, question in enumerate(questions + ['Not a help question.'], 1):
+        rid = f'question-{n}'
+        op = 'ask_help' if n <= len(questions) else 'observe'
+        record = dict(request=dict(op=op, request_id=rid, payload=dict(question=question)),
+                      response=dict(op=op, request_id=rid, status='completed', sequence=n,
+                                    result=dict(status='not_eligible', reason='not_eligible') if op=='ask_help' else {}))
+        atomic_write(private, f'journal/{n:03d}.json', encode(record))
+    before = {p.name: p.read_bytes() for p in journal.iterdir()}
+    ledger_before = store.path.read_bytes()
+    value = projection(store, cell, now=1000)
+    # Check the final JSON after the lite/operator key filter, with no execution or help interval.
+    timeline = json.loads(json.dumps(value))['agent']['timeline']
+    assert timeline[0]['question'] == questions[0]
+    assert timeline[1]['question'] == 'Inspect [host path] with token=[redacted]'
+    assert all('question' not in row for row in timeline[2:])
+    assert all(row['execution_id'] is None for row in timeline)
+    assert value['dev_v2_compat']['help_intervals'] == []
+    assert timeline[0]['result']['status'] == 'not_eligible'
+    assert {p.name: p.read_bytes() for p in journal.iterdir()} == before
+    assert store.path.read_bytes() == ledger_before
+
+
 @pytest.mark.parametrize('episode_name', ['openarm365-dev-abc', 'franka365-dev-abc'])
 @pytest.mark.parametrize('eid', ['e000004', 'x0001-1'])
 def test_recording_readers_find_both_embodiments(tmp_path, episode_name, eid):
