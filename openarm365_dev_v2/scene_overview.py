@@ -26,7 +26,8 @@ def _relative(centre, origin, heading):
     return '-'.join(words) if words else 'at the base', band
 
 
-def build_scene_overview(env, executor, instruction, *, oracle=None):
+def build_scene_overview(env, executor, instruction, *, oracle=None,
+                         robot_body='robot0_openarm_body_link0', camera_labels=None):
     """No logs, no perception call counter, no evaluator or fixture state reads.
 
     Frustum is approximated by target centre; low-pixel in-frustum items are
@@ -58,7 +59,7 @@ def build_scene_overview(env, executor, instruction, *, oracle=None):
         def label(target):
             return ('task ' if any(target is r for r in referenced) else '') + _name(target.label)
         targets = objects + relevant
-        root = _id(env.sim.model, 'body', 'robot0_openarm_body_link0')
+        root = _id(env.sim.model, 'body', robot_body)
         if root < 0: raise ValueError('robot mount unavailable')
         origin = np.asarray(_data(env.sim.data, 'body_xpos')[root])
         # OpenArm mount +x is forward; +y is left, transformed by current base heading.
@@ -80,7 +81,7 @@ def build_scene_overview(env, executor, instruction, *, oracle=None):
                 if status == 'visible': return 'yes'
                 if status == 'occluded' and occluder: return 'no (occluded, behind ' + _name(occluder) + ')'
                 return 'no (' + status + ')'
-            cameras = '; '.join(camera.replace('_', ' ') + ': visible now ' + status_text(status, occluder)
+            cameras = '; '.join((camera_labels[camera] if camera_labels is not None else camera.replace('_', ' ')) + ': visible now ' + status_text(status, occluder)
                                 for camera, status, occluder in visibility)
             parts = [direction, band] + ([relation] if relation else []) + [cameras]
             rows.append(f'- {label(target)}: ' + '; '.join(parts) + '.')

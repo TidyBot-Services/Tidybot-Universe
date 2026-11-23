@@ -340,6 +340,7 @@ class Workspace:
             **(dict(base_translation_m=.20,base_yaw_rad=.30,gripper_width_range_m=[0.,.08]) if franka else {})))
         self.publish('docs/devtool.py', Path(__file__).with_name('dev_agent_tools.py').read_bytes())
         tools = FRANKA_TOOLS if franka else TOOLS_V2 if config.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2' else TOOLS
+        if franka:tools=franka_tools(config)
         if not franka and scenes and 'docs/scenes/scene-K/' in scenes:tools=scene_tools_v3(tools)
         if budget:
             # Runtime wording only: the frozen TOOLS text (and its hashes) stay as they are.
@@ -609,9 +610,32 @@ Use yolo.segment_camera_3d and yolo.segment_camera in policies; detections are
 camera OPTICAL metres. Use yolo.to_world(detection, camera_id) before WORLD motion.
 Cameras: overview (default; robot0_agentview_center), right_wrist (robot0_eye_in_hand),
 robot0_agentview_left, robot0_agentview_right, robot0_agentview_center, robot0_eye_in_hand.
-All YOLO frames are 640x480. If empty, try another camera, move the base safely
-in an execution, or ask for help. Pure result helpers include get_masks(),
+All YOLO frames are 640x480. If empty, try another camera or move the base safely
+in an execution. Pure result helpers include get_masks(),
 get_mask_for(name), get_combined_mask(threshold=0.5), get_by_class(name), get_closest(name).
 Observe and segment_camera_3d probes never step physics. Planning probes are unsupported.
 Run and submit start fresh scene replays.
 """
+
+
+def franka_tools(config):
+    """Reuse the frozen help contract, with the current Franka run's availability."""
+    from .dev_agent_prompts import DEV_PROMPT
+    tools = FRANKA_TOOLS
+    # These receipt/retry and history rules apply with or without paid help.
+    tools += TOOLS[TOOLS.index('status: current counts'):TOOLS.index('Use print(...)')]
+    tools += DEV_PROMPT[DEV_PROMPT.index('History files are authoritative:'):
+                        DEV_PROMPT.index('An authenticated pre-dispatch planning rejection')]
+    policy = config.get('agent_policy_id', 'autonomous')
+    budget = config.get('help_budget', 1)
+    tools += f'Help policy: {policy}. help_budget: {budget}.\n'
+    if budget <= 0 or policy == 'autonomous':
+        return tools + 'Help is unavailable in this run.\n'
+    tools += TOOLS_V2[TOOLS_V2.index('ask_help --question TEXT:'):
+                      TOOLS_V2.index('status: current counts')]
+    tools += 'Current policy parameters: ' + json.dumps(config.get('agent_policy_parameters', {}), sort_keys=True) + '.\n'
+    mode = config.get('help_mode', 'ai')
+    tools += {'ai': 'Help is answered by the AI Advisor.\n',
+              'human_first': 'Help is offered to a human first, then the AI Advisor on skip or timeout.\n',
+              'human_only': 'Help is answered only by a human; skip or timeout delivers no hint.\n'}[mode]
+    return tools + 'Help uses the Overview camera plus the single Wrist camera. Hints are advice, never authorization.\n'

@@ -631,8 +631,13 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         # Dev also reads the public rule (10-29 step 6); earlier manifests kept it Eval-only.
         dev_condition=condition if manifest.get('success_condition_dev_visible') else None
         if not (workspace.canonical/'task.json').exists():
+            workspace_config=config
+            if config.get('embodiment')=='franka':
+                workspace_config=dict(config,help_budget=manifest['selection']['help_budget'],
+                    help_mode=manifest['selection'].get('help_mode','ai'),
+                    agent_policy_parameters=manifest['policies'][cell['policy_id']])
             workspace.prepare(dict(task_id=cell['task_id'],task_prompt=config['task_prompt']),
-                dict(config,agent_policy_id=cell['policy_id']) if config.get('agent_policy_version')=='agent-policy-v2' else config,success_condition=dev_condition,
+                dict(workspace_config,agent_policy_id=cell['policy_id']) if config.get('agent_policy_version')=='agent-policy-v2' else workspace_config,success_condition=dev_condition,
                 budget=manifest.get('agent_limits'),wall_unlimited=sim_lock is not None,scenes=scenes_for(manifest,validation))
             atomic_write(workspace.ws,'work/main.py',manifest['initial_sources'][cell['task_id']]['source'].encode())
         if manifest.get('fork'):

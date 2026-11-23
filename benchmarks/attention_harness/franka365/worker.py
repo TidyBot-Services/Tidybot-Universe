@@ -217,6 +217,7 @@ def main(argv=None):
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     args.evidence.mkdir(parents=True, exist_ok=True)
     env = planner = executor = None
+    overview_enabled = False
     failed = False
     cleanup = {}
     try:
@@ -224,6 +225,8 @@ def main(argv=None):
         from .planner import FrankaPlanner
         from .executor import FrankaExecutor
         config = json.loads(args.config.read_bytes())
+        overview_enabled = (config.get('embodiment') == 'franka' and args.agent_mode
+                            and config.get('advisor_proxy', {}).get('prompt_version') == 'advisor-vision-v4')
         record = load_scene(config)
         env = create_env(record, camera_width=config.get('camera_width', 640),
                          camera_height=config.get('camera_height', 480))
@@ -243,6 +246,10 @@ def main(argv=None):
             provider=FrankaPerception(env, executor, args.evidence))
         capture(0)
         initial = observe(env, executor, episode, record['instruction'])
+        if overview_enabled:
+            from .scene_overview import save_scene_overview
+            save_scene_overview(env, executor, record['instruction'], args.evidence,
+                                'initial', oracle=executor.perception._provider)
         ready = dict(kind='ready', episode_id=episode, initial_observation=initial,
                      instruction=record['instruction'], instruction_source='scene', capabilities=dict(
                          robot='PandaOmron', execution_arm='single', base_mode='commanded_motion',
@@ -257,6 +264,10 @@ def main(argv=None):
         send(dict(kind='fatal', error=f'{type(exc).__name__}: {exc}'[:1200]))
         (args.evidence / 'startup-error.txt').write_text(traceback.format_exc())
     finally:
+        if overview_enabled and env is not None and executor is not None:
+            from .scene_overview import save_scene_overview
+            save_scene_overview(env, executor, record['instruction'], args.evidence,
+                                'final', oracle=getattr(getattr(executor, 'perception', None), '_provider', None))
         for name, resource in (('executor', executor), ('planner', planner), ('env', env)):
             if resource is None:
                 continue

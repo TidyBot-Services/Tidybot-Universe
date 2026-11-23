@@ -38,6 +38,111 @@ EID = 'e000001'
 EXP = 'devexp-'+'a'*24
 
 
+@pytest.mark.parametrize('budget,policy,mode,available', [
+    (1,'agent_initiated_help','ai',True),
+    (1,'agent_initiated_help','human_first',True),
+    (1,'agent_initiated_help','human_only',True),
+    (0,'agent_initiated_help','ai',False),
+    (1,'autonomous','ai',False),
+])
+def test_workspace_help_docs_match_run(tmp_path, config, budget, policy, mode, available):
+    from benchmarks.attention_harness.dev_agent_workspace import TOOLS_V2
+    from benchmarks.attention_harness.dev_agent_prompts import DEV_PROMPT
+    cfg = dict(config,agent_policy_version='agent-policy-v2',agent_policy_id=policy,
+               help_budget=budget,help_mode=mode,agent_policy_parameters={'min_new_executions':2})
+    ws = Workspace(tmp_path/'agent').prepare(dict(task_id='open_cabinet',task_prompt=INSTRUCTION),cfg)
+    text = (ws.ws/'docs/tools.md').read_text()
+    assert f'Help policy: {policy}. help_budget: {budget}.' in text
+    assert ('ask_help --question TEXT:' in text) == available
+    assert ('Help is unavailable in this run.' in text) != available
+    assert 'or ask for help' not in text
+    assert 'Use --request-id ID to retry the exact request' in text
+    assert 'history/versions.jsonl' in text
+    if available:
+        shared = TOOLS_V2[TOOLS_V2.index('ask_help --question TEXT:'):TOOLS_V2.index('status: current counts')]
+        assert shared in text
+        assert 'Use ask_help, then submit with a new request id.' in text
+        assert 'history/help.jsonl' in text and 'executions/eNNNNNN/help.json' in text
+        assert 'Overview camera plus the single Wrist camera' in text
+        assert '"min_new_executions": 2' in text
+        assert {'ai':'AI Advisor','human_first':'human first','human_only':'only by a human'}[mode] in text
+    # The frozen prompt remains conditional; exact availability comes from tools.md.
+    assert 'Help policy is supplied below.' in DEV_PROMPT
+    assert 'with help remaining' in DEV_PROMPT
+
+
+def test_franka_cli_accepts_help_question(tmp_path, monkeypatch):
+    import sys
+    from benchmarks.attention_harness import dev_agent_tools as cli
+    root = tmp_path/'workspace'
+    (root/'docs').mkdir(parents=True)
+    (root/'rpc/requests').mkdir(parents=True)
+    (root/'task.json').write_text(json.dumps(dict(embodiment='franka')))
+    monkeypatch.setattr(cli,'__file__',str(root/'docs/devtool.py'))
+    monkeypatch.setattr(cli,'wait',lambda *a: dict(status='completed'))
+    monkeypatch.setattr(sys,'argv',['devtool.py','ask_help','--question','Where should I look?',
+                                  '--request-id','help-one'])
+    assert cli.main() == 0
+    request = json.loads((root/'rpc/requests/help-one.json').read_text())
+    assert request['op'] == 'ask_help' and request['payload'] == {'question':'Where should I look?'}
+
+
+@pytest.mark.parametrize('budget',[0,1])
+def test_production_workspace_receives_manifest_help_settings(tmp_path,config,monkeypatch,budget):
+    from benchmarks.attention_harness import dev_agent_loop as loop, frame_cleanup
+    from benchmarks.attention_harness import dev_agent_policy_freeze
+    # Stop directly after preparing the real workspace, before any socket,
+    # external identity lookup, model, simulator or planner can be started.
+    class Prepared(Exception):pass
+    class CaptureWorkspace(Workspace):
+        def prepare(self,*a,**kw):
+            super().prepare(*a,**kw)
+            raise Prepared('workspace prepared')
+    class Store:
+        path=tmp_path/'ledger.db'
+        def cell(self,key):
+            return dict(task_id='open_cabinet',seed=7,policy_id='agent_initiated_help',
+                        agent_policy_version='agent-policy-v2')
+        def update_cell(self,*a,**kw):pass
+    monkeypatch.setattr(loop,'Workspace',CaptureWorkspace)
+    monkeypatch.setattr(loop.socket,'socket',lambda *a,**kw:pytest.fail('socket started'))
+    monkeypatch.setattr(frame_cleanup,'schedule',lambda *a:None)
+    monkeypatch.setattr(dev_agent_policy_freeze,'validate',lambda *a:None)
+    cfg=dict(config,agent_policy_version='agent-policy-v2')
+    manifest=dict(configs={'open_cabinet:7':cfg},agent_policy_version='agent-policy-v2',
+        selection=dict(help_budget=budget,help_mode='human_only'),
+        policies={'agent_initiated_help':{'min_new_executions':2}})
+    result=loop.run_agent_cell(Store(),{'artifact_dir':str(tmp_path/'run')},manifest,'cell')
+    assert result['error']=='workspace prepared'
+    text=(tmp_path/'run/cells/cell/agent/ws/docs/tools.md').read_text()
+    assert f'help_budget: {budget}.' in text
+    if budget:
+        assert 'only by a human' in text and '"min_new_executions": 2' in text
+    else:
+        assert 'ask_help --question TEXT:' not in text
+
+
+@pytest.mark.parametrize('version',['agent-policy-v1','agent-policy-v2'])
+def test_openarm_workspace_docs_stay_byte_identical(tmp_path,version):
+    import subprocess
+    import types
+    from benchmarks.attention_harness.tests.test_dev_agent_d2 import CONFIG
+    source=subprocess.check_output(['git','show','4afd89e:benchmarks/attention_harness/dev_agent_workspace.py'],text=True)
+    baseline=types.ModuleType('benchmarks.attention_harness._workspace_before')
+    baseline.__package__='benchmarks.attention_harness'
+    # prepare reads the existing CLI file relative to this module's path.
+    import benchmarks.attention_harness.dev_agent_workspace as current
+    baseline.__file__=current.__file__
+    exec(compile(source,baseline.__file__,'exec'),baseline.__dict__)
+    task={'task_prompt':'Move safely.'}
+    cfg=dict(CONFIG,agent_policy_version=version,agent_policy_id='reactive_help')
+    before=baseline.Workspace(tmp_path/'before').prepare(task,cfg)
+    after=Workspace(tmp_path/'after').prepare(task,cfg)
+    old={str(p.relative_to(before.canonical)):p.read_bytes() for p in before.canonical.rglob('*') if p.is_file()}
+    new={str(p.relative_to(after.canonical)):p.read_bytes() for p in after.canonical.rglob('*') if p.is_file()}
+    assert old==new
+
+
 class Client:
     def __init__(self):self.calls = []
     def chat(self, **kwargs):
