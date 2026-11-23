@@ -1,0 +1,23 @@
+"""Reuse the Dev policy AST boundary with the single-arm capability table."""
+import ast
+from openarm365_dev.policy_validation import Validator as BaseValidator
+from benchmarks.attention_harness.robocasa_native.policy_sandbox import GeneratedPolicyError
+from .sdk import OPERATIONS
+
+
+def operations(config=None):
+    return {group: set(ops) for group, ops in OPERATIONS.items()}
+
+
+class Validator(BaseValidator):
+    def __init__(self, config=None):
+        self.operations = operations(config)
+
+
+def validate_generated_policy(code, *, config=None, manifest=None):
+    if len(code.encode()) > 20000:
+        raise GeneratedPolicyError('policy exceeds source size limit')
+    tree = ast.parse(code)
+    Validator(config).visit(tree)
+    if not any(isinstance(node, ast.ImportFrom) for node in tree.body):
+        raise GeneratedPolicyError('SDK import required')

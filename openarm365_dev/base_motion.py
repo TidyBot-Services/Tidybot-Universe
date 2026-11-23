@@ -127,7 +127,8 @@ def _copy_mjdata(model, source):
     return copy.copy(source)
 
 
-def check_exact_base_path(env, world, binding, delta, base_initial, *, source_data=None, held_body_id=None, execution_settings=None, limits=None):
+def check_exact_base_path(env, world, binding, delta, base_initial, *, source_data=None, held_body_id=None, execution_settings=None, limits=None,
+                          robot_root_name='robot0_openarm_body_link0', joint_delta=None):
     """Sweep native geoms with FK and exact MuJoCo distances on copied data."""
     import mujoco
     from .world import is_descendant, shape_box
@@ -139,16 +140,16 @@ def check_exact_base_path(env, world, binding, delta, base_initial, *, source_da
     sim = env.sim
     model = sim.model
     native_model = model._model
-    root = model.body_name2id('robot0_openarm_body_link0')
-    chassis = binding['native_geom']
+    root = model.body_name2id(robot_root_name)
+    chassis = binding['native_geom'] if binding else None
     listed = world['excluded_robot_geoms']
     expected = {gid for gid in range(model.ngeom)
                 if (model.geom_contype[gid] or model.geom_conaffinity[gid])
                 and (is_descendant(model, int(model.geom_bodyid[gid]), root)
-                     or model.geom_id2name(gid) == chassis)}
+                     or (chassis is not None and model.geom_id2name(gid) == chassis))}
     robots = [int(row['geom_id']) for row in listed]
     if (len(robots) != len(expected) or set(robots) != expected
-            or sum(model.geom_id2name(gid) == chassis for gid in robots) != 1
+            or (chassis is not None and sum(model.geom_id2name(gid) == chassis for gid in robots) != 1)
             or any(model.geom_id2name(int(row['geom_id'])) != row['name'] for row in listed)):
         raise PlanningRejected('Authenticated robot collision inventory is incomplete')
     inventory = world.get('unexempted_inventory', world['inventory'])
@@ -191,7 +192,7 @@ def check_exact_base_path(env, world, binding, delta, base_initial, *, source_da
     names = {gid: model.geom_id2name(gid) or f'unnamed:{gid}' for gid in robots+obstacles}
     qpos_indexes = env.robots[0]._ref_base_joint_pos_indexes
     before = np.asarray(start_data.qpos[qpos_indexes], float).copy()
-    native_delta = base_joint_delta(delta, before, base_initial)
+    native_delta = (base_joint_delta if joint_delta is None else joint_delta)(delta, before, base_initial)
     samples = max(1, math.ceil(np.linalg.norm(delta[:2])/BASE_SAMPLE_TRANSLATION_M),
                   math.ceil(abs(delta[2])/BASE_SAMPLE_YAW_RAD))
     checked_obstacles = set()

@@ -209,7 +209,7 @@ def _link(source, dest):
         shutil.copy2(source, dest)
 
 
-def materialize(source_root):
+def materialize(source_root, *, robot_config=None):
     from .execution_settings import D06_LOCK
     repo = Path(source_root)
     if not repo.is_absolute() or not repo.is_dir() or not _unlinked(repo):
@@ -234,7 +234,13 @@ def materialize(source_root):
     inventory = {str(p):sha(p) for p in _files(old_project)}
     if inventory != {p:h for p,h in base['files'].items() if Path(p).is_relative_to(old_project)}:
         raise ValueError('Base project inventory or digest differs from lock')
-    manifest = snapshot_manifest(repo, old_project, registered_base)
+    def selected_manifest():
+        selected = snapshot_manifest(repo, old_project, registered_base)
+        if robot_config is not None:
+            from .robot_assets import robot_manifest
+            selected.update(robot_manifest(repo, robot_config))
+        return selected
+    manifest = selected_manifest()
     for name in manifest:
         if name not in LOCAL_PACKAGE_FILES and not _unlinked(repo / name):
             raise ValueError('Unsafe source manifest path: ' + name)
@@ -282,7 +288,7 @@ def materialize(source_root):
                     dest = project / name
                     dest.unlink()
                     dest.write_bytes(raw.replace(str(parent).encode(), str(out).encode()))
-                if snapshot_manifest(repo, old_project, registered_base) != manifest:
+                if selected_manifest() != manifest:
                     raise ValueError('Source changed during build')
                 if {str(p):sha(p) for p in _files(old_project)} != inventory:
                     raise ValueError('Base changed during build')
@@ -295,6 +301,9 @@ def materialize(source_root):
                 relocated = lambda p: p.replace(str(parent), str(out))
                 local = lambda p: Path(p.replace(str(parent), str(temp)))
                 lock['robot_configs'] = {relocated(p):sha(local(p)) for p in base['robot_configs']}
+                if robot_config is not None:
+                    config_path = str(out / 'runtime/project' / robot_config)
+                    lock['robot_configs'][config_path] = manifest[robot_config]
                 lock['task_sources'] = {relocated(p):sha(local(p) / 'robocasa_tasks/__init__.py') for p in base['task_sources']}
                 receipt = dict(deployment_kind='dev-local', adapter_revision='dev-local', formal_eligible=False,
                     base_deployment_lock_path=str(base_path), base_deployment_lock_sha256=base_sha,

@@ -1,0 +1,191 @@
+"""Private pipe-owned native Franka process; policy code never enters it."""
+import argparse
+import ctypes
+import json
+import os
+from pathlib import Path
+import select
+import signal
+import sys
+import threading
+import time
+import traceback
+import uuid
+
+
+def native_evaluation(env, config=None):
+    return dict(evaluated=True, native_success=bool(env._check_success()))
+
+
+def observe(env, executor, episode):
+    from .sensors import robot_observation
+    return dict(episode_id=episode, sequence=executor.sequence, robot=robot_observation(env, executor))
+
+
+def dispatch(env, executor, request, episode):
+    from . import sensors
+    from .sdk import OPERATIONS
+    group, operation = request['group'], request['operation']
+    args, kwargs = request.get('args', []), request.get('kwargs', {})
+    rid = request['request_id']
+    if group == 'owner':
+        if args or kwargs:
+            raise ValueError('Owner reads take no arguments')
+        if operation == 'evaluate':
+            return native_evaluation(env)
+        if operation == 'observe':
+            return observe(env, executor, episode)
+        raise ValueError('Unauthorized owner operation')
+    if operation not in OPERATIONS.get(group, ()):
+        raise ValueError('Unauthorized native SDK operation')
+    if group == 'sensors':
+        return sensors.call(env, executor, operation, *args, **kwargs)
+    if group == 'arm':
+        getattr(executor, operation)(*args, **kwargs, request_id=rid)
+    elif group == 'base':
+        executor.base_move(*args, **kwargs, request_id=rid)
+    elif group == 'gripper':
+        if operation == 'move_to':
+            executor.gripper_move_to(*args, **kwargs, request_id=rid)
+        else:
+            if args or kwargs:
+                raise ValueError('Gripper open/close takes no arguments')
+            executor.gripper_move_to(.08 if operation == 'open' else 0., request_id=rid)
+    # Like OpenArm, completed motion calls expose None; receipts remain private.
+    return None
+
+
+def serve_requests(stream, send, env, executor, episode, evidence, stop, deadline, capture):
+    import numpy as np
+    from openarm365_dev_v2.agent_rejection import RecoverablePlanRejection
+    cache = {}
+    while not stop.is_set() and time.monotonic() < deadline:
+        if not select.select([stream], [], [], .1)[0]:
+            continue
+        line = stream.readline()
+        if not line:
+            break
+        request = json.loads(line)
+        rid = request['request_id']
+        canonical = json.dumps(request, sort_keys=True, allow_nan=False)
+        if rid in cache:
+            old, response = cache[rid]
+            if old != canonical:
+                raise RuntimeError('Request ID reused with a different payload')
+            send(response)
+            continue
+        if request['group'] == 'owner' and request['operation'] == 'stop':
+            break
+        before = executor.sequence
+        state = env.sim.get_state().flatten().copy()
+        try:
+            value = dispatch(env, executor, request, episode)
+            response = dict(kind='response', request_id=rid, ok=True, value=value)
+        except Exception as exc:
+            response = dict(kind='response', request_id=rid, ok=False,
+                            error=f'{type(exc).__name__}: {exc}'[:1200])
+            if (isinstance(exc, RecoverablePlanRejection) and not executor.failed
+                    and before == executor.sequence and np.array_equal(state, env.sim.get_state().flatten())):
+                response = dict(kind='response', request_id=rid, ok=True, value=exc.public())
+            with (evidence / 'native-errors.jsonl').open('a') as output:
+                output.write(json.dumps(dict(request_id=rid, traceback=traceback.format_exc())) + '\n')
+        response.update(sequence=executor.sequence, start_sequence=before)
+        from curobo_v2.execution_settings import receipt_fields
+        response.update(receipt_fields(executor.execution_settings))
+        if executor.sequence > before:
+            capture(executor.sequence, boundary=True)
+        with (evidence / 'rpc-receipts.jsonl').open('a') as output:
+            output.write(json.dumps(dict(request=request, response=response), allow_nan=False) + '\n')
+            output.flush()
+            os.fsync(output.fileno())
+        cache[rid] = canonical, response
+        send(response)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', required=True, type=Path)
+    parser.add_argument('--evidence', required=True, type=Path)
+    parser.add_argument('--deadline', required=True, type=float)
+    parser.add_argument('--owner-pid', required=True, type=int)
+    parser.add_argument('--agent-mode', action='store_true')  # Same RPC mode; always typed refusals.
+    args = parser.parse_args(argv)
+    output = os.fdopen(os.dup(sys.stdout.fileno()), 'w', buffering=1)
+    os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+    sys.stdout = sys.stderr
+
+    def send(value):
+        output.write(json.dumps(value, allow_nan=False) + '\n')
+        output.flush()
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(1, 9, 0, 0, 0) != 0 or os.getppid() != args.owner_pid:
+        raise RuntimeError('Cannot bind native owner lifetime')
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    args.evidence.mkdir(parents=True, exist_ok=True)
+    env = planner = executor = None
+    failed = False
+    cleanup = {}
+    try:
+        from .environment import create_env, CAMERAS
+        from .planner import FrankaPlanner
+        from .executor import FrankaExecutor
+        from benchmarks.attention_harness.robocasa365.recording import StepRecorder
+        config = json.loads(args.config.read_bytes())
+        record = config['scene']
+        env = create_env(record, camera_width=config.get('camera_width', 320),
+                         camera_height=config.get('camera_height', 240))
+        planner = FrankaPlanner(env, **config['planner'], evidence=args.evidence / 'planner',
+                               deadline=args.deadline, cancel_check=stop.is_set)
+        send(dict(kind='spawn', pid=planner.owner.process.pid))
+        planner.prepare()
+        episode = uuid.uuid4().hex
+        context = dict(run_id=config.get('run_id', 'run:franka-robot'),
+                       attempt_id=config.get('attempt_id', 'attempt:robot:0'),
+                       camera_name=CAMERAS[2], started_monotonic=time.monotonic(), frame_stride=4)
+        recorder = StepRecorder(args.evidence, context)
+
+        def capture(sequence, boundary=False):
+            if not boundary and sequence % 4:
+                return
+            width, height = env.franka_camera_size
+            raw = env.sim.render(width=width, height=height, camera_name=CAMERAS[2], depth=False)
+            recorder.capture({CAMERAS[2] + '_image': raw}, episode, sequence)
+            if recorder.error:
+                raise RuntimeError(recorder.error)
+
+        executor = FrankaExecutor(env, planner, evidence=args.evidence, deadline=args.deadline,
+                                  cancel_check=stop.is_set, frame_callback=capture)
+        capture(0)
+        initial = observe(env, executor, episode)
+        ready = dict(kind='ready', episode_id=episode, initial_observation=initial,
+                     instruction=record['instruction'], capabilities=dict(
+                         robot='PandaOmron', execution_arm='single', base_mode='commanded_motion',
+                         arm_frame='world', quaternion='xyzw', camera_names=list(CAMERAS),
+                         controller='HYBRID_MOBILE_BASE / authenticated V2 joint trajectories', formal_eligible=False))
+        (args.evidence / 'reset_receipt.json').write_text(json.dumps(ready, indent=2) + '\n')
+        send(ready)
+        serve_requests(sys.stdin, send, env, executor, episode, args.evidence,
+                       stop, args.deadline, capture)
+    except BaseException as exc:
+        failed = True
+        send(dict(kind='fatal', error=f'{type(exc).__name__}: {exc}'[:1200]))
+        (args.evidence / 'startup-error.txt').write_text(traceback.format_exc())
+    finally:
+        for name, resource in (('executor', executor), ('planner', planner), ('env', env)):
+            if resource is None:
+                continue
+            try:
+                cleanup[name] = resource.close()
+            except BaseException as exc:
+                failed = True
+                cleanup[name] = dict(error=f'{type(exc).__name__}: {exc}')
+        (args.evidence / 'native_cleanup.json').write_text(json.dumps(cleanup, indent=2) + '\n')
+        output.close()
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
