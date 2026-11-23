@@ -20,6 +20,17 @@ def make_cell(tmp_path, sources=free_view.SOURCES, video=True, episode_name='ope
     return dict(dev_mode='agent', artifact_dir=str(tmp_path/'cell')), episode
 
 
+def make_scene(tmp_path, robot='openarm365', number=2, seed=118):
+    cell, _ = make_cell(tmp_path)
+    private = Path(cell['artifact_dir'])/'agent/private'
+    episode = private/'cross-seed/v0001'/str(seed)/f'{robot}-dev-abc123'
+    episode.mkdir(parents=True)
+    for name in free_view.SOURCES:(episode/name).write_text('{}')
+    runs = [dict(seed=104, outcome='pass')]*(number-2)+[dict(seed=seed, outcome='pass')]
+    (private/'cross-seed/v0001.json').write_text(json.dumps(dict(runs=runs)))
+    return cell, episode, f'free-view/v0001/scene-{number}'
+
+
 def exporter(calls, problem=None):
     def export(episode, out):
         calls.append(episode)
@@ -52,7 +63,7 @@ def test_first_request_builds_once_and_later_ones_read(tmp_path, calls, episode_
     assert not folder.with_name(folder.name+'.tmp').exists()
 
 
-@pytest.mark.parametrize('episode_name', ['openarm365-dev-abc', 'franka365-dev-abc'])
+@pytest.mark.parametrize('episode_name', ['openarm365-dev-abc', 'franka365-dev-abc', 'another-robot-dev-abc'])
 def test_preview_finds_finished_and_live_recordings_without_a_server(tmp_path, monkeypatch, episode_name):
     import http.server
     import runpy
@@ -82,6 +93,123 @@ def test_preview_finds_finished_and_live_recordings_without_a_server(tmp_path, m
     (episode.parent/'franka365-dev-other').mkdir()
     assert preview['bundle']('devexp-abc', 'cell', EID)[0] is None
     assert builds == [episode]
+
+
+@pytest.mark.parametrize('robot', ['openarm365', 'franka365', 'another-robot'])
+@pytest.mark.parametrize('number,seed', [(2, 118), (3, 124)])
+def test_scene_route_resolves_receipt_seed_and_caches_any_embodiment(tmp_path, calls, robot, number, seed):
+    cell, episode, base = make_scene(tmp_path, robot, number, seed)
+    # Ignore directories that are not episodes, even if they contain display media.
+    other = episode.parent/'unrelated';other.mkdir();(other/'advisor_replay.mp4').write_bytes(b'video')
+    for filename, kind in free_view.TYPES.items():
+        path, actual_kind = dev_agent_view.artifact(cell, base+'/'+filename)
+        assert path == episode/free_view.FOLDER/filename and actual_kind == kind
+        if filename.endswith('.gz'):assert gzip.decompress(path.read_bytes()) in (b'G'*5000, b'P'*3000)
+        assert not dev_agent_view._public_name(base+'/'+filename)
+    assert calls == [episode]
+    assert list((Path(cell['artifact_dir'])/'agent/ws').rglob('*')) == []
+
+
+@pytest.mark.parametrize('robot', ['franka365', 'another-robot'])
+def test_own_scene_route_accepts_any_embodiment(tmp_path, calls, robot):
+    cell, episode = make_cell(tmp_path)
+    renamed = episode.with_name(f'{robot}-dev-abc123');episode.rename(renamed)
+    (renamed.parent/'unrelated').mkdir()
+    path, _ = dev_agent_view.artifact(cell, f'free-view/{EID}/scene.json')
+    assert path == renamed/free_view.FOLDER/'scene.json' and calls == [renamed]
+
+
+@pytest.mark.parametrize('robot', ['openarm365', 'franka365', 'another-robot'])
+def test_scene_replay_evidence_reaches_the_bundle_for_any_embodiment(tmp_path, calls, robot):
+    from benchmarks.attention_harness.dev_agent_ui_projection import scene_replay
+    cell, episode, base = make_scene(tmp_path, robot)
+    (episode/'advisor_replay.mp4').write_bytes(b'video')
+    (episode/'camera_views.json').write_text(json.dumps(dict(views=dict(external=dict(status='saved', video='advisor_replay.mp4')))))
+    replay = scene_replay(cell, 'x0001-1')
+    video = replay['replays']['advisor_replay.mp4']
+    assert replay['views']['external']['status'] == 'saved'
+    name = video['uri'].split('/replays/', 1)[1]
+    assert dev_agent_view.artifact(cell, 'replays/'+name)[0] == episode/'advisor_replay.mp4'
+    assert dev_agent_view.artifact(cell, base+'/scene.json')[0] == episode/free_view.FOLDER/'scene.json'
+
+
+@pytest.mark.parametrize('robot', ['openarm365', 'franka365', 'another-robot'])
+@pytest.mark.parametrize('legacy', [False, True])
+def test_recording_readers_share_episode_lookup_with_execution_route(tmp_path, calls, robot, legacy):
+    from benchmarks.attention_harness import dev_agent_ui_projection as ui
+    import hashlib
+    cell, episode = make_cell(tmp_path, episode_name=f'{robot}-dev-abc',
+                              sources=() if legacy else free_view.SOURCES)
+    if not legacy:
+        other = episode.parent/'unrelated';other.mkdir()
+        (other/'advisor_replay.mp4').write_bytes(b'other video')
+    assert ui.episode_file(cell, EID, 'advisor_replay.mp4') == b'video'
+    assert ui.episode_digest(cell, EID, 'advisor_replay.mp4') == hashlib.sha256(b'video').hexdigest()
+    assert ui.episode_path(cell, EID, 'advisor_replay.mp4') == episode/'advisor_replay.mp4'
+    if legacy:
+        with pytest.raises(FileNotFoundError, match='native-physics.jsonl'):
+            dev_agent_view.artifact(cell, f'free-view/{EID}/scene.json')
+        assert calls == []
+    else:
+        assert dev_agent_view.artifact(cell, f'free-view/{EID}/scene.json')[0] == episode/free_view.FOLDER/'scene.json'
+        assert calls == [episode]
+
+
+@pytest.mark.parametrize('name', [
+    'v0001/scene-1/scene.json', 'v0001/scene-0/scene.json', 'v0001/scene--2/scene.json',
+    'v0001/scene-02/scene.json', 'v001/scene-2/scene.json', 'v0001/scene-2/scene.xml',
+    'v0001/scene-2/geom.bin', 'v0001/scene-2/native-physics.jsonl', 'v0001/scene-2/../scene.json',
+    '../v0001/scene-2/scene.json', 'v0001/scene-2/sub/scene.json', 'v0001/scene-2/scene.json/x',
+    'v0001/scene-2/%2e%2e/scene.json', 'v0001/scene-2\\scene.json', '/v0001/scene-2/scene.json'])
+def test_scene_route_refuses_bad_names(tmp_path, calls, name):
+    cell, _, _ = make_scene(tmp_path)
+    with pytest.raises(FileNotFoundError):dev_agent_view.artifact(cell, 'free-view/'+name)
+    assert calls == []
+
+
+@pytest.mark.parametrize('runs', [None, [], [{}], [dict(seed='../outside')], [dict(seed=True)], [dict(seed=-1)]])
+def test_scene_route_refuses_missing_or_bad_receipt(tmp_path, calls, runs):
+    cell, episode, base = make_scene(tmp_path)
+    receipt = episode.parent.parent.with_suffix('.json')
+    if runs is None:receipt.unlink()
+    else:receipt.write_text(json.dumps(dict(runs=runs)))
+    with pytest.raises(FileNotFoundError):dev_agent_view.artifact(cell, base+'/scene.json')
+    assert calls == []
+
+
+@pytest.mark.parametrize('bad', ['missing-source', 'missing-source-cached', 'multiple-episodes', 'unknown-scene', 'unknown-version', 'not-agent'])
+def test_scene_route_refuses_unavailable_recordings(tmp_path, calls, bad):
+    cell, episode, base = make_scene(tmp_path)
+    if bad == 'missing-source-cached':
+        dev_agent_view.artifact(cell, base+'/scene.json')
+        calls.clear()
+        (episode/'native-physics.jsonl').unlink()
+    if bad == 'missing-source':(episode/'native-physics.jsonl').unlink()
+    if bad == 'multiple-episodes':
+        other = episode.with_name('franka365-dev-other');other.mkdir()
+        for name in free_view.SOURCES:(other/name).write_text('{}')
+    if bad == 'unknown-scene':base = 'free-view/v0001/scene-3'
+    if bad == 'unknown-version':base = 'free-view/v0002/scene-2'
+    if bad == 'not-agent':cell['dev_mode'] = 'one_call'
+    with pytest.raises(FileNotFoundError):dev_agent_view.artifact(cell, base+'/scene.json')
+    assert calls == []
+
+
+@pytest.mark.parametrize('linked', ['version', 'seed', 'episode', 'source', 'receipt', 'cache', 'bundle-file'])
+def test_scene_route_refuses_symlinks_and_escapes(tmp_path, calls, linked):
+    cell, episode, base = make_scene(tmp_path)
+    if linked in ('cache', 'bundle-file'):
+        outside = tmp_path/'outside';outside.mkdir();(outside/'scene.json').write_text('{}')
+        if linked == 'cache':(episode/free_view.FOLDER).symlink_to(outside)
+        else:
+            (episode/free_view.FOLDER).mkdir()
+            (episode/free_view.FOLDER/'scene.json').symlink_to(outside/'scene.json')
+    else:
+        target = {'version': episode.parent.parent, 'seed': episode.parent, 'episode': episode,
+                  'source': episode/'scene.xml', 'receipt': episode.parent.parent.with_suffix('.json')}[linked]
+        outside = tmp_path/'outside';target.rename(outside);target.symlink_to(outside)
+    with pytest.raises(FileNotFoundError):dev_agent_view.artifact(cell, base+'/scene.json')
+    assert calls == []
 
 
 def test_files_stay_outside_everything_dev_can_read(tmp_path, calls):
@@ -120,28 +248,34 @@ def test_missing_log_says_which_file(tmp_path, calls):
     assert calls == []
 
 
-def test_failed_build_is_reported_and_not_repeated_at_once(tmp_path, monkeypatch):
+@pytest.mark.parametrize('scene', [False, True])
+def test_failed_build_is_reported_and_not_repeated_at_once(tmp_path, monkeypatch, scene):
     made = []
     monkeypatch.setattr(free_view, '_export', exporter(made, 'ValueError: mesh file missing'))
     monkeypatch.setattr(free_view, 'MIN_FREE_BYTES', 0)
     cell, episode = make_cell(tmp_path)
+    base = f'free-view/{EID}'
+    if scene:cell, episode, base = make_scene(tmp_path/'scene')
     for _ in range(3):
-        with pytest.raises(FileNotFoundError, match='mesh file missing'):dev_agent_view.artifact(cell, f'free-view/{EID}/scene.json')
+        with pytest.raises(FileNotFoundError, match='mesh file missing'):dev_agent_view.artifact(cell, base+'/scene.json')
     assert len(made) == 1 and not (episode/free_view.FOLDER).exists() and not (episode/(free_view.FOLDER+'.tmp')).exists()
     # After the wait a new try is made, and a good build clears the note.
     note = episode/(free_view.FOLDER+'.error.txt')
     old = time.time()-free_view.RETRY_SECONDS-5;os.utime(note, (old, old))
     monkeypatch.setattr(free_view, '_export', exporter(made))
-    assert dev_agent_view.artifact(cell, f'free-view/{EID}/scene.json')[0].is_file()
+    assert dev_agent_view.artifact(cell, base+'/scene.json')[0].is_file()
     assert len(made) == 2 and not note.exists()
 
 
-def test_low_disk_refuses_to_build(tmp_path, monkeypatch):
+@pytest.mark.parametrize('scene', [False, True])
+def test_low_disk_refuses_to_build(tmp_path, monkeypatch, scene):
     made = []
     monkeypatch.setattr(free_view, '_export', exporter(made))
     monkeypatch.setattr(free_view, 'MIN_FREE_BYTES', 10**18)
     cell, _ = make_cell(tmp_path)
-    with pytest.raises(FileNotFoundError, match='free disk'):dev_agent_view.artifact(cell, f'free-view/{EID}/scene.json')
+    base = f'free-view/{EID}'
+    if scene:cell, _, base = make_scene(tmp_path/'scene')
+    with pytest.raises(FileNotFoundError, match='free disk'):dev_agent_view.artifact(cell, base+'/scene.json')
     assert made == []
 
 
@@ -154,9 +288,14 @@ def test_a_linked_folder_is_refused(tmp_path, calls):
 
 def test_run_page_and_viewer_use_the_route():
     ui = Path(free_view.__file__).with_name('ui')
-    assert '/agent/files/free-view/${m[2]}' in (ui/'live.js').read_text()
+    assert '/agent/files/free-view/${bundle}' in (ui/'live.js').read_text()
     page = (ui/'free_view.html').read_text()
-    assert "get('geom.bin.gz'" in page and "get('poses.bin.gz'" in page and 'free-view\\/(e\\d+|live)$/.test(base)' in page
+    assert "get('geom.bin.gz'" in page and "get('poses.bin.gz'" in page
+    import re
+    allowed = re.compile(page.split('if (!/', 1)[1].split('/.test(base)', 1)[0].replace('\\/', '/'))
+    cell = '/api/dev-v2/experiments/devexp-'+'a'*24+'/cells/'+'b'*64+'/agent/files/free-view/'
+    for route in ('e000003', 'live', 'v0001/scene-2', 'v0001/scene-3'):assert allowed.fullmatch(cell+route)
+    for route in ('v0001/scene-1', 'v0001/scene-02', 'v0001/scene-2/..', 'v001/scene-2', '../e000003'):assert not allowed.fullmatch(cell+route)
     assert '/agent/files/free-view/live' in (ui/'live.js').read_text() and "'/poses-' + frames + '.bin'" in page
     assert 'method:' not in page and 'XMLHttpRequest' not in page and 'WebSocket' not in page  # GET only
 
@@ -264,11 +403,12 @@ def test_live_finds_the_running_try_of_an_agent_run(tmp_path, running):
     with pytest.raises(FileNotFoundError, match='No attempt is running'):dev_agent_view.artifact(agent, 'free-view/live/scene.json')
 
 
-@pytest.mark.parametrize('prefix', ['openarm365-dev-', 'franka365-dev-'])
+@pytest.mark.parametrize('prefix', ['openarm365-dev-', 'franka365-dev-', 'another-robot-dev-'])
 def test_running_episode_finds_both_embodiments(tmp_path, running, prefix):
     cell, episode, _ = running
     renamed = episode.with_name(prefix + 'test')
     episode.rename(renamed)
+    (renamed.parent/'unrelated').mkdir()
     assert free_view.running_episode(dict(cell, active_episode=None)) == renamed
 
 

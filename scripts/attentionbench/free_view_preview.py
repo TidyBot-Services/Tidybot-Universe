@@ -32,7 +32,7 @@ FREE_LIVE = re.compile(r'/api/dev-v2/experiments/(devexp-[a-f0-9]{24})/cells/([a
 FREE = re.compile(r'/api/dev-v2/experiments/(devexp-[a-f0-9]{24})/cells/([a-f0-9]{64})/agent/files/free-view/(e\d{6})/(scene\.json|geom\.bin\.gz|poses\.bin\.gz)')
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from benchmarks.attention_harness import free_view
-from benchmarks.attention_harness.episode_paths import EPISODE_GLOBS
+from benchmarks.attention_harness.episode_paths import episode_folders
 free_view.LIVE_ROOT = CACHE / 'live'
 free_view._sim_python = lambda: SIM_PYTHON
 
@@ -42,8 +42,8 @@ def live_cell(experiment, cell):
     root = ROOT / experiment / 'artifacts' / experiment / 'cells' / cell
     episode = LIVE_SOURCE
     if episode is None:
-        running = [d for pattern in EPISODE_GLOBS for d in root.glob(f'agent/private/executions/e*/{pattern}')
-                   if d.is_dir() and not (d / 'native_result.json').exists()]
+        running = [d for execution in root.glob('agent/private/executions/e*')
+                   for d in episode_folders(execution) if not (d / 'native_result.json').exists()]
         episode = max(running, key=lambda d: d.stat().st_mtime, default=None)
     return dict(dev_mode='agent', key=cell, state='running' if episode else 'completed',
                 artifact_dir=str(episode.parents[1] if LIVE_SOURCE else root), active_episode=str(episode) if episode else None)
@@ -61,7 +61,7 @@ def export(episode, out):
 def bundle(experiment, cell, execution):
     """Return (directory, None) or (None, reason). The built files go to <cache dir>, never into the run's own folder."""
     base = ROOT / experiment / 'artifacts' / experiment / 'cells' / cell / 'agent' / 'private' / 'executions' / execution
-    sources = [d for pattern in EPISODE_GLOBS for d in base.glob(pattern) if d.is_dir()] if base.is_dir() else []
+    sources = episode_folders(base)
     if len(sources) != 1:
         return None, 'This attempt has no recording on this machine, so it cannot be shown in 3D.'
     try:

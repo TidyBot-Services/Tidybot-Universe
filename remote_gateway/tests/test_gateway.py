@@ -301,9 +301,29 @@ def test_the_3d_view_page_runs_inside_the_run_page_only(world):
 
 def test_the_3d_files_are_readable_like_videos_and_nothing_else_is():
     from remote_gateway import policy as rules
-    cell = 'cells/' + 'a' * 64 + '/agent/files/free-view/e000003/'
-    for name in ('scene.json', 'geom.bin.gz', 'poses.bin.gz'):assert rules.readable(cell + name)
-    assert not rules.readable(cell + '../scene.json') and not rules.readable('cells/' + 'a' * 64 + '/agent/free-view/e000003/scene.json')
+    cell = 'cells/' + 'a' * 64 + '/agent/files/free-view/'
+    for route in ('e000003', 'v0001/scene-2', 'v0001/scene-3'):
+        for name in ('scene.json', 'geom.bin.gz', 'poses.bin.gz'):assert rules.readable(cell + route + '/' + name)
+    for name in ('scene.json', 'geom.bin.gz', 'status.json', 'poses-0.bin'):assert rules.readable(cell+'live/'+name)
+    for route in ('e000003/../scene.json', 'e000003/scene.xml', 'v0001/scene-2/native-physics.jsonl',
+                  'v0001/scene-2/geom.bin', 'v0001/scene-2/sub/scene.json', 'v0001/scene-2/../scene.json',
+                  'v0001/scene-1/scene.json', 'v0001/scene-02/scene.json', 'v001/scene-2/scene.json'):
+        assert not rules.readable(cell+route)
+    assert not rules.readable('cells/' + 'a' * 64 + '/agent/free-view/e000003/scene.json')
+
+
+def test_scene_3d_files_are_get_only_on_remote(world):
+    browser = world.person();owned(world, browser)
+    base = f'/api/dev-v2/experiments/{OWN}/cells/{CELL}/agent/files/free-view/v0001/scene-2/'
+    for name in ('scene.json', 'geom.bin.gz', 'poses.bin.gz'):
+        assert browser.send('GET', base+name)[0] == 200
+        assert world.harness.calls[-1][:2] == ('GET', base+name)
+    before = len(world.harness.calls)
+    for method in ('POST', 'PUT', 'DELETE'):
+        assert browser.send(method, base+'scene.json', {})[0] in (403, 404, 405)
+    for name in ('scene.xml', '../scene.json', '%2e%2e/scene.json'):
+        assert browser.send('GET', base+name)[0] == 404
+    assert len(world.harness.calls) == before
 
 
 @pytest.mark.parametrize('method,path', [

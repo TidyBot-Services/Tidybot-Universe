@@ -7,6 +7,7 @@ from .config import NOMINAL_WALL_SECONDS
 
 EXPERIMENT = re.compile(r'/api/dev-v2/experiments/(devexp-[a-f0-9]{24})(?:/(.+))?')
 READABLE = re.compile(r'report|export\.json|cells/[a-f0-9]{64}/(?:view|agent/view|live|live/frame|agent/files/.+)')
+FREE_VIEW = re.compile(r'(?:(?:e[0-9]+|v[0-9]{4}/scene-(?:[2-9]|[1-9][0-9]+))/(?:scene\.json|geom\.bin\.gz|poses\.bin\.gz)|live/(?:scene\.json|geom\.bin\.gz|status\.json|poses-[0-9]{1,7}\.bin))')
 COMMANDS = {'run', 'cancel', 'pause'}
 CELL = re.compile(r'[a-f0-9]{64}')
 EXECUTION = re.compile(r'e\d{6}')
@@ -59,6 +60,8 @@ def readable(suffix):
     """Whether a part of an owned experiment may be read: its report, its views, and its files by plain names."""
     if suffix is None:return True
     if not READABLE.fullmatch(suffix):return False
+    if '/agent/files/free-view/' in suffix:
+        if not FREE_VIEW.fullmatch(suffix.split('/agent/files/free-view/', 1)[1]):return False
     return all(SEGMENT.fullmatch(part) for part in suffix.split('/'))
 
 
