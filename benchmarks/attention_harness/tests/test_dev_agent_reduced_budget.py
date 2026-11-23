@@ -65,7 +65,7 @@ def test_create_freezes_a_reduced_budget_and_marks_it(tmp_path, offline_dev_iden
     assert manifest['selection']['agent_limits'] == REDUCED
     budget = manifest['agent_budget']
     assert (budget['formal_versions'], budget['eval_runs'], budget['active_wall_seconds']) == (2, 2, 7200)
-    assert (budget['moving_executions'], budget['read_only_probes']) == (40, 300)
+    assert (budget['moving_executions'], budget['read_only_probes']) == (None, None)
     assert [row['through_version'] for row in manifest['schedule']] == [2]
     # retrying the same request is idempotent; a different budget is a different experiment
     assert dev_experiment.create(DevV2Store(tmp_path / 'run.db'), tmp_path / 'runs', dict(SELECTION, agent_limits=REDUCED))['manifest'] == exp['manifest']
@@ -135,7 +135,7 @@ def test_ledger_budget_is_frozen_and_enforced(tmp_path):
     default = AgentLedger(tmp_path / 'd.db', 'c')
     assert default.limits == dict(LIMITS, help=1) and default.wall_seconds == 21600
     ledger = AgentLedger(tmp_path / 'r.db', 'c', help_limit=1, budget=REDUCED)
-    assert ledger.limits['formal_versions'] == 2 and ledger.limits['eval_runs'] == 2 and ledger.limits['moving_executions'] == 40
+    assert ledger.limits['formal_versions'] == 2 and ledger.limits['eval_runs'] == 2 and ledger.limits['moving_executions'] is None
     assert ledger.wall_seconds == 7200 and ledger.snapshot()['wall_remaining'] == 7200
     ledger.reserve('v1', 'request', dict(formal_versions=1))
     ledger.reserve('v2', 'request', dict(formal_versions=1))
@@ -151,13 +151,74 @@ def test_ledger_budget_is_frozen_and_enforced(tmp_path):
             AgentLedger(tmp_path / 'x.db', 'c', budget=bad)
 
 
+def test_historical_scaled_ledger_and_manifest_are_preserved(tmp_path):
+    path=tmp_path/'old.db'
+    old=dict(moving_executions=60,read_only_probes=450)
+    ledger=AgentLedger(path,'c',budget=dict(versions=15,wall_seconds=21600),run_budget=old)
+    before=path.read_bytes()
+    # Historical raised-version manifests said 40/300 while the durable ledger said 60/450.
+    reopened=AgentLedger(path,'c',budget=dict(versions=15,wall_seconds=21600),
+        run_budget=dict(moving_executions=40,read_only_probes=300))
+    assert reopened.limits==ledger.limits and reopened.snapshot()['remaining']['moving_executions']==60
+    assert path.read_bytes()==before
+    ledger.reserve('all','test',dict(moving_executions=60,read_only_probes=450))
+    with pytest.raises(ValueError,match='budget_exhausted'):
+        reopened.reserve('overflow','test',dict(read_only_probes=1))
+
+
+def test_old_launch_caps_are_ignored_for_new_runs(tmp_path,offline_dev_identity):
+    _,manifest=create(tmp_path,dict(SELECTION,agent_limits=dict(REDUCED,moving_executions=1,read_only_probes=2)))
+    assert manifest['agent_limits']==REDUCED
+    assert manifest['agent_budget']['moving_executions'] is None
+    assert manifest['agent_budget']['read_only_probes'] is None
+
+
+@pytest.mark.parametrize('caps',[(None,None),(40,300)])
+def test_created_run_projects_manifest_budget_without_rewriting(tmp_path,offline_dev_identity,caps):
+    from benchmarks.attention_harness.dev_agent_view import projection
+    exp,manifest=create(tmp_path,dict(SELECTION,agent_limits=REDUCED))
+    store=DevV2Store(tmp_path/'run.db')
+    path=tmp_path/'frozen-manifest.json'
+    manifest['agent_budget'].update(moving_executions=caps[0],read_only_probes=caps[1])
+    raw=json.dumps(manifest).encode();path.write_bytes(raw)
+    with store.tx() as db:
+        record=store.get(db,'experiments',exp['experiment_id'])
+        record['manifest']['uri']=str(path)
+        record['manifest']['sha256']=hashlib.sha256(raw).hexdigest()
+        store.put(db,'experiments',exp['experiment_id'],record)
+    agent=projection(store,store.cell(exp['cells'][0]['key']))['agent']
+    assert (agent['limits']['moving_executions'],agent['limits']['read_only_probes'])==caps
+    assert (agent['remaining']['moving_executions'],agent['remaining']['read_only_probes'])==caps
+    assert agent['limits']['formal_versions']==2 and agent['wall_limit']==7200
+    assert path.read_bytes()==raw
+
+
+def test_validation_arm_budget_is_still_finite(tmp_path):
+    from benchmarks.attention_harness.memory_agent_validation import ARM_BUDGET
+    ledger=AgentLedger(tmp_path/'validation.db','c',help_limit=0,validation=True)
+    assert ledger.limits['moving_executions']==ARM_BUDGET['moving_executions']==5
+    assert ledger.limits['read_only_probes']==ARM_BUDGET['read_only_probes']==60
+
+
+def test_unlimited_execution_budget_allows_prespawn(tmp_path):
+    from benchmarks.attention_harness.dev_agent_broker import Broker
+    import threading
+    calls=[]
+    broker=SimpleNamespace(executor=SimpleNamespace(prespawn=lambda path,**kw:calls.append(path)),
+        prespawn_enabled=True,sim_token=None,closing=threading.Event(),quarantined=False,stop_reason=None,
+        budget=SimpleNamespace(counts={'executions':1000},limits={'executions':None}),
+        workspace=SimpleNamespace(private=tmp_path))
+    Broker._prespawn_next(broker)
+    assert calls==[tmp_path/'executions/e001001']
+
+
 def test_dev_sees_the_real_numbers_and_the_official_prompt_is_untouched(tmp_path):
     official = AgentLedger(tmp_path / 'd.db', 'c')
     tail = '\nHelp policy: p. See docs/tools.md for its exact availability.\nBudgets: '
-    assert bootstrap(None, official, 'p') == DEV_PROMPT + tail + json.dumps(official.limits, sort_keys=True)
+    assert bootstrap(None, official, 'p') == DEV_PROMPT.replace('40 moving executions, 300 read-only probes', 'unlimited moving executions, unlimited read-only probes') + tail + json.dumps(official.limits, sort_keys=True)
     reduced = AgentLedger(tmp_path / 'r.db', 'c', budget=REDUCED)
     text = bootstrap(None, reduced, 'p')
-    assert '2 formal versions, 40 moving executions, 300 read-only probes' in text and '7200 active wall seconds' in text
+    assert '2 formal versions, unlimited moving executions, unlimited read-only probes' in text and '7200 active wall seconds' in text
     assert '10 formal versions' not in text and '21600 active wall seconds' not in text
     assert hashlib.sha256(DEV_PROMPT.encode()).hexdigest() == hashlib.sha256(DEV_PROMPT.encode()).hexdigest()
 
@@ -166,12 +227,13 @@ def test_workspace_docs_state_the_budget(tmp_path):
     official = Workspace(tmp_path / 'a').prepare({'task_id': 'fixture', 'task_prompt': 'Move.'}, CONFIG)
     safety = json.loads((official.canonical / 'docs/safety.json').read_bytes())
     assert (safety['versions'], safety['wall_seconds']) == (10, 21600)
-    assert b'Limits: 10 formal versions, 40 executions, 300 probes, 6 hours total wall time;' in (official.canonical / 'docs/tools.md').read_bytes()
+    assert b'Limits: 10 formal versions, unlimited executions, unlimited probes, 6 hours total wall time;' in (official.canonical / 'docs/tools.md').read_bytes()
+    assert b'Each offset probe counts as one read-only probe.' in (official.canonical / 'docs/tools.md').read_bytes()
     reduced = Workspace(tmp_path / 'b').prepare({'task_id': 'fixture', 'task_prompt': 'Move.'}, CONFIG, budget=REDUCED)
     safety = json.loads((reduced.canonical / 'docs/safety.json').read_bytes())
     assert (safety['versions'], safety['wall_seconds']) == (2, 7200)
     tools = (reduced.canonical / 'docs/tools.md').read_bytes()
-    assert b'Limits: 2 formal versions, 40 executions, 300 probes, 7200 seconds total wall time;' in tools and b'10 formal versions' not in tools
+    assert b'Limits: 2 formal versions, unlimited executions, unlimited probes, 7200 seconds total wall time;' in tools and b'10 formal versions' not in tools
 
 
 def test_the_request_the_dialog_sends_creates_a_reduced_run(tmp_path, offline_dev_identity):
@@ -253,11 +315,11 @@ def test_the_run_loop_builds_the_ledger_and_workspace_from_the_frozen_budget(tmp
 
     official = run(None, 'official')
     assert official['limits']['formal_versions'] == 10 and official['wall'] == 21600 and official['safety']['versions'] == 10
-    assert '10 formal versions, 40 moving executions, 300 read-only probes' in official['prompt'] and '21600 active wall seconds' in official['prompt']
+    assert '10 formal versions, unlimited moving executions, unlimited read-only probes' in official['prompt'] and '21600 active wall seconds' in official['prompt']
     reduced = run(REDUCED, 'reduced')
     assert reduced['limits']['formal_versions'] == 2 and reduced['limits']['eval_runs'] == 2 and reduced['wall'] == 7200
     assert (reduced['safety']['versions'], reduced['safety']['wall_seconds']) == (2, 7200)
-    assert '2 formal versions, 40 moving executions, 300 read-only probes' in reduced['prompt'] and '7200 active wall seconds' in reduced['prompt']
+    assert '2 formal versions, unlimited moving executions, unlimited read-only probes' in reduced['prompt'] and '7200 active wall seconds' in reduced['prompt']
     assert 'Limits: 2 formal versions' in reduced['tools']
 
 

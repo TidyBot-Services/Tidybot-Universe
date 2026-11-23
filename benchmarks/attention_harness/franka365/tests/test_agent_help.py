@@ -122,27 +122,6 @@ def test_production_workspace_receives_manifest_help_settings(tmp_path,config,mo
         assert 'ask_help --question TEXT:' not in text
 
 
-@pytest.mark.parametrize('version',['agent-policy-v1','agent-policy-v2'])
-def test_openarm_workspace_docs_stay_byte_identical(tmp_path,version):
-    import subprocess
-    import types
-    from benchmarks.attention_harness.tests.test_dev_agent_d2 import CONFIG
-    source=subprocess.check_output(['git','show','4afd89e:benchmarks/attention_harness/dev_agent_workspace.py'],text=True)
-    baseline=types.ModuleType('benchmarks.attention_harness._workspace_before')
-    baseline.__package__='benchmarks.attention_harness'
-    # prepare reads the existing CLI file relative to this module's path.
-    import benchmarks.attention_harness.dev_agent_workspace as current
-    baseline.__file__=current.__file__
-    exec(compile(source,baseline.__file__,'exec'),baseline.__dict__)
-    task={'task_prompt':'Move safely.'}
-    cfg=dict(CONFIG,agent_policy_version=version,agent_policy_id='reactive_help')
-    before=baseline.Workspace(tmp_path/'before').prepare(task,cfg)
-    after=Workspace(tmp_path/'after').prepare(task,cfg)
-    old={str(p.relative_to(before.canonical)):p.read_bytes() for p in before.canonical.rglob('*') if p.is_file()}
-    new={str(p.relative_to(after.canonical)):p.read_bytes() for p in after.canonical.rglob('*') if p.is_file()}
-    assert old==new
-
-
 class Client:
     def __init__(self):self.calls = []
     def chat(self, **kwargs):

@@ -72,6 +72,23 @@ def test_limits_default_to_the_default_and_cannot_pass_the_maximum():
         assert refused.value.code == code
 
 
+@pytest.mark.parametrize('caps',[{},dict(moving_executions=1,read_only_probes=2),dict(moving_executions=60000,read_only_probes=450000),dict(moving_executions=None,read_only_probes=None)])
+def test_execution_and_probe_caps_are_optional_and_ignored(caps):
+    result=rebuilt(body(agent_limits=dict(versions=15,wall_seconds=21600,**caps)))
+    assert result['agent_limits']==dict(versions=15,wall_seconds=21600)
+
+
+def test_old_gateway_config_caps_are_ignored(tmp_path):
+    import json
+    from remote_gateway.config import load
+    path=tmp_path/'gateway.json'
+    path.write_text(json.dumps(dict(state_dir=str(tmp_path),upstream='http://127.0.0.1:8870',ui_dir='ui',
+        limits=dict(versions=15,moving_executions=60,read_only_probes=450))))
+    config=load(path)
+    assert config.limits.versions==15 and config.limits.help_requests==5
+    assert not {'moving_executions','read_only_probes'} & config.limits.public().keys()
+
+
 @pytest.mark.parametrize('roles,code', [
     (dict(dev=PARCC(), eval=PARCC()), 'roles_required'),                                                       # A missing role would fall back to lab Codex.
     (dict(dev=PARCC(), eval=PARCC(), advisor=dict(credential='lab', provider='openai', model='gpt-6.1-sol')), 'lab_source_not_offered'),

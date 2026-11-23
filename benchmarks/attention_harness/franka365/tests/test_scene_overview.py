@@ -76,20 +76,6 @@ def test_oversized_overview_becomes_unavailable(tmp_path,monkeypatch):
     assert json.loads((tmp_path/'scene-overview.json').read_text())['phase'] == 'unavailable'
 
 
-def test_shared_openarm_defaults_are_byte_identical(layout):
-    import openarm365_dev_v2.scene_overview as current
-    source = subprocess.check_output(['git','show','4afd89e:openarm365_dev_v2/scene_overview.py'],text=True)
-    old = types.ModuleType('openarm365_dev_v2._overview_before')
-    old.__package__ = 'openarm365_dev_v2'
-    exec(compile(source,'baseline-overview','exec'),old.__dict__)
-    s = layout
-    # Use OpenArm's original camera labels with identical provider results.
-    oracle = NS(_targets=s.provider._targets,
-                overview_visibility=lambda targets,occluders: [[('overview','visible',None)] for _ in targets])
-    args = (s.env,s.executor,'Put apple near drawer')
-    assert current.build_scene_overview(*args,oracle=oracle).encode() == old.build_scene_overview(*args,oracle=oracle).encode()
-
-
 @pytest.mark.parametrize('enabled,fail_execution',[(True,False),(True,True),(False,False)])
 def test_worker_overview_lifecycle_and_advisor_paths(layout,tmp_path,monkeypatch,enabled,fail_execution):
     s = layout

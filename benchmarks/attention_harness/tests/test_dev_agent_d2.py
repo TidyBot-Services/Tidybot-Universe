@@ -149,7 +149,7 @@ def test_cancel_kills_process_group(ws):
 
 @pytest.mark.parametrize('resource,cap',[('formal_versions',10),('moving_executions',40),('read_only_probes',300)])
 def test_durable_budget_boundaries(tmp_path,resource,cap):
-    path=tmp_path/'db';ledger=AgentLedger(path,'cell')
+    path=tmp_path/'db';ledger=AgentLedger(path,'cell',run_budget=dict(moving_executions=40,read_only_probes=300))
     for i in range(cap):
         ledger.reserve(str(i),'test',{resource:1});ledger.claim(str(i));ledger.settle(str(i),{})
     with pytest.raises(ValueError,match='budget_exhausted'):ledger.reserve('overflow','test',{resource:1})
@@ -158,7 +158,7 @@ def test_durable_budget_boundaries(tmp_path,resource,cap):
 
 
 def test_atomic_reservation_recovery_pause_deadline(tmp_path):
-    now=[1000.];ledger=AgentLedger(tmp_path/'db','c',clock=lambda:now[0])
+    now=[1000.];ledger=AgentLedger(tmp_path/'db','c',clock=lambda:now[0],run_budget=dict(moving_executions=40,read_only_probes=300))
     ledger.reserve('forty','test',{'moving_executions':40});ledger.claim('forty')
     with pytest.raises(ValueError,match='budget_exhausted'):
         ledger.reserve('submit','request',{'moving_executions':1,'formal_versions':1})
@@ -260,7 +260,7 @@ def test_two_formal_submits_same_turn(ws):
 
 @pytest.mark.parametrize('resource,cap,operation',[('formal_versions',10,'submit'),('moving_executions',40,'run'),('read_only_probes',300,'observe')])
 def test_broker_last_durable_slot(ws,resource,cap,operation):
-    ledger=AgentLedger(ws.private/'db','cell')
+    ledger=AgentLedger(ws.private/'db','cell',run_budget=dict(moving_executions=40,read_only_probes=300))
     ledger.reserve('previous','test',{resource:cap-1});ledger.claim('previous');ledger.settle('previous',{})
     b=Broker(ws,executor=Executor(),prober=FakeProber(),evaluator=FakeEvaluator(),agent_mode=True,budget=LedgerBudget(ledger))
     def request(rid):return dict(schema=SCHEMA,request_id=rid,op=operation,payload={'summary':'Try the planned motion.'} if operation=='submit' else {})
@@ -282,6 +282,29 @@ def test_loop_stops_at_tenth_version(ws):
     assert result['reason']=='budget_exhausted' and session.turn==10
     assert ledger.snapshot()['used']['formal_versions']==10
     assert len(list((ws.ws/'versions').iterdir()))==10
+
+
+def test_unlimited_counts_survive_reservations_reopen_and_loop(ws):
+    ledger=AgentLedger(ws.private/'db','cell')
+    ledger.reserve('previous','test',dict(moving_executions=1000,read_only_probes=10000))
+    snap=ledger.snapshot()
+    assert snap['held']['moving_executions']==1000
+    assert snap['remaining']['moving_executions'] is None and snap['remaining']['read_only_probes'] is None
+    ledger.claim('previous');ledger.settle('previous',{})
+    reopened=AgentLedger(ledger.path,'cell')
+    session=fake_session(ws,["tool('observe');tool('run','--no-eval');tool('submit')"])
+    result=drive(ws,session,reopened,executor=Executor((2,)),prober=FakeProber())
+    assert result['reason']=='native_success' and session.turn==1
+    assert result['resources']['used']['moving_executions']==1002
+    assert result['resources']['used']['read_only_probes']==10001
+
+
+def test_loop_keeps_historical_execution_stop(ws):
+    ledger=AgentLedger(ws.private/'db','cell',run_budget=dict(moving_executions=40,read_only_probes=300))
+    ledger.reserve('previous','test',dict(moving_executions=40));ledger.claim('previous');ledger.settle('previous',{})
+    session=fake_session(ws,["tool('submit')"])
+    result=drive(ws,session,ledger,executor=Executor(),prober=FakeProber())
+    assert result['reason']=='budget_exhausted' and session.turn==0
 
 
 def test_wall_deadline_during_turn(ws):
