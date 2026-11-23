@@ -206,20 +206,31 @@
       currentStart = startAt;
     }
 
-    // Help: one entry per ask_help result; rejected calls with empty results are not exchanges.
-    // A person's reply is "hint", anything else is the AI advisor.
-    const questionOf = eid => {
-      const iv = (compat.help_intervals || []).find(x => x.execution_id === eid), it = iv && iv.request_view && (iv.request_view.items || []).find(i => i.label === 'Question');
-      return it ? clean(it.value) : '';
-    };
+    // Help: keep refusals as notes, and recover answers that arrived after the call gave up.
+    const intervals = compat.help_intervals || [];
+    const intervalQuestion = iv => iv?.request_view?.items?.find(i => i.label === 'Question')?.value || '';
+    const questionOf = eid => eid ? intervalQuestion(intervals.find(x => x.execution_id === eid)) : '';
+    // Match only whitespace differences; display cleanup also removes coordinates and must not decide identity.
+    const questionKey = s => String(s || '').replace(/\s+/g, ' ').trim();
+    const refusalReason = r => plainWhy(r.reason || r.status).replace(/_/g, ' ');
     let hintNo = 0;
-    const helps = timeline.filter(t => t.kind === 'help' && t.result && Object.keys(t.result).length).map(t => {
-      const r = t.result, human = r.provider === 'human' || r.provider === 'human_assisted';
-      return {at: t.at, executionId: t.execution_id, human, hintNo: human ? ++hintNo : null, content: clean(r.content),
-        provider: r.provider, trigger: r.fallback_trigger || (r.flags && r.flags.fallback_trigger) || null, forced: Boolean(r.forced_fallback),
-        reasonText: clean((r.decision && r.decision.reason) || r.reason || ''), question: questionOf(t.execution_id),
-        failed: r.status === 'help_error', failText: r.status === 'help_error' ? (/timeout/i.test(String(r.error_class || '') + String(r.message || '')) ? 'nobody answered in time and the request timed out' : 'the request could not be completed') : ''};
-    }).sort((x, y) => x.at - y.at);
+    const helps = timeline.filter(t => t.kind === 'help' && t.result && Object.keys(t.result).length)
+      .sort((x, y) => x.at - y.at).map(t => {
+      const r = t.result, question = t.question || questionOf(t.execution_id), key = questionKey(question);
+      const refused = Boolean(r.status && !['delivered', 'completed', 'help_error'].includes(r.status) && !clean(r.content));
+      const late = r.status === 'help_error' && key ? intervals.find(iv => iv.help_content?.delivered === true &&
+        clean(iv.help_content.content) && questionKey(intervalQuestion(iv)) === key) : null;
+      const answer = late ? late.help_content : r;
+      const human = !refused && (answer.provider === 'human' || answer.provider === 'human_assisted');
+      const timedOut = /timeout/i.test(String(r.error_class || '') + String(r.message || ''));
+      const seconds = /(?:after|at)\s+(\d+(?:\.\d+)?)\s*s\b/i.exec(r.message || '');
+      const lateText = late ? `the robot's call ${timedOut ? 'timed out' + (seconds ? ` at ${Number(seconds[1])} s` : '') : 'had already failed'}; ${human ? 'you' : 'the AI advisor'} answered afterwards` : '';
+      return {at: t.at, executionId: t.execution_id || (late && late.execution_id) || undefined, human, hintNo: human ? ++hintNo : null, content: clean(answer.content),
+        provider: answer.provider, trigger: answer.fallback_trigger || (answer.flags && answer.flags.fallback_trigger) || null, forced: Boolean(answer.forced_fallback),
+        reasonText: refused ? refusalReason(r) : clean((answer.decision && answer.decision.reason) || answer.reason || ''), question: clean(question),
+        refused, late: Boolean(late), lateText,
+        failed: r.status === 'help_error' && !late, failText: r.status === 'help_error' ? (timedOut ? 'nobody answered in time and the request timed out' : 'the request could not be completed') : ''};
+    });
 
     // Problems.
     const problems = [], seen = new Set();
@@ -269,7 +280,7 @@
       limit, used, cells: Math.min(10, Math.max(0, Math.round(used / limit * 10))), wallSeconds: num(a.wall_seconds),
       attempts, current: {tries: current, start: currentStart, running: Boolean(a.executing)}, executing: a.executing || null,
       waitSeconds: num(sel.human_reply_seconds), helpBudget: num(sel.help_budget) || num(a.limits && a.limits.help) || null,
-      helps, humanHints, advisorHelps: helps.filter(h => !h.human), wait,
+      helps, humanHints, advisorHelps: helps.filter(h => !h.human && !h.refused), wait,
       problems, runProblems, tryProblems, minor, stuck, setup, error,
       humanSeconds: num(att.actual_human_seconds) || 0, estimatedHumanSeconds: num(att.hint_human_seconds) || 0,
       quota: ownKey && a.quota ? {percent: a.quota.used_percent, runPoints: a.quota.run_points} : null,
