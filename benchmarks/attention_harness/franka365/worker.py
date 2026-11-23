@@ -54,6 +54,7 @@ def recording_capture(env, evidence, context, episode):
     import numpy as np
     from benchmarks.attention_harness.robocasa365.human_camera import capture_human_view
     from benchmarks.attention_harness.robocasa365.recording import StepRecorder
+    from openarm365_dev_v2.extra_views import publish_recorded_frame, LIVE_KEEP
     from .extra_views import ExtraViews
 
     evidence = Path(evidence)
@@ -75,6 +76,12 @@ def recording_capture(env, evidence, context, episode):
         except Exception:
             pass  # A scene-state logging fault must never fail execution.
         capture_human_view(recorder, env, episode, sequence)
+        # Same strided capture and monitor contract as OpenArm; reuse the HD
+        # JPEG already encoded by StepRecorder, never render/encode for polling.
+        try:
+            publish_recorded_frame(recorder, evidence, context, episode, sequence, keep=LIVE_KEEP)
+        except Exception:
+            pass  # A live display fault must not fail the recording or execution.
         if extra is not None:
             try:
                 extra.capture(sequence)

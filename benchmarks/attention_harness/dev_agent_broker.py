@@ -499,10 +499,11 @@ class Broker:
         for name, value in public.items():
             artifacts[name] = self.workspace.publish(base + name, value)
         frames=[];export_deadline=self.budget.deadline
+        frame_views = ('overview', 'side', 'top', 'left_wrist') if (getattr(self.workspace, 'fixture_config', None) or {}).get('embodiment') == 'franka' else ('overview', 'left_wrist', 'right_wrist')
         for row in result.get('frames',[]):
             if self.closing.is_set():raise RuntimeError('run_stopped_during_export')
             if time.monotonic()>=export_deadline:raise TimeoutError('recording_export_timeout')
-            if row.get('view') not in ('overview', 'left_wrist', 'right_wrist'): continue
+            if row.get('view') not in frame_views: continue
             data=row['data'];entry={k:v for k,v in row.items() if k!='data'}
             entry['sha256']=hashlib.sha256(data).hexdigest()
             self.workspace.publish(base+entry['filename'],data);frames.append(entry)

@@ -117,3 +117,32 @@ def test_franka_live_follower_uses_same_motion_branch(episode, tmp_path):
     (path/'native_result.json').write_text('{}')
     assert exporter.follow(path, out, clock=lambda: now[0], sleep=sleep) == 'ended'
     assert not out.exists()
+
+
+def test_franka_follower_reads_growing_worker_logs_without_partial_rows(episode, tmp_path):
+    m, path, records, reset, moved, adr = episode
+    out = tmp_path/'growing-live'
+    clock = [0.]
+    ticks = [0]
+    def sleep(tick):
+        ticks[0] += 1
+        status = json.loads((out/'status.json').read_text())
+        if ticks[0] == 1:
+            assert status['frames'] == 5 and not status['ended']
+            state = moved.copy();state[adr('object_joint0'):adr('object_joint0')+3] = [7,8,9]
+            with (path/'scene-qpos.jsonl').open('a') as stream:
+                stream.write(json.dumps(dict(sequence=5,qpos=state.tolist()))+'\n')
+            with (path/'native-physics.jsonl').open('a') as stream:
+                stream.write(json.dumps(dict(records[-1],sequence=5,physics_steps=125)))
+        elif ticks[0] == 2:
+            assert status['frames'] == 5  # a concurrent incomplete append is invisible
+            with (path/'native-physics.jsonl').open('a') as stream: stream.write('\n')
+        elif ticks[0] == 3:
+            assert status['frames'] == 6 and not status['ended']
+            moving = json.loads((out/'scene.json').read_text())['moving_bodies']
+            poses = np.frombuffer((out/'poses.bin').read_bytes(),dtype='<f4').reshape(6,len(moving),7)
+            np.testing.assert_allclose(poses[-1,moving.index('object'),:3], [7,8,9])
+            (path/'native_result.json').write_text('{}')
+        clock[0] += 10
+    assert exporter.follow(path,out,clock=lambda:clock[0],sleep=sleep) == 'ended'
+    assert ticks[0] >= 3 and not out.exists()
