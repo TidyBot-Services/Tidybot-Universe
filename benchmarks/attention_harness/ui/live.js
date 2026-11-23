@@ -1397,7 +1397,11 @@
     const before=lastOperatorState.get(snapshot.run.run_id);lastOperatorState.set(snapshot.run.run_id,state);
     if(state==='waiting'&&before&&before!=='waiting'&&alertsOn()){
       beep();toast('The robot needs your help','warn');
-      try{if('Notification' in window&&Notification.permission==='granted'&&document.hidden)new Notification('Robot needs your help',{body:name});}catch(_){}
+      // 11-23: attention_log.js records each alert and a click on the system notification (raw human-attention data).
+      const run=snapshot.run.run_id,mark=(kind,system)=>{try{document.dispatchEvent(new CustomEvent('hail:attention',{detail:{kind,run,sound:true,system}}));}catch(_){}};
+      let shown=false;
+      try{if('Notification' in window&&Notification.permission==='granted'&&document.hidden){const n=new Notification('Robot needs your help',{body:name});shown=true;n.onclick=()=>{mark('notification_click',true);try{window.focus();}catch(_){}n.close();};}}catch(_){}
+      mark('help',shown);
     }
     initStages();
     view.querySelectorAll('[data-op-follow]').forEach(list=>{list.scrollTop=list.scrollHeight;});
@@ -2986,8 +2990,14 @@
     next.addEventListener('click',()=>{if(stepValid())show(step+1);});
     back.addEventListener('click',()=>show(step-1));
     nav.addEventListener('click',event=>{const b=event.target.closest('[data-wizard-go]');if(!b)return;const to=Number(b.dataset.wizardGo);if(to<=step||stepValid())show(to);});
-    // Enter in a field moves on instead of starting the run before the last step.
+    // Enter in a field advances earlier steps, but never activates the first submit button.
+    form.addEventListener('keydown',event=>{
+      if(event.key!=='Enter'||event.isComposing||!event.target.matches('input:not([type="submit"]):not([type="button"]):not([type="reset"]),select'))return;
+      event.preventDefault();
+      if(step<last&&stepValid())show(step+1);
+    });
     form.addEventListener('submit',event=>{if(step<last){event.preventDefault();event.stopImmediatePropagation();if(stepValid())show(step+1);}},true);
+    form.addEventListener('submit',event=>{if(step===last&&!finals.includes(event.submitter)){event.preventDefault();event.stopImmediatePropagation();}},true);
     // A field that fails on Start run lives on another step: open that step so the browser can point at it.
     form.addEventListener('invalid',event=>{const hit=parts.find(([p])=>p.contains(event.target));if(hit&&hit[1]!==step)show(hit[1]);},true);
     show(0);
@@ -3979,6 +3989,9 @@
       }
       form.addEventListener('submit',async event => {
         event.preventDefault();
+        // Only an explicit Create only submission may skip starting; Remote hides that action.
+        const start=window.Lobby.enabled||!event.submitter?.hasAttribute('data-start-no');
+        form.v2_start.value=start?'yes':'no';
         const profile = selectedProfile();
         if (submitting || !profile?.enabled || !form.reportValidity()) return;
         submitting = true;
@@ -4010,7 +4023,7 @@
             if(!made.ok)throw new Error(Lobby.errorText(made.value));
             keys.clearSecrets();await starting.ready();starting.stop();launchDialog.close();lastRendered='';await refresh();Lobby.open(made.value.experiment_id);return;
           }
-          const response = await controlFetch('/api/dev-v2/experiments',{method:'POST',headers:{'Content-Type':'application/json','X-Attention-Token':root.dataset.controlToken || ''},body:JSON.stringify({selection,start:form.v2_start.value==='yes'})});
+          const response = await controlFetch('/api/dev-v2/experiments',{method:'POST',headers:{'Content-Type':'application/json','X-Attention-Token':root.dataset.controlToken || ''},body:JSON.stringify({selection,start})});
           const result = await response.json();
           if (!response.ok) throw new Error(providerErrorText(result)||`HTTP ${response.status}`);
           keys.clearSecrets();

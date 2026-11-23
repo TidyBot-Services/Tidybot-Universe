@@ -26,6 +26,6 @@ test('Memory panel, row and other records are absent from the main page',()=>{
 // the shell page switcher now offers only Home and Run.
 test('shell page switcher has no Memory tab',()=>{
  const shell=fs.readFileSync(path.join(root,'ui/shell.js'),'utf8');
- assert.match(shell,/const PAGES = \[\['home', 'Home', '\/ui\/home\.html'\], \['run', 'Run', '\/ui\/'\]\];/);
+ assert.match(shell,/const PAGES = \[\['home', 'Home', '\/ui\/home\.html'\], \['run', 'Run', '\/ui\/'\], \['analysis', 'Analysis', '\/ui\/analysis\.html'\], \['about', 'About', '\/ui\/about\.html'\]\];/);
  assert.match(shell,/a\[data-page="memory"\]'\)\.forEach\(a => a\.remove\(\)\)/);
 });

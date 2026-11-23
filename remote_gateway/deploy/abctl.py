@@ -46,6 +46,8 @@ DEFAULTS = dict(
     units=['ab-harness-live', 'ab-gateway-live'],  # the public site: restarted by deploy, in this order
     stage_units=['ab-harness-stage', 'ab-gateway-stage'],  # staging: started by abctl stage, stopped by abctl stage down; never at boot
     tunnel_unit='ab-tunnel-live',
+    public_host='hail-bench.com',                 # fixed public address (11-22) once DATA/secrets/cloudflare-tunnel.json exists
+    tunnel_name='hail-live',                      # the named Cloudflare tunnel behind it; without its credentials: a quick tunnel
     timers=['ab-autodeploy.timer'],               # enabled and started by install
     idle_wait_hours=6,
     deploy_branch='main',                         # the only branch that goes live
@@ -922,7 +924,9 @@ def cmd_stage(cfg, args):
 
 
 def render_units(cfg, source):
-    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), OLD_DATA=str(cfg['old_data']), STAGE_DATA=str(cfg['stage_data']), **{f'PORT_{k.upper()}': str(v) for k, v in cfg['ports'].items()})
+    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), OLD_DATA=str(cfg['old_data']), STAGE_DATA=str(cfg['stage_data']),
+                  PUBLIC_HOST=cfg.get('public_host', DEFAULTS['public_host']), TUNNEL_NAME=cfg.get('tunnel_name', DEFAULTS['tunnel_name']),
+                  **{f'PORT_{k.upper()}': str(v) for k, v in cfg['ports'].items()})
     units = {}
     for path in sorted((source/'remote_gateway/deploy/host').glob('*.in')):
         text = path.read_text()

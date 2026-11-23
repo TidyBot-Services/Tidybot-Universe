@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>About · HAIL</title>
+<script>try{if((localStorage.getItem('attention.theme')||localStorage.getItem('attention.memory.theme'))==='dark')document.documentElement.dataset.theme='dark'}catch(e){}addEventListener('unhandledrejection',function(e){var r=e.reason;if(r&&r.name==='AbortError'&&/transition/i.test(r.message))e.preventDefault()})</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="icon" href="/ui/favicon.svg" type="image/svg+xml"><link rel="icon" href="/ui/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/ui/apple-touch-icon.png"><link rel="stylesheet" href="./shell.css"><link rel="stylesheet" href="./pages.css"></head>
+<body>
+<header class="top ab-shell-top"><a class="logo ab-shell-logo hail-logo" data-shell-page="home" href="/ui/home.html" aria-label="HAIL: Human Attention In the Loop"><svg class="hail-mark" viewBox="-34 -23 124 124" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 66 L-16 54 L-18 16"/><circle cx="-18" cy="4" r="10"/><rect x="4" y="4" width="80" height="80" rx="22"/></g><rect x="24" y="30" width="12" height="22" rx="6" fill="currentColor"/><rect x="52" y="30" width="12" height="22" rx="6" fill="currentColor"/></svg><span class="hail-word">HAIL<span class="hail-bench">-Bench</span></span></a><nav class="ab-pages" data-shell-pages="about" aria-label="Pages"><a href="/ui/home.html" data-page="home">Home</a><a href="/ui/" data-page="run">Run</a><a href="/ui/franka" data-page="franka">Run (Franka)</a><a href="/ui/analysis.html" data-page="analysis">Analysis</a><a href="/ui/about.html" data-page="about">About</a></nav><span class="ab-shell-sp"></span><div class="ab-shell-actions"><div class="ab-themes" data-shell-themes><button type="button" data-theme="light">Light</button><button type="button" data-theme="dark">Dark</button></div></div></header>
+<main class="pg">
+<p class="pg-eyebrow"><span class="dot"></span>About HAIL-Bench</p>
+<h1>When should agentic robots <em>call a human?</em></h1>
+<p class="pg-lead">HAIL stands for Human Attention In the Loop; to hail someone is to call them over. Coding agents can now run robots on their own, but they still lean on people. HAIL measures that help and treats a person's time as a budget the robot should spend on purpose.</p>
+
+<h2 class="pg-section">Why</h2>
+<div class="pg-grid pg-steps">
+<section class="pg-card"><span class="pg-num">01</span><h2>Coding agents now drive robots</h2><p class="pg-muted">Systems such as CaP-X, ENPIRE, ASPIRE and RAX let an agent write its own control code, run it, read the result and fix it, in simulation and on real robots, without a person writing the code.</p></section>
+<section class="pg-card"><span class="pg-num">02</span><h2>But success depends on the task</h2>
+<div class="pg-stats"><div><b>99.5%</b><small>dexterous tasks (RAX)</small></div><div><b>46.5%</b><small>long-horizon BEHAVIOR-1K, same system</small></div><div><b>31%</b><small>unseen long-horizon tasks (ASPIRE)</small></div></div>
+<p class="pg-muted">Two limits remain: capability (tasks the agent cannot solve) and efficiency (tasks it solves only after many attempts and hours).</p></section>
+<section class="pg-card"><span class="pg-num">03</span><h2>A person is almost always standing by</h2><p class="pg-muted">Someone watches, steps in and keeps the robot and the scene safe. Human help is part of the system, not a failure of autonomy. But a person's time is scarce and shared, so it should be spent as a budget.</p></section>
+<section class="pg-card"><span class="pg-num">04</span><h2>And that help goes uncounted</h2><blockquote class="pg-quote">“Grasped the apple too high.”<small>A person's correction between attempts, in the CaP-X demo</small></blockquote><p class="pg-muted">It changes the outcome, yet no reported metric counts it. Robots can look capable while quietly using up their supervisors' time.</p></section>
+</div>
+
+<section class="pg-card">
+<h2>How HAIL works</h2>
+<p class="pg-muted">The agent side is standard. What is new is the human side: an ask gate that decides when to call a person, and a ledger that times every request.</p>
+<div class="pg-arch" role="img" aria-label="HAIL architecture: a human helper on a web UI, an ask gate, a coding agent, one SDK for the simulator and the real robot, and an attention ledger under all of it">
+<div class="arch-row">
+<div class="arch-box"><b>Human helper</b><small>answers on a web page, from anywhere</small></div>
+<span class="arch-arrow" aria-hidden="true">⇄</span>
+<div class="arch-box arch-new"><b>Ask gate</b><small>retry alone, or ask a person</small></div>
+<span class="arch-arrow" aria-hidden="true">⇄</span>
+<div class="arch-box"><b>Coding agent</b><small>writes and debugs robot skills</small></div>
+</div>
+<div class="arch-down" aria-hidden="true">↓</div>
+<div class="arch-box arch-wide"><b>One SDK</b><small>the same API for the simulator and the real robot</small></div>
+<div class="arch-row arch-split">
+<div class="arch-box"><b>Simulation</b><small>RoboCasa365 kitchens</small></div>
+<div class="arch-box arch-later"><b>Real robot</b><small>TidyBot, same SDK and web UI · next stage</small></div>
+</div>
+<div class="arch-box arch-wide arch-new"><b>Attention ledger</b><small>every request: when it was shown, when it was answered, who replied, active time and interruptions</small></div>
+</div>
+</section>
+
+<section class="pg-card">
+<h2>The value of a human minute</h2>
+<p>A minute of help pays off in two ways:</p>
+<div class="pg-pair">
+<div><b>Unlock</b><span class="pg-muted">a task that would have failed now succeeds.</span></div>
+<div><b>Speed-up</b><span class="pg-muted">a task that would succeed anyway finishes sooner, with less robot time and fewer tokens.</span></div>
+</div>
+<p class="pg-muted">Divide what a help changes by the attention it took, at a given task difficulty, and you get the value of a minute. The robot should ask only when that value is worth the person's time. The <a href="/ui/analysis.html">Analysis</a> page prices this live from every finished run.</p>
+</section>
+
+<section class="pg-card">
+<h2>Early results</h2>
+<div class="pg-stats pg-stats-wide">
+<div><b>9</b><small>kitchen tasks solved end to end</small></div>
+<div><b>4</b><small>by the agent alone</small></div>
+<div><b>5</b><small>with help (so far from the AI advisor)</small></div>
+</div>
+<p>One pair on the same task (counter to cabinet), both solved: with one hint, <b>7 human minutes bought 26 minutes less robot working time and about 5 M fewer tokens</b>, 38% faster.</p>
+<p class="pg-small">One pair only; the help came from the AI advisor, not a person, and run-to-run noise may be this large.</p>
+</section>
+
+<section class="pg-card">
+<h2>What's next</h2>
+<ol class="pg-plan">
+<li><b>H1 · Where a minute pays most.</b><span class="pg-muted">How attention, task difficulty and success relate. We expect the value of a minute to peak at middle difficulty: easy tasks only gain speed, the hardest fail on capability.</span></li>
+<li><b>H2 · A budgeted ask gate.</b><span class="pg-muted">Ask only when the expected gain is worth the person's minutes; compared with the seven help policies the system already has, from never asking to a trace-aware planner.</span></li>
+<li><b>H3 · The same system on a real robot.</b><span class="pg-muted">TidyBot in a small real kitchen, behind the same SDK, web UI and ledger; then: does what we learn in simulation carry over?</span></li>
+</ol>
+</section>
+
+<section class="pg-card">
+<h2>What is new</h2>
+<p>To our knowledge, no earlier benchmark combines all three: a coding agent controlling a robot, a way for it to ask a human or AI helper, and human attention measured in time and reported next to success. Robot-learning research has long priced human help (interventions, return on human effort, how many robots one person can supervise); HAIL brings that accounting to coding agents.</p>
+</section>
+
+<section class="pg-card">
+<h2>People</h2>
+<div class="pg-people">
+<a class="pg-person" href="https://shaoyifei96.github.io/" target="_blank" rel="noopener"><img src="./author-yifei-shao.jpg" alt="" width="72" height="72" loading="lazy"><span><b>Yifei Shao</b><small>GRASP Lab, University of Pennsylvania</small><small class="pg-link">shaoyifei96.github.io</small></span></a>
+<a class="pg-person" href="https://www.linkedin.com/in/zhuohanfang/" target="_blank" rel="noopener"><img src="./author-zhuohan-fang.jpg" alt="" width="72" height="72" loading="lazy"><span><b>Zhuohan Fang</b><small class="pg-link">LinkedIn</small></span></a>
+</div>
+</section>
+</main>
+<script src="./shell.js" defer></script>
+</body></html>

@@ -228,6 +228,11 @@ class DailyDevV2:
                 # The run's own version limit, known before its ledger starts (11-11: cards fell back to 10).
                 if type(versions_limit) is int:row['agent_versions_limit']=versions_limit
                 # The list is all the shared lobby reads, so it has to say when a run is waiting for a person.
+                # 11-23: token use by kind (Dev session split; Eval/Advisor calls total) for the Analysis page.
+                if row.get('artifact_dir'):
+                    from .run_usage import token_usage
+                    usage=token_usage(Path(row['artifact_dir'])/'agent/private')
+                    if usage:row['token_usage']=usage
                 wait=pending(Path(row['artifact_dir'])/'agent/private',cell=row['key']) if row.get('state')=='running' and row.get('artifact_dir') else None
                 if wait:row['human_wait']=wait
                 if getattr(self,'sim_lock',None) and row.get('state')=='running' and row.get('artifact_dir'):

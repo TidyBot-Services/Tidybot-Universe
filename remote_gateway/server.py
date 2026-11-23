@@ -16,7 +16,7 @@ import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
-from . import policy
+from . import attention_log, policy
 from .pages import AVAILABILITY_SCRIPT, LOGIN_PAGE, INVITE_FORM, ADMIN_FORM
 from .store import Store, admin_code_key, digest
 from .upstream import Upstream, UpstreamError
@@ -87,6 +87,7 @@ class Gateway:
         self.upstream = Upstream(config.upstream, secret if secret is not None else config.secret(), clock=clock)
         self.rate = RateLimits(config.limits, clock)
         self.audit = Audit(config.audit_file, clock)
+        self.attention_log = attention_log.AttentionLog(config.state_dir / 'attention-log', clock)
 
         # Runs started in the last 30 seconds, which the host may not list as running yet: they hold their slot meanwhile.
         self.dispatching = threading.Lock();self.settling_until = 0.0;self.starting = {}
@@ -320,10 +321,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/runs' and self.command == 'GET':return self.runs()
         if path == '/api/notices' and self.command == 'GET':return self.send_json(dict(generated_at=None, notices=[]))
         if path.startswith('/api/provider/'):return self.provider(parts)
+        if path == '/api/attention-log' and self.command == 'POST':return self.attention_events()
         if path == '/api/dev-v2/experiments' and self.command == 'POST':return self.create()
         match = policy.EXPERIMENT.fullmatch(path)
         if match:return self.experiment(parts, *match.groups())
         raise UNOWNED
+
+    def attention_events(self):
+        """11-23: raw page events from a signed-in user's run page, kept for human-attention analysis (attention_log.py)."""
+        if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':raise policy.Refused('invalid_body', 'JSON required.', 400)
+        try:batch = json.loads(self.read_body(attention_log.BODY_LIMIT))
+        except ValueError:raise policy.Refused('invalid_body', 'JSON required.', 400) from None
+        try:result = self.gateway.attention_log.append(batch, user=self.user, session=self.session_tag, admin=self.admin, ua=self.headers.get('User-Agent'))
+        except attention_log.Refused as refused:raise policy.Refused(refused.code, 'Not recorded.', refused.status) from None
+        return self.send_json(result)
 
     def open_to_all(self, path):
         """Anyone may watch: the page and everyone's runs. Everything that starts, changes or uses a key needs an invite."""

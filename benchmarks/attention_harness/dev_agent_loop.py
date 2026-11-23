@@ -216,6 +216,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                                 continue
                             if run.get('publish_error'):
                                 run.update(eval='unavailable',eval_reason='Scene publication failed: '+public_error(run['publish_error']),eval_advice='Inspect the scene publication error.',eval_rule='none')
+                                if 'run_stopped_during_export' in run['publish_error']:
+                                    run.update(eval_reason='The run was stopped before this scene finished recording.',eval_advice='None: the run was stopped.')
                                 workspace.publish(base+'eval.json',unavailable(scene_vid,run['eval_reason']))
                                 continue
                             if scene_evaluator_factory is None:
