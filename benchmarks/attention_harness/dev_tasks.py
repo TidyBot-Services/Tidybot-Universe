@@ -94,7 +94,8 @@ def dev_sdk(config=None):
 
 def dev_sdk_prompt(config=None):
     if (config or {}).get('embodiment')=='franka':
-        from .franka365.sdk import SDK_PROMPT as FRANKA_PROMPT
+        from .franka365.sdk import prompt as franka_prompt
+        FRANKA_PROMPT=franka_prompt(config)
         return FRANKA_PROMPT + ('At most %d TOTAL SDK calls, %d control steps, %ds. '
             'Module-scope Python; use only declared SDK operations and bounded loops.' %
             (config['sdk_call_limit'],config['horizon'],config['attempt_wall_seconds']))

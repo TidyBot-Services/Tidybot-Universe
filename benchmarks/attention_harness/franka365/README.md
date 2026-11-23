@@ -106,8 +106,7 @@ snapshot are embodiment-specific. It maps `robot0_joint1..7` to
 snapshot/pose request, and plans for `panda_grip_site`. The measured finger
 positions (including the negative native second-finger sign) are locked for
 planning. All kitchen collision geoms are uploaded as conservative boxes;
-only the named robot's verified body subtree is excluded. No fixture/object
-collision exemptions are applied. CUDA/cuRobo are never imported into the
+only the named robot's verified body subtree is excluded. The target-only movable-object exemption is described under "Planner settings changed". CUDA/cuRobo are never imported into the
 simulator: all IK, planning, and FK checks use `curobo_v2.V2Service`/`V2Client`.
 
 `FrankaExecutor` supplies single-arm execution rather than copying the
@@ -131,10 +130,9 @@ are changed.
 `gripper.move_to(width)` means **total aperture** in metres, `0..0.08`;
 each finger travels `0..0.04` (native finger 2 is negative). The executor ramps
 the official gripper's normalized target and uses its original GRIP position
-actuators. A close can stop on an object. This layer does not introduce the
-OpenArm-specific attachment, grasp-search, fixture-contact, or handoff profiles;
-objects remain in the collision world. Transport requiring a separate carried
-object model is outside this robot smoke's acceptance.
+actuators. A close can stop on an object. Measured bilateral grasps now use the shared OpenArm carried-object model;
+grasp-search, fixture-contact and handoff profiles remain outside this layer.
+See "Planner settings changed" for the target/contact scope and GPU checks.
 
 `sdk.py` contains the Franka `OPERATIONS`, `SDK`, and short `SDK_PROMPT`.
 `policy_validation.py` reuses the existing Dev AST boundary with that table;
@@ -338,3 +336,66 @@ Python module: `test_video_only_extracts_all_frames`,
 `test_cross_seed_v3_e2e.py` could not collect in the service environment because
 `attention_memory_service` is not installed. No JavaScript changed or Node
 suite was needed. No simulator/server was started and no git state was written.
+
+
+## Planner settings changed
+
+Comparison against the actual OpenArm code path (owner-approved long motion /
+10-24 grasp relaxation):
+
+| Item | Franka old value -> new value | OpenArm path reused |
+|---|---|---|
+| Launch / arm motion | `arm_motion` forbidden / omitted -> `long` for new runs; arm delta per coordinate **0.05 -> 0.30 m**, rotation unchanged **0.5 rad** | Shared launch builder and pose/IK request builder; OpenArm defaults unchanged |
+| Base motion | **0.20 m / 0.30 rad -> 0.60 m / 0.60 rad** per call | `base_limits`, `validate_delta`, complete exact base sweep, including held-object geometry; enough native control steps for the longer move |
+| Grasp contact | `none` -> `movable_objects`, narrowed to **robot versus one target** | Shared registered-free-joint validation and collision-world exporter; full before/after inventories and contact-exemption receipt |
+| IK pose planning | `plan`, candidates/jump unset -> **`ik_path`, 8 candidates, maximum joint jump 1.0** | OpenArm `DEFAULT_*` constants and `plan_pose`/`plan` pipeline, `/plan/ik_path` request fields |
+| Grasp attachment | provider always empty -> measured **force-bearing bilateral Panda finger contacts**, held object pose relative to TCP | Shared contact detector, `planner_context`, complete actual collision boxes / 256-sphere conservative cover, service attachment / continuous sweep; only Panda finger links exempt from carried-object self-contact |
+| Service attachment admission | OpenArm-only TCP / fingers, Panda exact-mesh validator disabled -> fixed `panda_grip_site` / `panda_leftfinger,panda_rightfinger` binding and **locked Panda URDF exact geometry at 0.005 m clearance** | Existing attachment schema / `SingleArmAttachment` / exact and continuous geometry validators, guarded for Panda |
+| Dev tool budgets | static 40 executions / 300 probes -> **unlimited** for new runs; static 320 SDK calls / 1920 s -> values from the frozen config, including official task horizon | Existing workspace run-budget substitution and broker-enforced `sdk_call_limit`, `horizon`, `attempt_wall_seconds` (normally 320 calls / 1920 s; unchanged enforcement) |
+
+**Target semantics:** inspection found that OpenArm actually exempts *every*
+registered free-joint task object; it does not choose a task-named or nearest
+object. Franka follows the owner's stricter target-only rule: choose the
+registered movable object nearest the requested world TCP goal (nearest current
+TCP for joint moves; body ID breaks ties), and freeze that selection through
+trajectory claim. A held object takes precedence and stays in the uploaded
+world under `entity:<body>:shape:<geom>` names for the shared attachment path.
+Other objects, articulated fixtures, counters and all non-target shapes remain
+checked. Base sweeps always use the complete unfiltered world. No collision
+check or continuous path certificate is disabled.
+
+New configs freeze `arm_motion=long`; explicit short runs remain supported.
+Saved pre-long configs keep their absent key / short SDK bytes, and forks keep
+the source's frozen motion setting. DEV_PROMPT and EVAL_PROMPT are unchanged.
+
+**Identity:** there is no fixed planner snapshot key to edit. The existing
+content-addressed dev-local manifest hashes the changed service Python and
+Franka YAML/assets, so a fresh deployment gets a new key automatically. Franka
+identity locks also hash all `franka365/*.py` sources; rebuild them from this
+worktree rather than reusing an earlier lock. No registered deployment pin,
+formal freeze or existing run lock was rewritten.
+
+**Caller GPU verification:** run the existing smoke from this worktree with a
+fresh output directory:
+
+```bash
+/home/truares/Documents/Codex/2026-10-09/new-chat/work/service_env/bin/python -B \
+  -m benchmarks.attention_harness.franka365.smoke_robot \
+  --task OpenCabinet --seed 7 --out /tmp/franka365-planner-smoke
+```
+
+Then start a new Run (Franka) and exercise a reachable 0.30 m arm delta and a
+clear 0.60 m / 0.60 rad base command. The stock smoke only uses small motions;
+it does not verify these endpoints or grasp transport. On a movable-object
+task, approach, close, lift, carry, and open; inspect `planner/trajectory-*.json`
+and the corresponding world/service request evidence for `/plan/ik_path`,
+`ik_candidates: 8`, `max_joint_jump: 1.0`, `contact_exemption` naming one target,
+and a non-null attachment containing **all** held shapes. Confirm other objects
+and fixtures remain in the collision world, rejected obstacle-crossing motions
+never execute, releasing clears the attachment, and contact loss stops transport.
+Check `alignment.json`, physical tracking/settling receipts and continuous
+geometry PASS certificates. The UI POST must contain `arm_motion: long`;
+Dev `docs/tools.md`, `docs/sdk.md` and `docs/safety.json` must agree with the run
+limits and show unlimited executions/probes. Verify a complete three-scene
+submit plus an old-run fork on the GPU host. Task success is not required by
+this smoke acceptance. No simulator or service was started in the sandbox.

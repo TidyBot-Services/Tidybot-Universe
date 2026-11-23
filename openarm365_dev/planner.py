@@ -120,6 +120,10 @@ class MujocoV2Planner:
                 raise IdentityError('Actual 365 robot/TCP differs from authenticated V2 URDF')
             self.prepared.add(tuple(active));return errors
         return self.guard(op)
+    def attachment_context(self,signature,world):
+        from .attachment import planner_context
+        return planner_context(self.env,signature,world,self.tools,self.evidence)
+
     def plan(self,path,extra,active,epoch,*,planner_settings=None):
         def op():
             settings=getattr(self,'execution_settings',None)
@@ -136,7 +140,7 @@ class MujocoV2Planner:
                        and getattr(settings, 'carried_proxy_support_departure', None)=='monotone' else None)
             signature=({k:attachment[k] for k in ('holder','target_id','handoff_receiver_fingers') if k in attachment}
                        if retention is not None else attachment)
-            body['attachment']=planner_context(self.env,signature,world,self.tools,self.evidence)
+            body['attachment']=self.attachment_context(signature,world)
             if retention is not None:
                 from .attachment import retain_declared_supports
                 body['attachment']=retain_declared_supports(body['attachment'],retention,world['inventory'])
@@ -194,19 +198,20 @@ class MujocoV2Planner:
         self._attachment_side=side
         active=self.names if side=='both' else [n for n in self.names if n.startswith(f'openarm_{side}_joint')]
         return self.plan('/plan/joint',dict(target_qpos=np.asarray(target,float).tolist()),active,epoch)
-    def plan_pose(self,position,orientation,*,side,epoch,grasp_search=None):
+    def plan_pose(self,position,orientation,*,side,epoch,grasp_search=None,
+                  mount_from_world=None,tool_frame=None,active_joints=None):
         if side not in {'left','right'}:raise ValueError('Physical side required')
         self._attachment_side=side
-        local=np.linalg.inv(mount_pose(self.env));pos=(local@np.r_[position,1])[:3]
+        local=np.linalg.inv(mount_pose(self.env)) if mount_from_world is None else mount_from_world;pos=(local@np.r_[position,1])[:3]
         rot=local[:3,:3]@orientation;quat=Rotation.from_matrix(rot).as_quat()[[3,0,1,2]].tolist()
-        active=[f'openarm_{side}_joint{i}' for i in range(1,8)]
+        active=[f'openarm_{side}_joint{i}' for i in range(1,8)] if active_joints is None else list(active_joints)
         mode=os.environ.get('ATTN_PLANNER_MODE',self.planner_mode)
         if mode not in {'plan','ik_path'}:
             raise ValueError('ATTN_PLANNER_MODE must be plan or ik_path')
         max_joint_jump=diagnostic_max_joint_jump(mode)
         settings=dict(planner_mode=mode,
             planner_mode_source='ATTN_PLANNER_MODE' if 'ATTN_PLANNER_MODE' in os.environ else 'config')
-        extra=dict(targets={f'openarm_{side}_hand_tcp':dict(position=pos.tolist(),quaternion_wxyz=quat)})
+        extra=dict(targets={tool_frame or f'openarm_{side}_hand_tcp':dict(position=pos.tolist(),quaternion_wxyz=quat)})
         if grasp_search is not None:
             from curobo_v2.grasp_heading import check_sdk_request
             check_sdk_request(grasp_search, self.env.obj_body_id)

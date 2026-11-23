@@ -12,7 +12,9 @@ from curobo_v2.robot_assets import FRANKA_CONFIG
 from openarm365_dev_v2.agent_planner import AgentPlanner
 from . import names
 from .environment import mount_pose, tcp_pose
-from .world import snapshot
+from .world import snapshot, movable_object_roots
+from openarm365_dev_v2.dev_config import (DEFAULT_CONTACT_EXEMPT_OBJECTS, DEFAULT_PLANNER_MODE,
+                                         DEFAULT_IK_CANDIDATES, DEFAULT_IK_MAX_JOINT_JUMP)
 
 
 def deployment(source_root):
@@ -25,6 +27,12 @@ def deployment(source_root):
 
 
 class FrankaPlanner(AgentPlanner):
+    contact_exemption_mode = contact_exemption_configured = DEFAULT_CONTACT_EXEMPT_OBJECTS
+    planner_mode = DEFAULT_PLANNER_MODE
+    ik_candidates = DEFAULT_IK_CANDIDATES
+    ik_max_joint_jump = DEFAULT_IK_MAX_JOINT_JUMP
+    _contact_target = None
+
     def __init__(self, env, *, lock_path, robot_config, evidence, deadline, cancel_check):
         # Do not enter the OpenArm constructor: its deployment, names and chassis
         # binding belong to that embodiment. Planning/claim/upload remain shared.
@@ -51,9 +59,6 @@ class FrankaPlanner(AgentPlanner):
         self.lock_addresses = {n: env.sim.model.get_joint_qpos_addr(inverse[n]) for n in self.locks}
         self.lock_signs = {n: names.JOINT_SIGNS[inverse[n]] for n in self.locks}
         self.tools = kin['tool_frames']
-        self.contact_exemption_mode = self.contact_exemption_configured = 'none'
-        self.planner_mode = 'plan'
-        self.ik_candidates = self.ik_max_joint_jump = None
         self.ledger = TrajectoryLedger()
         self.sequence = 0
         self.failed = False
@@ -82,14 +87,46 @@ class FrankaPlanner(AgentPlanner):
                                    for n, a in self.lock_addresses.items()},
                     active_joints=list(active), **request_fields(self.execution_settings))
 
+    def select_contact_target(self, position):
+        """One registered movable object nearest the requested TCP goal.
+
+        OpenArm exempts all free-joint task objects. Franka deliberately narrows
+        that same exporter to one target; fixtures and other objects stay checked.
+        Freeze this choice through claim() rather than selecting again in flight.
+        """
+        self.env.sim.forward()
+        roots = movable_object_roots(self.env)
+        self._contact_target = min(roots.values(), key=lambda bid: (
+            float(np.linalg.norm(self.env.sim.data.body_xpos[bid] - position)), bid), default=None)
+
     def world_snapshot(self):
-        return snapshot(self.env)
+        self.env.sim.forward()
+        held = self.attachment_provider()
+        target = held['target_id'] if held else self._contact_target
+        exempt = {target} if target is not None and self.contact_exemption_mode == 'movable_objects' else set()
+        return snapshot(self.env, exempt_body_ids=exempt,
+                        attached_body_id=held['target_id'] if held else None)
+
+    def attachment_context(self, signature, world):
+        from openarm365_dev.attachment import planner_context
+        return planner_context(self.env, signature, world, self.tools, self.evidence,
+                               robot_root_name=names.MODEL_ROOT_BODY, mount_pose_provider=mount_pose,
+                               tcp_pose_provider=tcp_pose, tool_frame=names.TOOL_FRAME)
 
     def upload(self):
         world = self.world_snapshot()
         self.sequence += 1
         (self.evidence / f'world-{self.sequence:04d}.json').write_text(json.dumps(world, indent=2) + '\n')
         receipt = self.client.call('/world/cuboids', dict(env_id='franka365', cuboids=world['cuboids']))
+        held = self.attachment_provider()
+        receipt = dict(receipt, contact_exemption=dict(
+            mode=self.contact_exemption_mode, configured=self.contact_exemption_configured,
+            scope='robot_vs_single_target', target_body_id=self._contact_target,
+            attached_object=held['target_id'] if held else None,
+            objects=world.get('exempted_objects', []),
+            exempted_geom_count=world.get('exempted_geom_count', 0),
+            world_sha256=world['world_sha256'],
+            world_sha256_unexempted=world.get('world_sha256_unexempted', world['world_sha256'])))
         return world, receipt
 
     def prepare(self, active=None):
@@ -111,11 +148,12 @@ class FrankaPlanner(AgentPlanner):
         return self.guard(operation)
 
     def plan_joints(self, target, *, epoch):
+        self.env.sim.forward()
+        self.select_contact_target(tcp_pose(self.env)[:3, 3])
         return self.plan('/plan/joint', dict(target_qpos=np.asarray(target, float).tolist()), self.names, epoch)
 
     def plan_pose(self, position, orientation, *, epoch):
-        local = np.linalg.inv(mount_pose(self.env))
-        pos = (local @ np.r_[position, 1])[:3]
-        quat = Rotation.from_matrix(local[:3, :3] @ orientation).as_quat()[[3, 0, 1, 2]]
-        return self.plan('/plan', dict(targets={names.TOOL_FRAME:
-                         dict(position=pos.tolist(), quaternion_wxyz=quat.tolist())}), self.names, epoch)
+        self.select_contact_target(position)
+        return super().plan_pose(position, orientation, side='right', epoch=epoch,
+                                 mount_from_world=np.linalg.inv(mount_pose(self.env)),
+                                 tool_frame=names.TOOL_FRAME, active_joints=self.names)

@@ -4039,7 +4039,7 @@
             selection.fork=fork.request();
           }
           // 11-21 (user): the Arm motion choice is gone; every new run uses long moves.
-          if(!frankaMode)selection.arm_motion='long';
+          selection.arm_motion='long';
           const helpMode=form.querySelector('[name="help_mode"]:checked')?.value;
           if(helpMode&&selection.dev_mode==='agent')selection.help_mode=selection.mode==='interactive'?helpMode:'ai';
           const provider=keys.selection();if(provider)selection.agent_provider=provider;

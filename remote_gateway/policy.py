@@ -230,7 +230,7 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
     if embodiment not in ('openarm', 'franka'):raise Refused('invalid_embodiment', 'Choose OpenArm or Franka.', 400)
     franka = embodiment == 'franka'
     if franka:
-        forbidden = {'rules_profile', 'arm_motion', 'fixture', 'bimanual_collaboration', 'test_fixture',
+        forbidden = {'rules_profile', 'fixture', 'bimanual_collaboration', 'test_fixture',
                      'planner_features', 'memory_authority', 'agent_validation', 'validation_experiment',
                      'positive_control', 'scene_contract', 'reproducible_reset', 'configuration', 'memory_family', 'run_notes'}
         if forbidden.intersection(selection):raise Refused('franka_unsupported', 'That option is not supported by Franka.', 400)
@@ -276,9 +276,9 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
             result['fork'] = dict(fork)
     if rules:result['rules_profile'] = rules
     # 11-12 (user): long arm moves on Remote too. Only the two named values; anything else is refused.
-    motion = 'short' if franka else selection.get('arm_motion', 'short')
+    motion = selection.get('arm_motion', 'long' if franka else 'short')
     if motion not in ('short', 'long'):raise Refused('invalid_body', 'Arm motion must be short or long.', 400)
-    if motion == 'long':result['arm_motion'] = 'long'
+    if motion == 'long' or franka:result['arm_motion'] = motion
     # 11-20 (user): extra-scene confirmation is ON by default for Agent runs. The only value a browser may send is {"extra": 2}.
     if 'cross_seed' in selection:
         if selection['cross_seed'] != {'extra': 2}:raise Refused('invalid_body', 'Extra-scene confirmation takes exactly 2 extra scenes.', 400)

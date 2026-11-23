@@ -338,14 +338,15 @@ class Workspace:
             execution_seconds=config['attempt_wall_seconds'] if franka else 1920, versions=budget['versions'] if budget else 10, executions=counts['moving_executions'], probes=counts['read_only_probes'],
             wall_seconds=None if wall_unlimited else budget['wall_seconds'] if budget else 21600,
             **(dict(no_progress_seconds=7200) if wall_unlimited else {}),
-            **(dict(base_translation_m=.20,base_yaw_rad=.30,gripper_width_range_m=[0.,.08]) if franka else {})))
+            **(dict(base_translation_m=.60 if config.get('arm_motion')=='long' else .20,base_yaw_rad=.60 if config.get('arm_motion')=='long' else .30,gripper_width_range_m=[0.,.08]) if franka else {})))
         self.publish('docs/devtool.py', Path(__file__).with_name('dev_agent_tools.py').read_bytes())
         tools = FRANKA_TOOLS if franka else TOOLS_V2 if config.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2' else TOOLS
         if franka:tools=franka_tools(config)
         tools=tools.replace('Each offset probe costs ONE of 300 probes.', 'Each offset probe counts as one read-only probe.')
         if not franka and scenes and 'docs/scenes/scene-K/' in scenes:tools=scene_tools_v3(tools)
         # Runtime wording only: the frozen TOOLS text (and its hashes) stay as they are.
-        was='Limits: 10 formal versions, 40 executions, 300 probes, 6 hours total wall time;'
+        was=('Limits: 10 formal versions, unlimited executions, unlimited probes, 6 hours total wall time;' if franka else
+             'Limits: 10 formal versions, 40 executions, 300 probes, 6 hours total wall time;')
         count=lambda key:'unlimited' if counts[key] is None else str(counts[key])
         wall=f"{budget['wall_seconds']} seconds" if budget else '6 hours'
         if was in tools:
@@ -611,8 +612,8 @@ Moving calls use arm, gripper and base; read docs/sdk.md for the exact SDK and c
 Safety: arm coordinates <= 0.05 m / 0.5 rad per action,
 base translation <= 0.20 m and yaw <= 0.30 rad; gripper aperture 0..0.08 m.
 cuRobo plans arm motion; all collision, identity and physical checks remain required.
-Limits: 10 formal versions, 40 executions, 300 probes, 6 hours total wall time;
-320 SDK calls per execution, the task's official horizon in control steps, 1920 seconds per execution.
+Limits: 10 formal versions, unlimited executions, unlimited probes, 6 hours total wall time;
+{sdk_call_limit} SDK calls per execution, {horizon} control steps (the task's official horizon), {attempt_wall_seconds} seconds per execution.
 segment_camera_3d --text-prompt TEXT [--camera-id CAMERA] [--scene K]:
 read-only YOLO reset-scene probe, payload {"text_prompt": TEXT, optional "camera_id": CAMERA}.
 Use yolo.segment_camera_3d and yolo.segment_camera in policies; detections are
@@ -630,7 +631,8 @@ Run and submit start fresh scene replays.
 def franka_tools(config):
     """Reuse the frozen help contract, with the current Franka run's availability."""
     from .dev_agent_prompts import DEV_PROMPT
-    tools = FRANKA_TOOLS
+    tools = FRANKA_TOOLS.replace('{sdk_call_limit}', str(config['sdk_call_limit'])).replace(
+        '{horizon}', str(config['horizon'])).replace('{attempt_wall_seconds}', str(config['attempt_wall_seconds']))
     # These receipt/retry and history rules apply with or without paid help.
     tools += TOOLS[TOOLS.index('status: current counts'):TOOLS.index('Use print(...)')]
     tools += DEV_PROMPT[DEV_PROMPT.index('History files are authoritative:'):

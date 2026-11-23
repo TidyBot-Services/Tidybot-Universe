@@ -431,7 +431,7 @@ def test_franka_options_and_valid_selection():
         result = franka_rebuilt(mode=mode, cross_seed={'extra': 2})
         assert result['embodiment'] == 'franka' and result['tasks'] == ['close_fridge'] and result['seeds'] == [7]
         assert result['dev_mode'] == 'agent' and result['mode'] == mode
-        assert 'rules_profile' not in result and 'arm_motion' not in result
+        assert 'rules_profile' not in result and result['arm_motion'] == 'long'
 
 
 @pytest.mark.parametrize('change,code', [
@@ -439,8 +439,6 @@ def test_franka_options_and_valid_selection():
     (dict(tasks=['unknown']), 'task_not_offered'),
     (dict(rules_profile='r5'), 'franka_unsupported'),
     (dict(rules_profile=None), 'franka_unsupported'),
-    (dict(arm_motion='long'), 'franka_unsupported'),
-    (dict(arm_motion='short'), 'franka_unsupported'),
     (dict(fixture={}), 'franka_unsupported'),
     (dict(fork={}), 'invalid_body'),
     (dict(memory_authority='x'), 'franka_unsupported'),
@@ -494,3 +492,10 @@ def test_franka_scene_seed_is_not_screened_or_replaced(seed):
     options = dict(OPTIONS, dev_v2=dict(OPTIONS['dev_v2'], franka=FRANKA))
     result = policy.rebuild(selection, user='u', options=options, limits=LIMITS, credentials=MINE)
     assert result['seeds'] == [seed]
+
+@pytest.mark.parametrize('motion', ['short', 'long'])
+def test_franka_motion_uses_shared_selection_validation(motion):
+    result = franka_rebuilt(arm_motion=motion)
+    assert result['arm_motion'] == motion
+    with pytest.raises(policy.Refused, match='Arm motion'):
+        franka_rebuilt(arm_motion='fast')

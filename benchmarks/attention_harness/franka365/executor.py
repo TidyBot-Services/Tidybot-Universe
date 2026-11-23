@@ -30,8 +30,16 @@ def vector(value, size):
 
 
 class FrankaExecutor:
-    def __init__(self, env, planner, *, evidence, deadline, cancel_check, frame_callback=None):
+    def __init__(self, env, planner, *, evidence, deadline, cancel_check, frame_callback=None, arm_motion='long'):
+        from openarm365_dev.base_motion import base_limits
+        if arm_motion not in ('short', 'long'):
+            raise ValueError('arm_motion must be short or long')
+        self.arm_motion = arm_motion
+        self.arm_delta_limit = .30 if arm_motion == 'long' else .05
+        self.base_limits = base_limits(arm_motion)
+        self.held = self.held_transform = None
         self.env, self.planner = env, planner
+        planner.attachment_provider = self.planner_attachment
         self.evidence = Path(evidence)
         self.evidence.mkdir(parents=True, exist_ok=True)
         self.deadline, self.cancel_check = deadline, cancel_check
@@ -123,7 +131,36 @@ class FrankaExecutor:
             right=self.goals.copy(), right_gripper=[0.], torso=[self.torso_hold],
             base=self.base_command.copy(), base_mode=1 if self.base_moving else -1))
 
+    def planner_attachment(self):
+        """Same bilateral, force-bearing measured grasp signature as OpenArm."""
+        if self.held is None:
+            return None
+        from openarm365_dev.attachment import bilateral_contacts, object_pose
+        from curobo_v2.attachment import effective_held_envelope
+        contacts = bilateral_contacts(self.env, finger_geoms={'right': names.FINGER_GEOMS})
+        if self.held['target_id'] not in contacts['right']:
+            raise RuntimeError('Measured bilateral grasp contact lost during transport')
+        current = np.linalg.inv(tcp_pose(self.env)) @ object_pose(self.env, self.held['target_id'])
+        translation, rotation = effective_held_envelope(self.execution_settings)
+        if (np.linalg.norm(current[:3, 3] - self.held_transform[:3, 3]) > translation
+                or Rotation.from_matrix(current[:3, :3] @ self.held_transform[:3, :3].T).magnitude() > rotation):
+            raise RuntimeError('Held object exceeded the measured grasp envelope')
+        return self.held.copy()
+
+    def register_grasp(self):
+        from openarm365_dev.attachment import bilateral_contacts, object_pose
+        from .world import movable_object_roots
+        contacts = bilateral_contacts(self.env, finger_geoms={'right': names.FINGER_GEOMS})['right']
+        contacts &= set(movable_object_roots(self.env).values())
+        if len(contacts) > 1:
+            raise RuntimeError('Ambiguous Panda bilateral grasp')
+        if contacts:
+            target = next(iter(contacts))
+            self.held = dict(holder='right', target_id=target)
+            self.held_transform = np.linalg.inv(tcp_pose(self.env)) @ object_pose(self.env, target)
+
     def monitor(self):
+        self.planner_attachment()
         sim = self.env.sim
         q = self.planner.state()
         velocity = np.array([sim.data.qvel[sim.model.get_joint_qvel_addr(n)] for n in names.ARM_JOINTS])
@@ -227,7 +264,7 @@ class FrankaExecutor:
             rotation = vector([0., 0., 0.] if rotation_delta is None else rotation_delta, 3)
         except (ValueError, TypeError):
             return self.reject('invalid_delta')
-        if np.any(abs(delta) > .05) or np.any(abs(rotation) > .5):
+        if np.any(abs(delta) > self.arm_delta_limit) or np.any(abs(rotation) > .5):
             return self.reject('action_delta_limit')
         self.env.sim.forward()
         pose = tcp_pose(self.env)
@@ -240,6 +277,8 @@ class FrankaExecutor:
         start = self.sequence
         self.goals = self.planner.state().copy()
         before = self.gripper_width()
+        # Opening intentionally releases the grasp; closing refreshes it after settle.
+        self.held = self.held_transform = None
 
         def execute():
             # Ramp through the same 0.2 normalized increments as the official
@@ -250,6 +289,8 @@ class FrankaExecutor:
                 self.control_step()
             for _ in range(30):
                 self.control_step()
+            if width <= before:
+                self.register_grasp()
             self.planner.prepared.clear()
             self.planner.ledger.invalidate('gripper_moved')
             return self.receipt(request_id, start, before_width_m=before,
@@ -258,13 +299,17 @@ class FrankaExecutor:
 
     def base_move(self, dx, dy, dyaw, *, request_id):
         try:
-            delta = validate_delta(*vector([dx, dy, dyaw], 3))
+            delta = validate_delta(*vector([dx, dy, dyaw], 3), limits=self.base_limits)
         except (ValueError, TypeError, RuntimeError):
             return self.reject('base_delta_limit')
         self.check_live()
         before, start = self.base_state(), self.sequence
         try:
-            collision = check_path(self.env, self.planner.world_snapshot(), delta, self.base_initial)
+            held = self.planner_attachment()
+            # Base sweeps always retain the full world, including non-target objects.
+            from .world import snapshot
+            collision = check_path(self.env, snapshot(self.env), delta, self.base_initial,
+                                   limits=self.base_limits, held_body_id=held['target_id'] if held else None)
         except BasePathRejected as exc:
             self.log('native-actions.jsonl', dict(event='base_collision_rejected', request_id=request_id,
                      reason=str(exc), collision_check=exc.collision_check))
@@ -278,7 +323,7 @@ class FrankaExecutor:
         def execute():
             self.base_moving = True
             try:
-                for _ in range(100):
+                for _ in range(max(100, math.ceil((np.linalg.norm(delta[:2]) / .12 + abs(delta[2]) / .24 + 3.) / self.env.control_timestep))):
                     error = target - self.base_state()
                     if np.linalg.norm(error[:2]) <= .002 and abs(error[2]) <= .002:
                         break

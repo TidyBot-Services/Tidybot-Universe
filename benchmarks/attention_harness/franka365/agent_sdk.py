@@ -1,4 +1,8 @@
-"""Same event and rejection value contract as the OpenArm Dev SDK."""
+"""OpenArm event/rejection contract for PandaOmron.
+
+Long motion: arm translation <= 0.30 m per coordinate, rotation <= 0.5 rad;
+base translation <= 0.60 m, yaw <= 0.60 rad. Every path stays collision checked.
+"""
 from types import SimpleNamespace
 from .policy_validation import operations
 

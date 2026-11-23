@@ -152,3 +152,9 @@ robot_cfg:
       - 1
       max_acceleration: 15.0
       max_jerk: 500.0
+
+service:
+  exact_geometry:
+    urdf_path: robot/franka_description/franka_panda_omron.urdf
+    clearance_m: 0.005
+    mimic_tolerance_m: 0.001
