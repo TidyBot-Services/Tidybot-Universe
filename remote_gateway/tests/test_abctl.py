@@ -48,6 +48,9 @@ def test_templates_render_every_placeholder(host):
     assert 'secrets/parcc.key' in units['ab-harness-stage.service'] and '--run-slots 5' in units['ab-harness-stage.service'], 'same key and slots as the public harness'
     assert all('--sim-slots 5' in units[name] for name in ('ab-harness-stage.service', 'ab-harness-live.service'))
     assert f'{cfg["stage_data"]}/gateway.json serve' in units['ab-gateway-stage.service'] and '8862' in units['ab-gateway-stage.service']
+    for name in ('ab-harness-stage.service', 'ab-gateway-stage.service'):  # 11-23: abctl stage writes stage.env
+        assert f'EnvironmentFile=-{cfg["stage_data"]}/stage.env' in units[name] and 'Environment=STAGE_WRAP=\n' in units[name], name
+    assert f'Environment=STAGE_SOURCE={cfg["stage_data"]}\n' in units['ab-harness-stage.service'], 'without stage.env: its own data, as before'
     assert f'{cfg["ws"]}/repos/attentionbench/remote_gateway/deploy/abctl.py autodeploy run' in units['ab-autodeploy.service']
     for name, text in units.items():
         assert not re.search(r'@[A-Z_]+@', text), name
@@ -656,6 +659,8 @@ def staging(host, monkeypatch):
     monkeypatch.setattr(abctl, 'http_ok', lambda url:True)
     monkeypatch.setattr(abctl.time, 'sleep', lambda s:None)
     monkeypatch.setattr(abctl, 'workers', lambda:(0, []))
+    units = abctl.render_units(cfg, ROOT);(abctl.HOME/'.config/systemd/user').mkdir(parents=True)
+    for unit in cfg['stage_units']:(abctl.HOME/'.config/systemd/user'/f'{unit}.service').write_text(units[f'{unit}.service'])
     return cfg, src, calls
 
 
@@ -703,7 +708,7 @@ def test_a_staging_start_that_fails_goes_back(staging, monkeypatch):
     monkeypatch.setattr(abctl, 'http_ok', lambda url:True);monkeypatch.setattr(abctl.time, 'time', lambda:0.0)
     assert abctl.cmd_stage(cfg, options(target='main~1', now=False)) == 0
     up_on = cfg['stage'].resolve()
-    monkeypatch.setattr(abctl, 'start_stage', lambda cfg:None if cfg['stage'].resolve() == up_on else 'not healthy after 90 s: port 8862')
+    monkeypatch.setattr(abctl, 'start_stage', lambda cfg, live_data=False:None if cfg['stage'].resolve() == up_on else 'not healthy after 90 s: port 8862')
     assert abctl.cmd_stage(cfg, options(target='main', now=False)) == 1
     assert cfg['stage'].resolve() == up_on and abctl.stage_state(cfg)['ref'] == 'main~1', 'it was up, so it goes back'
 
@@ -898,3 +903,31 @@ def test_perf_gate_declares_the_old_data_name_when_data_is_the_real_dir(tmp_path
     assert seen['env']['ATTENTIONBENCH_DATA_ROOT_ALIAS'] == f'{old}/harness={real}/harness'
     seen.clear(); cfg['old_data'] = tmp_path/'gone'
     assert abctl.perf_tree(cfg, tree) is None and 'ATTENTIONBENCH_DATA_ROOT_ALIAS' not in seen['env'], 'no link, no alias'
+
+
+def test_staging_shows_live_data_read_only_by_default_and_keeps_the_mode(staging):
+    # 11-23 (yishao): abctl stage <branch> shows the live runs and nothing on staging can change them; --own-data opts out.
+    cfg, src, calls = staging
+    assert abctl.cmd_stage(cfg, options(target='main', now=False)) == 0
+    data = cfg['data'].resolve()
+    env = dict(line.split('=', 1) for line in (cfg['stage_data']/'stage.env').read_text().splitlines())
+    assert env['STAGE_WRAP'] == f'/usr/bin/bwrap --dev-bind / / --ro-bind {data} {data} --unshare-pid --die-with-parent'
+    assert env['STAGE_SOURCE'] == f'{data}/harness' and env['STAGE_HARNESS_ARGS'] == f'--read-only --scratch {cfg["stage_data"]}/live-view'
+    assert json.loads(cfg['stage_gateway_json'].read_text())['live_view'] == PUBLIC_GATEWAY['state_dir'] + '/gateway.sqlite3'
+    assert 'live data, read-only' in abctl.stage_line(cfg) and started(calls) == ['ab-harness-stage', 'ab-gateway-stage']
+    abctl.write_stage_config(cfg)  # what abctl stage invite does
+    assert 'live_view' in json.loads(cfg['stage_gateway_json'].read_text()), 'an invite keeps the mode'
+    assert abctl.cmd_stage(cfg, options(target='main', now=False, own_data=True)) == 0
+    assert (cfg['stage_data']/'stage.env').read_text() == '' and 'live_view' not in json.loads(cfg['stage_gateway_json'].read_text())
+    assert abctl.stage_line(cfg).endswith('own data'), '--own-data: staging runs on its own data, as before 11-23'
+    assert (cfg['stage_data']/'attention.sqlite3').is_file(), 'a missing (empty) store is made again'
+    for target in ('down', 'invite', None):
+        with pytest.raises(SystemExit, match='--own-data goes with a branch'):abctl.cmd_stage(cfg, options(target=target, now=False, own_data=True))
+
+
+def test_staging_on_old_units_refuses_live_data(staging):
+    cfg, src, calls = staging
+    for unit in cfg['stage_units']:(abctl.HOME/'.config/systemd/user'/f'{unit}.service').unlink()
+    with pytest.raises(SystemExit, match='abctl install'):abctl.cmd_stage(cfg, options(target='main', now=False))
+    assert not abctl.stage_up(cfg), 'units from before 11-23 would show staging data as if it were live: nothing starts'
+    assert abctl.cmd_stage(cfg, options(target='main', now=False, own_data=True)) == 0, 'its own data still works on old units'

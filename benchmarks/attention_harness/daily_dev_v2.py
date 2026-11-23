@@ -165,7 +165,7 @@ def registered_scene_seeds():
     return sorted(set.intersection(*covered)) if covered else []
 
 class DailyDevV2:
-    def __init__(self,root,profiles,authorization=None,*,per_run_budget=False,memory=None,sim_lock=None,run_slots=None,sim_slots=None,sim_per_run=None):
+    def __init__(self,root,profiles,authorization=None,*,per_run_budget=False,memory=None,read_only=False,sim_lock=None,run_slots=None,sim_slots=None,sim_per_run=None):
         # Remote time-share (sim_lock set): up to run_slots Agent runs open at once, each execution waiting its turn for the
         # host's simulator slots (sim_timeshare). Without it, the local behaviour: one run at a time, with its time limit.
         if sim_lock is not None and (not per_run_budget or memory is not None or type(run_slots) is not int or run_slots<1):
@@ -177,10 +177,12 @@ class DailyDevV2:
         if memory is not None:
             from .dev_planner import configuration as planner_configuration
             planner_configuration({'memory':memory,'human_wait_seconds':0,'background_seconds':0,'approval_rule':'none'})
-        self.root=Path(root).resolve();self.root.mkdir(parents=True,exist_ok=True)
+        self.root=Path(root).resolve()
+        if not read_only:self.root.mkdir(parents=True,exist_ok=True)
         from .run_paths import register_runs_root;register_runs_root(self.root)
         self.profiles=profiles;self.authorization=authorization;self.per_run_budget=per_run_budget;self.memory=memory;self.mutex=threading.Lock();self.workers={}
-        self.recover()
+        # read_only: another harness owns these runs (staging over the live site); its workers are not ours to recover.
+        if not read_only:self.recover()
     def options(self):
         from .dev_agent_policies import policy_options
         from .dev_fixture_tasks import options as fixture_options

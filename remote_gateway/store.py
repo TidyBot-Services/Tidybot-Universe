@@ -314,3 +314,40 @@ class Store:
     def runs_today(self, user_id):
         with self.tx() as db:
             return db.execute('SELECT count(*) FROM runs WHERE user_id=? AND created_at>?', (user_id, self.clock() - 86400)).fetchone()[0]
+
+
+class LiveRuns(Store):
+    """11-23 (yishao): the live gateway's database, opened read-only, for staging over the live data. The staging units also
+    mount the live data read-only, so a write that slipped through would fail there too."""
+    def __init__(self, path, *, clock=time.time):
+        self.path = Path(path);self.clock = clock;self.lock = threading.Lock()
+        if not self.path.is_file():raise FileNotFoundError(f'live gateway database missing: {self.path}')
+
+    @contextmanager
+    def tx(self):
+        with self.lock:
+            db = sqlite3.connect(f'file:{self.path}?mode=ro', uri=True);db.row_factory = sqlite3.Row
+            try:
+                with db:yield db
+            finally:db.close()
+
+
+class LiveView:
+    """Staging over the live data: logins, sessions and managers are staging's own; runs, owners, names and the line are
+    the live site's. Anything else (recording, queueing, starting a run) is not here, so it cannot reach the live rows."""
+    OWN = frozenset({'session', 'new_session', 'end_session', 'redeem', 'record_email', 'set_name', 'is_manager', 'manager_by_code',
+                     'create_invite', 'invites', 'revoke_invite', 'revoke_user', 'add_manager', 'issue_manager_code', 'create_manager',
+                     'remove_manager', 'managers', 'resolve_user', 'emails', 'record_manager_action', 'manager_actions'})
+    LIVE = frozenset({'owners', 'owner', 'owns', 'known', 'runs_of', 'run_order', 'queue', 'start_failures', 'last_manager_actions',
+                      'codex_run', 'codex_today', 'was_started', 'finished_before', 'runs_today'})
+
+    def __init__(self, own, live):self.own, self.live = own, live
+
+    def nicknames(self):return {**self.own.nicknames(), **self.live.nicknames()}
+
+    def observe_finished(self, listing, ended_states):pass  # the live gateway records end times
+
+    def __getattr__(self, name):
+        if name in self.OWN:return getattr(self.own, name)
+        if name in self.LIVE:return getattr(self.live, name)
+        raise AttributeError(f'{name}: staging over the live data does not change the live site')

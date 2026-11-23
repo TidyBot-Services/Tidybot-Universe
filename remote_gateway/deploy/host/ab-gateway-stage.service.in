@@ -4,7 +4,10 @@ After=ab-harness-stage.service
 [Service]
 WorkingDirectory=@WS@/repos/attentionbench-stage
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/usr/bin/python3 -B -u -m remote_gateway --config @STAGE_DATA@/gateway.json serve
+# abctl stage writes stage.env: by default the live data, mounted read-only.
+Environment=STAGE_WRAP=
+EnvironmentFile=-@STAGE_DATA@/stage.env
+ExecStart=/bin/bash -c 'exec ${STAGE_WRAP} /usr/bin/python3 -B -u -m remote_gateway --config @STAGE_DATA@/gateway.json serve'
 Restart=always
 RestartSec=5
 [Install]

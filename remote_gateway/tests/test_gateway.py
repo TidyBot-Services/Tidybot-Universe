@@ -1250,3 +1250,37 @@ def test_franka_page_uses_same_shell_and_session_policy(world):
         else:assert b'data-guest="1"' in content
         assert b'data-embodiment="franka"' not in browser.send('GET', '/ui/')[1]
         assert response.getheader('Content-Security-Policy')
+
+
+# ---------- 11-23 (yishao): staging over the live data (abctl stage, its default) ----------
+def test_staging_over_live_data_shows_live_runs_and_changes_nothing(tmp_path, transport):
+    from remote_gateway.store import Store
+    live = Store(tmp_path / 'live/gateway.sqlite3', clock=lambda: 1000000.0)
+    _, code = live.create_invite();owner = live.redeem(code);live.set_name(owner, 'Ada')
+    live.record_run(OWN, owner, 'live');live.started(OWN);live.record_run(OTHER, owner, 'live');live.enqueue(OTHER, owner)
+    before = (tmp_path / 'live/gateway.sqlite3').read_bytes()
+    (tmp_path / 'live/gateway.sqlite3').chmod(0o400);(tmp_path / 'live').chmod(0o500)  # like the read-only mount
+    harness = Harness();harness.rows = [dict(experiment_id=OWN, state='running', key=CELL), dict(experiment_id=OTHER, state='planned', key=CELL)]
+    config = Config(state_dir=tmp_path / 'state', upstream=harness.url, ui_dir=UI, listen_port=0, live_view=tmp_path / 'live/gateway.sqlite3',
+                    limits=Limits(requests_per_second=1000, request_burst=1000))
+    config.state_dir.mkdir()
+    server = gateway_server.create_server(config, secret=SECRET)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        gateway = server.gateway
+        assert gateway.store.owner(OWN) == owner and gateway.store.nicknames()[owner] == 'Ada', 'owners and names are the live ones'
+        assert gateway.dispatch() is None, 'the live line is never started from staging'
+        browser = Browser(server.server_address[1]);_, mine = gateway.store.create_invite()
+        assert browser.login(mine)[0] == 303, 'staging keeps its own invites and sessions'
+        assert browser.send('GET', f'/api/dev-v2/experiments/{OWN}')[0] == 200, 'a live run page opens'
+        assert {row['experiment_id'] for row in browser.json('GET', '/api/runs')[1]['dev_sessions']} == {OWN, OTHER}
+        for method, path in (('POST', '/api/dev-v2/experiments'), ('POST', f'/api/dev-v2/experiments/{OWN}/cancel'),
+                             ('POST', f'/api/dev-v2/experiments/{OTHER}/run'), ('PUT', '/api/provider/credentials/x')):
+            status, value = browser.json(method, path, {})
+            assert (status, value['code']) == (403, 'live_read_only'), path
+        assert [call for call in harness.calls if call[0] != 'GET'] == [], 'no change reaches the harness'
+        assert browser.send('DELETE', '/api/session')[0] == 200, 'signing out still works'
+        with pytest.raises(AttributeError):gateway.store.record_run(OWN, 'u-x', 'stage')
+        assert (tmp_path / 'live/gateway.sqlite3').read_bytes() == before, 'the live database is untouched'
+    finally:
+        server.shutdown();server.server_close();harness.close();(tmp_path / 'live').chmod(0o700)
