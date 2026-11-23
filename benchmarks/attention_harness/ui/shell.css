@@ -1207,26 +1207,9 @@ html body .c2-scenes .c2-scene:hover,html body .c2-scenes .c2-scene:focus-visibl
 html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene-rule{margin-left:auto;display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border-radius:999px;background:#fff;color:#242822;border:1px solid var(--sh-line);box-shadow:0 2px 8px -4px #0003;font:500 12px/1 "DM Sans",system-ui,sans-serif}
 html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-scene-rule i{width:16px;height:16px;border-radius:50%;background:#ffb257;color:#242822;font:700 11px/16px Georgia,serif;font-style:italic;text-align:center}
 
-/* 11-21 (user): more than 4 tries between attempts = one chip; click lists them */
-.op-try-chip{cursor:pointer}
-.op-try-chip{outline:none}
-.op-try-chip:focus,.op-try-chip:focus-visible{outline:none}
-.op-try-chip rect{fill:var(--sh-card);stroke:color-mix(in srgb,var(--sh-mut) 55%,transparent);stroke-width:1.2;transition:stroke .15s}
-.op-try-chip.red rect{fill:var(--sh-card);stroke:color-mix(in srgb,var(--sh-acc) 45%,transparent)}
-.op-try-chip text{font:600 11px "DM Sans",system-ui,sans-serif;fill:var(--sh-ink)}
-.op-try-chip .op-try-glyph{fill:none;stroke:var(--sh-acc);stroke-width:1.6;stroke-linecap:round}
-.op-try-chip:hover rect,.op-try-chip:focus-visible rect{stroke:var(--sh-ink);stroke-width:1.4}
-.op-try-chip.selected rect{stroke:var(--sh-ink);stroke-width:2.4}
 [data-attention-efficiency]{position:relative}
 .op-try-pop{position:fixed;z-index:60;width:300px;max-height:320px;overflow:auto;padding:5px;border:1px solid var(--sh-line);border-radius:12px;background:var(--sh-card);box-shadow:var(--sh-shadow),0 16px 32px -16px #0007;animation:op-try-pop-in .12s ease-out}
 .op-try-pop-head{padding:6px 9px 5px;color:var(--sh-mut);font:600 11px "DM Sans",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em}
-html body #attentionbench-clear .op-try-pop .op-try-row{display:grid!important;grid-template-columns:16px 52px 1fr;align-items:baseline;gap:6px;width:100%!important;height:auto!important;min-height:0!important;margin:0!important;padding:7px 9px!important;border:0!important;border-radius:7px!important;background:none!important;box-shadow:none!important;color:var(--sh-ink)!important;font:400 12.5px/1.35 "DM Sans",system-ui,sans-serif!important;text-align:left;text-transform:none!important;letter-spacing:0!important;cursor:pointer}
-html body #attentionbench-clear .op-try-pop .op-try-row:is(:hover,:focus-visible){background:var(--sh-chip)!important;outline:none}
-html body #attentionbench-clear .op-try-pop .op-try-row[aria-selected="true"]{background:var(--sh-chip)!important;box-shadow:inset 2px 0 0 var(--sh-ink)!important}
-.op-try-pop .op-try-row b{font-weight:700}
-.op-try-pop .op-try-row span:last-child{color:var(--sh-mut)}
-.op-try-pop .op-try-row.red .op-try-ico{color:var(--sh-acc)}
-.op-try-pop .op-try-row .op-try-ico{color:var(--sh-mut)}
 @keyframes op-try-pop-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 /* 11-21 (user: the left column's edge looked out of place): on a small screen the conversation sits in the left column
    without its own box — no square border, no white scrollbar gutter; a thin scrollbar on the column's own background */
@@ -1249,7 +1232,6 @@ html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pa
 .c2-msg:has(>.c2-card.c2-trylog) .c2-av{transform:scale(.78);opacity:.55}
 .c2-card.c2-attempt .c2-head{flex-wrap:wrap;row-gap:4px}
 .c2-card.c2-attempt .c2-head .c2-meta{flex:1 0 100%;white-space:normal;overflow:visible}
-.op-try-pop .op-try-row .op-try-help{margin-left:4px;padding:1px 6px;border-radius:8px;background:var(--sh-badbg);color:var(--sh-acc);font:600 10.5px "DM Sans",system-ui,sans-serif;font-style:normal;white-space:nowrap}
 /* 11-21 (user: too many colours, then all-grey too plain): calm, low-saturation hues by kind — none of them the
    red/green that mean fail/pass elsewhere. Red only where the robot stopped; the playing step keeps the theme highlight. */
 #attentionbench-clear{--st-move:#6f86a3;--st-grip:#b8955a;--st-find:#8f86c4;--st-act:#a3a39b;--st-move-bg:#e9eef4;--st-grip-bg:#f5eee2;--st-find-bg:#eeecf7;--st-act-bg:#efefea}
