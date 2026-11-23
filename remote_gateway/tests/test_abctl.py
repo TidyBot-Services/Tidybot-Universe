@@ -920,6 +920,7 @@ def test_staging_shows_live_data_read_only_by_default_and_keeps_the_mode(staging
     assert abctl.cmd_stage(cfg, options(target='main', now=False, own_data=True)) == 0
     assert (cfg['stage_data']/'stage.env').read_text() == '' and 'live_view' not in json.loads(cfg['stage_gateway_json'].read_text())
     assert abctl.stage_line(cfg).endswith('own data'), '--own-data: staging runs on its own data, as before 11-23'
+    assert (cfg['stage_data']/'attention.sqlite3').is_file(), 'a missing (empty) store is made again'
     for target in ('down', 'invite', None):
         with pytest.raises(SystemExit, match='--own-data goes with a branch'):abctl.cmd_stage(cfg, options(target=target, now=False, own_data=True))
 

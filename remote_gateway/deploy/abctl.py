@@ -877,6 +877,8 @@ def write_stage_env(cfg, live_data):
                  f'STAGE_SOURCE={data}/harness',
                  f'STAGE_HARNESS_ARGS=--read-only --scratch {cfg["stage_data"]}/live-view']
     cfg['stage_data'].mkdir(parents=True, exist_ok=True)
+    # --own-data: its empty store went to the trash on 11-23; the harness needs the file and makes the tables.
+    if not live_data:(cfg['stage_data']/'attention.sqlite3').touch()
     (cfg['stage_data']/'stage.env').write_text(''.join(line + '\n' for line in lines))
 
 
