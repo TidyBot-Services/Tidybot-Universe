@@ -38,8 +38,8 @@ body{margin:0;background:var(--sh-bg);color:var(--sh-ink);font:15px/1.55 "DM San
 .an-table td.na{color:var(--sh-mut)}
 .an-bars{display:flex;flex-direction:column;gap:10px}
 .an-bar{display:grid;grid-template-columns:150px 1fr 64px;gap:12px;align-items:center;font-size:14px}
-.an-bar .track{height:12px;border-radius:999px;background:var(--sh-sunk);overflow:hidden}
-.an-bar .fill{height:100%;border-radius:999px;background:var(--sh-acc);transition:width var(--sh-t3) var(--sh-ease)}
+.an-bar .track{display:block;height:12px;border-radius:999px;background:var(--sh-sunk);overflow:hidden}
+.an-bar .fill{display:block;height:100%;border-radius:999px;background:var(--sh-acc);transition:width var(--sh-t3) var(--sh-ease)}
 .an-bar .v{text-align:right;font-variant-numeric:tabular-nums;color:var(--sh-mut)}
 .an-empty{padding:18px;border:1px dashed var(--sh-line);border-radius:12px;color:var(--sh-mut);text-align:center}
 .an-status{font-size:13px;color:var(--sh-mut)}

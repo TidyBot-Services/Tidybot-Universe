@@ -30,7 +30,7 @@
 
   function totals(list, p) {
     const solved = list.filter(r => r.solved).length, human = list.reduce((a, r) => a + r.humanSeconds, 0);
-    const known = list.every(r => r.tokens != null), tokens = known ? list.reduce((a, r) => a + r.tokens, 0) : null;
+    const known = list.length > 0 && list.every(r => r.tokens != null), tokens = known ? list.reduce((a, r) => a + r.tokens, 0) : null;
     const humanCost = human / 3600 * p.wage, tokenCost = tokens == null ? null : tokens / 1e6 * p.token;
     const cost = tokenCost == null ? null : humanCost + tokenCost;
     return {n: list.length, solved, human, tokens, humanCost, tokenCost, cost, perSolved: cost != null && solved ? cost / solved : null,
