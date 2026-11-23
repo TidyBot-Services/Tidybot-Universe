@@ -7,16 +7,19 @@ const fn=name=>{const i=source.indexOf(`  function ${name}(`);return source.slic
 const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const MANIFEST={tasks:[{task_id:'categorize_condiments',title:'Sort the condiments',seeds:[{seed:102,pictures:true,start:'cc-102-start.jpg',done:'cc-102-done.jpg'}]},
   {task_id:'pick_place_counter_to_sink',title:'Counter to sink',seeds:[]}]};
+const FRANKA_MANIFEST={schema:'attentionbench.task-picker.franka.v1',tasks:[{task_id:'close_fridge',title:'Close the fridge',
+  seeds:[{seed:7,pictures:true,start:'franka/close_fridge-7-start.jpg',done:'franka/close_fridge-7-done.jpg'}]}]};
 const snapshot=()=>({run:{status:'completed',seed:102},dev_v2_selection:{dev_mode:'agent'},
   dev_v2:{experiment_id:'devexp-'+'a'.repeat(24),key:'b'.repeat(64),seed:102,versions:[{version:1,valid:true},{version:2,valid:false},{version:3,valid:true}]}});
 function api(extra={}) {
   // fn('continueButton') also carries the FORK_CHECK_LABELS constant that follows it in live.js.
   return vm.runInNewContext(['canContinue','forkIcon','continueButton','runAgainButton','runPair','operatorTitle','agentAttemptCard','forkCheckChip','forkAttemptVerdict','forkLineHtml','forkPanel',
-    'fixtureTaskKey','taskPickerCards','runConfigDefaultsFromSelection','runConfigSource','launchSourceProfile','launchSourceNotice'].map(fn).join('\n')+
+    'runConfigDefaultsFromSelection','runConfigSource','launchSourceProfile','launchSourceNotice'].map(fn).join('\n')+'\n'+
+    source.slice(source.indexOf('  function fixtureTaskKey('),source.indexOf('  function runConfigSeedOptions('))+
     '\n({canContinue,forkLineHtml,continueButton,runAgainButton,operatorTitle,agentAttemptCard,forkCheckChip,forkAttemptVerdict,forkPanel,runConfigDefaultsFromSelection,runConfigSource,launchSourceProfile,launchSourceNotice})',{
-      esc,root:{dataset:{}},launchOptions:{dev_v2:{continue_from_attempt:true}},isTerminal:s=>s.run.status==='completed',
+      esc,root:{dataset:{}},frankaMode:false,launchOptions:{dev_v2:{continue_from_attempt:true}},isTerminal:s=>s.run.status==='completed',
       navigationRecords:()=>[],taskTitle:()=> 'Task',taskName:String,displayRun:s=>s.task_id,relativeTime:()=> 'now',policyTitle:String,selectedDev:null,selectedRun:null,
-      launchButton:()=>'',agentStoryReason:()=>'',loadTaskPickerManifest:()=>Promise.resolve(MANIFEST),...extra});
+      launchButton:()=>'',agentStoryReason:()=>'',loadTaskPickerManifest:()=>Promise.resolve(MANIFEST),loadFrankaTaskPickerManifest:()=>Promise.resolve(FRANKA_MANIFEST),...extra});
 }
 test('continuation is limited to ended, owned local Agent runs with valid attempts',()=>{
   const a=api(),s=snapshot();assert.equal(a.canContinue(s),true);
@@ -88,7 +91,7 @@ async function dialog({blocked=false,start=null,fail=false,offered=true,fixture=
       {id:'excluded',level:'warn',title:'Excluded from comparison.',body:'A run that continues earlier work reuses its attention and time.'}],
     prompt_includes:['policy.py from Attempt 3 · 131 lines, as version 1','Eval’s verdict']};
   let fork,disabled=true;
-  const a=api({currentSnapshot:s,launchDialog:{querySelector:()=>({querySelector:selector=>selector==='.kicker'?header.kicker:header.title})},
+  const a=api({frankaMode:franka,currentSnapshot:s,launchDialog:{querySelector:()=>({querySelector:selector=>selector==='.kicker'?header.kicker:header.title})},
     fetch:async url=>{urls.push(url);if(fail)throw new Error('Offline');return {ok:true,json:async()=>response};}});
   const origin=a.runConfigSource(s.run,a.runConfigDefaultsFromSelection(s.dev_v2_selection));
   const profile={...fixtureProfile(),task_id:s.run.task_id,...(!fixture?{rules_profile:undefined}:{}),...(franka?{embodiment:'franka',robot:'PandaOmron',execution_arm:'single',seeds:[19]}:{})};
@@ -249,6 +252,8 @@ test('Franka continuation locks its source task and three scenes without Memory 
   assert.equal(d.form.task_id.value,'close_fridge');assert.equal(d.form.seed.value,'19');
   assert.equal(d.form.task_id.disabled,true);assert.equal(d.form.seed.disabled,true);
   assert.match(d.panel.innerHTML,/same 3 frozen pretrain scenes/);
+  assert.match(d.panel.innerHTML,/src="\.\/tasks\/franka\/close_fridge-7-start\.jpg"/);
+  assert.match(d.panel.innerHTML,/src="\.\/tasks\/franka\/close_fridge-7-done\.jpg"/);
   assert.doesNotMatch(d.panel.innerHTML,/Loading the task pictures|Memory notes/);
   assert.equal(d.fork.request().carry,'feedback');
 });

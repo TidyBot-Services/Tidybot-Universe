@@ -278,6 +278,76 @@ def test_task_picker_pictures_and_manifest_are_the_only_new_ui_files():
         assert policy.ui_asset(name) is None, name
 
 
+def test_franka_task_pictures_have_a_separate_strict_allowlist():
+    assert policy.ui_asset('tasks/franka/manifest.json') == 'application/json; charset=utf-8'
+    for task in ('turn_on_microwave', 'task_365', 'a', 'a' * 64):
+        for suffix in ('start', 'done'):
+            assert policy.ui_asset(f'tasks/franka/{task}-{suffix}.jpg') == 'image/jpeg'
+    for name in ('', 'manifest.json.bak', 'close_fridge-goal.jpg', 'close_fridge-start.png',
+                 'close_fridge-start.jpeg', 'close_fridge-start.jpg.bak', 'CloseFridge-start.jpg',
+                 '-start.jpg', 'a' * 65 + '-start.jpg', 'task-name-start.jpg',
+                 '../manifest.json', '%2e%2e/manifest.json', 'a/b-start.jpg',
+                 'render-log.jsonl', 'close_fridge-start.jpg\n'):
+        assert policy.ui_asset('tasks/franka/' + name) is None, name
+    # The local harness serves precisely the same additional names, without importing its runtime.
+    import ast
+    from pathlib import Path
+    import re
+    tree = ast.parse((Path(__file__).resolve().parents[2] / 'benchmarks/attention_harness/ui_server.py').read_text())
+    assignment = next(n for n in tree.body if isinstance(n, ast.Assign)
+                      and any(isinstance(t, ast.Name) and t.id == 'TASK_PICTURE' for t in n.targets))
+    pattern = re.compile(ast.literal_eval(assignment.value.args[0]))
+    for name in ('manifest.json', 'task_365-start.jpg', '../manifest.json', 'close_fridge-done.jpg',
+                 'close_fridge-start.jpg.bak', 'a' * 65 + '-start.jpg'):
+        asset = 'tasks/franka/' + name
+        assert bool(pattern.fullmatch('/ui/' + asset)) == bool(policy.ui_asset(asset))
+
+
+def test_franka_generator_manifest_assembly_needs_no_simulator():
+    # Import guards let us check the public asset contract in the CPU-only policy suite.
+    from types import SimpleNamespace
+    from scripts.attentionbench import franka_task_pictures as pictures
+    task = SimpleNamespace(id='turn_on_microwave', env_name='TurnOnMicrowave')
+    instruction = 'Press the microwave start button.'
+    entry = pictures.task_entry(task, instruction)
+    result = pictures.manifest([entry])
+    assert result['schema'] == 'attentionbench.task-picker.franka.v1'
+    assert result['seed'] == 7 and result['scene_index'] == 0
+    seed = result['tasks'][0]['seeds'][0]
+    assert seed['seed'] == 7 and seed['pictures'] is True
+    assert seed['start'] == 'franka/turn_on_microwave-start.jpg' and seed['done'] is None
+    assert seed['sentence'] == pictures.task_text(task.id)['sentence'] and seed['marks'] == []
+    assert seed['alt_start'].startswith('Example scene (seed 7), scene 1 of 3')
+    assert seed['alt_start'].endswith(instruction) and seed['alt_done'] == ''
+    assert policy.ui_asset('tasks/' + seed['start']) == 'image/jpeg'
+    for text in ('', instruction):
+        failed = pictures.task_entry(task, text, reason='rebuild/render: RuntimeError')['seeds'][0]
+        assert failed['pictures'] is False and failed['reason'] == 'rebuild/render: RuntimeError'
+        assert failed['start'] is None and failed['done'] is None and failed['marks'] == []
+        assert failed['sentence'] == pictures.task_text(task.id)['sentence']
+
+
+def test_franka_generator_single_task_is_json_only_and_does_not_write(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+    from types import SimpleNamespace
+    from scripts.attentionbench import franka_task_pictures as pictures
+    task = SimpleNamespace(id='close_fridge', env_name='CloseFridge')
+    monkeypatch.setitem(sys.modules, 'benchmarks.attention_harness.franka365.tasks', SimpleNamespace(TASKS=[task]))
+    calls = []
+
+    def fresh(selected, out, write):
+        calls.append((selected, out, write))
+        return pictures.task_entry(selected, 'Close the fridge.')
+
+    monkeypatch.setattr(pictures, 'fresh', fresh)
+    out = tmp_path / 'not-created'
+    assert pictures.main(['--task', task.id, '--out', str(out)]) == 0
+    assert calls == [(task, out, False)] and not out.exists()
+    entry = json.loads(capsys.readouterr().out)
+    assert entry['task_id'] == task.id and entry['seeds'][0]['sentence'] == pictures.task_text(task.id)['sentence']
+
+
 def test_home_background_media_are_servable_and_nothing_else_in_media():
     assert policy.ui_asset('media/home-bg.mp4') == 'video/mp4'
     assert policy.ui_asset('media/home-bg-poster.jpg') == 'image/jpeg'
@@ -374,7 +444,9 @@ def test_franka_options_and_valid_selection():
     (dict(fixture={}), 'franka_unsupported'),
     (dict(fork={}), 'invalid_body'),
     (dict(memory_authority='x'), 'franka_unsupported'),
-    (dict(seeds=[101]), 'invalid_seed'),
+    (dict(seeds=[-1]), 'invalid_seed'),
+    (dict(seeds=[2**32]), 'invalid_seed'),
+    (dict(seeds=[7.0]), 'invalid_seed'),
     (dict(seeds=[True]), 'invalid_seed'),
     (dict(cross_seed={'extra': 1}), 'invalid_body'),
 ])
@@ -414,3 +486,11 @@ def test_franka_fork_payload_is_identifiers_only():
                    {'carry': 'memory'}, {'cell': 'invalid'}):
         with pytest.raises(policy.Refused):franka_rebuilt(mode='interactive', fork=dict(fork, **change))
     with pytest.raises(policy.Refused):franka_rebuilt(mode='experiment', fork=fork)
+
+
+@pytest.mark.parametrize('seed', [0, 7, 19, 101, 9999, 2**32-1])
+def test_franka_scene_seed_is_not_screened_or_replaced(seed):
+    selection = body(embodiment='franka', tasks=['close_fridge'], seeds=[seed])
+    options = dict(OPTIONS, dev_v2=dict(OPTIONS['dev_v2'], franka=FRANKA))
+    result = policy.rebuild(selection, user='u', options=options, limits=LIMITS, credentials=MINE)
+    assert result['seeds'] == [seed]

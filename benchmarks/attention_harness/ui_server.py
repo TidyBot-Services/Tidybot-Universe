@@ -58,7 +58,7 @@ FREE_VIEW_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'uns
                  "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 TASK_PICTURE_CACHE = "private, max-age=300"  # task picker JPEGs only; everything else stays no-store
 HOME_MEDIA = {"/ui/media/home-bg.mp4": "video/mp4", "/ui/media/home-bg-poster.jpg": "image/jpeg"}
-TASK_PICTURE = re.compile(r"/ui/tasks/(?:[a-z_]{1,64}-\d{3,4}-(?:start|done)\.jpg|manifest\.json)")
+TASK_PICTURE = re.compile(r"/ui/tasks/(?:[a-z_]{1,64}-\d{3,4}-(?:start|done)\.jpg|manifest\.json|franka/(?:[a-z0-9_]{1,64}-(?:start|done)\.jpg|manifest\.json))")
 GRAPH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}\Z")
 
 

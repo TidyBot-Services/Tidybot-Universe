@@ -215,6 +215,32 @@ def test_login_page_carries_no_script_and_a_tight_policy(world):
     assert "default-src 'none'" in response.getheader('Content-Security-Policy')
 
 
+def test_franka_assets_are_public_with_the_existing_picture_and_manifest_cache_rules(world, tmp_path, monkeypatch):
+    from dataclasses import replace
+    directory = tmp_path / 'ui/tasks/franka'
+    directory.mkdir(parents=True)
+    manifest = dict(schema='attentionbench.task-picker.franka.v1', seed=7, scene_index=0, tasks=[])
+    (directory / 'manifest.json').write_text(json.dumps(manifest))
+    jpeg = (UI / 'tasks/turn_on_microwave-101-start.jpg').read_bytes()
+    (directory / 'turn_on_microwave-start.jpg').write_bytes(jpeg)
+    # Even existing files with these names must be denied.
+    for name in ('manifest.json.bak', 'turn_on_microwave-done.jpg', 'turn_on_microwave-start.png'):
+        (directory / name).write_bytes(jpeg)
+    monkeypatch.setattr(world.gateway.gateway, 'config', replace(world.config, ui_dir=tmp_path / 'ui'))
+    browser = Browser(world.port)
+    status, body, response = browser.send('GET', '/ui/tasks/franka/manifest.json')
+    assert status == 200 and json.loads(body) == manifest
+    assert response.getheader('Content-Type') == 'application/json; charset=utf-8'
+    assert response.getheader('Cache-Control') == 'no-store'
+    status, body, response = browser.send('GET', '/ui/tasks/franka/turn_on_microwave-start.jpg')
+    assert status == 200 and body == jpeg
+    assert response.getheader('Content-Type') == 'image/jpeg'
+    assert response.getheader('Cache-Control') == 'private, max-age=300'
+    for path in ('manifest.json.bak', 'turn_on_microwave-done.jpg', 'turn_on_microwave-start.png',
+                 'missing-start.jpg', '../manifest.json', '%2e%2e/manifest.json', 'a/b-start.jpg'):
+        assert browser.send('GET', '/ui/tasks/franka/' + path)[0] == 404, path
+
+
 def test_login_needs_an_email_and_keeps_it_out_of_every_page(world):
     """11-09 (user): login asks for an email and stores it; the code is not bound without one; no page or log shows it."""
     store = world.gateway.gateway.store

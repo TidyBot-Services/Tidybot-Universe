@@ -185,29 +185,35 @@ def test_options_and_matrix_preserve_openarm_payload():
     assert [r['task'] for r in rows[:-1]]==list(TASKS)
 
 
-def test_create_verify_and_simulation_approval_boundary(tmp_path,identity,monkeypatch):
+@pytest.mark.parametrize('base_seed', [7, 19])
+def test_create_verify_and_simulation_approval_boundary(tmp_path,identity,monkeypatch,base_seed):
     from benchmarks.attention_harness.dev_ledger import DevV2Store,frozen_simulation_target
     from benchmarks.attention_harness.franka365 import scene_files
     pin,planner=identity
+    selection=dict(SELECTION,seeds=[base_seed])
+    drawn=[]
     def generate(directory,task,seed,root):
+        drawn.append(seed)
         return dict(scenes=scenes(Path(directory)/'scenes',task,seed),planner=planner)
     monkeypatch.setattr(scene_files,'generate',generate)
     monkeypatch.setattr(exp,'make_dev_config',lambda *a,**k:pytest.fail('OpenArm config constructor invoked'))
     store=DevV2Store(tmp_path/'ledger.db')
-    result=exp.create(store,tmp_path/'runs',SELECTION)
+    result=exp.create(store,tmp_path/'runs',selection)
     m=exp.verify_manifest(result)
     assert m['embodiment']=='franka' and m['robot']=='PandaOmron' and m['execution_arm']=='single'
-    assert m['selection']['seeds']==[7] and 'scene_contract' not in m
-    c=m['configs']['open_cabinet:7']
+    assert m['selection']['seeds']==[base_seed] and 'scene_contract' not in m
+    c=m['configs'][f'open_cabinet:{base_seed}']
+    assert drawn==[base_seed] and c['seed']==c['base_seed']==base_seed
+    assert all(extra['seed']==extra['base_seed']==base_seed for extra in m['cross_seed']['configs'].values())
     assert len(m['cross_seed']['configs'])==2
     assert frozen_simulation_target(result['cells'][0],result,c)
     assert not frozen_simulation_target(result['cells'][0],result,dict(c,robot='OpenArm365'))
     before=Path(result['manifest']['uri']).read_bytes()
-    assert exp.create(store,tmp_path/'runs',SELECTION)['manifest']==result['manifest']
+    assert exp.create(store,tmp_path/'runs',selection)['manifest']==result['manifest']
     assert Path(result['manifest']['uri']).read_bytes()==before
     # A fixture-named official task must never enter prepare_selection's OpenArm/R5 path.
-    other=exp.create(store,tmp_path/'runs',dict(SELECTION,request_key='franka-drawer-002',tasks=['open_drawer']))
-    assert exp.verify_manifest(other)['configs']['open_drawer:7']['embodiment']=='franka'
+    other=exp.create(store,tmp_path/'runs',dict(selection,request_key='franka-drawer-002',tasks=['open_drawer']))
+    assert exp.verify_manifest(other)['configs'][f'open_drawer:{base_seed}']['embodiment']=='franka'
 
 
 def test_runtime_adapters_are_lazy_and_prespawn_is_off(config,tmp_path,monkeypatch):
@@ -234,21 +240,23 @@ def test_task_only_legacy_and_memory_entrypoints_reject(config):
     with pytest.raises(FrankaUnsupported):get_task('navigate_kitchen')
 
 
-def test_scene_generation_uses_registered_sim_python(tmp_path,monkeypatch):
+@pytest.mark.parametrize('base_seed', [7, 19, 4294967295])
+def test_scene_generation_uses_registered_sim_python(tmp_path,monkeypatch,base_seed):
     from benchmarks.attention_harness.franka365 import scene_files
     from benchmarks.attention_harness import workspace_paths
     monkeypatch.setattr(workspace_paths,'get',lambda key:Path('/fake/sim-python'))
     def run(command,**kwargs):
         assert command[:4]==['/fake/sim-python','-B','-m','benchmarks.attention_harness.franka365.scene_files']
-        assert command[5:7]==['OpenCabinet','7']
+        assert command[5:7]==['OpenCabinet',str(base_seed)]
         assert kwargs['check'] is True
-        folder=Path(command[4]);refs=scenes(folder)
+        folder=Path(command[4]);refs=scenes(folder,base_seed=base_seed)
         (folder/'sampling.json').write_text(json.dumps(dict(scenes=refs,planner={})))
     monkeypatch.setattr(scene_files.subprocess,'run',run)
-    assert len(scene_files.generate(tmp_path,'OpenCabinet',7,dc.ROOT)['scenes'])==3
+    assert len(scene_files.generate(tmp_path,'OpenCabinet',base_seed,dc.ROOT)['scenes'])==3
 
 
-def test_daily_forwards_franka_without_openarm_contract_or_memory(tmp_path,identity,monkeypatch):
+@pytest.mark.parametrize('base_seed', [7, 19])
+def test_daily_forwards_franka_without_openarm_contract_or_memory(tmp_path,identity,monkeypatch,base_seed):
     from benchmarks.attention_harness import daily_dev_v2 as daily
     from benchmarks.attention_harness.franka365 import scene_files
     from benchmarks.attention_harness.dev_ledger import DevV2Store
@@ -267,13 +275,13 @@ def test_daily_forwards_franka_without_openarm_contract_or_memory(tmp_path,ident
         exp.create(DevV2Store(arg('--store')),arg('--artifacts'),selection)
         return types.SimpleNamespace(returncode=0)
     monkeypatch.setattr(daily.subprocess,'run',create_subprocess)
-    result=bridge.create(dict(selection=dict(SELECTION,goal_key='franka-daily-goal'),start=False))
+    result=bridge.create(dict(selection=dict(SELECTION,seeds=[base_seed],goal_key='franka-daily-goal'),start=False))
     selection=seen[0]
-    assert selection['embodiment']=='franka' and selection['seeds']==[7]
+    assert selection['embodiment']=='franka' and selection['seeds']==[base_seed]
     assert not {'scene_contract','reproducible_reset','memory_authority','run_notes','memory_family'} & selection.keys()
     assert result['selection']['embodiment']=='franka'
     # Repeat the same request through the persisted daily selection boundary.
-    assert bridge.create(dict(selection=dict(SELECTION,goal_key='franka-daily-goal'),start=False))['experiment_id']==result['experiment_id']
+    assert bridge.create(dict(selection=dict(SELECTION,seeds=[base_seed],goal_key='franka-daily-goal'),start=False))['experiment_id']==result['experiment_id']
     launched=[]
     def launch(command,**kwargs):
         launched.append((command,kwargs))
