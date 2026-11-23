@@ -73,13 +73,35 @@ def for_manifest(configs, cross_seed=None, path=None):
     out = {}
     rows = list(configs.values()) + list(((cross_seed or {}).get('configs') or {}).values())
     for c in rows:
+        if c.get('embodiment') == 'franka':
+            from .franka365.scene_files import read_scene
+            from .franka365.native_criteria import extract
+            scene = read_scene(c['scene_ref'], task_env=c['official_env'],
+                               base_seed=c['base_seed'], scene_index=c['scene_index'])
+            value = scene.get('native_criteria')
+            if value is None:  # Old/forked scene records: explicit incomplete advice if source/bindings are absent.
+                value = extract(scene)
+            body = {k: v for k, v in value.items() if k != 'sha256'}
+            if (value.get('schema') != SCHEMA or value.get('embodiment') != 'franka'
+                    or value.get('sha256') != digest(body)
+                    or (value.get('task_id'), value.get('seed'), value.get('scene_index'), value.get('env_class'),
+                        value.get('instruction')) != (c['task_id'], c['base_seed'], c['scene_index'],
+                                                      c['official_env'], scene['instruction'])):
+                raise ValueError('franka_native_criteria_mismatch')
+            out[f"{c['task_id']}:{c['base_seed']}:scene:{c['scene_index']}"] = dict(
+                eval_view(value), scene_ref=dict(c['scene_ref']))
+            continue
         value = load(c['task_id'], c['seed'], path)
         if value:
             out[f"{c['task_id']}:{c['seed']}"] = eval_view(value)
     return out
 
 
-def for_seed(manifest, task_id, seed):
+def for_seed(manifest, task_id, seed, *, scene_index=None):
+    if manifest.get('embodiment') == 'franka':
+        if scene_index is None:
+            scene_index = 0
+        return (manifest.get('native_criteria') or {}).get(f'{task_id}:{seed}:scene:{scene_index}')
     return (manifest.get('native_criteria') or {}).get(f'{task_id}:{seed}')
 
 

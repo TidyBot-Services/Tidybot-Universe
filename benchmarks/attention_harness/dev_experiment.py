@@ -430,7 +430,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         if agent_v2:
             from .dev_agent_policy_freeze import freeze
             freeze(manifest)
-        if agent_v2 and validation_origin is None and not franka:
+        if agent_v2 and validation_origin is None:
             # Eval-only simulator success criteria for the own seed and every cross-seed candidate (eval-vs-native-success v1).
             from .dev_native_criteria import EVAL_RULE as NATIVE_RULE,for_manifest
             criteria=for_manifest(configs,manifest.get('cross_seed'))
