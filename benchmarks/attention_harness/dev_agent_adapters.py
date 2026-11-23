@@ -252,8 +252,8 @@ class Prober:
 
     def validate(self,op,payload):
         if self.config.get('embodiment')=='franka':
-            if op!='observe' or payload!={}:raise ValueError('Franka supports only observe with an empty payload')
-            return
+            from .franka365.agent_probe import validate
+            return validate(op, payload, config=self.config)
         from openarm365_dev_v2.agent_probe import validate
         validate(op,payload,config=getattr(self,'config',None))
 

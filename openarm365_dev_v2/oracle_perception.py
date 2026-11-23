@@ -54,10 +54,12 @@ def matches(prompt, class_name):
                for term in (normalize(p) for p in prompt.split(',')) if term)
 
 
-def camera_name(camera_id):
+def camera_name(camera_id, *, cameras=CAMERAS):
     camera_id = 'overview' if camera_id is None else camera_id
-    if camera_id not in CAMERAS: raise ValueError('camera_id must be overview, left_wrist or right_wrist')
-    return camera_id, CAMERAS[camera_id]
+    if camera_id not in cameras:
+        raise ValueError('camera_id must be overview, left_wrist or right_wrist' if cameras is CAMERAS
+                         else 'camera_id must be ' + ', '.join(cameras))
+    return camera_id, cameras[camera_id]
 
 
 def _id(model, kind, name):
@@ -106,8 +108,9 @@ class OraclePerception:
     provider = 'oracle'
     frame = 'camera_optical'
 
-    def __init__(self, env, executor, evidence):
+    def __init__(self, env, executor, evidence, *, cameras=CAMERAS):
         self.env, self.executor = env, executor
+        self.cameras = CAMERAS if cameras is CAMERAS else MappingProxyType(dict(cameras))
         self.evidence = Path(evidence)
         self.calls = 0
         self.last_record = None
@@ -186,7 +189,7 @@ class OraclePerception:
             groups[:] = saved
 
     def _camera(self, camera_id):
-        _, name = camera_name(camera_id)
+        _, name = camera_name(camera_id, cameras=self.cameras)
         m, d = self.env.sim.model, self.env.sim.data
         cid = _id(m, 'camera', name)
         if cid < 0: raise ValueError('camera unavailable')
@@ -195,7 +198,7 @@ class OraclePerception:
         return np.asarray(d.cam_xpos[cid]).copy(), rotation
 
     def _intrinsics(self, camera_id):
-        _, name = camera_name(camera_id)
+        _, name = camera_name(camera_id, cameras=self.cameras)
         model = self.env.sim.model
         cid = _id(model, 'camera', name)
         if cid < 0: raise ValueError('camera unavailable')
@@ -224,7 +227,7 @@ class OraclePerception:
         candidates = [(t.label, t.geoms) for t in occluders] + ([('the robot', robot)] if robot else [])
         try:
             result = [[] for _ in targets]
-            for camera, name in CAMERAS.items():
+            for camera, name in self.cameras.items():
                 rgb, ids = self._render(name)
                 if rgb.shape != (HEIGHT, WIDTH, 3) or ids.shape != (HEIGHT, WIDTH):
                     raise ValueError('oracle requires 640x480 RGB and segmentation')
@@ -260,7 +263,7 @@ class OraclePerception:
             raise ValueError('confidence must be in [0, 1]')
         if mask_format not in ('npz', 'raw', 'none'): raise ValueError('unsupported mask_format')
         if type(save_visualization) is not bool: raise ValueError('save_visualization must be a bool')
-        camera_id, name = camera_name(camera_id)
+        camera_id, name = camera_name(camera_id, cameras=self.cameras)
         before = state_fingerprint(self.env, self.executor)
         try:
             rgb, ids = self._render(name)

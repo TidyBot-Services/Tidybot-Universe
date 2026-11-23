@@ -27,7 +27,8 @@ def test_owner_uses_franka_operations_and_durable_rpc(tmp_path, group, op):
     service.read = lambda: dict(kind='response', request_id='same', ok=True, value={'result': 1})
     assert service.rpc(group, op, request_id='same') == {'result': 1}
     row = service.ledger[-1]
-    assert (row['group'], row['operation'], row['request_id']) == (group, op, 'same')
+    expected = ('owner', 'yolo_' + op) if group == 'yolo' else (group, op)
+    assert (row['group'], row['operation'], row['request_id']) == (*expected, 'same')
     request = json.loads((tmp_path/'owner-rpc-intents.jsonl').read_text())
     assert request == json.loads(service.process.stdin.getvalue())
     assert not service.unresolved
@@ -36,7 +37,7 @@ def test_owner_uses_franka_operations_and_durable_rpc(tmp_path, group, op):
 
 
 @pytest.mark.parametrize('group,op', [('left_arm', 'move_delta'), ('bimanual', 'move_joints'),
-                                    ('yolo', 'segment_camera_3d'), ('arm', 'raw_action'),
+                                    ('yolo', 'get_masks'), ('arm', 'raw_action'),
                                     ('owner', 'scene_state'), ('owner', 'yolo_to_world')])
 def test_owner_rejects_other_capabilities_before_intent(tmp_path, group, op):
     service = owner(tmp_path, agent_mode=True)

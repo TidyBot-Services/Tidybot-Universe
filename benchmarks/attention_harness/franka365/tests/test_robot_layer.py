@@ -15,7 +15,7 @@ from benchmarks.attention_harness.robocasa_native.policy_sandbox import Generate
 
 
 def test_sdk_table_prompt_and_validator():
-    assert set(OPERATIONS) == {'sensors', 'arm', 'gripper', 'base'}
+    assert set(OPERATIONS) == {'sensors', 'arm', 'gripper', 'base', 'yolo'}
     assert set(SDK['operations']) == set(OPERATIONS)
     assert SDK['arm_dof'] == 7
     for group, ops in OPERATIONS.items():

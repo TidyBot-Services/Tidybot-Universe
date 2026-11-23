@@ -13,6 +13,14 @@ class Validator(BaseValidator):
     def __init__(self, config=None):
         self.operations = operations(config)
 
+    def visit_Call(self, node):
+        # Result helpers are pure local methods, never additional SDK RPCs.
+        if (isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in self.operations
+                and node.func.attr not in self.operations[node.func.value.id]):
+            raise GeneratedPolicyError('forbidden SDK method')
+        super().visit_Call(node)
+
 
 def validate_generated_policy(code, *, config=None, manifest=None):
     if len(code.encode()) > 20000:

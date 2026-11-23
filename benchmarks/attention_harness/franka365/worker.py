@@ -90,6 +90,9 @@ def observe(env, executor, episode, instruction=None):
     from .sensors import robot_observation
     value = dict(embodiment='franka', episode_id=episode, sequence=executor.sequence,
                  robot=robot_observation(env, executor))
+    if getattr(executor, 'perception', None) is not None:
+        from .perception_boundary import vision_record
+        value['perception'] = vision_record(executor.perception._provider.snapshot())
     if instruction is not None:
         value.update(instruction=instruction, instruction_source='scene')
     return value
@@ -101,6 +104,12 @@ def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=N
     group, operation = request['group'], request['operation']
     args, kwargs = request.get('args', []), request.get('kwargs', {})
     rid = request['request_id']
+    if group == 'yolo' or group == 'owner' and operation.startswith('yolo_'):
+        op = operation[5:] if group == 'owner' else operation
+        if op not in OPERATIONS['yolo']:
+            raise ValueError('Unauthorized public SDK operation')
+        from openarm365_dev_v2.worker import perception_call
+        return perception_call(executor.perception, op, args, kwargs)
     if group == 'owner':
         if operation == 'agent_probe' and agent_mode:
             if args or set(kwargs) != {'op', 'payload'}:
@@ -216,8 +225,8 @@ def main(argv=None):
         from .executor import FrankaExecutor
         config = json.loads(args.config.read_bytes())
         record = load_scene(config)
-        env = create_env(record, camera_width=config.get('camera_width', 320),
-                         camera_height=config.get('camera_height', 240))
+        env = create_env(record, camera_width=config.get('camera_width', 640),
+                         camera_height=config.get('camera_height', 480))
         planner = FrankaPlanner(env, **config['planner'], evidence=args.evidence / 'planner',
                                deadline=args.deadline, cancel_check=stop.is_set)
         send(dict(kind='spawn', pid=planner.owner.process.pid))
@@ -228,6 +237,10 @@ def main(argv=None):
 
         executor = FrankaExecutor(env, planner, evidence=args.evidence, deadline=args.deadline,
                                   cancel_check=stop.is_set, frame_callback=capture)
+        from tidybot_sdk.perception import ModeBoundPerceptionBackend
+        from .oracle_perception import FrankaPerception
+        executor.perception = ModeBoundPerceptionBackend(executor, mode='vision', target='robocasa_sim',
+            provider=FrankaPerception(env, executor, args.evidence))
         capture(0)
         initial = observe(env, executor, episode, record['instruction'])
         ready = dict(kind='ready', episode_id=episode, initial_observation=initial,

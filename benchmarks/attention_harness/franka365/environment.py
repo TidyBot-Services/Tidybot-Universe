@@ -30,7 +30,7 @@ def activate_absolute(env):
         controller.set_goal(np.array(env.sim.data.qpos[controller.qpos_index], copy=True))
 
 
-def create_env(record, *, camera_width=320, camera_height=240, control_freq=20):
+def create_env(record, *, camera_width=640, camera_height=480, control_freq=20):
     """Rebuild a scene without changing its model, distribution, or upstream success."""
     import robocasa  # Register official tasks.
     import robosuite

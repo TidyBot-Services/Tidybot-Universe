@@ -1,4 +1,4 @@
-"""Finite Panda proprioception only; simulator object state stays private."""
+"""Finite Panda proprioception and the shared 640x480 public vision schema."""
 import math
 
 
@@ -19,3 +19,19 @@ def robot_values(value):
         result['base_pose'] = dict(position=vector(pose['position'], 3),
                                    quaternion_xyzw=vector(pose['quaternion_xyzw'], 4))
     return result
+
+
+def vision_record(value):
+    from openarm365_dev_v2.perception_boundary import vision_record as project
+    from .oracle_perception import CAMERAS
+    return project(value, cameras=CAMERAS)
+
+
+def public_observation(obs):
+    value = dict(embodiment='franka', robot=robot_values(obs['robot']))
+    if 'perception' in obs:
+        record = vision_record(obs['perception'])
+        if record['camera_id'] != 'overview' or record['operation'] != 'segment_camera_3d':
+            raise ValueError('public snapshot requires overview 3D detections')
+        value['perception'] = record
+    return value

@@ -603,5 +603,15 @@ base translation <= 0.20 m and yaw <= 0.30 rad; gripper aperture 0..0.08 m.
 cuRobo plans arm motion; all collision, identity and physical checks remain required.
 Limits: 10 formal versions, 40 executions, 300 probes, 6 hours total wall time;
 320 SDK calls per execution, the task's official horizon in control steps, 1920 seconds per execution.
-Only the observe probe is supported. Run and submit start fresh scene replays.
+segment_camera_3d --text-prompt TEXT [--camera-id CAMERA] [--scene K]:
+read-only YOLO reset-scene probe, payload {"text_prompt": TEXT, optional "camera_id": CAMERA}.
+Use yolo.segment_camera_3d and yolo.segment_camera in policies; detections are
+camera OPTICAL metres. Use yolo.to_world(detection, camera_id) before WORLD motion.
+Cameras: overview (default; robot0_agentview_center), right_wrist (robot0_eye_in_hand),
+robot0_agentview_left, robot0_agentview_right, robot0_agentview_center, robot0_eye_in_hand.
+All YOLO frames are 640x480. If empty, try another camera, move the base safely
+in an execution, or ask for help. Pure result helpers include get_masks(),
+get_mask_for(name), get_combined_mask(threshold=0.5), get_by_class(name), get_closest(name).
+Observe and segment_camera_3d probes never step physics. Planning probes are unsupported.
+Run and submit start fresh scene replays.
 """

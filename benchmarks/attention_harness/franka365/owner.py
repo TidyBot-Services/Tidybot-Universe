@@ -14,6 +14,10 @@ class FrankaOwner(NativeOwnerV2):
         super().__init__(*args, prespawn=False, **kwargs)
 
     def rpc(self, group, operation, args=(), kwargs=None, *, request_id=None):
+        if group == 'yolo':
+            if operation not in self.public_operations['yolo']:
+                raise ValueError('Unauthorized public SDK operation')
+            return NativeOwner.rpc(self, 'owner', 'yolo_' + operation, args, kwargs, request_id=request_id)
         if group == 'owner':
             allowed = {'observe', 'evaluate', 'stop'}
             if self.agent_mode:

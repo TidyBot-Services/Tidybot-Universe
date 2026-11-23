@@ -86,7 +86,7 @@ def test_selection_default_and_official_task_identity():
         assert validate_selection('open_drawer',seed,embodiment='franka').robot=='PandaOmron'
     task=get_task('open_cabinet',embodiment='franka')
     assert task.execution_arm=='single'
-    assert task.public()['sdk']['groups']==['sensors','arm','gripper','base']
+    assert task.public()['sdk']['groups']==['sensors','arm','gripper','base','yolo']
     assert 'left_arm' not in task.system_prompt()
     for task in registry.TASKS:
         exp.validate_selection_fields(dict(SELECTION,tasks=[task.id]))
@@ -102,7 +102,7 @@ def test_selection_default_and_official_task_identity():
     dict(fixture=False),dict(bimanual_collaboration='none'),dict(arm_motion='short'),
     dict(test_fixture=True),dict(memory_authority={}),dict(memory_family=True),
     dict(run_notes=True),dict(planner_features={}),dict(agent_validation={}),
-    dict(validation_experiment=True),dict(positive_control=True),dict(fork={}),
+    dict(validation_experiment=True),dict(positive_control=True),
     dict(scene_contract={}),dict(reproducible_reset=True),dict(budget_tier='legacy'),
     dict(cross_seed=None),dict(agent_policy_version='agent-policy-v1')])
 def test_franka_rejects_openarm_features(change):
@@ -155,13 +155,14 @@ def test_workspace_docs_and_initial_policy(config,tmp_path):
     assert 'return None on completion' in sdk and '{ok:true,rejected:false}' not in sdk
     assert 'panda_joint1' in tools and 'arm' in sdk and 'left_arm' not in sdk+tools
     assert 'observe [--scene K]' in tools and 'submit --entry' in tools and 'run --no-eval' in tools
-    assert 'segment_camera_3d' not in tools and 'plan_dry_run' not in tools and 'ik_check' not in tools
+    assert 'segment_camera_3d' in tools and 'yolo.to_world' in tools
+    assert 'plan_dry_run' not in tools and 'ik_check' not in tools
     assert 'Limits: 2 formal versions' in tools
     safety=json.loads(read_beneath(ws.canonical,'docs/safety.json'))
     assert safety['control_steps']==config['horizon']
     assert safety['translation_coordinate_m']==.05 and safety['base_translation_m']==.20 and safety['base_yaw_rad']==.30
     assert safety['gripper_width_range_m']==[0.,.08]
-    assert json.loads(read_beneath(ws.canonical,'docs/sdk.json'))['groups']==['sensors','arm','gripper','base']
+    assert json.loads(read_beneath(ws.canonical,'docs/sdk.json'))['groups']==['sensors','arm','gripper','base','yolo']
     source=Path(get_task('open_cabinet',embodiment='franka').initial_policy).read_text()
     validate_generated_policy(source,config=c)
     from benchmarks.attention_harness.robocasa_native.policy_sandbox import GeneratedPolicyError
