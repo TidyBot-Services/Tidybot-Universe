@@ -80,3 +80,7 @@ def test_about_and_analysis_pages_are_public(world):
         status, _, response = anonymous.send('GET', path)
         assert status == 200 and response.getheader('Content-Type').startswith(kind)
     assert b'data-page="about">About</a>' in anonymous.send('GET', '/ui/home.html')[1]
+    # The About page's author photo is served from the site itself (the page policy allows only its own images).
+    status, body, response = anonymous.send('GET', '/ui/author-yifei-shao.jpg')
+    assert status == 200 and response.getheader('Content-Type') == 'image/jpeg' and body[:2] == b'\xff\xd8'
+    assert b'href="https://shaoyifei96.github.io/"' in anonymous.send('GET', '/ui/about.html')[1]
