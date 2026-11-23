@@ -648,7 +648,7 @@ async function liveTick(base) {
 async function load() {
   // Only this site's own attempt route is ever read; anything else in ?data= is refused.
   const base = new URLSearchParams(location.search).get('data') || '';
-  if (!/^\/api\/dev-v2\/experiments\/devexp-[a-f0-9]{24}\/cells\/[a-f0-9]{64}\/agent\/files\/free-view\/(e\d+|live)$/.test(base)) throw new Error('this link does not name an attempt');
+  if (!/^\/api\/dev-v2\/experiments\/devexp-[a-f0-9]{24}\/cells\/[a-f0-9]{64}\/agent\/files\/free-view\/(e\d+|live|v[0-9]{4}\/scene-(?:[2-9]|[1-9][0-9]+))$/.test(base)) throw new Error('this link does not name an attempt');
   live = base.endsWith('/live');
   if (live) $('ltext').textContent = 'Starting the live 3D view';
   const get = async (name, kind) => {

@@ -85,12 +85,21 @@ def episode_root(cell, eid):
     return base/'cross-seed'/f'v{match[1]}'/str(seed)
 
 
+def _episode_folders(root):
+    """Find recordings by their contents for every robot; retain source-less legacy video folders."""
+    from .free_view import SOURCES
+    from .run_storage import exists
+    folders = [p for p in root.glob('*') if p.is_dir() and not p.is_symlink()]
+    recorded = [p for p in folders if all(exists(p/name) for name in SOURCES)]
+    return recorded or folders
+
+
 def episode_file(cell, eid, name):
     """Enumerated display media only; never follow an archive-supplied host path."""
     if not re.fullmatch(VIDEO+r'|camera_recording\.json|camera_views\.json', name):
         raise FileNotFoundError('Not agent recording evidence')
     root = episode_root(cell, eid)
-    episodes = [p for p in root.glob('openarm365-dev-*') if p.is_dir() and not p.is_symlink()]
+    episodes = _episode_folders(root)
     if len(episodes) != 1:
         raise FileNotFoundError('Agent recording unavailable')
     try:
@@ -104,7 +113,7 @@ def episode_digest(cell,eid,name):
     from .dev_agent_workspace import _digest_raw_beneath
     if not re.fullmatch(VIDEO,name):raise FileNotFoundError('Not agent recording evidence')
     root=episode_root(cell,eid)
-    episodes=[p for p in root.glob('openarm365-dev-*') if p.is_dir() and not p.is_symlink()]
+    episodes=_episode_folders(root)
     if len(episodes)!=1:raise FileNotFoundError('Agent recording unavailable')
     try:
         return _digest_raw_beneath(root,episodes[0].name+'/'+name,512*1024*1024)
@@ -125,7 +134,7 @@ def episode_path(cell, eid, name):
     if any(p.is_symlink() for p in (root,*root.parents)):
         raise FileNotFoundError('Agent recording unavailable')
     root = root.resolve()
-    episodes = [p for p in root.glob('openarm365-dev-*') if p.is_dir() and not p.is_symlink()]
+    episodes = _episode_folders(root)
     if len(episodes) != 1:
         raise FileNotFoundError('Agent recording unavailable')
     if name.startswith('trim/'):

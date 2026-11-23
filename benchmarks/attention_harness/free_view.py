@@ -1,6 +1,7 @@
 """3D replay of a finished attempt, for people only (display only).
 
 Route: cells/<cell>/agent/files/free-view/<eNNNNNN>/<scene.json|geom.bin.gz|poses.bin.gz>
+       cells/<cell>/agent/files/free-view/<vNNNN>/scene-<n>/<scene.json|geom.bin.gz|poses.bin.gz>
        cells/<cell>/agent/files/free-view/live/<scene.json|geom.bin.gz|status.json|poses-<from frame>.bin>
 
 The first request for an attempt builds the three files once (a few seconds, one
@@ -21,6 +22,7 @@ import gzip, json, os, re, shutil, subprocess, threading, time
 from pathlib import Path
 
 NAME = re.compile(r'free-view/(e\d+)/(scene\.json|geom\.bin\.gz|poses\.bin\.gz)')
+SCENE = re.compile(r'free-view/(v[0-9]{4})/scene-([2-9]|[1-9][0-9]+)/(scene\.json|geom\.bin\.gz|poses\.bin\.gz)')
 TYPES = {'scene.json': 'application/json', 'geom.bin.gz': 'application/octet-stream', 'poses.bin.gz': 'application/octet-stream'}
 FOLDER = 'free_view_v2'  # Rebuild bundles that predate recorded fixture/object reset poses.
 SOURCES = ('native-physics.jsonl', 'scene.xml', 'reset_receipt.json', 'rpc-receipts.jsonl')
@@ -92,18 +94,50 @@ def build(episode, out, export=None):
     return out
 
 
+def scene_episode(cell, vid, number):
+    """Scene 1 is the own execution; extra scenes are stored by their receipt's seed, not scene number."""
+    from .dev_agent_ui_projection import scene_record
+    from .run_paths import anchored
+    record = scene_record(cell, vid[1:])
+    try:
+        seed = record['runs'][int(number)-2]['seed']
+    except (TypeError, KeyError, IndexError, ValueError):
+        raise FileNotFoundError('Scene run unavailable') from None
+    if type(seed) is not int or seed < 0:raise FileNotFoundError('Scene run unavailable')
+    cell_root = anchored(cell['artifact_dir'])
+    root = cell_root/'agent/private/cross-seed'/vid/str(seed)
+    _inside_cell(cell_root, root)
+    episodes = [p for p in root.iterdir() if p.is_dir() and not p.is_symlink()
+                and all(run_storage.exists(p/n) for n in SOURCES)] if root.is_dir() else []
+    if len(episodes) != 1:raise FileNotFoundError('Scene recording unavailable')
+    return episodes[0]
+
+
+def _inside_cell(root, path):
+    if not path.resolve().is_relative_to(root.resolve()) or any(p.is_symlink() for p in (path, *path.parents)):
+        raise FileNotFoundError('3D view unavailable')
+
+
 def bundle_file(cell, name):
     """(Path, content type) of one bundle file of a finished attempt of this cell."""
     if name.startswith('free-view/live/'):return live_file(cell, name)
-    match = NAME.fullmatch(name)
+    match = SCENE.fullmatch(name) or NAME.fullmatch(name)
     if not match:raise FileNotFoundError('Not a 3D view file')
     from .dev_agent_ui_projection import episode_path
-    # The attempt's own recording must exist: that is the same check, on the same folder, that its videos pass.
-    episode = episode_path(cell, match[1], 'advisor_replay.mp4').parent
-    path = build(episode, episode/FOLDER)/match[2]
+    from .run_paths import anchored
+    if match.re is SCENE:
+        episode, filename = scene_episode(cell, match[1], match[2]), match[3]
+    else:
+        # The own recording must pass the same check as its videos.
+        episode, filename = episode_path(cell, match[1], 'advisor_replay.mp4').parent, match[2]
+    _inside_cell(anchored(cell['artifact_dir']), episode)
+    for source in SOURCES:
+        for suffix in ('', '.zst', '.derived'):
+            if (episode/(source+suffix)).is_symlink():raise FileNotFoundError('3D view unavailable')
+    path = build(episode, episode/FOLDER)/filename
     if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(episode.resolve()):
         raise FileNotFoundError('3D view unavailable')
-    return path, TYPES[match[2]]
+    return path, TYPES[filename]
 
 
 def _start_follower(episode, out):
@@ -152,7 +186,7 @@ def running_episode(cell):
         from .dev_agent_try_story import active_execution
         private = root/'agent/private'
         eid = active_execution(private)
-        found = [d for d in (private/'executions'/eid).glob('openarm365-dev-*') if d.is_dir()] if eid else []
+        found = [d for d in (private/'executions'/eid).glob('*') if d.is_dir() and not d.is_symlink()] if eid else []
         if len(found) != 1:raise FileNotFoundError('No attempt is running right now.')
         episode = found[0].resolve()
     else:

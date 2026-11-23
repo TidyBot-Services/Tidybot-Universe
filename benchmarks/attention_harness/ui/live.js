@@ -5263,9 +5263,10 @@
   // 3D view (test): a view-only replay of one attempt drawn in the browser. The frame it opens has no way to send
   // anything to the simulation; it only reads three files of the finished attempt.
   function freeViewButton(trace) {
-    const video=(trace?.evidence||[]).find(e=>/\/agent\/files\/replays\/e\d+\//.test(e.media_url||''));
-    const m=video&&/^(.*\/cells\/[a-f0-9]{64})\/agent\/files\/replays\/(e\d+)\//.exec(video.media_url);
-    return m?`<button type="button" data-free-view="${esc(`${m[1]}/agent/files/free-view/${m[2]}`)}" aria-pressed="false" title="Rotate, zoom and pan a 3D replay of this attempt. View only.">3D view</button>`:'';
+    const video=(trace?.evidence||[]).find(e=>/\/agent\/files\/replays\/(?:e\d+|x\d{4}-[1-9])\//.test(e.media_url||''));
+    const m=video&&/^(.*\/cells\/[a-f0-9]{64})\/agent\/files\/replays\/(e\d+|x(\d{4})-([1-9]))\//.exec(video.media_url);
+    const bundle=m&&(m[3]?`v${m[3]}/scene-${Number(m[4])+1}`:m[2]);
+    return m?`<button type="button" data-free-view="${esc(`${m[1]}/agent/files/free-view/${bundle}`)}" aria-pressed="false" title="Rotate, zoom and pan a 3D replay of this attempt. View only.">3D view</button>`:'';
   }
   function liveFreeViewButton(snapshot) {
     // Live 3D of the attempt running now (agent runs only). Same look-only page; it follows the attempt as it runs.
