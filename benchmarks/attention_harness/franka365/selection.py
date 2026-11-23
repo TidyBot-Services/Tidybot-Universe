@@ -19,7 +19,7 @@ def normalize(selection):
     if selection.get('mode', 'experiment') not in ('experiment', 'interactive'):
         raise FrankaUnsupported('franka_requires_experiment_or_interactive')
     for key in ('rules_profile', 'fixture', 'bimanual_collaboration', 'arm_motion',
-                'test_fixture', 'fork', 'planner_features', 'memory_authority',
+                'test_fixture', 'planner_features', 'memory_authority',
                 'agent_validation', 'validation_experiment', 'positive_control',
                 'scene_contract', 'reproducible_reset', 'configuration'):
         if key in selection:
@@ -32,6 +32,9 @@ def normalize(selection):
         raise FrankaUnsupported('franka_requires_agent_policy_v2')
     if 'cross_seed' in selection and selection['cross_seed'] != {'extra': 2}:
         raise FrankaUnsupported('franka_requires_three_scenes')
+    if 'fork' in selection:
+        from ..dev_fork import request_fields
+        request_fields(selection['fork'])
     tasks = selection.get('tasks')
     seeds = selection.get('seeds', [7])
     if not isinstance(tasks, list) or len(tasks) != 1:

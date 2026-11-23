@@ -69,10 +69,11 @@ test('workspace projection keeps the source execution profile for configuration 
     assert.equal(snapshot.run.execution_profile,profile||'legacy');
   }
 });
-async function dialog({blocked=false,start=null,fail=false,offered=true,fixture=false}={}) {
+async function dialog({blocked=false,start=null,fail=false,offered=true,fixture=false,franka=false}={}) {
   const s=snapshot(),fields={};
   s.run=sourceRun();s.dev_v2_selection=sourceSelection();
   if(!fixture){s.run.task_id='pick_place_counter_to_sink';delete s.dev_v2_selection.rules_profile;s.dev_v2_selection.tasks=[s.run.task_id];}
+  if(franka){s.run={...s.run,task_id:'close_fridge',seed:19,execution_profile:'franka',robot:{model:'PandaOmron',execution_arm:'single'}};s.dev_v2_selection={...s.dev_v2_selection,embodiment:'franka',tasks:['close_fridge'],seeds:[19]};delete s.dev_v2_selection.rules_profile;}
   for(const name of ['benchmark','task_id','v2_mode','seed','robot_model','execution_arm','goal_id']){
     fields[name]=element();const label=element();fields[name].closest=()=>label;
   }
@@ -90,7 +91,7 @@ async function dialog({blocked=false,start=null,fail=false,offered=true,fixture=
   const a=api({currentSnapshot:s,launchDialog:{querySelector:()=>({querySelector:selector=>selector==='.kicker'?header.kicker:header.title})},
     fetch:async url=>{urls.push(url);if(fail)throw new Error('Offline');return {ok:true,json:async()=>response};}});
   const origin=a.runConfigSource(s.run,a.runConfigDefaultsFromSelection(s.dev_v2_selection));
-  const profile={...fixtureProfile(),task_id:s.run.task_id,...(!fixture?{rules_profile:undefined}:{})};
+  const profile={...fixtureProfile(),task_id:s.run.task_id,...(!fixture?{rules_profile:undefined}:{}),...(franka?{embodiment:'franka',robot:'PandaOmron',execution_arm:'single',seeds:[19]}:{})};
   const match=a.launchSourceProfile(origin,offered?[profile]:[],{});
   fork=a.forkPanel(form,{version:start,source:origin,...match},()=>{disabled=!fork?.ready();});
   await new Promise(resolve=>setImmediate(resolve));
@@ -237,4 +238,17 @@ test('the fork dialog styles use theme tokens so light and dark both work',()=>{
   assert.match(block,/\[data-theme="dark"\] \.ab-launch-dialog \.ab-fork\{--fk-amber/);
   // The generated dark theme carries the lineage link colour.
   assert.match(css,/\[data-theme="dark"\] \.op-page-title \.op-lineage\{[^}]*color:var\(--orange\)|\[data-theme="dark"\] \.op-page-title \.op-lineage\{[^}]*#ec6a43/);
+});
+
+
+test('Franka continuation locks its source task and three scenes without Memory or OpenArm pictures',async()=>{
+  const s=snapshot();s.dev_v2_selection.embodiment='franka';
+  assert.equal(api().canContinue(s),true);
+  const d=await dialog({franka:true});
+  assert.equal(d.fork.ready(),true);
+  assert.equal(d.form.task_id.value,'close_fridge');assert.equal(d.form.seed.value,'19');
+  assert.equal(d.form.task_id.disabled,true);assert.equal(d.form.seed.disabled,true);
+  assert.match(d.panel.innerHTML,/same 3 frozen pretrain scenes/);
+  assert.doesNotMatch(d.panel.innerHTML,/Loading the task pictures|Memory notes/);
+  assert.equal(d.fork.request().carry,'feedback');
 });

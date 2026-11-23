@@ -35,15 +35,15 @@ test('run lists distinguish the retained gateway config and the execution-profil
 });
 
 // Exercise the actual submit builder, with deterministic versions of the form's values.
-function submitted(franka=false, rules=false) {
+function submitted(franka=false, rules=false, fork=null) {
   const profile={channel:'dev_v2',task_id:franka?'close_fridge':'pick_place_counter_to_sink',...(rules?{rules_profile:'r5-fixture-20261031'}:{})};
   const field=value=>({value});
-  const form={seed:field(franka?7:102),v2_policy:field('autonomous'),v2_mode:field('experiment'),help_count:field(5),goal_id:field('test-goal'),
+  const form={seed:field(franka?(fork?19:7):102),v2_policy:field('autonomous'),v2_mode:field(fork?'interactive':'experiment'),help_count:field(5),goal_id:field('test-goal'),
     dev_model:field('gpt-6.1-sol'),eval_model:field('gpt-6.1-sol'),advisor_model:field('gpt-6-astra'),name_suffix:field(''),querySelector:()=>({value:'ai'})};
   const start=live.indexOf('          let selection={request_key:requestKey');
   const end=live.indexOf('          if(window.Lobby.enabled',start);
   return vm.runInNewContext(live.slice(start,end)+'\nJSON.stringify({selection,start:true})',{
-    frankaMode:franka,profile,form,requestKey:'fixed-client-key',budget:{limits:null},fork:null,keys:{selection:()=>null},
+    frankaMode:franka,profile,form,requestKey:'fixed-client-key',budget:{limits:null},fork,keys:{selection:()=>null},
     options,agentLaunchSelection:api.agentLaunchSelection});
 }
 test('Franka submit keeps the fixed seed, Agent mode and no OpenArm-only keys',()=>{
@@ -51,6 +51,13 @@ test('Franka submit keeps the fixed seed, Agent mode and no OpenArm-only keys',(
   assert.equal(selection.embodiment,'franka');assert.deepEqual(selection.seeds,[7]);
   assert.equal(selection.dev_mode,'agent');assert.equal(selection.mode,'experiment');
   for(const key of ['rules_profile','arm_motion','fixture','bimanual_collaboration','memory_authority','fork'])assert.equal(key in selection,false,key);
+});
+test('Franka continuation POST includes embodiment and the source attempt identifiers',()=>{
+  const request={experiment_id:'devexp-'+'a'.repeat(24),cell:'b'.repeat(64),version:2,carry:'feedback'};
+  const {selection}=JSON.parse(submitted(true,false,{ready:()=>true,request:()=>request}));
+  assert.equal(selection.embodiment,'franka');assert.deepEqual(selection.fork,request);
+  assert.deepEqual(selection.seeds,[19]);assert.equal(selection.mode,'interactive');
+  assert.equal('arm_motion' in selection,false);assert.equal('memory_authority' in selection,false);
 });
 test('OpenArm submit bytes match the pre-Franka snapshot, including optional fixture rules',()=>{
   const baseline=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/openarm_launch_before_franka.json'),'utf8'));

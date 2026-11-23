@@ -355,7 +355,7 @@ def test_franka_options_and_valid_selection():
     (dict(arm_motion='long'), 'franka_unsupported'),
     (dict(arm_motion='short'), 'franka_unsupported'),
     (dict(fixture={}), 'franka_unsupported'),
-    (dict(fork={}), 'franka_unsupported'),
+    (dict(fork={}), 'invalid_body'),
     (dict(memory_authority='x'), 'franka_unsupported'),
     (dict(seeds=[101]), 'invalid_seed'),
     (dict(seeds=[True]), 'invalid_seed'),
@@ -387,3 +387,13 @@ def test_home_retains_public_franka_tab_identity_only_for_franka():
     recent = policy.filter_home(dict(recent=[dict(execution_profile='franka', task_id='close_fridge'),
                                            dict(execution_profile='legacy', task_id='open_cabinet')]))['recent']
     assert recent == [dict(task_id='close_fridge', embodiment='franka'), dict(task_id='open_cabinet')]
+
+
+def test_franka_fork_payload_is_identifiers_only():
+    fork = dict(experiment_id='devexp-'+'a'*24, cell='b'*64, version=2, carry='feedback')
+    result = franka_rebuilt(mode='interactive', fork=fork)
+    assert result['fork'] == fork and result['embodiment'] == 'franka'
+    for change in ({'record': {'uri': '/tmp/secret', 'sha256': 'c'*64}}, {'version': True},
+                   {'carry': 'memory'}, {'cell': 'invalid'}):
+        with pytest.raises(policy.Refused):franka_rebuilt(mode='interactive', fork=dict(fork, **change))
+    with pytest.raises(policy.Refused):franka_rebuilt(mode='experiment', fork=fork)

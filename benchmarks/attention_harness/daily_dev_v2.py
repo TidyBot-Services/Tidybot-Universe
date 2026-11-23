@@ -276,9 +276,13 @@ class DailyDevV2:
             if selection.get('mode')!='interactive':raise ValueError('A run that continues an attempt is interactive (excluded from comparison)')
             if request['experiment_id']==eid:raise ValueError('A run cannot continue itself')
             shown=dev_fork.preview(self.root,request['experiment_id'],request['cell'],request['version'],request['carry'])
+            if franka != (shown.get('embodiment')=='franka'):raise ValueError('A continued run keeps the source embodiment')
             if shown['blocked']:raise ValueError(' '.join(r['title'] for r in shown['checks'] if r['level']=='block'))
             if selection.get('tasks')!=[shown['task_id']] or selection.get('seeds')!=[shown['seed']]:raise ValueError('A continued run keeps the source task and seed')
             selection={**selection,'fork':dev_fork.materialize(self.root,directory,request)}
+            if franka:
+                from .franka365.fork import selection as fork_selection
+                selection=fork_selection(selection,dev_fork.load(selection['fork']))
         if selection.get('dev_mode')=='agent':
             from openarm365_dev_v2.scene_contract import registered_contract_ref
             selection={**selection,'model_source':'codex',

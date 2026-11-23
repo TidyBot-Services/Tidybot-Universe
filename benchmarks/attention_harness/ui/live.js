@@ -1858,7 +1858,7 @@
   }
   function canContinue(snapshot) {
     return Boolean(snapshot?.dev_v2 && snapshot.dev_v2_selection?.dev_mode==='agent' && isTerminal(snapshot)
-      && root.dataset.remote!=='1' && snapshot.dev_session?.locked?.config?.embodiment!=='franka' && snapshot.dev_v2_selection?.embodiment!=='franka' && snapshot.lobby?.mine!==false && launchOptions?.dev_v2?.continue_from_attempt
+      && root.dataset.remote!=='1' && snapshot.lobby?.mine!==false && launchOptions?.dev_v2?.continue_from_attempt
       && snapshot.dev_v2.versions?.some(v=>v.valid===true));
   }
   function forkIcon(size=15) {
@@ -1896,6 +1896,7 @@
   function forkPanel(form,start,onChange) {
     const cell=currentSnapshot.dev_v2,eid=cell.experiment_id,key=cell.key;
     const {source,profile,reason}=start;
+    const franka=currentSnapshot.dev_v2_selection?.embodiment==='franka';
     const versions=cell.versions.filter(v=>v.valid===true).map(v=>v.version).sort((a,b)=>a-b);
     const state={version:versions.includes(start.version)?start.version:versions.at(-1),carry:'feedback',preview:null,attempts:null,loading:true,error:'',seq:0,manifest:null,pictureError:''};
     const header=launchDialog.querySelector('.ab-launch-header');
@@ -1921,6 +1922,7 @@
     };
     const lockIcon=size=>`<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
     const picture=(card,seed)=>{
+      if(franka)return '<p class="tp-nopic">The same 3 frozen pretrain scenes as the source run.</p>';
       const shown=card?.pictures.get(seed);
       const pic=(file,alt,tag)=>`<span class="tp-pic"><span class="tp-zoom"><img src="./tasks/${esc(file)}" alt="${esc(alt)}" width="640" height="360" decoding="sync"></span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
       if(shown)return `<span class="tp-pics">${pic(shown.start,shown.alt_start||`Start of ${card.title}, seed ${seed}`,'START')}<span class="tp-between" aria-hidden="true">→</span>${pic(shown.done,shown.alt_done||`Done: ${card.title}, seed ${seed}`,'DONE')}</span>`;
@@ -1958,7 +1960,7 @@
               <div class="fk-carry" role="radiogroup" aria-label="Carry into the new run">${[['feedback','Code + earlier feedback',`Code, plus what happened in ${earlier}`],['code','Code only',`Just policy.py from Attempt ${v}`]].map(([id,name,note])=>`<label class="fk-opt${state.carry===id?' is-on':''}"><input type="radio" name="fork_carry" value="${id}" ${state.carry===id?'checked':''}><span class="fk-opt-t"><i aria-hidden="true"></i>${name}</span><small>${note}</small></label>`).join('')}</div>
               <p class="fk-lbl">What Dev will see</p>
               <ol class="fk-see" data-fork-prompt>${(p?.prompt_includes||[]).map((line,i)=>`<li><span class="fk-n" aria-hidden="true">${i+1}</span><span>${forkLineHtml(line)}</span></li>`).join('')}</ol>
-              <p class="fk-not">Not carried: ${state.carry==='code'?'earlier feedback, ':''}anything after Attempt ${v}, the old Dev conversation, Memory notes from this run.</p>
+              <p class="fk-not">Not carried: ${state.carry==='code'?'earlier feedback, ':''}anything after Attempt ${v}, the old Dev conversation${franka?'':', Memory notes from this run'}.</p>
             </div></div>
         </div>
         <div class="fk-checks" aria-live="polite"><span class="fk-lbl">Checks</span>${chips.join('')}</div>${blocks.map(b=>`<p class="fk-block" data-level="block" role="alert">${esc([b.title,b.body].filter(Boolean).join(' '))}</p>`).join('')}`;
@@ -1999,7 +2001,7 @@
       } catch(error) {if(seq===state.seq)state.error=error.message;}
       finally {if(seq===state.seq){state.loading=false;render();}}
     }
-    loadTaskPickerManifest().then(manifest=>{state.manifest=manifest;},error=>{state.pictureError=error?.message||String(error);}).then(render);
+    if(!franka)loadTaskPickerManifest().then(manifest=>{state.manifest=manifest;},error=>{state.pictureError=error?.message||String(error);}).then(render);
     load();
     return {lock,ready:()=>Boolean(profile&&state.preview&&!state.preview.blocked&&!state.loading&&!state.error),
       request:()=>({experiment_id:eid,cell:key,version:state.version,carry:state.carry})};
@@ -3504,7 +3506,7 @@
       const armNames = {single:'Single arm',left:'Left only',right:'Right only',both:'Both arms'};
       // 11-18 (user): on Remote, Run again copies any run's settings, someone else's too (was: only your own).
       const source = runConfigSource(forkStart?currentSnapshot?.run:linkedConfiguration?.run || currentSnapshot?.run,repeat);
-      const {profile:sourceProfile,reason:sourceUnavailable}=launchSourceProfile(source,devProfiles,options);
+      const {profile:sourceProfile,reason:sourceUnavailable}=launchSourceProfile(source,frankaMode&&forkStart?devProfiles.map(p=>({...p,seed:source.seed})):devProfiles,options);
       launchDialog.innerHTML = `<div class="ab-launch-shell">
         <header class="ab-launch-header"><div><span class="kicker">NEW RUN / SIMULATION</span><h3>Run configuration</h3></div><button class="ab-button-quiet" type="button" data-close-launch aria-label="Close configuration">Close</button></header>
         <form id="ab-launch-form"><div class="ab-launch-body">
@@ -3623,7 +3625,7 @@
         return taskProfiles().find(p => p.robot === form.robot_model.value && p.execution_arm === form.execution_arm.value);
       }
       function syncSeedOptions() {
-        if(frankaMode){form.seed.innerHTML=`<option value="${options.dev_v2.franka.seed}">${options.dev_v2.franka.seed}</option>`;form.seed.value=String(options.dev_v2.franka.seed);form.seed.disabled=true;form.querySelector('[data-seed-note]').textContent='';return;}
+        if(frankaMode&&!forkStart){form.seed.innerHTML=`<option value="${options.dev_v2.franka.seed}">${options.dev_v2.franka.seed}</option>`;form.seed.value=String(options.dev_v2.franka.seed);form.seed.disabled=true;form.querySelector('[data-seed-note]').textContent='';return;}
         if(forkStart){form.seed.innerHTML=`<option value="${esc(source.seed)}">${esc(source.seed)}</option>`;form.seed.value=String(source.seed);return;}
         const profile=selectedProfile(),v2=profile?.channel==='dev_v2';
         const registered=profile?.rules_profile?profile.seeds:options?.dev_v2?.registered_scene_seeds||[];
@@ -5758,7 +5760,7 @@
     const fork = snapshot.dev_v2_selection?.fork;
     const forkSource = fork ? navigationRecords().find(r => r.session_id === `v2-${fork.cell}`) : null;
     const forkWhen = forkSource ? relativeTime(forkSource.created_at) : '';
-    const lineage = fork ? `<a class="op-lineage" href="/ui/?dev=v2-${esc(fork.cell)}#exp=${esc(fork.experiment_id)}" title="Open the source run">${forkIcon(13)}Continued from Attempt ${esc(fork.version)}${forkWhen ? ` · ${esc(forkWhen)}` : ''}</a><span class="op-excluded">Excluded from comparison</span>` : '';
+    const lineage = fork ? `<a class="op-lineage" href="${snapshot.dev_v2_selection?.embodiment==='franka'?'/ui/franka':'/ui/'}?dev=v2-${esc(fork.cell)}#exp=${esc(fork.experiment_id)}" title="Open the source run">${forkIcon(13)}Continued from Attempt ${esc(fork.version)}${forkWhen ? ` · ${esc(forkWhen)}` : ''}</a><span class="op-excluded">Excluded from comparison</span>` : '';
     return `<header class="op-page-title" data-page-title><div><p>${snapshot.lobby&&!snapshot.lobby.mine?`<span class="lb-owner">${window.Lobby.avatar(snapshot.lobby,'sm')}${esc(window.Lobby.personOf(snapshot.lobby))}'s</span> `:''}${lineage}${hostNotice}${hostSummary}</p><h1>${head}</h1></div><div class="op-title-actions">${devNote}${status}${newRun}${more}</div></header>`;
   }
 
@@ -7391,7 +7393,7 @@
     const latest = attempts.at(-1), latestOutcome = outcomes[latest?.attempt_id];
     const resources = Object.fromEntries(Object.keys(s.budget).map(key => [key,{limit:s.budget[key],used:s.used[key],reserved:s.reserved[key],remaining:s.remaining[key]}]));
     return {dev_session:s,dev_evidence_gaps:gaps,attention_control:s.attention_control,
-      run:{run_id:s.session_id,suite:cfg.suite||'robocasa365',task_id:cfg.task_id,seed:cfg.seed,execution_profile:cfg.execution_settings?.profile||'legacy',created_at:s.created_at,name_suffix:s.name_suffix,history_deleted_at:s.history_deleted_at,status:s.state==='stopped'?'cancelled':terminal?'completed':'running',locked:true,robot:{model:cfg.robot,execution_arm:cfg.execution_arm||'right'},robot_configuration:{controller:cfg.controller,config_sha256:s.locked.config_sha256,base:cfg.base_mode==='stationary'?{capability:'stationary'}:null},developer_model:s.model,evaluator_model:'native_evaluator',execution_target:'robocasa365_sim',policy_id:s.attention_control?.active_policy||'autonomous',assistance_mode:'autonomous',formal_eligible:false},
+      run:{run_id:s.session_id,suite:cfg.suite||'robocasa365',task_id:cfg.task_id,seed:cfg.seed,execution_profile:cfg.embodiment==='franka'?'franka':cfg.execution_settings?.profile||'legacy',created_at:s.created_at,name_suffix:s.name_suffix,history_deleted_at:s.history_deleted_at,status:s.state==='stopped'?'cancelled':terminal?'completed':'running',locked:true,robot:{model:cfg.robot,execution_arm:cfg.execution_arm||'right'},robot_configuration:{controller:cfg.controller,config_sha256:s.locked.config_sha256,base:cfg.base_mode==='stationary'?{capability:'stationary'}:null},developer_model:s.model,evaluator_model:'native_evaluator',execution_target:'robocasa365_sim',policy_id:s.attention_control?.active_policy||'autonomous',assistance_mode:'autonomous',formal_eligible:false},
       attempts,traces,attempt_dags:dags,requests:[],responses:{},request_lifecycle:{},response_evidence:{},response_uses:{},resources,work_items:s.state==='needs_review'?[{state:'blocked'}]:[],budget_events:[],
       station:{status:terminal?'ended':'running',camera_url:null,...(s.preview_station||{}),camera_attempt_id:latest?.attempt_id,latest_execution:null,interrupt:s.stop_requested?{state:s.state==='stopped'?'stopped':'requested'}:null},
       task_plan:{max_attempts:s.budget.executions,definition:{description:cfg.task_prompt}},

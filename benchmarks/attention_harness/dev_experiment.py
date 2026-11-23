@@ -74,6 +74,10 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     selection=normalize_embodiment(selection)
     franka=selection.get('embodiment')=='franka'
     if franka and validation_origin is not None:raise FrankaUnsupported('franka_unsupported: memory validation')
+    if franka and 'fork' in selection:
+        from .dev_fork import load as load_fork
+        from .franka365.fork import selection as fork_selection
+        selection=fork_selection(selection,load_fork(selection['fork']))
     from .dev_fixture_tasks import prepare_selection,PROFILE,task_record,SCENE_VERIFICATION
     selection=selection if franka else prepare_selection(selection)
     fixture=selection.get('rules_profile')==PROFILE
@@ -148,6 +152,11 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         from .dev_advisor_proxy import default_config as advisor_default
         configuration=normalize_configuration(selection)
     else:configuration=None
+    if franka and fork_record is not None:
+        from .franka365.fork import origin as fork_origin
+        original,_=fork_origin(fork_record)
+        frozen_budget_fields=FIELDS-{'goal_key','memory_family','run_notes','memory_authority','planner_features','scene_contract','reproducible_reset'}
+        configuration.update({k:copy.deepcopy(original[k]) for k in frozen_budget_fields if k in original})
     key=selection.get('request_key')
     import re
     if not isinstance(key,str) or not re.fullmatch('[A-Za-z0-9_.-]{8,100}',key):raise ValueError('stable request key required')
@@ -273,8 +282,12 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         ref,source_drift=current_identity(json.loads(checked(validation_origin['config']).read_bytes()),original['identity_lock'],directory)
     elif franka:
         from .franka365.scene_files import generate
-        sampled=generate(directory, get_task(tasks[0],embodiment='franka').official_env,seeds[0],
-                         ROOT if planner_source is None else planner_source['source_root'])
+        if fork_record is not None:
+            from .franka365.fork import sample
+            sampled=sample(fork_record,directory)
+        else:
+            sampled=generate(directory, get_task(tasks[0],embodiment='franka').official_env,seeds[0],
+                             ROOT if planner_source is None else planner_source['source_root'])
         ref={'path':str(lock_path),'sha256':sha(lock_path)} if lock_path.exists() else make_lock(
             lock_path,embodiment='franka',planner=sampled['planner'])
         settings=None
@@ -288,9 +301,13 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     if any('test_fixture' in config for config in configs.values()):raise ValueError('product run creation rejects test_fixture')
     if franka:
         from openarm365_dev_v2.dev_config import make_franka_config
-        configs={f'{tasks[0]}:{seeds[0]}':make_franka_config(tasks[0],seeds[0],ref,
-            scene_ref=sampled['scenes'][0],planner=sampled['planner'],
-            attempt_wall_seconds=configuration['attempt_wall_seconds'])}
+        if fork_record is not None:
+            from .franka365.fork import base_config
+            configs={f'{tasks[0]}:{seeds[0]}':base_config(fork_record,ref,sampled['scenes'][0])}
+        else:
+            configs={f'{tasks[0]}:{seeds[0]}':make_franka_config(tasks[0],seeds[0],ref,
+                scene_ref=sampled['scenes'][0],planner=sampled['planner'],
+                attempt_wall_seconds=configuration['attempt_wall_seconds'])}
     records={t:task_record(t) if fixture else get_task(t,embodiment='franka') if franka else get_task(t) for t in tasks}
     sources={t:{'source':Path(records[t].initial_policy).read_text(),'sha256':sha(records[t].initial_policy)} for t in tasks}
     demos={t:original['demos'][t] for t in tasks} if validation_origin is not None else {t:DemoProvider().freeze(t,task_record=records[t],config=configs[f'{t}:{seeds[0]}']) for t in tasks}
@@ -393,6 +410,7 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         manifest['model']=dict(model=agent_options['dev_model'],reasoning_effort=agent_options['dev_reasoning_effort'],provider_retries=0)
         manifest['agent_budget']=dict(formal_versions=reduced['versions'] if reduced else 10,moving_executions=40,read_only_probes=300,eval_runs=reduced['versions'] if reduced else 10,help=help_budget,
             sdk_calls_per_execution=320,control_steps_per_execution=9600,execution_wall_seconds=1920,active_wall_seconds=reduced['wall_seconds'] if reduced else 21600,model_turns=None,tokens=None)
+        if franka and fork_record is not None:manifest['agent_budget']=copy.deepcopy(original['agent_budget'])
         if reduced:manifest['reduced_budget']=True
         if validation_origin is not None:
             from .memory_agent_validation import ARM_BUDGET,origin_visibility

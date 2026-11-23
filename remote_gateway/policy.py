@@ -225,7 +225,7 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
     if embodiment not in ('openarm', 'franka'):raise Refused('invalid_embodiment', 'Choose OpenArm or Franka.', 400)
     franka = embodiment == 'franka'
     if franka:
-        forbidden = {'rules_profile', 'arm_motion', 'fixture', 'bimanual_collaboration', 'test_fixture', 'fork',
+        forbidden = {'rules_profile', 'arm_motion', 'fixture', 'bimanual_collaboration', 'test_fixture',
                      'planner_features', 'memory_authority', 'agent_validation', 'validation_experiment',
                      'positive_control', 'scene_contract', 'reproducible_reset', 'configuration', 'memory_family', 'run_notes'}
         if forbidden.intersection(selection):raise Refused('franka_unsupported', 'That option is not supported by Franka.', 400)
@@ -256,7 +256,17 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
     if help_mode != 'ai' and selection['mode'] != 'interactive':raise Refused('invalid_body', 'Only an interactive run can wait for you.', 400)
     if selection['mode'] == 'interactive':result.update(agent_policy_version='agent-policy-v2', help_mode=help_mode)
     if help_mode == 'human_first':result['human_reply_seconds'] = limits.human_reply_seconds
-    if franka:result['embodiment'] = 'franka'
+    if franka:
+        result['embodiment'] = 'franka'
+        if 'fork' in selection:
+            fork = selection['fork']
+            if (not isinstance(fork, dict) or set(fork) != {'experiment_id', 'cell', 'version', 'carry'}
+                    or not isinstance(fork.get('experiment_id'), str) or not re.fullmatch(r'devexp-[a-f0-9]{24}', fork['experiment_id'])
+                    or not isinstance(fork.get('cell'), str) or not CELL.fullmatch(fork['cell'])
+                    or type(fork.get('version')) is not int or fork['version'] < 1 or fork.get('carry') not in ('code', 'feedback')
+                    or selection['mode'] != 'interactive'):
+                raise Refused('invalid_body', 'Choose a source attempt and carry mode for an interactive run.', 400)
+            result['fork'] = dict(fork)
     if rules:result['rules_profile'] = rules
     # 11-12 (user): long arm moves on Remote too. Only the two named values; anything else is refused.
     motion = 'short' if franka else selection.get('arm_motion', 'short')
