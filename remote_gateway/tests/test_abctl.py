@@ -475,6 +475,7 @@ def test_autodeploy_deploys_subdirectory_markdown(host, github, quiet_switch, mo
     tested = []
     monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
     assert abctl.live_commit(cfg) == rev(github, 'main') and len(tested) == 1
     assert abctl.autodeploy_state(cfg)['status'] == 'live'
@@ -490,6 +491,7 @@ def test_autodeploy_deploys_code_after_docs_only(host, github, quiet_switch, mon
     tested = []
     monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
     assert abctl.live_commit(cfg) == live and not tested
     assert abctl.autodeploy_state(cfg)['status'] == 'docs-only'
@@ -522,6 +524,7 @@ def test_autodeploy_falls_through_when_doc_diff_is_unavailable(host, github, qui
     tested = []
     monkeypatch.setattr(abctl, 'test_tree', lambda cfg, tree:tested.append(tree) and None)
     monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
     assert abctl.autodeploy_tick(cfg, options(by=None)) == 0
     assert abctl.live_commit(cfg) == rev(github, 'main') and len(tested) == 1
     assert abctl.autodeploy_state(cfg)['status'] == 'live'
