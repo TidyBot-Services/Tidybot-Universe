@@ -52,6 +52,7 @@ def selection(selection, record):
             value[field] = copy.deepcopy(manifest['selection'][field])
     # The SDK execution deadline is part of the frozen scene/planner contract.
     value['attempt_wall_seconds'] = config['attempt_wall_seconds']
+    value['arm_motion'] = config.get('arm_motion', 'short')
     value['cross_seed'] = {'extra': 2}
     return value
 
@@ -95,7 +96,7 @@ def checks(source, target, *, carry, executed, valid):
     current = dev_sdk_seal(target)
     same = all(source.get(k) == target.get(k) == current.get(k) for k in SDK_SEAL_KEYS)
     check(rows, 'ok' if same else 'block', 'sdk', 'The SDK text the AI sees is the same as in the source attempt.' if same else 'The frozen Franka SDK changed; this attempt cannot be continued.')
-    fields = ('planner', 'planner_lock_sha256', 'sdk_call_limit', 'attempt_wall_seconds', 'horizon', 'control_freq')
+    fields = ('planner', 'planner_lock_sha256', 'sdk_call_limit', 'attempt_wall_seconds', 'horizon', 'control_freq', 'arm_motion')
     same = all(source.get(k) == target.get(k) for k in fields)
     check(rows, 'ok' if same else 'block', 'franka_settings', 'Franka planner and execution budgets match the source run.' if same else 'Franka planner or execution budgets differ from the source run.')
     # Report code drift without applying OpenArm planner snapshot/default assumptions.

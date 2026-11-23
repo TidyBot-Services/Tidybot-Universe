@@ -74,7 +74,9 @@ class SingleArmAttachment:
         expected=[f'openarm_{receiver}_{finger}_finger' for finger in ('left','right')]
         if receiver_field and (not isinstance(extra,list) or extra!=expected):
             raise ValueError('Handoff receiver fingers must be exactly the opposite arm finger links')
-        if self.tool!=f'openarm_{self.holder}_hand_tcp' or self.tool not in tool_frames:raise ValueError('Attachment TCP is not the declared holder')
+        panda=self.tool=='panda_grip_site' and list(tool_frames)==['panda_grip_site'] and self.holder=='right'
+        if (not panda and self.tool!=f'openarm_{self.holder}_hand_tcp') or self.tool not in tool_frames:raise ValueError('Attachment TCP is not the declared holder')
+        if panda and extra is not None:raise ValueError('Panda has no handoff receiver')
         self.initial_pose=rigid_pose(context['object_pose']);self.transform=rigid_pose(context['tcp_object_transform'])
         for key in ('shape_names','support_names'):
             if not isinstance(context[key],list)or any(not isinstance(n,str)or not n for n in context[key]):
@@ -107,7 +109,8 @@ class SingleArmAttachment:
             self.recomputed_support_names=list(recomputed)
         self.cuboids=[deepcopy(c)for c in world if c['name']in self.names]
         self.local_shapes={c['name']:np.linalg.inv(self.initial_pose)@cuboid_pose(c)for c in self.cuboids}
-        self.allowed_fingers={f'openarm_{self.holder}_{s}_finger'for s in ['left','right']}
+        self.allowed_fingers=({'panda_leftfinger','panda_rightfinger'} if panda else
+                              {f'openarm_{self.holder}_{s}_finger'for s in ['left','right']})
         if extra is not None:self.allowed_fingers.update(extra)
         self.link=f'curobo_attached_{self.holder}'
         link_from_planner=self.transform@np.linalg.inv(self.initial_pose)

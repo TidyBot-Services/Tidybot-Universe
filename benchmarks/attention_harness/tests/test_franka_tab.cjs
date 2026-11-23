@@ -48,16 +48,16 @@ function submitted(franka=false, rules=false, fork=null) {
 }
 test('Franka submit keeps the fixed seed, Agent mode and no OpenArm-only keys',()=>{
   const {selection}=JSON.parse(submitted(true));
-  assert.equal(selection.embodiment,'franka');assert.deepEqual(selection.seeds,[7]);
+  assert.equal(selection.embodiment,'franka');assert.deepEqual(selection.seeds,[7]);assert.equal(selection.arm_motion,'long');
   assert.equal(selection.dev_mode,'agent');assert.equal(selection.mode,'experiment');
-  for(const key of ['rules_profile','arm_motion','fixture','bimanual_collaboration','memory_authority','fork'])assert.equal(key in selection,false,key);
+  for(const key of ['rules_profile','fixture','bimanual_collaboration','memory_authority','fork'])assert.equal(key in selection,false,key);
 });
 test('Franka continuation POST includes embodiment and the source attempt identifiers',()=>{
   const request={experiment_id:'devexp-'+'a'.repeat(24),cell:'b'.repeat(64),version:2,carry:'feedback'};
   const {selection}=JSON.parse(submitted(true,false,{ready:()=>true,request:()=>request}));
   assert.equal(selection.embodiment,'franka');assert.deepEqual(selection.fork,request);
   assert.deepEqual(selection.seeds,[19]);assert.equal(selection.mode,'interactive');
-  assert.equal('arm_motion' in selection,false);assert.equal('memory_authority' in selection,false);
+  assert.equal(selection.arm_motion,'long');assert.equal('memory_authority' in selection,false);
 });
 test('OpenArm submit bytes match the pre-Franka snapshot, including optional fixture rules',()=>{
   const baseline=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/openarm_launch_before_franka.json'),'utf8'));
@@ -184,7 +184,7 @@ for(const franka of [false,true])browserTest(`${franka?'Franka':'OpenArm'} brows
   await page.locator('[data-start-yes]').click();
   await request;
   await page.waitForFunction(()=>document.querySelector('#ab-launch-message')?.textContent.includes('fixture'));
-  if(franka){const selection=JSON.parse(opened.posted()).selection;assert.equal(selection.embodiment,'franka');assert.deepEqual(selection.seeds,[7]);assert.equal('arm_motion' in selection,false);assert.equal('rules_profile' in selection,false);}
+  if(franka){const selection=JSON.parse(opened.posted()).selection;assert.equal(selection.embodiment,'franka');assert.deepEqual(selection.seeds,[7]);assert.equal(selection.arm_motion,'long');assert.equal(selection.arm_motion,'long');assert.equal('rules_profile' in selection,false);}
   else assert.equal(opened.posted(),JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/openarm_launch_before_franka.json'),'utf8')).plain);
   assert.deepEqual(opened.errors,[]);
 });

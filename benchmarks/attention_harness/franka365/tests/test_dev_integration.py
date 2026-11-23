@@ -99,7 +99,7 @@ def test_selection_default_and_official_task_identity():
 
 @pytest.mark.parametrize('change',[
     dict(dev_mode='one_call'),dict(mode='diagnostic'),dict(rules_profile=None),
-    dict(fixture=False),dict(bimanual_collaboration='none'),dict(arm_motion='short'),
+    dict(fixture=False),dict(bimanual_collaboration='none'),
     dict(test_fixture=True),dict(memory_authority={}),dict(memory_family=True),
     dict(run_notes=True),dict(planner_features={}),dict(agent_validation={}),
     dict(validation_experiment=True),dict(positive_control=True),
@@ -115,6 +115,7 @@ def test_config_roundtrip_and_digest_binding(config):
     assert config['horizon']==registry.TASKS_BY_ID['open_cabinet'].horizon
     assert config['task_prompt']=='Open the cabinet door in scene 1.'
     assert config['robot']=='PandaOmron' and config['controller']=='cuRobo'
+    assert config['arm_motion']=='long'
     assert not {'scene','model_xml','initial_state','scene_contract','layout_id'} & config.keys()
     for change in (dict(unknown=True),dict(robot='OpenArm365'),dict(execution_arm='both'),
                    dict(horizon=9600),dict(scene_index=True),dict(base_seed=8),dict(sdk_call_limit=321),
@@ -160,7 +161,10 @@ def test_workspace_docs_and_initial_policy(config,tmp_path):
     assert 'Limits: 2 formal versions' in tools
     safety=json.loads(read_beneath(ws.canonical,'docs/safety.json'))
     assert safety['control_steps']==config['horizon']
-    assert safety['translation_coordinate_m']==.05 and safety['base_translation_m']==.20 and safety['base_yaw_rad']==.30
+    assert safety['translation_coordinate_m']==.30 and safety['base_translation_m']==.60 and safety['base_yaw_rad']==.60
+    assert 'unlimited executions, unlimited probes' in tools
+    assert f"{config['sdk_call_limit']} SDK calls per execution" in tools
+    assert f"{config['attempt_wall_seconds']} seconds per execution" in tools
     assert safety['gripper_width_range_m']==[0.,.08]
     assert json.loads(read_beneath(ws.canonical,'docs/sdk.json'))['groups']==['sensors','arm','gripper','base','yolo']
     source=Path(get_task('open_cabinet',embodiment='franka').initial_policy).read_text()
@@ -318,3 +322,14 @@ def test_bundle_accepts_franka_sdk_only_with_franka_config(tmp_path):
     assert bundle(tmp_path, 'work/main.py', config={'embodiment': 'franka'}).script
     with pytest.raises(ValueError, match='invalid_policy'):
         bundle(tmp_path, 'work/main.py')
+
+
+def test_explicit_short_config_is_sealed_and_described(config):
+    short=dc.make_franka_config(config['task_id'],config['seed'],config['dev_lock'],
+        scene_ref=config['scene_ref'],planner=config['planner'],arm_motion='short')
+    assert short['arm_motion']=='short' and dc.validate_franka_config(short)==short
+    prompt=dev_sdk_prompt(short)
+    assert 'each component at most 0.05 m' in prompt
+    assert 'maximum translation 0.20 m and yaw 0.30 rad' in prompt
+    with pytest.raises(ValueError):
+        dc.validate_franka_config(dict(short,arm_motion='long'))

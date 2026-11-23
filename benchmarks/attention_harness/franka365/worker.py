@@ -239,6 +239,7 @@ def main(argv=None):
         capture = recording_capture(env, args.evidence, context, episode)
 
         executor = FrankaExecutor(env, planner, evidence=args.evidence, deadline=args.deadline,
+                                  arm_motion=config.get('arm_motion', 'short'),
                                   cancel_check=stop.is_set, frame_callback=capture)
         from tidybot_sdk.perception import ModeBoundPerceptionBackend
         from .oracle_perception import FrankaPerception

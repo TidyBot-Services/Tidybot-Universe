@@ -50,7 +50,7 @@ class SingleAttachmentRequest(StrictRequest):
     tcp_object_transform: list[list[float]]
     shape_names: list[str] = Field(min_length=1)
     support_names: list[str]
-    tool_frame: Literal['openarm_left_hand_tcp','openarm_right_hand_tcp']
+    tool_frame: Literal['openarm_left_hand_tcp','openarm_right_hand_tcp','panda_grip_site']
     handoff_receiver_fingers: Optional[list[str]] = None
     support_retention: Optional[SupportRetention] = None
     recomputed_support_names: Optional[list[str]] = None

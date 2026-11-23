@@ -21,6 +21,10 @@ LINK_NAMES.update({
     "gripper0_right_rightfinger": "panda_rightfinger",
     "gripper0_right_eef": "panda_grip_site",
 })
+# Official Panda collision geoms, including fingertip pads, under PandaOmron's prefix.
+FINGER_GEOMS = {finger: tuple('gripper0_right_' + name for name in (
+    f'finger{index}_collision', f'finger{index}_pad_collision'))
+    for index, finger in enumerate(('left', 'right'), 1)}
 GRIP_SITE = "gripper0_right_grip_site"
 TOOL_FRAME = "panda_grip_site"
 SITE_NAMES = {GRIP_SITE: TOOL_FRAME}

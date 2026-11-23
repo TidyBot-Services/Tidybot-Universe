@@ -409,10 +409,11 @@ def _verify_franka_planner(planner,pin):
 
 
 def make_franka_config(task_id,seed,lock,*,scene_ref,scene_index=0,base_seed=None,planner=None,
-                       expected_source_root=None,attempt_wall_seconds=None):
+                       expected_source_root=None,attempt_wall_seconds=None,arm_motion='long'):
     from benchmarks.attention_harness.franka365.registry import get_task as registry_task
     from benchmarks.attention_harness.franka365.scene_files import read_scene
     from benchmarks.attention_harness.dev_tasks import dev_sdk_seal
+    if arm_motion not in ('short','long'):raise ValueError('arm_motion must be short or long')
     task=registry_task(task_id)
     validate_selection(task_id,seed,embodiment='franka')
     if base_seed is None:base_seed=seed
@@ -431,7 +432,7 @@ def make_franka_config(task_id,seed,lock,*,scene_ref,scene_index=0,base_seed=Non
            scene_index=scene_index,scene_ref=copy.deepcopy(scene_ref),robot='PandaOmron',execution_arm='single',
            budget_tier='dev',runner_boundary='dev_loop',dev_mode='agent',horizon=task.horizon,
            sdk_call_limit=limits['sdk_calls'],attempt_wall_seconds=seconds,control_freq=20,
-           controller='cuRobo',dev_lock=copy.deepcopy(lock),planner=planner,
+           controller='cuRobo',arm_motion=arm_motion,dev_lock=copy.deepcopy(lock),planner=planner,
            planner_lock_sha256=identity['planner_lock']['sha256'])
     c.update(dev_sdk_seal(c))
     return c
@@ -442,7 +443,8 @@ def validate_franka_config(c,*,expected_source_root=None):
     expected=make_franka_config(c.get('task_id'),c.get('seed'),c.get('dev_lock'),
         scene_ref=c.get('scene_ref'),scene_index=c.get('scene_index'),base_seed=c.get('base_seed'),
         planner=c.get('planner'),expected_source_root=expected_source_root,
-        attempt_wall_seconds=c.get('attempt_wall_seconds'))
+        attempt_wall_seconds=c.get('attempt_wall_seconds'),arm_motion=c.get('arm_motion','short'))
+    if 'arm_motion' not in c:expected.pop('arm_motion')  # Frozen pre-long runs keep their exact schema.
     if 'model_source' in c:
         if c['model_source']!='codex':raise ValueError('Franka agent requires Codex model source')
         expected['model_source']='codex'
