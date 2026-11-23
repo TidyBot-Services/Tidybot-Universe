@@ -1393,7 +1393,11 @@
     const before=lastOperatorState.get(snapshot.run.run_id);lastOperatorState.set(snapshot.run.run_id,state);
     if(state==='waiting'&&before&&before!=='waiting'&&alertsOn()){
       beep();toast('The robot needs your help','warn');
-      try{if('Notification' in window&&Notification.permission==='granted'&&document.hidden)new Notification('Robot needs your help',{body:name});}catch(_){}
+      // 11-23: attention_log.js records each alert and a click on the system notification (raw human-attention data).
+      const run=snapshot.run.run_id,mark=(kind,system)=>{try{document.dispatchEvent(new CustomEvent('hail:attention',{detail:{kind,run,sound:true,system}}));}catch(_){}};
+      let shown=false;
+      try{if('Notification' in window&&Notification.permission==='granted'&&document.hidden){const n=new Notification('Robot needs your help',{body:name});shown=true;n.onclick=()=>{mark('notification_click',true);try{window.focus();}catch(_){}n.close();};}}catch(_){}
+      mark('help',shown);
     }
     initStages();
     view.querySelectorAll('[data-op-follow]').forEach(list=>{list.scrollTop=list.scrollHeight;});
