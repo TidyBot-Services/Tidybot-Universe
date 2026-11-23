@@ -45,3 +45,12 @@ body{margin:0;background:var(--sh-bg);color:var(--sh-ink);font:15px/1.55 "DM San
 .an-empty{padding:18px;border:1px dashed var(--sh-line);border-radius:12px;color:var(--sh-mut);text-align:center}
 .an-status{font-size:13px;color:var(--sh-mut)}
 @media (max-width:640px){.pg{padding:24px 16px 56px}.pg-card{padding:18px 16px}.an-bar{grid-template-columns:110px 1fr 52px}}
+.pg-people{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.pg .pg-person{display:flex;align-items:center;gap:16px;padding:14px 16px;border:1px solid var(--sh-line2);border-radius:14px;background:var(--sh-card);color:var(--sh-ink);text-decoration:none;transition:border-color var(--sh-t1) var(--sh-ease),transform var(--sh-t1) var(--sh-ease)}
+.pg .pg-person:hover{border-color:var(--sh-acc);transform:translateY(-1px)}
+.pg-person img,.pg-initials{width:72px;height:72px;border-radius:50%;flex:none;object-fit:cover}
+.pg-initials{display:grid;place-items:center;background:var(--sh-sunk);color:var(--sh-mut);font:700 22px "DM Sans",system-ui,sans-serif}
+.pg-person span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pg-person b{font-size:17px}
+.pg-person small{font-size:13px;color:var(--sh-mut)}
+.pg-person small.pg-link{color:var(--sh-acc)}
