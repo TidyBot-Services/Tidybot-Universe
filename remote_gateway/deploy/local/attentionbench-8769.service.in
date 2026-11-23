@@ -1,0 +1,24 @@
+[Unit]
+Description=AttentionBench local serial harness @PORT@
+After=network-online.target
+
+[Service]
+WorkingDirectory=@LIVE@
+@ENVIRONMENT_FILE@
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Owner decision 2026-10-23 (auto-import.conf): enable automatic Memory import after each finished run.
+@AUTO_IMPORT_ENV@
+# Owner decision 2026-11-14 (prespawn.conf): accept the extra GPU memory for local prespawn.
+@PRESPAWN_ENV@
+# Owner decision 2026-11-21 (run-compact.conf): compact logs after Memory import finishes.
+@COMPACT_ENV@
+# Owner decision 2026-11-21 (run-compact.conf): preserve files pinned by the Memory catalog.
+@MEMORY_STORES_ENV@
+# Owner decision 2026-10-25 (validation-state.conf): show the installed validation worker state read-only.
+@VALIDATION_ENV@
+ExecStart="@WITH_LITELLM@" "@PYTHON@" -B -u "@LIVE@/remote_gateway/deploy/run_local_harness.py" --code "@LIVE@" --store "@STORE@" --artifact-root "@ARTIFACT_ROOT@" --run-catalog "@RUN_CATALOG@" --host "@HOST@" --port @PORT@ --robosuite-url "@ROBOSUITE_URL@" --camera-name "@CAMERA_NAME@" --dev-v2-root "@DEV_V2_ROOT@" --dev-v2-per-run-budget @MEMORY_FLAGS@
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
