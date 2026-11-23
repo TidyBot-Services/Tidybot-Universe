@@ -578,3 +578,27 @@ def test_run_list_avoids_large_event_history_and_preserves_pending_counts(tmp_pa
     assert rows[request.run_id]['pending_hints'] == 1
     assert rows['run-with-no-request']['pending_hints'] == 0
     assert len(calls) == 0, 'Run list must not deserialize physical traces to count pending hints'
+
+
+def test_read_only_serves_data_it_cannot_write_and_refuses_changes(tmp_path) -> None:
+    # 11-23 (yishao): staging over the live data (abctl stage, its default). As there, the runs are read-only (a mount on the
+    # host, file modes here) and the store is staging's own: starting must not recover or sweep, and every change is refused.
+    import os
+    from benchmarks.attention_harness.dev_ledger import DevV2Store
+    if os.geteuid() == 0:pytest.skip('root ignores file modes')
+    runs = tmp_path / 'live/runs'
+    DevV2Store(runs / 'devexp-0123456789abcdef01234567/ledger.sqlite3')
+    for path in [*sorted(runs.rglob('*'), reverse=True), runs, runs.parent]:path.chmod(0o500 if path.is_dir() else 0o400)
+    try:
+        server = create_server(store=AttentionStore(tmp_path / 'scratch/attention.sqlite3'), port=0, dev_v2_root=runs, dev_v2_per_run_budget=True, read_only=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        try:
+            assert 'dev_sessions' in json.loads(urlopen(f"{base}/api/runs", timeout=10).read()), 'the runs are read'
+            with pytest.raises(HTTPError) as refused:
+                urlopen(Request(f"{base}/api/dev-v2/experiments", data=b'{}', method='POST', headers={'Content-Type': 'application/json'}), timeout=10)
+            assert refused.value.code == 403 and 'read-only' in json.loads(refused.value.read())['error']
+        finally:
+            server.shutdown();server.server_close()
+    finally:
+        for path in [runs.parent, runs, *sorted(runs.rglob('*'))]:path.chmod(0o700 if path.is_dir() else 0o600)

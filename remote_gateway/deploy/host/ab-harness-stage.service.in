@@ -11,7 +11,12 @@ Environment=ATTENTIONBENCH_RUN_COMPACT=1
 # Agents never see either gateway's state or the key folder.
 Environment=ATTENTION_PREFLIGHT_HIDDEN_PATHS=@STAGE_DATA@/gateway-state:@STAGE_DATA@/gateway-state/gateway.secret:@DATA@/gateway-state:@DATA@/gateway-state/gateway.secret:@DATA@/secrets:@DATA@/secrets/parcc.key
 # Same model key and run slots as the public harness (11-22: staging differs from it only in code and data).
-ExecStart=/bin/bash -c 'exec /usr/bin/python3 @WS@/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py @WS@ @STAGE_DATA@ @PORT_STAGE_HARNESS@ --code @WS@/repos/attentionbench-stage --secret @STAGE_DATA@/gateway-state/gateway.secret --key-source stdin --sim-lock @STAGE_DATA@/sim.lock --sim-slots 5 --run-slots 5 < @DATA@/secrets/parcc.key'
+# What it runs on: abctl stage writes stage.env, by default the live data (mounted read-only, --read-only); without it, staging's own data.
+Environment=STAGE_WRAP=
+Environment=STAGE_SOURCE=@STAGE_DATA@
+Environment=STAGE_HARNESS_ARGS=
+EnvironmentFile=-@STAGE_DATA@/stage.env
+ExecStart=/bin/bash -c 'exec ${STAGE_WRAP} /usr/bin/python3 @WS@/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py @WS@ ${STAGE_SOURCE} @PORT_STAGE_HARNESS@ ${STAGE_HARNESS_ARGS} --code @WS@/repos/attentionbench-stage --secret @STAGE_DATA@/gateway-state/gateway.secret --key-source stdin --sim-lock @STAGE_DATA@/sim.lock --sim-slots 5 --run-slots 5 < @DATA@/secrets/parcc.key'
 Restart=always
 RestartSec=10
 [Install]
