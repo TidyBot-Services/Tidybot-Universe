@@ -248,6 +248,7 @@ def test_install_moves_dropins_without_restart_and_dry_run_redacts(host, monkeyp
     backups = list(cfg['state'].glob('dropins-backup-*'))
     assert len(backups) == 1 and (backups[0]/'override.conf').read_text().endswith('ExecStart=override\n')
     assert not dropins.exists() and target.read_text() == ctl.render_unit(cfg)
+    assert [p.read_text() for p in cfg['state'].glob('unit-backup-*.service')] == ['[Service]\nExecStart=old\n']
     assert calls == [('daemon-reload',)]
 
 

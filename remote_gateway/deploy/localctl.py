@@ -637,6 +637,9 @@ def cmd_install(cfg, args):
         return 0
     dropins = target.with_name(target.name + '.d')
     backup = None
+    if old:  # keep the unit file we replace: the manual rollback of the first install needs it
+        cfg['state'].mkdir(parents=True, exist_ok=True)
+        (cfg['state']/('unit-backup-' + datetime.datetime.now().strftime('%Y%m%dT%H%M%S%f') + '.service')).write_text(old)
     if dropins.exists() or dropins.is_symlink():
         cfg['state'].mkdir(parents=True, exist_ok=True)
         backup = cfg['state']/('dropins-backup-' + datetime.datetime.now().strftime('%Y%m%dT%H%M%S%f'))
