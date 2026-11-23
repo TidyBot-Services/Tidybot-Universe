@@ -38,6 +38,46 @@ test('a running run keeps New run quiet in the title', () => {
   assert.doesNotMatch(title(true), /op-new-run-quiet/);
 });
 
+test('attention summary removes stale title chips and keeps Human cost at the top of Details', () => {
+  const start = source.indexOf('  function placeAttnSummary(){');
+  const summary = source.slice(start, source.indexOf('\n  }\n', start) + 4);
+  const metrics = [['all', '3', 'All help'], ['human', '1606.4 s', 'Human time'], ['auto', '1', 'AI replies'], ['cost', '$0.04', 'AI cost']];
+  let cards = metrics.map(([key, value, name]) => ({
+    dataset: {attnFilter: key}, title: `Recorded ${name}`,
+    querySelector: selector => ({textContent: selector === 'b' ? value : name}),
+  }));
+  let chips = [{remove() { chips = []; }}], box = null, prepends = 0;
+  const body = {
+    querySelector: selector => { assert.equal(selector, ':scope>.op-attn-costbox'); return box; },
+    prepend: element => { box = element; prepends++; },
+  };
+  const place = vm.runInNewContext(summary + '\nplaceAttnSummary', {
+    esc,
+    view: {
+      querySelectorAll: selector => {
+        if (selector === '.op-page-title .op-title-actions .op-attn-chip') return chips;
+        assert.equal(selector, '[data-b1] .op-attn-filters>.op-attn-filter'); return cards;
+      },
+      querySelector: selector => { assert.equal(selector, '[data-c2] .c2-details .op-run-details-body'); return body; },
+    },
+    document: {createElement: tag => { assert.equal(tag, 'div'); return {}; }},
+  });
+  place();
+  assert.equal(chips.length, 0);
+  assert.equal(box.className, 'op-attn-costbox');
+  assert.match(box.innerHTML, /^<h5>Human cost<\/h5><dl>/);
+  for (const [, value, name] of metrics) assert.ok(box.innerHTML.includes(`<dt>${name}</dt><dd><b>${value}</b>`));
+  cards[1].querySelector = selector => ({textContent: selector === 'b' ? '0 s' : 'Human time'});
+  place();
+  assert.equal(prepends, 1, 'refresh updates the existing Human cost block');
+  assert.match(box.innerHTML, /<dt>Human time<\/dt><dd><b>0 s<\/b>/);
+  cards = [];
+  chips = [{remove() { chips = []; }}];
+  place();
+  assert.equal(chips.length, 0, 'stale chips are removed even without attention cards');
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../ui/shell.css'), 'utf8'), /\.op-attn-chip/);
+});
+
 test('the title keeps to the task name; what a run cannot be compared with moves to Resources', () => {
   const notesStart = source.indexOf('  function operatorRunNotes(snapshot) {');
   const notes = source.slice(notesStart, source.indexOf('\n  }\n', notesStart) + 4);

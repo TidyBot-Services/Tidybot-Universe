@@ -666,9 +666,13 @@ class Broker:
                                     extra_result=dict(status='execution_error',error=type(exc).__name__,trace=[],stdout='',
                                                       stderr='execution_error: '+type(exc).__name__+': '+str(exc)+'\n')
                                 extra_value=self._execution(extra_eid,source,extra_result,scene=number!=1,scene_number=number)
-                                extra_meta=dict(self._metadata(response,dispatched=True),execution_id=extra_eid,scene=number)
-                                self.workspace.publish('executions/'+extra_eid+'/execution.json',extra_meta)
-                                if hasattr(self.helper,'register_execution'):self.helper.register_execution(extra_meta)
+                                if extra_value is None or not extra_value.get('artifacts'):
+                                    extra_value=dict(outcome=public_outcome('failed', [], error='artifacts_unavailable'),artifacts={})
+                                else:
+                                    extra_meta=dict(self._metadata(response,dispatched=True),execution_id=extra_eid,scene=number)
+                                    extra_meta['artifacts']=extra_value['artifacts']
+                                    self.workspace.publish('executions/'+extra_eid+'/execution.json',extra_meta)
+                                    if hasattr(self.helper,'register_execution'):self.helper.register_execution(extra_meta)
                                 value['scenes'].append(dict(scene=number,execution_id=extra_eid,outcome=extra_value['outcome']))
                             except BrokerInvariant:
                                 raise
