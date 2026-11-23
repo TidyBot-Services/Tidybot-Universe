@@ -138,6 +138,10 @@ def test_runner_uses_franka_hooks_and_shared_execution(tmp_path, monkeypatch):
     episode = Path(result['artifact_dir'])
     context = json.loads((episode/'recording_context.json').read_text())
     assert (context['run_id'],context['attempt_id'],context['camera_name']) == ('run:test','attempt:test:0','robot0_agentview_center')
+    views = json.loads((episode/'camera_views.json').read_text())['views']
+    assert set(views) == {'external', 'left_wrist'}
+    assert views['external']['name'] == 'robot0_agentview_center'
+    assert views['left_wrist']['label'] == 'Wrist'
     trace = json.loads((episode/'trace.json').read_text())
     assert (trace['robot'], trace['execution_arm'],trace['instruction_source']) == ('PandaOmron','single','scene')
     receipt = json.loads((episode/'sandbox_receipt.json').read_text())

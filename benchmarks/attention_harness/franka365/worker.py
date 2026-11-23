@@ -49,6 +49,43 @@ def recording_context(evidence, config):
     return context
 
 
+def recording_capture(env, evidence, context, episode):
+    """Native display recording and full reset/recorded scene state, never policy input."""
+    import numpy as np
+    from benchmarks.attention_harness.robocasa365.human_camera import capture_human_view
+    from benchmarks.attention_harness.robocasa365.recording import StepRecorder
+    from .extra_views import ExtraViews
+
+    evidence = Path(evidence)
+    (evidence / 'scene.xml').write_text(env.model.get_xml())
+    recorder = StepRecorder(evidence, context)
+    extra = None
+    try:
+        extra = ExtraViews(env, evidence, context, episode)
+    except Exception:
+        pass  # Display-only wrist faults must never fail execution.
+
+    def capture(sequence, boundary=False):
+        if not boundary and sequence % context['frame_stride']:
+            return
+        try:
+            row = dict(sequence=sequence, qpos=np.asarray(env.sim.data.qpos).round(6).tolist())
+            with (evidence / 'scene-qpos.jsonl').open('a') as stream:
+                stream.write(json.dumps(row, separators=(',', ':'), allow_nan=False) + '\n')
+        except Exception:
+            pass  # A scene-state logging fault must never fail execution.
+        capture_human_view(recorder, env, episode, sequence)
+        if extra is not None:
+            try:
+                extra.capture(sequence)
+            except Exception:
+                pass
+        if recorder.error:
+            raise RuntimeError(recorder.error)
+
+    return capture
+
+
 def observe(env, executor, episode, instruction=None):
     from .sensors import robot_observation
     value = dict(embodiment='franka', episode_id=episode, sequence=executor.sequence,
@@ -177,7 +214,6 @@ def main(argv=None):
         from .environment import create_env, CAMERAS
         from .planner import FrankaPlanner
         from .executor import FrankaExecutor
-        from benchmarks.attention_harness.robocasa365.recording import StepRecorder
         config = json.loads(args.config.read_bytes())
         record = load_scene(config)
         env = create_env(record, camera_width=config.get('camera_width', 320),
@@ -188,17 +224,7 @@ def main(argv=None):
         planner.prepare()
         episode = uuid.uuid4().hex
         context = recording_context(args.evidence, config)
-        recorder = StepRecorder(args.evidence, context)
-
-        def capture(sequence, boundary=False):
-            if not boundary and sequence % context['frame_stride']:
-                return
-            width, height = env.franka_camera_size
-            camera = context['camera_name']
-            raw = env.sim.render(width=width, height=height, camera_name=camera, depth=False)
-            recorder.capture({camera + '_image': raw}, episode, sequence)
-            if recorder.error:
-                raise RuntimeError(recorder.error)
+        capture = recording_capture(env, args.evidence, context, episode)
 
         executor = FrankaExecutor(env, planner, evidence=args.evidence, deadline=args.deadline,
                                   cancel_check=stop.is_set, frame_callback=capture)

@@ -191,3 +191,15 @@ def test_unstrided_views_keep_the_original_manifest(tmp_path):
     main_recording(ev,3)
     manifest=xv.finalize_extra_views(ev)['views']
     assert all('physical_sequences' not in manifest[key] for key in xv.VIEWS)
+
+
+def test_default_manifest_keeps_the_openarm_contract(tmp_path):
+    manifest = xv.finalize_extra_views(tmp_path)
+    assert manifest == dict(schema=xv.SCHEMA, source='display_only_not_policy_input', views={
+        'external': dict(label='Overview', name='robot0_agentview_left', width=1920, height=1080,
+                         video=None, status='missing'),
+        **{key: dict(label=label, name=camera, width=960, height=540, video=None, frame_count=0,
+                     status='missing', error='no frames were recorded') for key, label, camera in (
+            ('side', 'Side', 'free'), ('top', 'Top-down', 'free'),
+            ('left_wrist', 'Left wrist', 'gripper0_right_eye_in_hand'),
+            ('right_wrist', 'Right wrist', 'gripper0_left_eye_in_hand'))}})

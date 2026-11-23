@@ -231,6 +231,14 @@ def test_live_finds_the_running_try_of_an_agent_run(tmp_path, running):
     with pytest.raises(FileNotFoundError, match='No attempt is running'):dev_agent_view.artifact(agent, 'free-view/live/scene.json')
 
 
+@pytest.mark.parametrize('prefix', ['openarm365-dev-', 'franka365-dev-'])
+def test_running_episode_finds_both_embodiments(tmp_path, running, prefix):
+    cell, episode, _ = running
+    renamed = episode.with_name(prefix + 'test')
+    episode.rename(renamed)
+    assert free_view.running_episode(dict(cell, active_episode=None)) == renamed
+
+
 def test_live_waits_until_the_try_has_its_scene(tmp_path, running):
     cell, episode, started = running
     (episode/'scene.xml').unlink()

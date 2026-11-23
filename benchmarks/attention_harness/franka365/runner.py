@@ -36,6 +36,10 @@ class FrankaRunnerV2(OpenArm365DevRunnerV2):
     def result_metadata(self):
         return dict(robot=self.robot, execution_arm=self.execution_arm)
 
+    def finalize_extra_views(self, episode):
+        from .extra_views import finalize_extra_views
+        return finalize_extra_views(episode)
+
     def safety_limits(self, config):
         # FrankaExecutor enforces these fixed bounds; this is receipt metadata,
         # not an execution override or a fallback around any physical check.

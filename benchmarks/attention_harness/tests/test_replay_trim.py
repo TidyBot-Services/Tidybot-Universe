@@ -178,6 +178,18 @@ def test_view_mismatch_and_idempotence(tmp_path,monkeypatch):
     assert hashes(root)==before
 
 
+def test_franka_replay_trim_accepts_overview_and_single_wrist(tmp_path):
+    root = execution(tmp_path/'franka365-dev-test', views=('left_wrist',))
+    manifest = dict(views={
+        'external': dict(label='Overview', status='saved', video='advisor_replay.mp4'),
+        'left_wrist': dict(label='Wrist', status='saved', video='advisor_replay_left_wrist.mp4', frame_count=4)})
+    (root/'camera_views.json').write_text(json.dumps(manifest))
+    result = trim.build(root)
+    assert set(result['videos']) == {'overview', 'left_wrist'}
+    assert trim.load_verified(root) == result
+    assert json.loads((root/'camera_views.json').read_text()) == manifest
+
+
 def projection_fixture(tmp_path,monkeypatch):
     from benchmarks.attention_harness import dev_agent_ui_projection as projection
     cell=dict(artifact_dir=str(tmp_path),key='fixture',policy_id='fixture')

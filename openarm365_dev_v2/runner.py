@@ -56,6 +56,10 @@ class OpenArm365DevRunnerV2:
     def make_owner(self,**kwargs):
         return NativeOwner(**kwargs)
 
+    def finalize_extra_views(self,episode):
+        from .extra_views import finalize_extra_views
+        return finalize_extra_views(episode)
+
     def policy_runtime(self,agent):
         if agent:
             from .agent_sandbox import execute_agent_policy
@@ -184,8 +188,7 @@ class OpenArm365DevRunnerV2:
             if video.is_file():recording['video']={'uri':str(video.resolve()),'sha256':hashlib.sha256(video.read_bytes()).hexdigest()}
             # Display-only extra angles: best effort, never changes the recording receipt or the result.
             try:
-                from .extra_views import finalize_extra_views
-                finalize_extra_views(episode)
+                self.finalize_extra_views(episode)
             except Exception:pass
         public_steps=[r for r in owner.ledger if r['group']!='owner']
         violations=[r['error'] for r in public_steps if not r['ok'] and any(s in r.get('error','') for s in

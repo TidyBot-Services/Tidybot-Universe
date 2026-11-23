@@ -152,7 +152,8 @@ def running_episode(cell):
         from .dev_agent_try_story import active_execution
         private = root/'agent/private'
         eid = active_execution(private)
-        found = [d for d in (private/'executions'/eid).glob('openarm365-dev-*') if d.is_dir()] if eid else []
+        found = [d for prefix in ('openarm365-dev-*', 'franka365-dev-*')
+                 for d in (private/'executions'/eid).glob(prefix) if d.is_dir()] if eid else []
         if len(found) != 1:raise FileNotFoundError('No attempt is running right now.')
         episode = found[0].resolve()
     else:
