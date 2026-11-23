@@ -421,11 +421,31 @@ def attempt_plan(cell, version, submission):
                 source='summary' if summary else 'notes' if note else 'unavailable')
 
 
+def _franka_gripper_command(event, previous_width):
+    """Single Panda gripper only; OpenArm's left/right grippers keep their rules."""
+    operation = str(event.get('operation', ''))
+    if '.' not in operation:
+        operation = str(event.get('source', '')) + '.' + operation
+    if operation not in ('gripper.open', 'gripper.close', 'gripper.move_to'):
+        return None
+    op = operation.split('.')[-1]
+    if op != 'move_to':
+        return op, .08 if op == 'open' else 0.
+    parameters = event.get('arguments') or {}
+    args = parameters.get('args') or []
+    width = args[0] if args else (parameters.get('kwargs') or {}).get('width')
+    if type(width) not in (int, float) or not math.isfinite(width) or not 0 <= width <= .08:
+        return op, None
+    # Same direction/midpoint rule as live.js, including rejected commands not changing history.
+    direction = ('close' if width < previous_width else 'open') if previous_width is not None and width != previous_width else ('close' if width <= .04 else 'open')
+    return direction, width
+
+
 def replay_stages(events, review, solved=False):
     """Interpret ordered SDK actions, then group adjacent stages to a short strip."""
     names = ['Find objects', 'Pre-grasp', 'Descent', 'Close', 'Lift', 'Carry', 'Release']
     states = ['unreached']*7
-    errors = {}; closed = False; reached = False; lifted = False
+    errors = {}; closed = False; reached = False; lifted = False; gripper_width = None
     for event in events or []:
         op = str(event.get('operation', '')).split('.')[-1]
         source = str(event.get('source', ''))
@@ -433,6 +453,11 @@ def replay_stages(events, review, solved=False):
         rejected = event.get('status') in ('failed', 'blocked', 'rejected') or isinstance(result, dict) and result.get('rejected') is True
         if event.get('status') in ('started', 'running'):
             continue
+        grip = _franka_gripper_command(event, gripper_width)
+        if grip is not None:
+            op, width = grip
+            if not rejected and width is not None:gripper_width = width
+            if op == 'move_to':continue
         args = (event.get('arguments') or {}).get('args', [])
         stage = None
         # vision runs look with segment_camera_3d; runs before 11-22 (sim_gt) used find_objects.

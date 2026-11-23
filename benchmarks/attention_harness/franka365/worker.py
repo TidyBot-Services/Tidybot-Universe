@@ -200,7 +200,10 @@ def main(argv=None):
     parser.add_argument('--deadline', required=True, type=float)
     parser.add_argument('--owner-pid', required=True, type=int)
     parser.add_argument('--agent-mode', action='store_true')  # Same RPC mode; always typed refusals.
+    parser.add_argument('--prespawn', action='store_true')
     args = parser.parse_args(argv)
+    if args.prespawn and not args.agent_mode:
+        raise ValueError('prespawn requires agent mode')
     output = os.fdopen(os.dup(sys.stdout.fileno()), 'w', buffering=1)
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     sys.stdout = sys.stderr
@@ -234,6 +237,17 @@ def main(argv=None):
                                deadline=args.deadline, cancel_check=stop.is_set)
         send(dict(kind='spawn', pid=planner.owner.process.pid))
         planner.prepare()
+        if args.prespawn:
+            # Same one-use bind protocol as OpenArm: the frozen scene is prepared now,
+            # but recording identity and the execution deadline arrive only at adoption.
+            from openarm365_dev_v2.prespawn import wait_for_bind, tighten
+            waited = time.monotonic()
+            send(dict(kind='prespawned'))
+            args.deadline = wait_for_bind(sys.stdin, args.deadline, stop)
+            tighten(planner, args.deadline)
+            (args.evidence / 'prespawn.json').write_text(json.dumps(dict(
+                waited_for_bind_seconds=round(time.monotonic() - waited, 3),
+                bound_deadline=args.deadline), indent=2) + '\n')
         episode = uuid.uuid4().hex
         context = recording_context(args.evidence, config)
         capture = recording_capture(env, args.evidence, context, episode)

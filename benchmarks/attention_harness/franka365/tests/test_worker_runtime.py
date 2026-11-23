@@ -1,12 +1,94 @@
 """Digest-bound scene loading, recording identity and read-only probe tests."""
 import hashlib
+import io
 import json
+import sys
+import time
 from types import SimpleNamespace as NS
 
 import pytest
 
 from benchmarks.attention_harness.franka365 import worker
 from benchmarks.attention_harness.franka365.tests.test_robot_layer import fake_robot
+
+
+@pytest.mark.parametrize('binding', ['ready', 'stopped', 'expired', 'eof'])
+def test_prespawn_worker_binds_before_identity_recording_and_executor(tmp_path, monkeypatch, binding):
+    from benchmarks.attention_harness.franka365 import environment
+    from openarm365_dev_v2 import prespawn
+
+    class Output(io.StringIO):
+        def close(self):pass
+    output, calls = Output(), []
+    monkeypatch.setattr(worker.os, 'dup', lambda *_:123)
+    monkeypatch.setattr(worker.os, 'dup2', lambda *_:None)
+    monkeypatch.setattr(worker.os, 'fdopen', lambda *a, **k:output)
+    monkeypatch.setattr(worker.sys, 'stdout', NS(fileno=lambda:1))
+    monkeypatch.setattr(worker.ctypes, 'CDLL', lambda *a, **k:NS(prctl=lambda *a:0))
+    monkeypatch.setattr(worker.signal, 'signal', lambda *a:None)
+    launch_deadline, bound_deadline = time.monotonic()+300, time.monotonic()+60
+    scene = dict(instruction='Open this cabinet.')
+    config = tmp_path/'config.json'
+    config.write_text(json.dumps(dict(scene=scene, planner={})))
+    evidence = tmp_path/'episode'
+    env = NS(close=lambda:calls.append('env.close'))
+    def create_env(record, **kwargs):
+        assert record == scene
+        calls.append('scene')
+        return env
+    monkeypatch.setattr(environment, 'create_env', create_env)
+    planner = NS(owner=NS(process=NS(pid=42), deadline=launch_deadline),
+                 client=NS(deadline=launch_deadline), prepare=lambda:calls.append('prepare'),
+                 close=lambda:calls.append('planner.close'))
+    monkeypatch.setitem(sys.modules, 'benchmarks.attention_harness.franka365.planner',
+                        NS(FrankaPlanner=lambda *a, **k:planner))
+    def bind(stream, deadline, stop):
+        assert [json.loads(line)['kind'] for line in output.getvalue().splitlines()] == ['spawn','prespawned']
+        assert calls == ['scene', 'prepare']
+        assert deadline == launch_deadline
+        assert not (evidence/'reset_receipt.json').exists()
+        if binding != 'ready':raise prespawn.PrespawnError(binding)
+        # The shared runner writes this only when the execution is known.
+        (evidence/'recording_context.json').write_text(json.dumps(dict(
+            run_id='run:bound', attempt_id='attempt:bound:2', dev_version='3',
+            camera_name='robot0_agentview_center', frame_stride=4)))
+        calls.append('bind')
+        return bound_deadline
+    monkeypatch.setattr(prespawn, 'wait_for_bind', bind)
+    def capture_factory(env, path, context, episode):
+        assert calls[-1] == 'bind'
+        assert context['attempt_id'] == 'attempt:bound:2' and context['dev_version'] == '3'
+        calls.append('recording')
+        return lambda *a, **k:None
+    monkeypatch.setattr(worker, 'recording_capture', capture_factory)
+    executor = NS(close=lambda:calls.append('executor.close'))
+    def make_executor(*args, **kwargs):
+        assert kwargs['deadline'] == bound_deadline
+        assert planner.owner.deadline == planner.client.deadline == bound_deadline
+        calls.append('executor')
+        return executor
+    monkeypatch.setitem(sys.modules, 'benchmarks.attention_harness.franka365.executor', NS(FrankaExecutor=make_executor))
+    monkeypatch.setitem(sys.modules, 'tidybot_sdk.perception', NS(ModeBoundPerceptionBackend=lambda *a, **k:NS()))
+    monkeypatch.setitem(sys.modules, 'benchmarks.attention_harness.franka365.oracle_perception', NS(FrankaPerception=lambda *a:NS()))
+    monkeypatch.setattr(worker, 'observe', lambda *a:dict(robot={}))
+    def serve(*args, **kwargs):
+        assert args[7] == bound_deadline
+        calls.append('serve')
+    monkeypatch.setattr(worker, 'serve_requests', serve)
+    code = worker.main(['--config',str(config),'--evidence',str(evidence),
+                        '--deadline',str(launch_deadline),'--owner-pid',str(worker.os.getppid()),
+                        '--agent-mode','--prespawn'])
+    kinds = [json.loads(line)['kind'] for line in output.getvalue().splitlines()]
+    if binding == 'ready':
+        assert code == 0 and kinds == ['spawn','prespawned','ready']
+        assert calls == ['scene','prepare','bind','recording','executor','serve',
+                         'executor.close','planner.close','env.close']
+        assert json.loads((evidence/'prespawn.json').read_bytes())['bound_deadline'] == bound_deadline
+    else:
+        assert code == 1 and kinds == ['spawn','prespawned','fatal']
+        assert calls == ['scene','prepare','planner.close','env.close']
+        assert not (evidence/'reset_receipt.json').exists()
+    assert (evidence/'native_cleanup.json').exists()
 
 
 def test_scene_ref_is_verified_and_inline_scene_stays_supported(tmp_path):

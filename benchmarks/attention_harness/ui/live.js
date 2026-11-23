@@ -4908,8 +4908,15 @@
   function operatorHeading(number, title, question) {
     return `<div class="panel-title op-heading"><span class="op-number">${number}</span><h3>${title}</h3><span>${question}</span></div>`;
   }
-  function plainAction(operation, debug = DEBUG_VIEW) {
+  function plainAction(operation, debug = DEBUG_VIEW, parameters = null, previousWidth = null) {
     if (debug) return String(operation || 'Robot action');
+    // Single-arm Franka names; keep the existing OpenArm labels below unchanged.
+    const franka={'arm.move_joints':'Moved the arm to a pose','sensors.get_joint_positions':"Read the robot's position",'sensors.get_eef_pose':"Read the robot's position",'sensors.get_gripper_width':'Checked gripper width','sensors.get_base_pose':'Checked base position','sensors.get_camera_frame':'Looked with the camera'};
+    if(franka[operation])return franka[operation];
+    if(operation==='gripper.move_to'){
+      const grip=frankaGripperCommand(operation,parameters,previousWidth);
+      return {close:'Closed the gripper',open:'Opened the gripper'}[grip.operation]||'Moved the gripper';
+    }
     const bare={find_objects:'Looked for the objects',segment_camera_3d:'Looked with the camera',segment_camera:'Looked with the camera',to_world:'Converted a camera point to the world',get_observation:'Checked arm position',pixel_to_world:'Located a point in the camera image',move_to_position:'Moved the arm to a target',move_delta:'Moved the arm a small step',move_normalized:'Moved the base',plan_to_position:'Planned the arm path',open:'Opened the gripper',close:'Closed the gripper',run_policy:'Ran the robot plan'};
     if (bare[operation]) return bare[operation];
     const exact = {'sensors.find_objects':'Looked for the objects','yolo.segment_camera_3d':'Looked with the camera','yolo.segment_camera':'Looked with the camera','yolo.to_world':'Converted a camera point to the world','sensors.get_observation':'Checked arm position','sensors.pixel_to_world':'Located a point in the camera image','base.move_delta':'Moved the base','base.move_normalized':'Moved the base','base.get_state':'Checked base position','base.get_full_state':'Checked base position'};
@@ -4920,7 +4927,17 @@
     const actions = {open:`Opened ${side}gripper`,close:`Closed ${side}gripper`,move_delta:`Moved ${side}arm a small step`,move_to_position:`Moved ${side}arm to a target`,move_to_pose:`Moved ${side}arm to a target`,plan_to_position:`Planned ${side}arm path`};
     return ((match[2] === 'gripper' && ['open','close'].includes(match[3])) || (match[2] === 'arm' && !['open','close'].includes(match[3]))) ? actions[match[3]] : 'Robot action';
   }
-  function plainEvent(event) {
+  function frankaGripperCommand(operation, parameters, previousWidth = null) {
+    if(!/^gripper\.(open|close|move_to)$/.test(String(operation||'')))return null;
+    const op=operation.split('.').at(-1);
+    if(op!=='move_to')return {operation:op,width:op==='open'?.08:0};
+    const width=parameters?.args?.[0]??parameters?.kwargs?.width;
+    if(typeof width!=='number'||!Number.isFinite(width)||width<0||width>.08)return {operation:op,width:null};
+    // Prefer direction after a successful command; without history use the aperture midpoint.
+    const direction=previousWidth!==null&&width!==previousWidth?(width<previousWidth?'close':'open'):(width<=.04?'close':'open');
+    return {operation:direction,width};
+  }
+  function plainEvent(event, previousWidth = null) {
     const op=event?.operation||event?.event_type, type=String(event?.event_type||'');
     if (DEBUG_VIEW) return String(op || 'Robot action');
     const skill={left_motion:'Moved the left arm',right_motion:'Moved the right arm',synchronous_motion:'Moved both arms together',left_gripper_open_close:'Operated the left gripper',right_gripper_open_close:'Operated the right gripper'};
@@ -4929,7 +4946,8 @@
     if (type==='sdk.bimanual_control') return op==='state'?'Checked both arms':'Moved both arms';
     if (type==='sdk.gripper_command' && op==='grasp') return 'Grasped with the gripper';
     if (type==='sdk.arm_command' && op==='move_joints') return 'Moved the arm';
-    return plainAction(op);
+    const qualified=event?.embodiment==='franka'&&event.source&&!String(op||'').includes('.')?`${event.source}.${op}`:op;
+    return plainAction(qualified,DEBUG_VIEW,event?.arguments,previousWidth);
   }
   function plainError(error) {
     let text = String(error || '').trim();
@@ -5202,11 +5220,14 @@
   // replay_stages(): each SDK action maps to a stage; a stage starts at its first action. A rejected action marks the stop.
   const REPLAY_STAGES=['Find objects','Pre-grasp','Descent','Close','Lift','Carry','Release'];
   function replayChapters(events){
-    const first=new Map();let stop=null,closed=false,reached=false,lifted=false;
+    const first=new Map();let stop=null,closed=false,reached=false,lifted=false,gripperWidth=null;
     (events||[]).forEach((event,index)=>{
       if(['started','running'].includes(event.status))return;
-      const op=String(event.operation||'').split('.').at(-1),source=String(event.source||''),result=event.result||{};
+      let op=String(event.operation||'').split('.').at(-1);
+      const source=String(event.source||''),result=event.result||{};
       const rejected=['failed','blocked','rejected'].includes(event.status)||(result&&typeof result==='object'&&result.rejected===true);
+      const grip=frankaGripperCommand(String(event.operation||'').includes('.')?event.operation:`${source}.${op}`,event.arguments,gripperWidth);
+      if(grip){op=grip.operation;if(!rejected&&grip.width!==null)gripperWidth=grip.width;if(op==='move_to')return;}
       const args=event.arguments?.args||[];let stage=null;
       if(op==='find_objects'||op==='segment_camera_3d')stage=0;else if(op==='close')stage=3;else if(op==='open'&&closed)stage=6;
       else if(op.startsWith('move')){
@@ -5224,10 +5245,13 @@
   }
   function operatorEvents(trace, hasVideo) {
     const groups=[];
+    let gripperWidth=null;
     const events=trace?.events||[];
     events.forEach((event,index)=>{
       if (!DEBUG_VIEW && event.status!=='failed' && (event.status==='started' || event.event_type==='sdk.sensor_read' || /(^|\.)get_observation$/.test(String(event.operation||'')) || (event.event_type==='sdk.bimanual_control' && event.operation==='state'))) return;
-      const previous=groups.at(-1), operation=event.operation || event.event_type, text=plainEvent(event);
+      const previous=groups.at(-1), operation=event.operation || event.event_type, text=plainEvent(event,gripperWidth);
+      const grip=frankaGripperCommand(String(operation||'').includes('.')?operation:`${event.source}.${operation}`,event.arguments,gripperWidth);
+      if(grip&&!['started','running','failed','blocked','rejected'].includes(event.status)&&event.result?.rejected!==true&&grip.width!==null)gripperWidth=grip.width;
       if (previous && previous.text === text && previous.event.status === event.status) previous.count++;
       else groups.push({operation,event,index,count:1,text});
     });
@@ -5256,7 +5280,7 @@
     const stageHead=(gi)=>{const list=stageAt.get(gi);if(!list)return '';const g=groups[gi],t=operatorReplayTarget(events,g.index,trace?.recording,hasVideo).seconds;
       const stopped=stageStop&&list.includes(stageStop.stage);
       return `<div class="op-stage-h" data-kind="${STAGE_KIND[list[0]]}"${stopped?' data-stopped="true"':''}${Number.isFinite(t)?` data-replay-seconds="${t}" role="button" tabindex="0" title="Jump to this stage"`:''}><span>${esc(list.map(k=>REPLAY_STAGES[k]).join(' · '))}${stopped?' · stopped here':''}</span><i></i>${Number.isFinite(t)?`<time>${operatorTime(t)}</time>`:''}</div>`;};
-    const stepKind=event=>{const op=String(event.operation||'').split('.').at(-1);return op==='find_objects'||/look|observe|camera|segment/.test(op)?'find':op==='close'||op==='open'||/grip/.test(op)?'grip':op.startsWith('move')?'move':'act';};
+    const stepKind=event=>{const op=String(event.operation||'').split('.').at(-1);if(event.operation==='gripper.move_to'||event.source==='gripper'&&op==='move_to')return 'grip';return op==='find_objects'||/look|observe|camera|segment/.test(op)?'find':op==='close'||op==='open'||/grip/.test(op)?'grip':op.startsWith('move')?'move':'act';};
     return chapters+groups.map(({operation,event,index,count,text},gi)=>pending(event)+stageHead(gi)+(()=>{
       const target=operatorReplayTarget(events,index,trace?.recording,hasVideo);
       const seconds=hasVideo ? target.seconds : (event.timestamp_basis==='relative' && Number.isFinite(event.timestamp) ? event.timestamp : null);
