@@ -1,0 +1,87 @@
+{
+  "embodiment": "franka",
+  "dev_mode": "agent",
+  "selection": {
+    "request_key": "synthetic-franka-source",
+    "goal_key": "synthetic-franka-source-goal",
+    "embodiment": "franka",
+    "dev_mode": "agent",
+    "agent_policy_version": "agent-policy-v2",
+    "model_source": "codex",
+    "budget_tier": "dev",
+    "mode": "interactive",
+    "tasks": [
+      "open_drawer"
+    ],
+    "seeds": [
+      7
+    ],
+    "policies": [
+      "agent_initiated_help"
+    ],
+    "help_budget": 2,
+    "help_mode": "human_first",
+    "human_reply_seconds": 120,
+    "dev_model": "gpt-6.1-sol",
+    "eval_model": "gpt-6.1-sol",
+    "advisor_model": "gpt-6.1-sol",
+    "dev_reasoning_effort": "high",
+    "quota_stop_percent": 90,
+    "wall_limit": 21600,
+    "eval_agent": {
+      "enabled": false,
+      "model": "gpt-6.1-sol",
+      "prompt_version": "eval-agent-vision-v3",
+      "prompt_sha256": "2dd17ccd24234131a6f05eaf2bba1d3d831502b202b1a6c7de9f2a3dcf80cc2c",
+      "max_attempts": 2,
+      "attempt_timeout_seconds": 55,
+      "cache_version": "eval-agent-image-cache-v1",
+      "cache_namespace": "eval",
+      "session_namespace": "eval-vision",
+      "model_source": "codex",
+      "reasoning_effort": "high"
+    },
+    "advisor_proxy": {
+      "enabled": false,
+      "model": "gpt-6.1-sol",
+      "mode": "vision",
+      "prompt_version": "advisor-vision-v4",
+      "prompt_sha256": "a5c4d378cf8008d165755d0d1422af2d26ef6be6a3f706e2f768bc1345d9523a",
+      "max_attempts": 2,
+      "attempt_timeout_seconds": 55,
+      "answer_latency_seconds": 0,
+      "reading_seconds": 30,
+      "max_selected_frames": 10,
+      "cache_version": "advisor-image-cache-v2",
+      "cache_namespace": "advisor",
+      "session_namespace": "advisor-vision",
+      "model_source": "codex",
+      "reasoning_effort": "high"
+    },
+    "agent_provider": {
+      "roles": {
+        "dev": {
+          "credential": "lab",
+          "provider": "openai",
+          "model": "gpt-6.1-sol",
+          "base_url_host": "api.openai.com",
+          "key_source": "lab"
+        },
+        "eval": {
+          "credential": "lab",
+          "provider": "openai",
+          "model": "gpt-6.1-sol",
+          "base_url_host": "api.openai.com",
+          "key_source": "lab"
+        },
+        "advisor": {
+          "credential": "lab",
+          "provider": "openai",
+          "model": "gpt-6.1-sol",
+          "base_url_host": "api.openai.com",
+          "key_source": "lab"
+        }
+      }
+    }
+  }
+}

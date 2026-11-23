@@ -3,6 +3,16 @@ import copy
 import hashlib
 from pathlib import Path
 
+# Manifest selections also contain derived configuration. Only these client
+# options belong to the source condition; never feed its agent blocks back into
+# the generic one-call normalizer. Run limits are defaults, not frozen accounting.
+SOURCE_OPTIONS = frozenset({
+    'dev_model', 'eval_model', 'advisor_model', 'dev_reasoning_effort',
+    'quota_stop_percent', 'dev_context_profile', 'model_source', 'budget_tier',
+    'agent_policy_version', 'planner_source',
+})
+RUN_DEFAULTS = frozenset({'agent_limits', 'wall_limit'})
+
 
 def origin(record):
     from ..dev_fork import _json
@@ -33,16 +43,15 @@ def origin(record):
 
 
 def selection(selection, record):
-    """Keep source options; only the new run identity, policy and help routing are editable."""
-    manifest, _ = origin(record)
-    from ..dev_configuration import FIELDS
-    fields = (FIELDS - {'goal_key', 'memory_family', 'run_notes', 'memory_authority',
-                        'planner_features', 'scene_contract', 'reproducible_reset'}) | {
-        'agent_limits', 'help_budget', 'dev_model', 'eval_model', 'advisor_model',
-        'dev_reasoning_effort', 'quota_stop_percent', 'dev_context_profile',
-        'agent_provider', 'eval_agent', 'advisor_proxy', 'budget_tier', 'agent_policy_version'}
-    value = {k: v for k, v in selection.items() if k not in fields}
-    value.update({k: copy.deepcopy(v) for k, v in manifest['selection'].items() if k in fields})
+    """Keep the source condition, with fresh identity, help and budget accounting."""
+    manifest, config = origin(record)
+    value = {k: v for k, v in selection.items() if k not in SOURCE_OPTIONS}
+    value.update({k: copy.deepcopy(v) for k, v in manifest['selection'].items() if k in SOURCE_OPTIONS})
+    for field in RUN_DEFAULTS:
+        if field not in value and field in manifest['selection']:
+            value[field] = copy.deepcopy(manifest['selection'][field])
+    # The SDK execution deadline is part of the frozen scene/planner contract.
+    value['attempt_wall_seconds'] = config['attempt_wall_seconds']
     value['cross_seed'] = {'extra': 2}
     return value
 
@@ -51,6 +60,10 @@ def base_config(record, lock, scene_ref):
     from openarm365_dev_v2.dev_config import validate_franka_config
     _, config = origin(record)
     config = copy.deepcopy(config)
+    # Creation binds these from the new request, including an explicitly chosen
+    # provider. A source provider must not survive only inside the new configs.
+    for field in ('eval_agent', 'advisor_proxy', 'agent_provider'):
+        config.pop(field, None)
     config.update(dev_lock=copy.deepcopy(lock), scene_ref=copy.deepcopy(scene_ref))
     return validate_franka_config(config)
 

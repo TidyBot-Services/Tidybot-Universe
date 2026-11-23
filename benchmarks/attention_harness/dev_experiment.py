@@ -153,10 +153,10 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         configuration=normalize_configuration(selection)
     else:configuration=None
     if franka and fork_record is not None:
-        from .franka365.fork import origin as fork_origin
-        original,_=fork_origin(fork_record)
-        frozen_budget_fields=FIELDS-{'goal_key','memory_family','run_notes','memory_authority','planner_features','scene_contract','reproducible_reset'}
-        configuration.update({k:copy.deepcopy(original[k]) for k in frozen_budget_fields if k in original})
+        # Agent configuration supplies generic run defaults. A continuation keeps
+        # its SDK deadline but gives the new run its own chosen wall and budgets.
+        configuration['attempt_wall_seconds']=selection['attempt_wall_seconds']
+        if 'wall_limit' in selection:configuration['wall_limit']=selection['wall_limit']
     key=selection.get('request_key')
     import re
     if not isinstance(key,str) or not re.fullmatch('[A-Za-z0-9_.-]{8,100}',key):raise ValueError('stable request key required')
@@ -410,7 +410,6 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
         manifest['model']=dict(model=agent_options['dev_model'],reasoning_effort=agent_options['dev_reasoning_effort'],provider_retries=0)
         manifest['agent_budget']=dict(formal_versions=reduced['versions'] if reduced else 10,moving_executions=40,read_only_probes=300,eval_runs=reduced['versions'] if reduced else 10,help=help_budget,
             sdk_calls_per_execution=320,control_steps_per_execution=9600,execution_wall_seconds=1920,active_wall_seconds=reduced['wall_seconds'] if reduced else 21600,model_turns=None,tokens=None)
-        if franka and fork_record is not None:manifest['agent_budget']=copy.deepcopy(original['agent_budget'])
         if reduced:manifest['reduced_budget']=True
         if validation_origin is not None:
             from .memory_agent_validation import ARM_BUDGET,origin_visibility
