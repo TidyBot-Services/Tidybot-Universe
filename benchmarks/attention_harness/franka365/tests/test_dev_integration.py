@@ -220,11 +220,11 @@ def test_create_verify_and_simulation_approval_boundary(tmp_path,identity,monkey
     assert all(extra['seed']==extra['base_seed']==base_seed for extra in m['cross_seed']['configs'].values())
     assert len(m['cross_seed']['configs'])==2
     from benchmarks.attention_harness.dev_native_criteria import EVAL_RULE,for_seed
-    assert set(m['native_criteria'])=={f'open_cabinet:7:scene:{i}' for i in range(3)}
+    assert set(m['native_criteria'])=={f'open_cabinet:{base_seed}:scene:{i}' for i in range(3)}
     assert m['eval_native_criteria_rule']==EVAL_RULE
     assert 'success_condition_dev_visible' not in m and 'success_conditions' not in m
     for i in range(3):
-        criteria=for_seed(m,'open_cabinet',7,scene_index=i)
+        criteria=for_seed(m,'open_cabinet',base_seed,scene_index=i)
         assert criteria['instruction']==f'Open the cabinet door in scene {i+1}.'
         assert criteria['scene_index']==i and 'initial' not in criteria
     assert frozen_simulation_target(result['cells'][0],result,c)
