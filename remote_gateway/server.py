@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import attention_log, policy
 from .pages import AVAILABILITY_SCRIPT, LOGIN_PAGE, INVITE_FORM, ADMIN_FORM
-from .store import Store, admin_code_key, digest
+from .store import LiveRuns, LiveView, Store, admin_code_key, digest
 from .upstream import Upstream, UpstreamError
 
 COOKIE = 'ab_session'
@@ -84,6 +84,7 @@ class Gateway:
     def __init__(self, config, *, clock=time.time, secret=None):
         self.config, self.clock = config, clock
         self.store = Store(config.database, clock=clock)
+        if config.live_view is not None:self.store = LiveView(self.store, LiveRuns(config.live_view, clock=clock))
         self.upstream = Upstream(config.upstream, secret if secret is not None else config.secret(), clock=clock)
         self.rate = RateLimits(config.limits, clock)
         self.audit = Audit(config.audit_file, clock)
@@ -155,6 +156,7 @@ class Gateway:
     def dispatch(self):
         """Start the next run in line if a run slot is free. Returns what the host said about that run, or None if nothing started.
         The robot itself is not held here: the harness takes it for one execution at a time."""
+        if self.config.live_view is not None:return None  # the live site starts its own line
         # A start can hold the host for 20 seconds or more. Whoever joins the line meanwhile keeps their place and is answered at once; the loop starts them.
         if not self.dispatching.acquire(blocking=False):return None
         try:return self.start_next()
@@ -303,6 +305,9 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith('/ui/') and not self.gateway.rate.take(self.user or self.client_ip(), live=path.endswith(('/live', '/live/frame'))):raise policy.Refused('too_many_requests', 'Too many requests. Wait a moment.', 429)
         if session and self.command != 'GET' and not secrets.compare_digest(self.headers.get('X-Attention-Token', ''), session['csrf']):
             raise policy.Refused('csrf_token_required', 'Reload the page and try again.', 403)
+        # 11-23 (yishao): staging over the live data only watches; signing in and out and the page's attention log still work.
+        if self.gateway.config.live_view is not None and self.command != 'GET' and path not in ('/api/session', '/api/attention-log'):
+            raise policy.Refused('live_read_only', 'This staging site shows the live runs read-only: starting, pausing, stopping and replying are off here.', 403)
         # 11-10 (user): the site opens on Home; its New run leads a visitor to the invite page.
         if path in ('/', '/ui'):return self.redirect('/ui/home.html', 302)
         # 11-20 (user): no gallery; everyone gets the run page (a visitor read-only). Old gallery links land there too.

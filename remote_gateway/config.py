@@ -72,6 +72,9 @@ class Config:
     # Kept for the monitor, which shows who holds it. The gateway no longer takes it: the harness takes the run host's own
     # lock for one execution at a time (benchmarks/attention_harness/sim_timeshare.py).
     sim_lock: Path | None = None
+    # 11-23 (yishao): staging over the live data (abctl stage, its default): the live gateway's database, read for runs,
+    # owners and names and never written. Logins stay in state_dir. Nothing can start, pause or stop.
+    live_view: Path | None = None
     limits: Limits = field(default_factory=Limits)
 
     def __post_init__(self):
@@ -113,5 +116,6 @@ def load(path):
     limits = Limits(**{k:v for k,v in value.pop('limits', {}).items() if k not in ('moving_executions','read_only_probes')})
     lock = value.pop('sim_lock', None)
     disk = value.pop('disk_path', None)
+    live = value.pop('live_view', None)
     return Config(state_dir=Path(value.pop('state_dir')), ui_dir=Path(value.pop('ui_dir')), stop_files=tuple(value.pop('stop_files', ())),
-                  sim_lock=Path(lock) if lock else None, disk_path=Path(disk) if disk else None, limits=limits, **value)
+                  sim_lock=Path(lock) if lock else None, disk_path=Path(disk) if disk else None, live_view=Path(live) if live else None, limits=limits, **value)

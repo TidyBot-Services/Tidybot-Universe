@@ -826,6 +826,8 @@ def cmd_workspace(cfg, args):
 # ---------- staging (11-22) ----------
 # Up only while someone tests a branch. Same settings and model key as the public site, its own data, accounts and
 # invites; it shares the simulator lock, the Codex login and the machine with the public site.
+# 11-23 (yishao): by default it shows the live site's runs through a read-only mount (accounts stay its own), so pages are
+# checked against real runs; --own-data runs it on its own data instead, where test runs can start.
 STAGE_OWN = ('state_dir', 'upstream', 'ui_dir', 'host_id', 'listen_host', 'listen_port', 'cookie_secure', 'trusted_proxy', 'stop_files')
 
 
@@ -843,14 +845,18 @@ def point_stage(cfg, tree):
     link.unlink(missing_ok=True);link.symlink_to(tree);os.replace(link, cfg['stage'])
 
 
-def write_stage_config(cfg):
-    """The public gateway's settings (limits, Lab Codex, disk floor, retention), with staging's own port, data and UI."""
-    value = {k: v for k, v in json.loads(cfg['gateway_json'].read_text()).items() if k not in STAGE_OWN}
+def write_stage_config(cfg, live_data=None):
+    """The public gateway's settings (limits, Lab Codex, disk floor, retention), with staging's own port, data and UI.
+    live_data (11-23, the default): it also reads the live gateway's runs and names, read-only. None keeps the current mode."""
+    if live_data is None:live_data = bool(stage_state(cfg).get('live_data'))
+    public = json.loads(cfg['gateway_json'].read_text())
+    value = {k: v for k, v in public.items() if k not in STAGE_OWN}
     state = cfg['stage_data']/'gateway-state'
     value.update(state_dir=str(state), upstream=f'http://127.0.0.1:{cfg["ports"]["stage_harness"]}',
                  ui_dir=str(cfg['stage']/'benchmarks/attention_harness/ui'), host_id='stage', listen_port=cfg['ports']['stage'],
                  cookie_secure=False,  # reached over plain http://127.0.0.1 through ssh -L, never through a tunnel
                  stop_files=[str(cfg['stage_data']/'stop-new-runs')])
+    if live_data:value['live_view'] = str(Path(public['state_dir'])/'gateway.sqlite3')
     cfg['stage_data'].mkdir(parents=True, exist_ok=True)
     cfg['stage_gateway_json'].write_text(json.dumps(value, indent=1) + '\n')
     if not (state/'gateway.secret').exists():
@@ -861,8 +867,29 @@ def write_stage_config(cfg):
         with os.fdopen(fd, 'wb') as f:f.write(secret)
 
 
-def start_stage(cfg):
-    write_stage_config(cfg)
+def write_stage_env(cfg, live_data):
+    """What the staging units run on (11-23). Empty: staging's own data (--own-data). Default: both units see the live data through a
+    read-only mount (bwrap), and the harness reads it with --read-only, its scratch kept in the staging folder."""
+    lines = []
+    if live_data:
+        data = cfg['data'].resolve()
+        lines = [f'STAGE_WRAP=/usr/bin/bwrap --dev-bind / / --ro-bind {data} {data} --unshare-pid --die-with-parent',
+                 f'STAGE_SOURCE={data}/harness',
+                 f'STAGE_HARNESS_ARGS=--read-only --scratch {cfg["stage_data"]}/live-view']
+    cfg['stage_data'].mkdir(parents=True, exist_ok=True)
+    # --own-data: its empty store went to the trash on 11-23; the harness needs the file and makes the tables.
+    if not live_data:(cfg['stage_data']/'attention.sqlite3').touch()
+    (cfg['stage_data']/'stage.env').write_text(''.join(line + '\n' for line in lines))
+
+
+def stage_units_take_env(cfg):
+    """Units installed before 11-23 ignore stage.env and would run on staging data (deploys do not rewrite units; abctl install does)."""
+    paths = [HOME/'.config/systemd/user'/f'{unit}.service' for unit in cfg['stage_units']]
+    return all(path.exists() and 'stage.env' in path.read_text() for path in paths)
+
+
+def start_stage(cfg, live_data=False):
+    write_stage_config(cfg, live_data);write_stage_env(cfg, live_data)
     for unit in cfg['stage_units']:systemctl('restart', unit)
     deadline, missing = time.time() + 90, ['no health check ran']
     while time.time() < deadline:
@@ -889,11 +916,17 @@ def stage_line(cfg):
     if not state:return 'down (abctl stage <branch> starts it)'
     port = cfg['ports']['stage']
     return (f'{state["ref"]} ({state.get("commit", "")[:12]}) by {state.get("by")} since {state.get("at")}: '
-            f'http://127.0.0.1:{port}/ through ssh -L {port}:127.0.0.1:{port}')
+            f'http://127.0.0.1:{port}/ through ssh -L {port}:127.0.0.1:{port}' + (' · live data, read-only' if state.get('live_data') else ' · own data'))
 
 
 def cmd_stage(cfg, args):
     """Hand testing: start staging on a branch, stop it, or make a staging invite code. Never touches the public site."""
+    own_data = bool(getattr(args, 'own_data', False))
+    if own_data and args.target in (None, 'down', 'invite', 'live'):raise SystemExit('--own-data goes with a branch: abctl stage <branch> --own-data')
+    live_data = args.target not in (None, 'down', 'invite', 'live') and not own_data
+    if live_data and not stage_units_take_env(cfg):
+        raise SystemExit('the installed staging units predate live data on staging and would run on staging data: '
+                         'abctl install, then try again (or abctl stage <branch> --own-data)')
     if args.target is None:say(f'staging {stage_line(cfg)}');return 0
     if args.target == 'invite':
         write_stage_config(cfg)
@@ -912,12 +945,12 @@ def cmd_stage(cfg, args):
         commit, tree = release_for(cfg, args.target)
         previous = cfg['stage'].resolve() if before and cfg['stage'].is_symlink() else None
         point_stage(cfg, tree);say(f'staging -> {tree}')
-        problem = start_stage(cfg)
+        problem = start_stage(cfg, live_data)
         if problem:
-            if previous:say(f'!! {problem}; staging back on {before["ref"]}');point_stage(cfg, previous);start_stage(cfg)
+            if previous:say(f'!! {problem}; staging back on {before["ref"]}');point_stage(cfg, previous);start_stage(cfg, bool(before.get('live_data')))
             else:say(f'!! {problem}; staging stays down');stop_stage(cfg)
             log(cfg, action='stage', ref=args.target, commit=commit, result='failed', error=problem, **who(args));return 1
-        cfg['stage_state'].write_text(json.dumps(dict(ref=args.target, commit=commit, at=now(), **who(args))))
+        cfg['stage_state'].write_text(json.dumps(dict(ref=args.target, commit=commit, at=now(), live_data=live_data, **who(args))))
         log(cfg, action='stage', ref=args.target, commit=commit, result='ok', **who(args))
         say(f'staging {stage_line(cfg)}')
     return 0
@@ -1002,6 +1035,7 @@ def main(argv=None):
     stage.add_argument('target', nargs='?', help="a branch or commit to start staging on, 'down', or 'invite'; nothing shows staging")
     stage.add_argument('--days', type=int, default=7, help='with invite: days the code works')
     stage.add_argument('--now', action='store_true', help='switch or stop although staging runs are executing (asks you to type yes)')
+    stage.add_argument('--own-data', action='store_true', help="run on staging's own data, where test runs can start (default: the live site's runs, read-only)")
     workspace = sub.add_parser('workspace');workspace.add_argument('name');workspace.add_argument('--base', default='main')
     sub.add_parser('install').add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)

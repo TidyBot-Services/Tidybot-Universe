@@ -116,8 +116,8 @@ def read_orchestrator_sessions(base_url: str, graph: str) -> list[dict[str, Any]
         return sessions
 
 
-def list_runs(store: AttentionStore) -> list[dict[str, Any]]:
-    recover_lost_runs(store)
+def list_runs(store: AttentionStore, *, recover: bool = True) -> list[dict[str, Any]]:
+    if recover:recover_lost_runs(store)
     # Sidebar metadata comes from current materialized rows. Reading all event
     # payloads also parses every physical trace and delays the entire UI.
     with store._connect() as db:
@@ -540,6 +540,7 @@ def create_server(
     memory_view: MemoryView | None = None,
     vault=None, allow_custom: bool | None = None, allow_private_hosts: tuple = (), lobby=None,
     gateway_secret=None, gateway_clock=time.time, sim_lock: Path | None = None, run_slots: int | None = None, sim_slots: int = 5, sim_per_run: int = 2,
+    read_only: bool = False,
 ) -> ThreadingHTTPServer:
     # These adapters own different ledgers. Never silently replace an explicitly
     # injected shared-goal bridge with an independent daily experiment budget.
@@ -552,7 +553,9 @@ def create_server(
     if sim_lock is None and (sim_slots != 5 or sim_per_run != 2):raise ValueError('sim slots require --sim-lock')
     if (sim_lock is None) != (run_slots is None) or (sim_lock is not None and (gateway_secret is None or dev_v2_root is None)):
         raise ValueError('--sim-lock and --run-slots go together, on a --public-gateway-mode instance with --dev-v2-root')
-    if store is not None:
+    # 11-23 (yishao): read_only serves another harness's data (staging over the live site, abctl stage):
+    # no recovery, sweeps, workers or indexes here, and every change is refused; that data's own harness does all of it.
+    if store is not None and not read_only:
         recover_lost_runs(store)
         # Live snapshots must not block executor evidence or stop acknowledgements.
         # This explicit opt-in leaves immutable memory SQLite snapshots untouched.
@@ -628,9 +631,9 @@ def create_server(
         from .daily_dev_v2 import DailyDevV2
         authorization = json.loads(dev_v2_authorization.read_bytes()) if dev_v2_authorization else None
         dev_v2_bridge = DailyDevV2(dev_v2_root, profiles, authorization,
-                                  per_run_budget=dev_v2_per_run_budget,memory=dev_v2_memory,sim_lock=sim_lock,run_slots=run_slots,sim_slots=sim_slots if sim_lock is not None else None,sim_per_run=sim_per_run if sim_lock is not None else None)
+                                  per_run_budget=dev_v2_per_run_budget,memory=dev_v2_memory,read_only=read_only,sim_lock=sim_lock,run_slots=run_slots,sim_slots=sim_slots if sim_lock is not None else None,sim_per_run=sim_per_run if sim_lock is not None else None)
     from .frame_cleanup import startup_sweep
-    startup_sweep(artifact_root, getattr(dev_v2_bridge, 'root', None))
+    if not read_only:startup_sweep(artifact_root, getattr(dev_v2_bridge, 'root', None))
     if lobby is not None:
         from . import lobby_http
         lobby = lobby_http.prepare(lobby, dev_v2_bridge)
@@ -640,7 +643,7 @@ def create_server(
 
     from . import dev_loop
     from .core.dev_store import DevConflict
-    if store is not None:
+    if store is not None and not read_only:
         dev_loop.recover_sessions(store)
         for session in store.list_dev_sessions():
             if session['state']=='ready' and not session['stop_requested'] and time.time()<session['deadline_at']:
@@ -833,15 +836,20 @@ def create_server(
             return lobby is not None and lobby_http.handle(self, lobby,
                 authorized=secrets.compare_digest(self.headers.get('X-Attention-Token',''),control_token),
                 viewer=lobby_http.viewer_of(self,lobby))
+        def _read_only(self) -> bool:
+            if not read_only:return False
+            self._json({"error": "This staging site shows the live runs read-only: starting, pausing, stopping and replying are off here."},
+                       HTTPStatus.FORBIDDEN)
+            return True
         def _other_method(self) -> None:
             if self._lobby():return
             self.send_error(HTTPStatus.NOT_IMPLEMENTED, f"Unsupported method ({self.command!r})")
         do_HEAD = do_OPTIONS = do_PATCH = _other_method
         def do_PUT(self) -> None:
-            if self._lobby():return
+            if self._read_only() or self._lobby():return
             self._provider()
         def do_DELETE(self) -> None:
-            if self._lobby():return
+            if self._read_only() or self._lobby():return
             self._provider()
         def do_GET(self) -> None:
             if self._lobby():return
@@ -976,8 +984,8 @@ def create_server(
             elif path == "/api/runs" and store is None and lobby is not None:
                 self._json(dict(runs=[], launches=[], dev_sessions=lobby.sessions(lobby_http.viewer_of(self,lobby))))
             elif path == "/api/runs" and store is not None:
-                dev_loop.recover_sessions(store)
-                listing = {"runs": history.project_many('run',list_runs(store)), "launches": store.list_launches(), "dev_sessions": history.project_many('dev',store.list_dev_sessions()) + (dev_v2_bridge.list() if dev_v2_bridge else [])}
+                if not read_only:dev_loop.recover_sessions(store)
+                listing = {"runs": history.project_many('run',list_runs(store, recover=not read_only)), "launches": store.list_launches(), "dev_sessions": history.project_many('dev',store.list_dev_sessions()) + (dev_v2_bridge.list() if dev_v2_bridge else [])}
                 if sim_lock is not None:
                     from .sim_timeshare import in_use as sim_in_use
                     listing['sim']=dict(slots=sim_slots,per_run=sim_per_run,in_use=sim_in_use(sim_lock))
@@ -1174,7 +1182,7 @@ def create_server(
                 self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
 
         def do_POST(self) -> None:
-            if self._lobby():return
+            if self._read_only() or self._lobby():return
             if provider_http.is_provider_path(urlsplit(self.path).path):
                 self._provider()
                 return
@@ -1597,6 +1605,9 @@ def main() -> None:
                              "--memory-local-operator)")
     parser.add_argument("--memory-local-operator", action="store_true",
                         help="allow disable/enable/rollback/expiry on the local Memory (development)")
+    parser.add_argument("--read-only", action="store_true",
+                        help="serve another harness's data without changing it: no recovery or workers, every change refused "
+                             "(staging over the live site)")
     args = parser.parse_args()
     if args.sim_lock is None and (args.sim_slots is not None or args.sim_per_run is not None):parser.error('--sim-slots and --sim-per-run require --sim-lock')
     if args.public_gateway_mode != (args.gateway_secret_fd is not None):
@@ -1614,7 +1625,7 @@ def main() -> None:
     if args.run_catalog is not None and (args.store is None or args.artifact_root is None):
         parser.error("--run-catalog requires --store and --artifact-root")
     store = AttentionStore(args.store) if args.store is not None else None
-    if store is not None:
+    if store is not None and not args.read_only:
         recover_lost_runs(store)
     if args.orchestrator_url:
         url = urlsplit(args.orchestrator_url)
@@ -1664,7 +1675,8 @@ def main() -> None:
                            dev_v2_per_run_budget=args.dev_v2_per_run_budget,dev_v2_memory=daily_memory,
                            gateway_secret=read_gateway_secret(args.gateway_secret_fd) if args.public_gateway_mode else None,
                            sim_lock=args.sim_lock, run_slots=args.run_slots, sim_slots=5 if args.sim_slots is None else args.sim_slots, sim_per_run=2 if args.sim_per_run is None else args.sim_per_run,
-                           lobby=json.loads(args.lobby_config.read_text()) if args.lobby_config else None)
+                           lobby=json.loads(args.lobby_config.read_text()) if args.lobby_config else None,
+                           read_only=args.read_only)
     print(f"AttentionBench UI: http://{args.host}:{server.server_port}/ui/", flush=True)
     try:
         server.serve_forever()
