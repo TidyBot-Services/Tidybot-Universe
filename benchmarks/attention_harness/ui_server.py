@@ -914,6 +914,10 @@ def create_server(
                     self._send(body, HOME_MEDIA[path], extra_headers=headers)
             elif path == "/api/codex-quota":
                 self._json(public_codex_quota())
+            elif path in {"/ui/about.html", "/ui/analysis.html", "/ui/analysis.js", "/ui/pages.css"}:
+                # 11-23: About and Analysis pages (static; Analysis reads /api/runs).
+                kind = "text/html; charset=utf-8" if path.endswith('.html') else "text/javascript; charset=utf-8" if path.endswith('.js') else "text/css; charset=utf-8"
+                self._send((UI_DIR / path.rsplit('/', 1)[-1]).read_bytes(), kind)
             elif path in {"/ui/home.html", "/ui/home.js", "/ui/home.css"}:
                 kind = "text/html; charset=utf-8" if path.endswith('.html') else "text/javascript; charset=utf-8" if path.endswith('.js') else "text/css; charset=utf-8"
                 body = (UI_DIR / path.rsplit('/', 1)[-1]).read_bytes()
