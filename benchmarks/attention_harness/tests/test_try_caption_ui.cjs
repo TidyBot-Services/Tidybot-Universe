@@ -81,7 +81,7 @@ test('chips retain partial numbers, leave unknown rows unlinked, and fall back o
   assert.deepEqual(rows.map(r=>r.n),[18,19,null,null,null]);
   s.agent.tries=s.agent.tries.filter(t=>![18,19].includes(t.number));
   gap=interval(render(s).html,6);rows=chipRows(gap);
-  assert.match(gap,/>5 tries<\/text>/);
+  assert.match(gap,/>5 tries ▾<\/text>/);assert.doesNotMatch(gap,/op-try-caption/);  // no numbers known: the chip says "5 tries", no caption repeats it
   assert.ok(rows.every(r=>r.n===null));
 });
 
