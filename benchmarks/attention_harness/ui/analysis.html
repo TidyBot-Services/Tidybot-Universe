@@ -8,12 +8,11 @@
 <main class="pg" id="analysis">
 <p class="pg-eyebrow"><span class="dot live"></span>Live results · updates when a run finishes</p>
 <h1>What human help <em>buys</em></h1>
-<p class="pg-lead">Every finished run on this site, priced two ways: the agent's tokens, and the person's time at the wage you choose.</p>
+<p class="pg-lead">Every finished run on this site, priced in money: the models' tokens at public prices, and a person's time at the wage you choose. AI help is priced like the rest of the agent, by its tokens.</p>
 
 <section class="pg-card">
 <div class="an-inputs">
 <label class="an-field">Human wage<span class="in">$<input id="an-wage" type="number" min="0" step="1" inputmode="decimal" value="30"><small>/ hour</small></span></label>
-<label class="an-field">Token price<span class="in">$<input id="an-token" type="number" min="0" step="0.1" inputmode="decimal" value="2"><small>/ 1M tokens</small></span></label>
 <p class="an-status" id="an-status">Loading runs…</p>
 </div>
 </section>
@@ -21,7 +20,7 @@
 <div class="an-kpis" id="an-kpis"></div>
 
 <section class="pg-card">
-<h2>Cost of a solved task, with and without help</h2>
+<h2>Cost of a solved task, by kind of help</h2>
 <p class="an-headline" id="an-headline"></p>
 <div class="an-table-wrap"><table class="an-table" id="an-groups"></table></div>
 <p class="pg-small" id="an-note"></p>
@@ -33,8 +32,14 @@
 </div>
 
 <section class="pg-card">
+<h2>Token prices</h2>
+<p class="pg-muted">Public list prices per million tokens from <a href="https://openrouter.ai/models" rel="noopener" target="_blank">OpenRouter</a>, read 2026-11-23. Lab models (GLM, Qwen, gpt-oss on Penn's cluster) are free to us; they are priced at what the same model costs to rent.</p>
+<div class="an-table-wrap"><table class="an-table" id="an-prices"></table></div>
+</section>
+
+<section class="pg-card">
 <h2>How this is counted</h2>
-<p class="pg-muted">A run is finished once it ends for any reason; it is solved when the simulator's own check passes on all three scenes. Human time is the time a person spent answering, when a person answered; for AI Advisor answers it is the benchmark's estimate of what the same help would take a person (video shown, words read and written). Cost of a run = tokens × token price + human hours × wage. Cost of a solved task = the group's total cost ÷ its solved runs, so failed runs are paid for too.</p>
+<p class="pg-muted">A run is finished once it ends for any reason; it is solved when the simulator's own check passes on all three scenes. Cost of a run = the agent's tokens at list price (Dev, Eval and the AI Advisor) + the time a person spent answering × the wage. Dev's tokens are split into new input, cached input and output; Eval and Advisor calls are recorded only as a total, so they are priced as new input (an upper bound). AI help costs only its tokens; "if a person had helped" prices the same help at the wage, using the benchmark's estimate of the time it would take (video shown, words read and written). Cost of a solved task = the group's total cost ÷ its solved runs, so failed runs are paid for too.</p>
 </section>
 </main>
 <script src="./shell.js" defer></script><script src="./analysis.js" defer></script>
