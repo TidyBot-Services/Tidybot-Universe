@@ -602,7 +602,9 @@ def cmd_rollback(cfg, args):
 
 def cmd_adopt(cfg, args):
     if cfg['live'].exists() or cfg['live'].is_symlink(): raise SystemExit('live already exists; use update')
-    commit = git(cfg, 'rev-parse', 'HEAD')
+    # Default: what the main checkout runs now. Pass a ref (e.g. hail/main) to adopt a commit that has this launcher.
+    ref = getattr(args, 'ref', None) or 'HEAD'
+    commit = git(cfg, 'rev-parse', '--verify', f'{ref}^{{commit}}')
     commit, tree = release_for(cfg, commit)
     problem = release_checks(cfg, tree)
     if problem:
@@ -687,7 +689,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest='command', required=True)
     for name in ('update', 'test', 'rollback', 'adopt', 'status', 'releases', 'prune', 'install'):
         sub = commands.add_parser(name)
-        if name in {'update', 'test'}: sub.add_argument('ref', nargs='?')
+        if name in {'update', 'test', 'adopt'}: sub.add_argument('ref', nargs='?')
         if name == 'rollback': sub.add_argument('release', nargs='?')
         if name == 'update': sub.add_argument('--allow-drop', action='store_true')
         if name == 'install': sub.add_argument('--dry-run', action='store_true')
