@@ -586,6 +586,11 @@ class Broker:
                         self.cross_seed.slots()['slots'][str(first_scene)]['seed']))
                     eid = response['execution_id']
                     directory = self.workspace.private / 'executions' / eid
+                    if first_scene!=1 and getattr(self.executor,'config',{}).get('embodiment')=='franka':
+                        # Franka can pre-start scene 1 in a three-scene run. A practice
+                        # request for another scene needs its own fresh worker/folder.
+                        self.executor.discard_prespawn('scene_mismatch')
+                        self.executor.clear_stale_prespawn(directory)
                     # A pre-started worker (try speed-up 2) already created exactly this folder.
                     claim=getattr(active_executor,'claim_prespawn',None) if first_scene==1 else None
                     claimed=bool(claim and claim(directory))

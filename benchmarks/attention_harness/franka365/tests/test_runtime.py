@@ -55,32 +55,44 @@ def test_owner_identity_mismatch_remains_unknown(tmp_path):
     assert service.unresolved == {'one'} and not service.ledger
 
 
-def test_owner_rejects_prespawn_and_nonagent_probe(tmp_path):
-    with pytest.raises(ValueError, match='prespawn is unsupported'):
-        owner(tmp_path, prespawn=True, agent_mode=True)
+def test_owner_prespawn_requires_agent_and_nonagent_probe_is_rejected(tmp_path):
+    assert owner(tmp_path, prespawn=True, agent_mode=True).prespawn
+    with pytest.raises(ValueError, match='prespawn requires agent mode'):
+        owner(tmp_path, prespawn=True)
     with pytest.raises(ValueError, match='Unauthorized owner'):
         owner(tmp_path).rpc('owner', 'agent_probe')
 
 
-def test_owner_launch_uses_shared_environment_and_franka_module(tmp_path, monkeypatch):
+@pytest.mark.parametrize('prespawn', [False, True])
+def test_owner_launch_uses_shared_environment_and_franka_module(tmp_path, monkeypatch, prespawn):
     import openarm365_dev_v2.owner as shared
     seen = {}
     def launch(argv, **kwargs):
         seen.update(kwargs, argv=argv)
-        return NS(args=argv, pid=os.getpid(), stdout=io.BytesIO())
+        return NS(args=argv, pid=os.getpid(), stdout=io.BytesIO(), stdin=io.BytesIO(), poll=lambda:None)
     monkeypatch.setattr(shared.subprocess, 'Popen', launch)
     monkeypatch.setattr(shared.selectors, 'DefaultSelector', lambda: NS(register=lambda *a: None))
     monkeypatch.setenv('PYTHONPATH', '/untrusted')
     monkeypatch.setenv('CUROBO_UNTRUSTED', 'hidden')
     monkeypatch.setenv('FAKE_SECRET', 'hidden')
-    service = owner(tmp_path, agent_mode=True, source_root=Path.cwd())
-    service.read = lambda: dict(kind='ready')
+    service = owner(tmp_path, agent_mode=True, source_root=Path.cwd(), prespawn=prespawn)
+    messages = iter([dict(kind='prespawned'), dict(kind='ready')] if prespawn else [dict(kind='ready')])
+    service.read = lambda: next(messages)
     try:
-        assert service.start() == dict(kind='ready')
+        assert service.start() == dict(kind='prespawned' if prespawn else 'ready')
+        if prespawn:
+            assert service.ready is None
+            deadline = time.monotonic() + 5
+            with pytest.raises(ValueError, match='extend'):
+                service.bind(service.deadline + 1)
+            assert service.bind(deadline) == dict(kind='ready')
+            assert json.loads(service.process.stdin.getvalue()) == dict(kind='bind', deadline=deadline)
+            with pytest.raises(RuntimeError, match='unbound'):
+                service.bind(deadline)
     finally:
         service.log.close()
     assert seen['argv'][:5] == ['sim-python', '-B', '-u', '-m', FrankaOwner.worker_module]
-    assert '--agent-mode' in seen['argv'] and '--prespawn' not in seen['argv']
+    assert '--agent-mode' in seen['argv'] and ('--prespawn' in seen['argv']) == prespawn
     assert seen['cwd'] == Path.cwd()
     assert seen['env']['PYTHONPATH'] == str(Path.cwd())
     assert seen['env']['MUJOCO_GL'] == 'egl'
@@ -88,7 +100,8 @@ def test_owner_launch_uses_shared_environment_and_franka_module(tmp_path, monkey
     assert json.loads((tmp_path/'worker-launch.json').read_text())['argv'] == seen['argv']
 
 
-def test_runner_uses_franka_hooks_and_shared_execution(tmp_path, monkeypatch):
+@pytest.mark.parametrize('prespawn', [False, True])
+def test_runner_uses_franka_hooks_and_shared_execution(tmp_path, monkeypatch, prespawn):
     from benchmarks.attention_harness.formal_runner_boundary import FormalRunRequest
     from benchmarks.attention_harness.franka365 import runner as module, runtime
     from openarm365_dev_v2 import dev_config, runner as shared
@@ -105,8 +118,13 @@ def test_runner_uses_franka_hooks_and_shared_execution(tmp_path, monkeypatch):
     class FakeOwner:
         def __init__(self, **kwargs):
             seen.owner_kwargs = kwargs
+            self.config = Path(kwargs['config'])
             self.ledger=[]; self.sent={}; self.unresolved=set()
         def start(self):
+            assert not prespawn, 'a prestarted owner must never be started twice'
+            return dict(initial_observation=observation, instruction='Open the cabinet.', capabilities={})
+        def bind(self, deadline):
+            seen.bound_deadline = deadline
             return dict(initial_observation=observation, instruction='Open the cabinet.', capabilities={})
         def rpc(self, group, op, *args, **kwargs):
             if op == 'observe': return dict(observation, sequence=0)
@@ -131,11 +149,31 @@ def test_runner_uses_franka_hooks_and_shared_execution(tmp_path, monkeypatch):
     runner = module.FrankaRunnerV2(service_source_root=str(Path.cwd()), sim_python='sim-python',
         sim_source_root=None, task_source_root=None, asset_manifest=None, agent_mode=True)
     assert runtime.runner_class() is module.FrankaRunnerV2 and runtime.owner_class() is FrankaOwner
-    result = runner.execute(request)
-    assert result['status'] == 'completed' and checked == [config]
+    pre = None
+    if prespawn:
+        episode = request.artifact_root/'franka365-dev-aaaaaaaaaaaa'
+        episode.mkdir(parents=True)
+        (episode/'config.json').write_bytes(path.read_bytes())
+        pre = dict(episode=episode, owner=FakeOwner(config=episode/'config.json'),
+                   spawn_started=time.monotonic()-40, prespawned_at=time.monotonic()-10)
+        # The inherited runner must reject mismatches before binding.
+        from dataclasses import replace
+        with pytest.raises(ValueError, match='not in this execution directory'):
+            runner.execute(replace(request, artifact_root=tmp_path/'other'), prespawned=pre)
+        (episode/'config.json').write_text('{}')
+        with pytest.raises(ValueError, match='config differs'):
+            runner.execute(request, prespawned=pre)
+        (episode/'config.json').write_bytes(path.read_bytes())
+    before = time.monotonic()
+    result = runner.execute(request, prespawned=pre)
+    assert result['status'] == 'completed' and checked == [config]*(3 if prespawn else 1)
     assert (result['robot'], result['execution_arm'], result['instruction_source']) == ('PandaOmron','single','scene')
     assert seen.policy['context']['robot'] == 'PandaOmron'
-    assert seen.owner_kwargs['source_root'] == str(Path.cwd()) and seen.owner_kwargs['agent_mode']
+    if not prespawn:
+        assert seen.owner_kwargs['source_root'] == str(Path.cwd()) and seen.owner_kwargs['agent_mode']
+    else:
+        assert before+29 < seen.bound_deadline <= time.monotonic()+30
+        assert pre['owner'].cancel_check == runner.cancel_event.is_set
     episode = Path(result['artifact_dir'])
     context = json.loads((episode/'recording_context.json').read_text())
     assert (context['run_id'],context['attempt_id'],context['camera_name']) == ('run:test','attempt:test:0','robot0_agentview_center')
@@ -147,7 +185,11 @@ def test_runner_uses_franka_hooks_and_shared_execution(tmp_path, monkeypatch):
     assert (trace['robot'], trace['execution_arm'],trace['instruction_source']) == ('PandaOmron','single','scene')
     receipt = json.loads((episode/'sandbox_receipt.json').read_text())
     assert receipt['sdk_call_budget'] == dict(limit=10, requested=1, dispatched=1)
-    with pytest.raises(ValueError, match='prespawn is unsupported'):
-        runner.execute(request, prespawned={})
+    if prespawn:
+        assert receipt['prespawn']['used'] is True
+        assert receipt['prespawn']['started_before_bind_seconds'] >= 40
+        assert episode == pre['episode']
+    else:
+        assert 'prespawn' not in receipt
     with pytest.raises(ValueError, match='agent mode'):
         runner.policy_runtime(False)

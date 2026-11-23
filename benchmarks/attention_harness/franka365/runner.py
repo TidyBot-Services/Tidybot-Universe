@@ -47,8 +47,3 @@ class FrankaRunnerV2(OpenArm365DevRunnerV2):
         return dict(arm_delta_per_axis_m=.05, arm_rotation_per_axis_rad=.5,
                     gripper_width_m=[0., .08], base_translation_per_call_m=BASE_TRANSLATION_LIMIT_M,
                     base_yaw_per_call_rad=BASE_YAW_LIMIT_RAD)
-
-    def execute(self, request, prespawned=None):
-        if prespawned is not None:
-            raise ValueError('Franka prespawn is unsupported')
-        return super().execute(request)

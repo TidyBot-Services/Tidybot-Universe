@@ -8,11 +8,6 @@ class FrankaOwner(NativeOwnerV2):
     worker_module = 'benchmarks.attention_harness.franka365.worker'
     public_operations = OPERATIONS
 
-    def __init__(self, *args, prespawn=False, **kwargs):
-        if prespawn:
-            raise ValueError('Franka prespawn is unsupported')
-        super().__init__(*args, prespawn=False, **kwargs)
-
     def rpc(self, group, operation, args=(), kwargs=None, *, request_id=None):
         if group == 'yolo':
             if operation not in self.public_operations['yolo']:

@@ -237,7 +237,7 @@ def test_create_verify_and_simulation_approval_boundary(tmp_path,identity,monkey
     assert exp.verify_manifest(other)['configs'][f'open_drawer:{base_seed}']['embodiment']=='franka'
 
 
-def test_runtime_adapters_are_lazy_and_prespawn_is_off(config,tmp_path,monkeypatch):
+def test_runtime_adapters_are_lazy_and_custom_runner_is_not_prespawned(config,tmp_path,monkeypatch):
     from benchmarks.attention_harness.dev_agent_adapters import Executor,Prober
     runner=object();owner=object()
     monkeypatch.setitem(sys.modules,'benchmarks.attention_harness.franka365.runtime',types.SimpleNamespace(

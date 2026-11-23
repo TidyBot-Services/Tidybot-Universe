@@ -43,20 +43,23 @@ class Executor:
     # else (wrong directory, dead worker, Memory validation, close) discards it. Never reused.
     PRESPAWN_SECONDS=3*3600.
     def prespawn(self,directory,*,log=None):
-        if self.config.get('embodiment')=='franka':return False
-        from openarm365_dev_v2.runner import OpenArm365DevRunnerV2
+        if self.config.get('embodiment')=='franka':
+            from .franka365.runner import FrankaRunnerV2 as prespawn_runner
+            from .franka365.owner import FrankaOwner as prespawn_owner
+        else:
+            from openarm365_dev_v2.runner import OpenArm365DevRunnerV2 as prespawn_runner
+            from openarm365_dev_v2.owner import NativeOwnerV2 as prespawn_owner
         if self.pending is not None or self.running:return False
-        if getattr(self,'memory_validation',None) is not None or self.runner_factory is not OpenArm365DevRunnerV2:return False
-        from openarm365_dev_v2.owner import NativeOwnerV2
+        if getattr(self,'memory_validation',None) is not None or self.runner_factory is not prespawn_runner:return False
         import uuid
         directory=Path(directory);self.prespawn_log=log
         self.clear_stale_prespawn(directory)
         if directory.exists():return False
         directory.mkdir(parents=True);(directory/PRESPAWN_MARKER).write_text('pre-started worker; not yet an execution\n')
-        episode=directory/('openarm365-dev-'+uuid.uuid4().hex[:12]);episode.mkdir()
+        episode=directory/(prespawn_runner.episode_prefix+uuid.uuid4().hex[:12]);episode.mkdir()
         config=encode(self.config);(episode/'config.json').write_bytes(config)
         cancel=threading.Event()
-        owner=NativeOwnerV2(python=self.python,config=episode/'config.json',evidence=episode,
+        owner=prespawn_owner(python=self.python,config=episode/'config.json',evidence=episode,
             deadline=time.monotonic()+self.PRESPAWN_SECONDS,cancel_check=cancel.is_set,agent_mode=True,prespawn=True)
         pending=dict(directory=directory.resolve(),episode=episode,owner=owner,config_sha256=hashlib.sha256(config).hexdigest(),
                      spawn_started=time.monotonic(),prespawned_at=None,cancel=cancel)

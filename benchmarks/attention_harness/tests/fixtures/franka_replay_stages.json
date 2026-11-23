@@ -1,0 +1,69 @@
+[
+  {
+    "name": "full pick and release",
+    "events": [
+      {"source":"yolo","operation":"segment_camera_3d","status":"completed"},
+      {"source":"arm","operation":"move_joints","status":"completed"},
+      {"source":"arm","operation":"move_delta","arguments":{"args":[0,0,-0.02]},"status":"completed"},
+      {"source":"gripper","operation":"move_to","arguments":{"args":[0.02]},"status":"completed"},
+      {"source":"arm","operation":"move_delta","arguments":{"args":[0,0,0.02]},"status":"completed"},
+      {"source":"base","operation":"move_delta","status":"completed"},
+      {"source":"gripper","operation":"move_to","arguments":{"kwargs":{"width":0.08}},"status":"completed"}
+    ],
+    "starts":[[0,0],[1,1],[2,2],[3,3],[4,4],[5,5],[6,6]],
+    "completed":[0,1,2,3,4,5,6], "failed":[], "stop":null
+  },
+  {
+    "name":"initial open never counts as an arm movement",
+    "events":[
+      {"source":"gripper","operation":"move_to","arguments":{"args":[0.08]},"status":"completed"},
+      {"source":"arm","operation":"move_to_pose","status":"completed"}
+    ],
+    "starts":[[1,1]], "completed":[1], "failed":[], "stop":null
+  },
+  {
+    "name":"opening direction wins below midpoint",
+    "events":[
+      {"source":"gripper","operation":"move_to","arguments":{"kwargs":{"width":0}},"status":"completed"},
+      {"source":"gripper","operation":"move_to","arguments":{"args":[0.02]},"status":"completed"}
+    ],
+    "starts":[[3,0],[6,1]], "completed":[3,6], "failed":[], "stop":null
+  },
+  {
+    "name":"closing direction wins above midpoint",
+    "events":[
+      {"source":"gripper","operation":"open","status":"completed"},
+      {"source":"gripper","operation":"move_to","arguments":{"args":[0.06]},"status":"completed"}
+    ],
+    "starts":[[3,1]], "completed":[3], "failed":[], "stop":null
+  },
+  {
+    "name":"rejected aperture never changes direction history",
+    "events":[
+      {"source":"gripper","operation":"move_to","arguments":{"args":[0.02]},"status":"completed"},
+      {"source":"gripper","operation":"move_to","arguments":{"args":[0.07]},"status":"rejected"},
+      {"source":"gripper","operation":"move_to","arguments":{"args":[0.03]},"status":"completed"}
+    ],
+    "starts":[[3,0],[6,1]], "completed":[3,6], "failed":[], "stop":{"stage":6,"index":1}
+  },
+  {
+    "name":"rejected close is Close not Pre-grasp",
+    "events":[
+      {"source":"gripper","operation":"move_to","arguments":{"args":[0.02]},"status":"completed","result":{"rejected":true}},
+      {"source":"arm","operation":"move_joints","status":"completed"}
+    ],
+    "starts":[[3,0],[1,1]], "completed":[1], "failed":[3], "stop":{"stage":3,"index":0}
+  },
+  {
+    "name":"unknown invalid and unfinished apertures do not invent arm stages",
+    "events":[
+      {"source":"gripper","operation":"move_to","arguments":{"args":[0]},"status":"started"},
+      {"source":"gripper","operation":"move_to","arguments":{"kwargs":{"width":0}},"status":"running"},
+      {"source":"gripper","operation":"move_to","status":"completed"},
+      {"source":"gripper","operation":"move_to","arguments":{"args":[true]},"status":"failed"},
+      {"source":"gripper","operation":"move_to","arguments":{"args":[-0.01]},"status":"rejected"},
+      {"source":"gripper","operation":"move_to","arguments":{"kwargs":{"width":0.09}},"status":"rejected"}
+    ],
+    "starts":[], "completed":[], "failed":[], "stop":null
+  }
+]
