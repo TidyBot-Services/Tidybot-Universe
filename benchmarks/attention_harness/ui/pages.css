@@ -54,3 +54,4 @@ body{margin:0;background:var(--sh-bg);color:var(--sh-ink);font:15px/1.55 "DM San
 .pg-person b{font-size:17px}
 .pg-person small{font-size:13px;color:var(--sh-mut)}
 .pg-person small.pg-link{color:var(--sh-acc)}
+.pg-person span.pg-initials{display:grid;place-items:center;flex-direction:row}
