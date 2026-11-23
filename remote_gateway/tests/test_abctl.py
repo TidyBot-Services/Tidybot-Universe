@@ -201,6 +201,33 @@ def test_cleanup_scan_stays_out_of_cell_contents(host,monkeypatch):
     assert abctl.cleanup_workers(cfg)==(0,[])
 
 
+
+def _run_tunnel_script(cfg):
+    """Render tunnel-run.sh for this fake host and run it with a fake cloudflared that records its arguments."""
+    script = cfg['data']/'tunnel-run.sh'
+    script.write_text(abctl.render_units(cfg, ROOT)['tunnel-run.sh'])
+    fake = cfg['ws']/'tools/bin/cloudflared';fake.parent.mkdir(parents=True, exist_ok=True)
+    fake.write_text('#!/bin/sh\necho "$@" > "$(dirname "$0")/args"\necho "INF |  https://brave-test-words.trycloudflare.com  |"\n')
+    fake.chmod(0o755)
+    subprocess.run(['bash', str(script)], check=True, capture_output=True, timeout=20)
+    return (cfg['ws']/'tools/bin/args').read_text().split(), (cfg['data']/'public-url.txt').read_text().split()[0]
+
+
+def test_tunnel_runs_the_named_tunnel_at_the_fixed_domain_when_its_credentials_exist(host):
+    cfg,_=host
+    cred=cfg['data']/'secrets/cloudflare-tunnel.json';cred.parent.mkdir(parents=True);cred.write_text('{}')
+    args,url=_run_tunnel_script(cfg)
+    assert url=='https://hail-bench.com'
+    assert args[:2]==['tunnel','--no-autoupdate'] and 'run' in args and args[-1]=='hail-live'
+    assert args[args.index('--credentials-file')+1]==str(cred) and args[args.index('--url')+1]=='http://127.0.0.1:8871'
+
+
+def test_tunnel_falls_back_to_a_quick_tunnel_without_credentials(host):
+    cfg,_=host
+    args,url=_run_tunnel_script(cfg)
+    assert url=='https://brave-test-words.trycloudflare.com'
+    assert 'run' not in args and args[args.index('--url')+1]=='http://127.0.0.1:8871'
+
 def test_status_prints_cleanup_run_ids(host,monkeypatch,capsys):
     cfg,_=host
     cfg['gateway_json'].write_text(json.dumps(dict(min_free_gb=10)))
