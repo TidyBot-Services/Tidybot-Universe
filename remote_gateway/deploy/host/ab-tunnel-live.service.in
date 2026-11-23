@@ -1,5 +1,5 @@
 [Unit]
-Description=AttentionBench public tunnel (cloudflared, quick tunnel until the named one)
+Description=AttentionBench public tunnel (cloudflared: named tunnel at https://@PUBLIC_HOST@, quick tunnel without its credentials)
 After=network-online.target ab-gateway-live.service
 StartLimitIntervalSec=0
 [Service]

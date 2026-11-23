@@ -20,7 +20,7 @@ abctl status                           # 先看一眼现在的状态
 | 命令 | 作用 |
 |---|---|
 | `abctl status` | 线上是哪个 commit、4 个服务是否在跑、公开网址、正在执行的 run、磁盘剩余、最近 5 次部署 |
-| `abctl url` | 当前公开网址（临时隧道，cloudflared 重启后会变） |
+| `abctl url` | 当前公开网址：固定的 https://hail-bench.com（11-22 起，Cloudflare 命名隧道）；没有隧道凭据时退回临时隧道，网址重启会变 |
 | `abctl invite --days 7` | 生成一个邀请码（输出是 `编号 邀请码`），发给要试用的人 |
 | `abctl logs gateway` | 看日志：`test` / `campus` / `gateway` / `tunnel` |
 | `abctl pause` / `abctl resume` | 暂停或恢复接新 run（已经在跑的 run 不受影响） |
@@ -127,10 +127,27 @@ abctl rollback 1a2b3c4d5e6f   # 回到指定版本
 ```bash
 abctl install --dry-run   # 看看会写哪些 systemd 单元和脚本，和现在的有什么不同
 abctl install             # 写入并启用；如果没有 key 文件，会提示输入 PARCC key（不回显）
-abctl restart-all         # 重启全部服务，包括隧道（网址会变）
+abctl restart-all         # 重启全部服务，包括隧道（命名隧道网址不变；临时隧道网址会变）
 ```
 
 模板在仓库的 `remote_gateway/deploy/host/*.in`，路径来自 `~/.config/abctl.json`（没有这个文件就用 qifei 的默认路径）。cloudflared 要放在 `~/ab-remote-20261107/tools/bin/cloudflared`，用固定版本，下载后核对 sha256。
+
+### 固定域名（命名隧道，11-22）
+
+公开网址是 https://hail-bench.com：Cloudflare 命名隧道 `hail-live`，凭据 `~/ab-live-data/secrets/cloudflare-tunnel.json`（chmod 600，不进 git、不发给别人）。`tunnel-run.sh` 看到这个文件就跑命名隧道，网址不会变；没有它就跑临时隧道（trycloudflare.com，每次重启都变）。域名和隧道名在 abctl 配置的 `public_host` / `tunnel_name`。
+
+新机器或重建隧道（要域名所在 Cloudflare 账号的人在浏览器里点一次授权）：
+
+```bash
+CF=~/ab-remote-20261107/tools/bin/cloudflared
+$CF tunnel login                       # 打印一个链接，浏览器打开、选 hail-bench.com；写 ~/.cloudflared/cert.pem（保密）
+$CF tunnel create --credentials-file ~/ab-live-data/secrets/cloudflare-tunnel.json hail-live
+chmod 600 ~/ab-live-data/secrets/cloudflare-tunnel.json
+$CF tunnel route dns hail-live hail-bench.com
+systemctl --user restart ab-tunnel-live && abctl url
+```
+
+换域名或隧道时按 standards/data-paths.md：先抽查老 run，换完再查，在 notes 日志里写新网址。
 
 ## 7. 出问题时
 
