@@ -2144,6 +2144,14 @@
     }).catch(error=>{taskPickerManifestLoad=null;throw error;});
     return taskPickerManifestLoad;
   }
+  let frankaTaskPickerManifestLoad=null;
+  function loadFrankaTaskPickerManifest() {
+    if(!frankaTaskPickerManifestLoad)frankaTaskPickerManifestLoad=fetch('./tasks/franka/manifest.json',{cache:'no-cache'}).then(response=>{
+      if(!response.ok)throw new Error(`HTTP ${response.status} for tasks/franka/manifest.json`);
+      return response.json();
+    }).catch(()=>{frankaTaskPickerManifestLoad=null;return {tasks:[]};});
+    return frankaTaskPickerManifestLoad;
+  }
   // 11-10 flicker fix: a task picture is fetched and decoded once per page; the preview swaps only when the
   // new pictures are ready, so the old card stays on screen instead of a blank frame.
   const taskPictureReady=new Map();
@@ -2773,7 +2781,7 @@
   function taskPickerCards(options,manifest) {
     const byTask=new Map((manifest?.tasks||[]).map(t=>[t.task_id,t]));
     return options.map(o=>{
-      const id=o.value.split('@')[0],m=o.family?null:byTask.get(id);
+      const id=o.value.split('@')[0],m=o.family&&manifest?.schema!=='attentionbench.task-picker.franka.v1'?null:byTask.get(id);
       const badges=[o.value.includes('@')?'R5 fixture rules':'',/held-out/.test(o.label)?'held-out':'',/^Presets/.test(o.group||'')?'preset':''].filter(Boolean);
       return {value:o.value,task_id:id,title:m?.title||o.label,family:o.family||m?.family||'',family_label:o.family_label||m?.family_label||manifest?.families?.[m?.family]||'',
         sentence:m?.sentence||[{text:o.label}],rule:m?.rule||'',note:m?.note||'',defect:m?.defect||'',badges,seeds:o.seeds||[],
@@ -2867,12 +2875,12 @@
     const shown=card.pictures.get(seed)||null;
     const crop=shown?taskCrop(shown.marks):null;
     const zoom=crop?` style="transform:scale(${(960/crop.w).toFixed(4)}) translate(${(-crop.x/9.6).toFixed(3)}%,${(-crop.y/5.4).toFixed(3)}%)"`:'';
-    const pic=(file,alt,tag,marks)=>`<span class="tp-pic"><span class="tp-zoom"${marks?zoom:''}><img src="./tasks/${esc(file)}" alt="${esc(alt)}" width="640" height="360" decoding="sync" data-tp-img>${marks||''}</span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
+    const pic=(file,alt,tag,marks)=>`<span class="tp-pic"><span class="tp-zoom"${marks?zoom:''}><img src="./tasks/${esc(file)}" alt="${esc(alt)}"${tag==='START'&&file?.startsWith('franka/')?` title="${esc(alt)}"`:''} width="640" height="360" decoding="sync" data-tp-img>${marks||''}</span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
     const steps=shown?taskSteps(card.task_id,shown.sentence||card.sentence,shown.marks):null;
     const why=card.missing.has(seed)?card.missing.get(seed):'';
     const none=tag=>`<span class="tp-pic tp-nopic"><span>${tag==='START'?`No picture${seed!=null?` for seed ${esc(seed)}`:''}${why?`: ${esc(why)}`:''}`:'Goal picture not available'}</span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
     const uid=`${card.value}-${seed}`.replace(/[^A-Za-z0-9_-]/g,'_');
-    const pics=shown?`${pic(shown.start,shown.alt_start||`Start of ${card.title}, seed ${seed}`,'START',taskMarksSvg(shown.marks,uid))}<span class="tp-between" aria-hidden="true">→</span>${pic(shown.done,shown.alt_done||`Done: ${card.title}, seed ${seed}`,'DONE','')}`
+    const pics=shown?`${pic(shown.start,shown.alt_start||`Start of ${card.title}, seed ${seed}`,'START',taskMarksSvg(shown.marks,uid))}<span class="tp-between" aria-hidden="true">→</span>${shown.done?pic(shown.done,shown.alt_done||`Done: ${card.title}, seed ${seed}`,'DONE',''):none('DONE')}`
       :`${none('START')}<span class="tp-between" aria-hidden="true">→</span>${none('DONE')}`;
     return `<button type="button" class="tp-card${selected?' is-selected':''}${card.defect?' has-defect':''}" role="radio" aria-checked="${selected}" data-task-card="${esc(card.value)}">
       <span class="tp-pics">${pics}</span>
@@ -3770,7 +3778,7 @@
       // Task picker: cards drive the hidden Task select and the Seed select, which stay the form's values.
       const picker={tab:'all',query:'',manifest:null,html:''};
       function cardSeeds(value) {
-        if(frankaMode)return [];
+        if(frankaMode)return [Number(form.seed.value)];
         const matching=devProfiles.filter(p=>p.suite===form.benchmark.value&&fixtureTaskKey(p)===value);
         const profile=matching.find(p=>p.enabled)||matching[0];
         if(!profile)return [];
@@ -3785,7 +3793,7 @@
       function pickerCards() {
         const opts=[...form.task_id.options].map(o=>({value:o.value,label:o.textContent,group:o.parentElement?.tagName==='OPTGROUP'?o.parentElement.label:'',seeds:cardSeeds(o.value)}));
         if(frankaMode)for(const opt of opts){const p=devProfiles.find(p=>p.task_id===opt.value);opt.family=p?.family;opt.family_label=p?.family_label;}
-        return taskPickerCards(opts,frankaMode?null:picker.manifest);
+        return taskPickerCards(opts,picker.manifest);
       }
       function renderTaskPicker(toolbar=false) {
         if(forkStart)return;
@@ -3906,7 +3914,7 @@
         const next=all[(i+(event.key==='ArrowRight'||event.key==='ArrowDown'?1:-1)+all.length)%all.length];
         if(next){event.preventDefault();next.focus();}
       });
-      (frankaMode?Promise.resolve({tasks:[]}):loadTaskPickerManifest()).then(manifest=>{picker.manifest=manifest;picker.html='';renderTaskPicker(true);
+      (frankaMode?loadFrankaTaskPickerManifest():loadTaskPickerManifest()).then(manifest=>{picker.manifest=manifest;picker.html='';renderTaskPicker(true);
         if(forkStart)return;
         // 11-10 (user): one seed control. The picker's seed chips drive the form's seed select, so the old
         // "Scene seed" dropdown is hidden (it still submits) and its note moves under the chips.

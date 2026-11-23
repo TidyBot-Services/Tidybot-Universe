@@ -29,6 +29,30 @@ test('Franka catalog: the exact official 50 tasks in 18 / 16 / 16 groups, indepe
   assert.equal(profiles[0].robot,'PandaOmron');assert.equal(profiles[0].execution_arm,'single');
 });
 
+test('Franka loader caches separately, retries after failure, and leaves OpenArm manifest requests unchanged',async()=>{
+  const requests=[];
+  let fail=false;
+  const code=live.slice(live.indexOf('  let taskPickerManifestLoad=null;'),live.indexOf('  // 11-10 flicker fix: a task picture'));
+  const loaders=vm.runInNewContext(code+'\n({loadTaskPickerManifest,loadFrankaTaskPickerManifest})',{
+    fetch:async(url,opts)=>{requests.push([url,opts.cache]);if(fail)throw new Error('offline');return {ok:true,json:async()=>({tasks:[{task_id:url}]})};}
+  });
+  const a=loaders.loadFrankaTaskPickerManifest(),b=loaders.loadFrankaTaskPickerManifest();
+  assert.equal(a,b);await a;
+  await loaders.loadTaskPickerManifest();
+  assert.deepEqual(requests,[['./tasks/franka/manifest.json','no-cache'],['./tasks/manifest.json','no-cache']]);
+  // A fresh page can lack generated Franka assets, or be offline: keep text cards, no rejection.
+  const offline=vm.runInNewContext(code+'\n({loadFrankaTaskPickerManifest})',{
+    fetch:async()=>{if(fail)throw new Error('offline');return {ok:false,status:404};}
+  });
+  assert.deepEqual(plain(await offline.loadFrankaTaskPickerManifest()),{tasks:[]});
+  fail=true;
+  assert.deepEqual(plain(await offline.loadFrankaTaskPickerManifest()),{tasks:[]});
+  // Both card entry points select the dedicated loader; the form seed drives Franka previews.
+  assert.match(live,/frankaMode\?loadFrankaTaskPickerManifest\(\):loadTaskPickerManifest\(\)/);
+  assert.match(live,/if\(frankaMode\)return \[Number\(form\.seed\.value\)\];/);
+  assert.match(live,/return taskPickerCards\(opts,picker\.manifest\)/);
+});
+
 test('run lists distinguish the retained gateway config and the execution-profile fallback',()=>{
   const sessions=[{}, {locked:{config:{embodiment:'openarm'}}},{locked:{config:{embodiment:'franka'}}},{execution_profile:'franka'}];
   assert.deepEqual(sessions.map(s=>api.isFrankaSession(s)),[false,false,true,true]);

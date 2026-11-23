@@ -179,3 +179,37 @@ test('a family tab lists only its own tasks and moves a filtered-out choice to i
   assert.match(live,/picker\.rest=\(visible\.find\(c=>c\.value===form\.task_id\.value\)\|\|visible\[0\]\)/,'leaving the list shows a listed task');
   assert.match(live,/if\(listed\.length&&!listed\.some\(c=>c\.value===form\.task_id\.value\)\)\{\s*form\.task_id\.value=listed\[0\]\.value;/);
 });
+
+test('Franka scene-0 card and preview use a START image with empty marks and no goal image',()=>{
+  const instruction='Press the microwave start button.';
+  const manifest={schema:'attentionbench.task-picker.franka.v1',seed:7,scene_index:0,tasks:[{
+    task_id:'turn_on_microwave',env_name:'TurnOnMicrowave',title:'TurnOnMicrowave',seeds:[{
+      seed:7,pictures:true,start:'franka/turn_on_microwave-start.jpg',done:null,
+      alt_start:'Scene 1 of 3 · the first scene of every submission for this task · '+instruction,
+      alt_done:'',marks:[],sentence:[{text:instruction}]}]}]};
+  const opts=[{value:'turn_on_microwave',label:'TurnOnMicrowave',family:'atomic_seen',family_label:'Atomic · seen',seeds:[7]}];
+  const card=api.taskPickerCards(opts,manifest)[0];
+  assert.equal(card.pictures.has(7),true);
+  const html=api.taskCardHtml(card,{seed:7});
+  assert.match(html,/<img src="\.\/tasks\/franka\/turn_on_microwave-start.jpg"/);
+  assert.match(html,/title="Scene 1 of 3 · the first scene of every submission for this task/);
+  assert.match(html,/Goal picture not available/);
+  assert.match(html,/<span class="tp-sentence">Press the microwave start button\.<\/span>/);
+  assert.equal((html.match(/<img /g)||[]).length,1);
+  assert.doesNotMatch(html,/tasks\/(null|undefined)|tp-mark-object|tp-mark-target|tp-step-n|transform:scale/);
+  assert.equal(api.taskCrop([]),null);
+  assert.equal(api.taskSteps('prepare_coffee',[{text:instruction}],[]),null);
+  assert.doesNotThrow(()=>api.taskMarksSvg([],'franka'));
+  const preview=vm.runInNewContext(code+'\ntaskPreviewHtml',{esc,taskName:v=>v,root:{dataset:{}}})(card,7);
+  assert.match(preview,/data-task-preview-card="turn_on_microwave"/);
+  assert.match(preview,/Goal picture not available/);
+  const sources=vm.runInNewContext(source.slice(source.indexOf('  function taskPictureSources('),source.indexOf('  // 11-09: a stopped run'))+'\ntaskPictureSources');
+  assert.deepEqual([...sources(preview)],['./tasks/franka/turn_on_microwave-start.jpg']);
+  for(const missing of [null,{tasks:[]}]){
+    const bare=api.taskPickerCards(opts,missing)[0];
+    assert.equal(bare.pictures.size,0);
+    const text=api.taskCardHtml(bare,{seed:7});
+    assert.match(text,/No picture for seed 7/);assert.match(text,/Goal picture not available/);
+    assert.doesNotMatch(text,/<img/);
+  }
+});

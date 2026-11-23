@@ -1,0 +1,1007 @@
+{
+  "schema": "attentionbench.task-picker.franka.v1",
+  "seed": 7,
+  "scene_index": 0,
+  "tasks": [
+    {
+      "task_id": "close_blender_lid",
+      "env_name": "CloseBlenderLid",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/close_blender_lid-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Close the lid blender by securely placing the lid on top.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Close the lid blender by securely placing the lid on top."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "close_fridge",
+      "env_name": "CloseFridge",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/close_fridge-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Close the fridge doors.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Close the fridge doors."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "close_toaster_oven_door",
+      "env_name": "CloseToasterOvenDoor",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/close_toaster_oven_door-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Close the toaster oven door.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Close the toaster oven door."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "coffee_setup_mug",
+      "env_name": "CoffeeSetupMug",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/coffee_setup_mug-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the mug from the counter and place it under the coffee machine dispenser.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the mug from the counter and place it under the coffee machine dispenser."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "navigate_kitchen",
+      "env_name": "NavigateKitchen",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/navigate_kitchen-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Navigate to the coffee machine.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Navigate to the coffee machine."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "open_cabinet",
+      "env_name": "OpenCabinet",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/open_cabinet-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Open the cabinet door.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Open the cabinet door."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "open_drawer",
+      "env_name": "OpenDrawer",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/open_drawer-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Open the right drawer.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Open the right drawer."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "open_stand_mixer_head",
+      "env_name": "OpenStandMixerHead",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/open_stand_mixer_head-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Open the stand mixer head.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Open the stand mixer head."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "pick_place_counter_to_cabinet",
+      "env_name": "PickPlaceCounterToCabinet",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/pick_place_counter_to_cabinet-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the chicken drumstick from the counter and place it in the cabinet.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the chicken drumstick from the counter and place it in the cabinet."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "pick_place_counter_to_stove",
+      "env_name": "PickPlaceCounterToStove",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/pick_place_counter_to_stove-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the egg from the plate and place it in the pan.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the egg from the plate and place it in the pan."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "pick_place_drawer_to_counter",
+      "env_name": "PickPlaceDrawerToCounter",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/pick_place_drawer_to_counter-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the pizza cutter from the drawer and place it on the counter.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the pizza cutter from the drawer and place it on the counter."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "pick_place_sink_to_counter",
+      "env_name": "PickPlaceSinkToCounter",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/pick_place_sink_to_counter-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the peach from the sink and place it on the plate located on the counter.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the peach from the sink and place it on the plate located on the counter."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "pick_place_toaster_to_counter",
+      "env_name": "PickPlaceToasterToCounter",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/pick_place_toaster_to_counter-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Place the toasted item on a plate.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Place the toasted item on a plate."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "slide_dishwasher_rack",
+      "env_name": "SlideDishwasherRack",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/slide_dishwasher_rack-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Fully slide the top dishwasher rack out.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Fully slide the top dishwasher rack out."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "turn_off_stove",
+      "env_name": "TurnOffStove",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/turn_off_stove-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Turn off the front left burner of the stove.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Turn off the front left burner of the stove."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "turn_on_electric_kettle",
+      "env_name": "TurnOnElectricKettle",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/turn_on_electric_kettle-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Press down the lever to turn on the electric kettle.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Press down the lever to turn on the electric kettle."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "turn_on_microwave",
+      "env_name": "TurnOnMicrowave",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/turn_on_microwave-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Press the start button on the microwave.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Press the start button on the microwave."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "turn_on_sink_faucet",
+      "env_name": "TurnOnSinkFaucet",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/turn_on_sink_faucet-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Turn on the sink faucet.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Turn on the sink faucet."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "deliver_straw",
+      "env_name": "DeliverStraw",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/deliver_straw-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Take a straw from the drawer in front and place it inside the glass cup on the dining counter.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Take a straw from the drawer in front and place it inside the glass cup on the dining counter."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "get_toasted_bread",
+      "env_name": "GetToastedBread",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/get_toasted_bread-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Start the toaster. Once the lever pops up, take the bread to the plate on the dining counter.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Start the toaster. Once the lever pops up, take the bread to the plate on the dining counter."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "kettle_boiling",
+      "env_name": "KettleBoiling",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/kettle_boiling-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the kettle from the counter and place it on a stove burner. Then turn the burner on.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the kettle from the counter and place it on a stove burner. Then turn the burner on."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "load_dishwasher",
+      "env_name": "LoadDishwasher",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/load_dishwasher-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick up the cup and bowl from the counter, place them in the dishwasher, and close the dishwasher door.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick up the cup and bowl from the counter, place them in the dishwasher, and close the dishwasher door."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "pack_identical_lunches",
+      "env_name": "PackIdenticalLunches",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/pack_identical_lunches-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Place one lime and one fish in each tupperware on the nearby counter, to pack two identical lunches.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Place one lime and one fish in each tupperware on the nearby counter, to pack two identical lunches."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "pre_soak_pan",
+      "env_name": "PreSoakPan",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/pre_soak_pan-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the pan and sponge and place them into the sink. Then turn on the water.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the pan and sponge and place them into the sink. Then turn on the water."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "prepare_coffee",
+      "env_name": "PrepareCoffee",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/prepare_coffee-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the mug from the cabinet, place it under the coffee machine dispenser, and press the start button.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the mug from the cabinet, place it under the coffee machine dispenser, and press the start button."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "rinse_sink_basin",
+      "env_name": "RinseSinkBasin",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/rinse_sink_basin-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Turn on the sink and manuever the spout to wash all locations of the sink basin.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Turn on the sink and manuever the spout to wash all locations of the sink basin."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "scrub_cutting_board",
+      "env_name": "ScrubCuttingBoard",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/scrub_cutting_board-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick up the sponge from the counter and clean the cutting board by briefly scrubbing or pressing down on the cutting board. Once finished, release the sponge.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick up the sponge from the counter and clean the cutting board by briefly scrubbing or pressing down on the cutting board. Once finished, release the sponge."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "searing_meat",
+      "env_name": "SearingMeat",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/searing_meat-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Grab the pan from the cabinet and place it on the rear right burner on the stove. Then place the fish on the stove and turn the burner on.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Grab the pan from the cabinet and place it on the rear right burner on the stove. Then place the fish on the stove and turn the burner on."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "set_up_cutting_station",
+      "env_name": "SetUpCuttingStation",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/set_up_cutting_station-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick up the knife from the drawer and place it on the cutting board. Then place the meat from the plate to the cutting board.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick up the knife from the drawer and place it on the cutting board. Then place the meat from the plate to the cutting board."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "stack_bowls_cabinet",
+      "env_name": "StackBowlsCabinet",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/stack_bowls_cabinet-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick up the bowls on the counter and stack them on top of one another in the open cabinet. Place the smaller bowl on top of the larger bowl.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick up the bowls on the counter and stack them on top of one another in the open cabinet. Place the smaller bowl on top of the larger bowl."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "steam_in_microwave",
+      "env_name": "SteamInMicrowave",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/steam_in_microwave-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the onion from the sink and place it in the bowl. Then pick the bowl and place it in the microwave. Then close the microwave door and press the start button.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the onion from the sink and place it in the bowl. Then pick the bowl and place it in the microwave. Then close the microwave door and press the start button."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "stir_vegetables",
+      "env_name": "StirVegetables",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/stir_vegetables-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Put the lemon and tomato in the pot. Retrieve the spatula and lightly stir the vegetables in the pot.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Put the lemon and tomato in the pot. Retrieve the spatula and lightly stir the vegetables in the pot."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "store_leftovers_in_bowl",
+      "env_name": "StoreLeftoversInBowl",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/store_leftovers_in_bowl-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the chicken drumstick and cucumber from their plates and place them in the bowl. Then put the bowl in the fridge.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the chicken drumstick and cucumber from their plates and place them in the bowl. Then put the bowl in the fridge."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "wash_lettuce",
+      "env_name": "WashLettuce",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/wash_lettuce-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Wash the lettuce in the sink by running water over it.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Wash the lettuce in the sink by running water over it."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "arrange_bread_basket",
+      "env_name": "ArrangeBreadBasket",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/arrange_bread_basket-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Open the cabinet, pick up the bread from the cabinet and place it in the basket. Then move the basket to the dining counter.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Open the cabinet, pick up the bread from the cabinet and place it in the basket. Then move the basket to the dining counter."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "arrange_tea",
+      "env_name": "ArrangeTea",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/arrange_tea-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the kettle from the counter and place it on the tray. Then pick the mug from the cabinet and place it on the tray. Then close the cabinet doors.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the kettle from the counter and place it on the tray. Then pick the mug from the cabinet and place it on the tray. Then close the cabinet doors."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "bread_selection",
+      "env_name": "BreadSelection",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/bread_selection-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · From the different types of pastries on the counter, select a croissant and place it on the cutting board. Then retrieve a jar of jam from the cabinet and place it alongside the croissant on the cutting board.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "From the different types of pastries on the counter, select a croissant and place it on the cutting board. Then retrieve a jar of jam from the cabinet and place it alongside the croissant on the cutting board."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "categorize_condiments",
+      "env_name": "CategorizeCondiments",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/categorize_condiments-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Put the shaker and condiment bottle from the counter next to their counterparts in the cabinet.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Put the shaker and condiment bottle from the counter next to their counterparts in the cabinet."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "cutting_tool_selection",
+      "env_name": "CuttingToolSelection",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/cutting_tool_selection-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Place the appropriate cutting tool for cutting the garlic skin on the cutting board.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Place the appropriate cutting tool for cutting the garlic skin on the cutting board."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "garnish_pancake",
+      "env_name": "GarnishPancake",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/garnish_pancake-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Take the strawberry from the fridge and place it on top of the pancake, located on the dining counter.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Take the strawberry from the fridge and place it on top of the pancake, located on the dining counter."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "gather_tableware",
+      "env_name": "GatherTableware",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/gather_tableware-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Gather all objects into one cabinet and sort the glasses and bowls to opposite sides.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Gather all objects into one cabinet and sort the glasses and bowls to opposite sides."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "heat_kebab_sandwich",
+      "env_name": "HeatKebabSandwich",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/heat_kebab_sandwich-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick up the kebab skewer and baguette bread, and place them inside the toaster oven. Close the toaster oven door and start by setting the timer.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick up the kebab skewer and baguette bread, and place them inside the toaster oven. Close the toaster oven door and start by setting the timer."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "make_ice_lemonade",
+      "env_name": "MakeIceLemonade",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/make_ice_lemonade-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Grab a lemon wedge from the fridge and one ice cube from the ice bowl, and put them in the glass of lemonade.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Grab a lemon wedge from the fridge and one ice cube from the ice bowl, and put them in the glass of lemonade."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "pan_transfer",
+      "env_name": "PanTransfer",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/pan_transfer-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick up the pan and dump the vegetables in it onto the plate. Then return the pan to the stove.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick up the pan and dump the vegetables in it onto the plate. Then return the pan to the stove."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "portion_hot_dogs",
+      "env_name": "PortionHotDogs",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/portion_hot_dogs-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Place one bun and one sausage from the bowl on each plate.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Place one bun and one sausage from the bowl on each plate."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "recycle_bottles_by_type",
+      "env_name": "RecycleBottlesByType",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/recycle_bottles_by_type-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Move the plastic bottles in the middle to the plastics group, and the glass bottles in the middle to the glass group.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Move the plastic bottles in the middle to the plastics group, and the glass bottles in the middle to the glass group."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "separate_freezer_rack",
+      "env_name": "SeparateFreezerRack",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/separate_freezer_rack-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Take the meat container that has the chicken drumstick and place it on the second highest rack of the freezer. Then take the vegetable container that has the carrot and avocado and place it on the highest rack of the freezer.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Take the meat container that has the chicken drumstick and place it on the second highest rack of the freezer. Then take the vegetable container that has the carrot and avocado and place it on the highest rack of the freezer."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "waffle_reheat",
+      "env_name": "WaffleReheat",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/waffle_reheat-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Open the microwave, place the bowl with waffle inside the microwave, then close the microwave door and turn it on.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Open the microwave, place the bowl with waffle inside the microwave, then close the microwave door and turn it on."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "wash_fruit_colander",
+      "env_name": "WashFruitColander",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/wash_fruit_colander-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Put the colander in the sink, put the tangerine, orange in the colander, and turn on the sink faucet and pour water over the colander.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Put the colander in the sink, put the tangerine, orange in the colander, and turn on the sink faucet and pour water over the colander."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "weigh_ingredients",
+      "env_name": "WeighIngredients",
+      "seeds": [
+        {
+          "seed": 7,
+          "pictures": true,
+          "start": "franka/weigh_ingredients-start.jpg",
+          "done": null,
+          "alt_start": "Scene 1 of 3 · the first scene of every submission for this task · Pick the honey bottle and place it on the digital scale for weighing, and close the cabinet.",
+          "alt_done": "",
+          "marks": [],
+          "sentence": [
+            {
+              "text": "Pick the honey bottle and place it on the digital scale for weighing, and close the cabinet."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
