@@ -280,7 +280,74 @@ def record_live(cfg, commit, action):
 
 
 # ---------- read-only commands ----------
+NO_NEW_RUNS_GB = 60  # people and agents start no new real runs below this (notes 04-rules); the gateway's own floor is lower
+
+
+def site_counts(db_path):
+    """People and runs on one site, read-only from its gateway database. People = users with an unfinished or queued run."""
+    db = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True, timeout=2)
+    try:
+        one = lambda sql: db.execute(sql).fetchone()[0]
+        return dict(
+            people=one('SELECT COUNT(*) FROM (SELECT user_id FROM runs WHERE ended_at IS NULL UNION SELECT user_id FROM queue)'),
+            runs_going=one('SELECT COUNT(*) FROM runs WHERE started_at IS NOT NULL AND ended_at IS NULL'),
+            runs_not_started=one('SELECT COUNT(*) FROM runs WHERE started_at IS NULL AND ended_at IS NULL'),
+            queued=one('SELECT COUNT(*) FROM queue'))
+    finally:db.close()
+
+
+def sim_slots(cfg):
+    """(in use now, total) for the host-wide simulator slots; either is None when it cannot be read."""
+    tree = cfg['live'].resolve()
+    total = None
+    try:
+        found = re.search(r'--sim-slots (\d+)', (tree/'remote_gateway/deploy/host/ab-harness-live.service.in').read_text())
+        total = int(found[1]) if found else None
+    except OSError:pass
+    code = 'import sys;from benchmarks.attention_harness.sim_timeshare import in_use;print(in_use(sys.argv[1]))'
+    done = run([sys.executable, '-B', '-c', code, str(cfg['stage_data']/'sim.lock')], cwd=tree, capture_output=True, timeout=20)
+    used = done.stdout.strip()
+    return (int(used) if done.returncode == 0 and used.isdigit() else None), total
+
+
+def dir_gb(path):
+    done = run(['du', '-sk', str(Path(path).resolve())], capture_output=True, timeout=60)
+    if done.returncode != 0 or not done.stdout.split():raise RuntimeError(f'du {path}: {done.stderr.strip() or "failed"}')
+    return round(int(done.stdout.split()[0]) / 1e6, 1)
+
+
+def status_value(cfg):
+    """What `abctl status --json` prints: who uses live and staging, the simulator slots and the disk. Never raises;
+    anything it cannot read goes to `errors` and its field is null, so a reader shows the error instead of a wrong number."""
+    errors = []
+    def safe(name, fn, default=None):
+        try:return fn()
+        except Exception as exc:errors.append(f'{name}: {exc}');return default
+    commit = safe('live commit', lambda: live_commit(cfg))
+    live = dict(commit=commit[:12] if commit else None, url=safe('url', lambda: public_url(cfg)),
+                units={u: safe(u, lambda u=u: systemctl('is-active', u, check=False)) for u in [*cfg['units'], cfg['tunnel_unit']]},
+                new_runs='paused' if cfg['stop_file'].exists() else 'open',
+                **safe('live gateway database', lambda: site_counts(cfg['data']/'gateway-state/gateway.sqlite3'),
+                       dict(people=None, runs_going=None, runs_not_started=None, queued=None)))
+    state = stage_state(cfg)
+    stage = dict(up=bool(state), ref=state.get('ref'), commit=(state.get('commit') or '')[:12] or None, by=state.get('by'), since=state.get('at'),
+                 units={u: safe(u, lambda u=u: systemctl('is-active', u, check=False)) for u in cfg['stage_units']})
+    stage_db = cfg['stage_data']/'gateway-state/gateway.sqlite3'
+    if stage_db.exists():stage.update(safe('staging gateway database', lambda: site_counts(stage_db), {}))
+    used, total = safe('simulator slots', lambda: sim_slots(cfg), (None, None))
+    count, _ = safe('workers', workers, (None, []))
+    usage = shutil.disk_usage(cfg['data'])
+    disk = dict(free_gb=round(usage.free / 1e9), total_gb=round(usage.total / 1e9), no_new_runs_gb=NO_NEW_RUNS_GB,
+                gateway_floor_gb=safe('gateway config', lambda: json.loads(cfg['gateway_json'].read_text()).get('min_free_gb')),
+                live_data_gb=safe('live data size', lambda: dir_gb(cfg['data'])),
+                stage_data_gb=safe('staging data size', lambda: dir_gb(cfg['stage_data'])))
+    return dict(at=now(), host=os.uname().nodename, live=live, stage=stage, executing_workers=count,
+                sim=dict(in_use=used, slots=total), disk=disk, errors=errors)
+
+
 def cmd_status(cfg, args):
+    if getattr(args, 'json', False):
+        print(json.dumps(status_value(cfg), ensure_ascii=False));return 0
     say(f'live      {cfg["live"]} -> {cfg["live"].resolve()}')
     commit = live_commit(cfg)
     if commit:say(f'commit    {out(["git", "log", "-1", "--format=%h %s (%an, %ar)"], cwd=cfg["live"].resolve())}')
@@ -972,7 +1039,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog='abctl', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--by', help='your name for the deploy log (default: $ABCTL_USER or the login name)')
     sub = parser.add_subparsers(dest='command', required=True)
-    for name in ('status', 'doctor', 'url', 'pause', 'resume', 'releases', 'emails'):sub.add_parser(name)
+    sub.add_parser('status').add_argument('--json', action='store_true', help='machine-readable: people on live and staging, simulator slots, disk (for the notes log page)')
+    for name in ('doctor', 'url', 'pause', 'resume', 'releases', 'emails'):sub.add_parser(name)
     manager = sub.add_parser('manager').add_subparsers(dest='manager_command', required=True)
     add = manager.add_parser('add');add.add_argument('user', nargs='?', help='email, user id or public name');add.add_argument('--name', help='create a new administrator account')
     for name in ('remove', 'code'):manager.add_parser(name).add_argument('user', help='email, user id or public name')
