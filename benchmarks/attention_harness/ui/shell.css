@@ -1292,3 +1292,10 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
 #attentionbench-clear dialog[data-end-run-dialog] [data-end-run-actions] button[data-end-run-confirm]{border-color:var(--op-red,#a23f32);background:var(--op-red,#a23f32);color:var(--sh-panel)}
 #attentionbench-clear dialog[data-end-run-dialog] [data-end-run-actions] button[data-end-run-confirm]:hover{border-color:color-mix(in srgb,var(--op-red,#a23f32) 82%,var(--sh-ink));background:color-mix(in srgb,var(--op-red,#a23f32) 82%,var(--sh-ink))}
 #attentionbench-clear dialog[data-end-run-dialog] [data-end-run-actions] button:focus-visible{outline:2px solid var(--sh-acc);outline-offset:2px}
+
+/* 11-23: HAIL-Bench logo (outline mark + wordmark, colours follow the theme); replaces the word + rotating square. */
+.ab-shell-logo.hail-logo,html #attentionbench-clear[data-operator-view="true"] header.top.ab-shell-top .brand b.ab-shell-logo.hail-logo{display:inline-flex;align-items:center;gap:.32em;font:700 26px/1 "DM Sans",system-ui,sans-serif;letter-spacing:-.01em;text-transform:none;color:var(--sh-ink);text-decoration:none;white-space:nowrap}
+.ab-shell-logo.hail-logo .hail-mark{width:1.3em;height:1.3em;flex:none}
+.ab-shell-logo.hail-logo .hail-bench{color:var(--sh-acc);font-weight:500}
+.ab-shell-logo.hail-logo::after,html #attentionbench-clear[data-operator-view="true"] header.top.ab-shell-top .brand b.ab-shell-logo.hail-logo::after{display:none!important}
+@media (max-width:860px){.ab-shell-logo.hail-logo,html #attentionbench-clear[data-operator-view="true"] header.top.ab-shell-top .brand b.ab-shell-logo.hail-logo{font-size:22px}}
