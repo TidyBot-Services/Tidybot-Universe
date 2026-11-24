@@ -231,16 +231,19 @@
       transfer.controller = new AbortController();
       const timeout = setTimeout(() => transfer.controller?.abort(), 5000);
       try {
-        // Dev v2 gets authoritative identity before every download. Old stations
-        // retain their existing preview protocol and bounded after sequence.
-        if (station.camera_monitor_v2) await refreshPreview();
+        // Combined stations receive identity with the JPEG; old stations keep their existing protocol.
+        if (station.camera_monitor_v2 && !station.camera_combined) await refreshPreview();
         if (!current()) return;
-        const meta = previewReading?.key === key ? previewReading.meta : null;
-        if (station.camera_monitor_v2 && (!meta || !['live','stale'].includes(meta.state) || currentSnapshot.station.camera_monitor_terminal)) {
+        let meta = previewReading?.key === key ? previewReading.meta : null;
+        if (station.camera_monitor_v2 && !station.camera_combined && (!meta || !['live','stale'].includes(meta.state) || currentSnapshot.station.camera_monitor_terminal)) {
           transfer.failures++; showPreviewState(); return;
         }
         const url = new URL(frame.dataset.previewUrl || station.camera_preview_url, location.href);
-        if (station.camera_monitor_v2) {
+        if (station.camera_combined) {
+          url.searchParams.set('combined','1');
+          // Retry a failed transfer/decode even if the published sequence has not changed.
+          if (transfer.sequence != null && !transfer.failures) url.searchParams.set('after',transfer.sequence);
+        } else if (station.camera_monitor_v2) {
           for (const [param,field] of [['episode','episode_id'],['version','version'],['seq','sequence'],['sha','frame_sha256']]) {
             if (meta[field] == null) throw new Error('Missing frame identity');
             url.searchParams.set(param,meta[field]);
@@ -255,9 +258,17 @@
         }
         if (response.status !== 204) {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          if (station.camera_combined) {
+            const stateOnly = response.headers.get('Content-Type')?.startsWith('application/json');
+            meta = stateOnly ? await response.json() : JSON.parse(decodeURIComponent(response.headers.get('X-Live-State') || ''));
+            if (!current()) return;
+            readPreviewState(key,meta);
+            if (stateOnly) {transfer.failures=0;showPreviewState();return;}
+            if (!['live','stale'].includes(meta.state)) throw new Error('Invalid camera frame state');
+          }
           if (station.camera_monitor_v2) {
             for (const [header,field] of [['X-Episode-Id','episode_id'],['X-Frame-Version','version'],['X-Frame-Sequence','sequence'],['X-Frame-Sha256','frame_sha256']]) {
-              if (response.headers.get(header) !== String(meta[field])) throw new Error('Frame response identity mismatch');
+              if (meta[field] == null || response.headers.get(header) !== String(meta[field])) throw new Error('Frame response identity mismatch');
             }
           }
           const blob = await response.blob();
@@ -294,11 +305,21 @@
     transfer.receive = receive;
     receive();
   }
+  function readPreviewState(key,meta) {
+    if (!meta || typeof meta.state !== 'string') throw new Error('Invalid camera metadata');
+    const waitingAt=previewReading?.key===key?previewReading.waitingAt:performance.now();
+    previewReading={key,meta,receivedAt:performance.now(),waitingAt};
+    // Only a successfully decoded frame clears a decode/download error.
+    const resolution=view.querySelector('[data-camera-resolution]');
+    if(resolution && meta.source_width && meta.source_height)resolution.textContent=`Source resolution ${meta.source_width} × ${meta.source_height} · live JPEG preview`;
+    showPreviewState();
+  }
   async function refreshPreview() {
     showPreviewState();
     const frame = view.querySelector('#ab-camera-frame[data-live-stream-key]');
     const snapshot = currentSnapshot;
     if (previewPolling || !frame || !cameraStation(snapshot)?.camera_state_url) return;
+    if (cameraStation(snapshot).camera_combined) return;
     if(document.hidden)return;
     previewHiddenReadAt=performance.now();
     const key=previewKey(snapshot),controller=new AbortController();previewController=controller;
@@ -308,14 +329,7 @@
       const meta=await response.json();
       if (!response.ok && meta.state !== 'error') throw new Error(`HTTP ${response.status}`);
       if (view.querySelector('#ab-camera-frame')!==frame || previewKey(currentSnapshot)!==key) return;
-      if (!meta || typeof meta.state !== 'string') throw new Error('Invalid camera metadata');
-      const waitingAt=previewReading?.key===key?previewReading.waitingAt:performance.now();
-      previewReading={key,meta,receivedAt:performance.now(),waitingAt};
-      // A good metadata read does not clear a decode/download error; only a
-      // successfully decoded frame does. Thus bad images stay clearly errors.
-      const resolution=view.querySelector('[data-camera-resolution]');
-      if(resolution && meta.source_width && meta.source_height)resolution.textContent=`Source resolution ${meta.source_width} × ${meta.source_height} · live JPEG preview`;
-      showPreviewState();
+      readPreviewState(key,meta);
     } catch(error) {
       if(view.querySelector('#ab-camera-frame')===frame && previewKey(currentSnapshot)===key) {
         previewReading={key,meta:{state:'error',error:error.message,phase:'unknown'},receivedAt:performance.now(),waitingAt:previewReading?.key===key?previewReading.waitingAt:performance.now()};showPreviewState();
@@ -7091,7 +7105,9 @@
     const cameraFrame = view.querySelector('#ab-camera-frame');
     const resolution = view.querySelector('[data-camera-resolution]');
     const updateResolution = () => {
-      if (resolution && cameraFrame?.naturalWidth) resolution.textContent = `Source resolution ${cameraFrame.naturalWidth} × ${cameraFrame.naturalHeight}${cameraFrame.naturalWidth < 1920 || cameraFrame.naturalHeight < 1080 ? ' · recorded below 1080p' : ' · 1080p or higher'}`;
+      if (resolution && cameraFrame?.naturalWidth) resolution.textContent = cameraFrame.dataset.liveStreamKey
+        ? `Source resolution ${cameraFrame.naturalWidth} × ${cameraFrame.naturalHeight} · live JPEG preview`
+        : `Source resolution ${cameraFrame.naturalWidth} × ${cameraFrame.naturalHeight}${cameraFrame.naturalWidth < 1920 || cameraFrame.naturalHeight < 1080 ? ' · recorded below 1080p' : ' · 1080p or higher'}`;
       if (cameraFrame?.naturalWidth && cameraFrame.naturalWidth < 512) cameraFrame.style.maxWidth = `${Math.max(256, cameraFrame.naturalWidth)}px`;
     };
     // Reused stream elements keep one pair of listeners across snapshot renders.
@@ -7926,8 +7942,8 @@
     const agentCell=`/api/dev-v2/experiments/${encodeURIComponent(cell.experiment_id)}/cells/${encodeURIComponent(cell.key)}`;
     snapshot.agent.files_base=agentCell+'/agent/files/';
     const liveView=(key,name)=>[key,{name,preview_url:`${agentCell}/live/frame${key==='external'?'':`?view=${key}`}`,state_url:`${agentCell}/live${key==='external'?'':`?view=${key}`}`}];
-    Object.assign(snapshot.station,cell.agent.executing?{camera_url:agentCell+'/live/frame',camera_preview_url:agentCell+'/live/frame',camera_state_url:agentCell+'/live',camera_views:Object.fromEntries((isFrankaSession(s)?[['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Wrist']]:[['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Left wrist'],['right_wrist','Right wrist']]).map(row=>liveView(...row))),camera_monitor_v2:true,camera_monitor_terminal:false,camera_monitor_identity:`${cell.key}:${cell.agent.executing}`}
-      :{camera_url:null,camera_preview_url:null,camera_state_url:null,camera_views:null,camera_monitor_v2:false});
+    Object.assign(snapshot.station,cell.agent.executing?{camera_url:agentCell+'/live/frame',camera_preview_url:agentCell+'/live/frame',camera_state_url:agentCell+'/live',camera_views:Object.fromEntries((isFrankaSession(s)?[['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Wrist']]:[['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Left wrist'],['right_wrist','Right wrist']]).map(row=>liveView(...row))),camera_monitor_v2:true,camera_combined:true,camera_monitor_terminal:false,camera_monitor_identity:`${cell.key}:${cell.agent.executing}`}
+      :{camera_url:null,camera_preview_url:null,camera_state_url:null,camera_views:null,camera_monitor_v2:false,camera_combined:false});
     await Promise.all([addAgentTries(snapshot,cell,session),addAgentScenes(snapshot,cell,session)]);
     // 11-22: each attempt's frame list is read all at once up front (it was read one attempt after another).
     for(const v of snapshot.dev_session.versions){if(!v.frames)continue;const k=JSON.stringify(['agent-frames',cell.key,v.frames.sha256]);if(devEvidenceCache.get(k))continue;
@@ -8054,7 +8070,7 @@
     const episode=cell.active_episode || (terminal && previousIdentity?.version===version ? previousIdentity.episode : '');
     v2MonitorIdentities.set(cell.key,{episode,version});
     // Extra live angles exist only while an attempt runs; a finished run is browsed through its saved replays.
-    const liveViews=terminal?null:Object.fromEntries([['external','Overview',1920,1080],['side','Side',960,540],['top','Top-down',960,540],['left_wrist','Left wrist',960,540],['right_wrist','Right wrist',960,540]]
+    const liveViews=terminal?null:Object.fromEntries([['external','Overview',1280,720],['side','Side',960,540],['top','Top-down',960,540],['left_wrist','Left wrist',960,540],['right_wrist','Right wrist',960,540]]
       .filter(([key])=>isFrankaSession(s)?key!=='right_wrist':!launchOptions?.dev_v2?.bridge_schema||key==='external').map(([key,name,width,height]) => [key,{name:isFrankaSession(s)&&key==='left_wrist'?'Wrist':name,width,height,preview_url:monitorBase+'/frame'+(key==='external'?'':'?view='+key),state_url:monitorBase+(key==='external'?'':'?view='+key)}]));
     if(terminal)Object.assign(snapshot.station,{camera_url:null,camera_preview_url:null,camera_state_url:null,camera_views:null,camera_monitor_v2:false,camera_monitor_terminal:true});
     else if(!lifecycle || lifecycle.phase==='sdk')Object.assign(snapshot.station,{camera_url:monitorBase+'/frame',camera_preview_url:monitorBase+'/frame',camera_views:liveViews,
