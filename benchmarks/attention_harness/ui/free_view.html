@@ -174,7 +174,7 @@
 
 'use strict';
 const $ = id => document.getElementById(id);
-const fail = msg => { document.body.dataset.state = 'error'; $('word').textContent = 'NO 3D VIEW'; $('ltext').textContent = msg; $('lhint').hidden = true; $('loading').style.opacity = 1; };
+const fail = msg => { if (!/\/live$/.test(new URLSearchParams(location.search).get('data') || '')) tellParent('failed'); document.body.dataset.state = 'error'; $('word').textContent = 'NO 3D VIEW'; $('ltext').textContent = msg; $('lhint').hidden = true; $('loading').style.opacity = 1; };
 const clockText = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const on = id => $(id).getAttribute('aria-pressed') === 'true';
 const press = (id, v) => $(id).setAttribute('aria-pressed', v ? 'true' : 'false');

@@ -5352,6 +5352,21 @@
   // box, the same size as the others. The frame lives outside the re-rendered page (moving an iframe reloads it) and is
   // laid over the camera box each frame; it follows the chosen attempt and goes away when another camera is chosen.
   let inlineFree=null;
+  // 11-23 (user): a replayed try opens on 3D; a try that is running stays on Overview. Only the default changes: a camera
+  // picked by hand, or a 3D box closed by hand, switches this off, and a replay whose 3D cannot load goes back to Overview.
+  let replay3dAuto=true;
+  const free3dFailed=new Set();
+  function defaultFreeViewBase(bases,state){
+    if(!state.auto||state.chosen||state.open)return null;
+    return bases.find(b=>!/\/free-view\/live$/.test(b)&&!state.failed.has(b))||null;
+  }
+  function openDefaultFreeView(snapshot){
+    const buttons=[...view.querySelectorAll('[data-free-view]')];
+    const base=defaultFreeViewBase(buttons.map(b=>b.dataset.freeView),{auto:replay3dAuto,chosen:cameraChoices.has(cameraContext(snapshot)),open:Boolean(inlineFree),failed:free3dFailed});
+    if(!base)return;
+    openInlineFreeView(base,attemptLabelNow(buttons.find(b=>b.dataset.freeView===base)));
+    inlineFree.auto=true;
+  }
   function closeInlineFreeView(){
     if(!inlineFree)return;
     cancelAnimationFrame(inlineFree.raf);inlineFree.frame.remove();window.removeEventListener('message',inlineFree.onMessage);inlineFree=null;
@@ -5369,7 +5384,13 @@
       frame.className='op-free-inline';frame.title='3D replay, look only';frame.setAttribute('sandbox','allow-scripts allow-same-origin');frame.setAttribute('allow','fullscreen');
       const title=document.querySelector('[data-page-title] h1')?.textContent.replace(/\s+/g,' ').trim()||'';
       frame.src=`/ui/free_view.html?embed=1&inline=1&data=${encodeURIComponent(base)}&title=${encodeURIComponent(title)}&attempt=${encodeURIComponent(attempt)}`;
-      const onMessage=event=>{if(event.origin===location.origin&&event.source===frame.contentWindow&&event.data?.source==='attentionbench-free-view'&&event.data.type==='close')closeInlineFreeView();};
+      const pressedBefore=[...view.querySelectorAll('[data-camera-view]')].map(b=>[b,b.getAttribute('aria-pressed')]);
+      const onMessage=event=>{
+        if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.source!=='attentionbench-free-view')return;
+        if(event.data.type==='close'){replay3dAuto=false;closeInlineFreeView();}
+        // The 3D of a replay we opened ourselves could not load (no bundle, build failed): quietly stay on Overview.
+        else if(event.data.type==='failed'&&inlineFree?.frame===frame&&inlineFree.auto){free3dFailed.add(base);closeInlineFreeView();pressedBefore.forEach(([b,v])=>b.isConnected&&v!=null&&b.setAttribute('aria-pressed',v));}
+      };
       window.addEventListener('message',onMessage);
       document.body.append(frame);
       inlineFree={base,frame,onMessage,raf:0};
@@ -7002,6 +7023,7 @@
       button.addEventListener('click',()=>{closeInlineFreeView();cameraChoices.set(cameraContext(snapshot),button.dataset.cameraView);render(snapshot);});
     });
     keepInlineFreeView();
+    openDefaultFreeView(snapshot);
     view.querySelector('[data-overview-open-sidebar]')?.addEventListener('click',()=>{sidebarOpen=true;sidebarLayout();});
     bindDevGuidance(snapshot);
     bindAgentReply(snapshot);
