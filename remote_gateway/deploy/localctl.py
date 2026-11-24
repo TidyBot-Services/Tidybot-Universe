@@ -543,7 +543,9 @@ def release_checks(cfg, tree):
     # Use exactly Remote's dispatch/order, with local copies of its three path-bound
     # functions. A private globals dictionary avoids monkeypatching the Remote module.
     checks = types.FunctionType(abctl.release_checks.__code__,
-                               dict(vars(abctl), test_tree=test_tree, perf_tree=perf_tree, old_run_tree=old_run_tree))
+                               dict(vars(abctl), test_tree=test_tree, perf_tree=perf_tree, old_run_tree=old_run_tree,
+                                    # 11-24: Remote remembers passes by tree + live commit; local mode always checks.
+                                    passed_key=lambda cfg, tree: None))
     problem = checks(cfg, tree)
     if problem: return problem
     done = run([str(cfg['python']), '-B', '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
