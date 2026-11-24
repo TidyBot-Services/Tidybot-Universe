@@ -4391,6 +4391,23 @@
     return Object.values(snapshot.traces).find(trace => trace?.attempt_id === attempt.attempt_id)?.execution_id;
   }
 
+  // 11-23 (user: a paused run's replay jumped to the waiting screen): a replay the user chose stays chosen. If one refresh
+  // does not list it (a try or scene list rebuilt, a replay file not read yet), the last copy seen is used instead of
+  // falling back to the live / waiting stage. Only an id never seen on this page still falls back.
+  function keepSelectedReplay(snapshot, runId, selectable, selected) {
+    // Kept on the function itself: the attempts, tries and scenes this page has shown for each run, with their traces.
+    const all = keepSelectedReplay.seen || (keepSelectedReplay.seen = new Map());
+    let seen = all.get(runId);
+    if (!seen) all.set(runId, seen = new Map());
+    const traces = Object.values(snapshot.traces || {});
+    for (const a of selectable) seen.set(a.attempt_id, {attempt: a, traces: traces.filter(t => t.attempt_id === a.attempt_id)});
+    if (selected === 'live' || selectable.some(a => a.attempt_id === selected) || !seen.has(selected)) return false;
+    const kept = seen.get(selected);
+    selectable.push(kept.attempt);
+    snapshot.traces = snapshot.traces || {};
+    for (const t of kept.traces) if (!traces.some(x => x.trace_id === t.trace_id)) snapshot.traces[t.trace_id] = t;
+    return true;
+  }
   function executionViewer(snapshot) {
     const run = snapshot.run;
     // An Agent run lists its tries and attempts in the order they happened.
@@ -4403,6 +4420,7 @@
     const key = `attention.history:${run.run_id}`;
     const explicitView = stored(key);
     let selected = explicitView || 'live';
+    keepSelectedReplay(snapshot, run.run_id, selectable, selected);
     if (selected !== 'live' && !selectable.some(a => a.attempt_id === selected)) selected = 'live';
     // 11-10 run page: an ended run opens on the attempt that decided it, not on the starting scene.
     if (!DEBUG_VIEW && selected === 'live' && isTerminal(snapshot)) {
