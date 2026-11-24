@@ -41,7 +41,7 @@ def task_entry(task, instruction='', *, reason=None):
     text = task_text(task.id)
     seed = dict(seed=SEED, pictures=pictured,
                 start=f'franka/{task.id}-start.jpg' if pictured else None, done=None,
-                alt_start=('Example scene (seed 7), scene 1 of 3 · '
+                alt_start=('Example scene · '
                            + instruction) if instruction else '',
                 alt_done='', marks=[], sentence=text['sentence'],
                 rule='Success is checked by the official task in each of the three scenes.')
@@ -220,7 +220,7 @@ def render_task(task, out, write, keep_start=False):
             if write:
                 (out / f'{task.id}-done.jpg').write_bytes(goal['jpeg'])
             entry['seeds'][0].update(done=f'franka/{task.id}-done.jpg', goal_source=dict(kind='goal_teleport'),
-                alt_done='Example goal state (seed 7, scene 1 of 3), reached by moving the objects directly; '
+                alt_done='Example goal state, reached by moving the objects directly; '
                          'the official success check passes.')
         else:
             try:

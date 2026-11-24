@@ -3557,7 +3557,7 @@
           <div class="ab-launch-grid">
             <label class="ab-launch-field">Benchmark<select name="benchmark" aria-label="Benchmark" required></select></label>
             <label class="ab-launch-field" hidden data-task-select>Task<select name="task_id" aria-label="Task" required></select></label>
-            ${frankaMode?`<label class="ab-launch-field">Scene seed<input type="number" name="seed" aria-label="Scene seed" min="0" max="4294967295" step="1" required value="${options.dev_v2.franka.seed}"><button class="ab-button-quiet" type="button" data-random-scene-seed>Random</button><small data-seed-note role="status"></small></label>`:'<label class="ab-launch-field" >Scene seed<select name="seed" aria-label="Scene seed"></select><small data-seed-note role="status"></small></label>'}
+            ${frankaMode?`<label class="ab-launch-field" hidden>Scene seed<input type="number" name="seed" aria-label="Scene seed" min="0" max="4294967295" step="1" required value="${options.dev_v2.franka.seed}"><small data-seed-note role="status"></small></label>`:'<label class="ab-launch-field" >Scene seed<select name="seed" aria-label="Scene seed"></select><small data-seed-note role="status"></small></label>'}
             <label class="ab-launch-field">Session type<select name="v2_mode"><option value="experiment">Frozen policy comparison</option><option value="interactive">Interactive · excluded from comparison</option></select></label>
             <label class="ab-launch-field">Robot <small class="ab-field-meta">· Set by task</small><output data-robot-summary>OpenArm365 · both arms</output><select name="robot_model" aria-label="Robot" required></select><select name="execution_arm" aria-label="Execution mode" required></select></label>
             <label class="ab-launch-field">Name suffix (optional)<input name="name_suffix" aria-label="Name suffix" maxlength="80" placeholder="e.g. lower-grasp-v2"><small data-launch-name-preview aria-live="polite"></small></label>
@@ -3671,8 +3671,7 @@
         if(frankaMode){
           form.seed.disabled=!!forkStart;
           if(forkStart)form.seed.value=String(source.seed);
-          form.querySelector('[data-random-scene-seed]').disabled=!!forkStart;
-          form.querySelector('[data-seed-note]').textContent='Three scenes drawn from pretrain, without screening.';
+          // 11-23 (user): no seed control for Franka. The server draws a random seed for every new run and ignores this field.
           return;
         }
         if(forkStart){form.seed.innerHTML=`<option value="${esc(source.seed)}">${esc(source.seed)}</option>`;form.seed.value=String(source.seed);return;}
@@ -3761,7 +3760,7 @@
         if(!profile){preview.textContent='';return;}
         const mine=keys.summary();
         const label=(role,lab)=>mine[role]?`${mine[role].model} (your key ${mine[role].keyName}${mine[role].thinking?` · thinking ${mine[role].thinking}`:''}${mine[role].textOnly?' · no images':''})`:labCodex&&labCodex.models.includes(lab)?`${lab} (Lab Codex · reasoning ${labCodex.reasoning_effort||'high'})`:lab;
-        const base=frankaMode?`PandaOmron · one arm + mobile base · scene seed ${form.seed.value} · 3 scenes per submission · up to ${form.max_attempts.value} versions · ${form.help_count.value} help requests`:runConfigSummary({robot:profile.robot,arm:'both arms',seed:form.seed.value,layout:profile.layout_id??11,
+        const base=frankaMode?`PandaOmron · one arm + mobile base · 3 random scenes per submission · up to ${form.max_attempts.value} versions · ${form.help_count.value} help requests`:runConfigSummary({robot:profile.robot,arm:'both arms',seed:form.seed.value,layout:profile.layout_id??11,
           style:profile.style_id??34,versions:form.max_attempts.value,help:form.help_count.value});
         preview.textContent=base.replace(' · up to ','\nUp to ')+` · Agent · Dev ${label('dev',form.dev_model.value)} · Eval ${label('eval',form.eval_model.value)}${mine.advisor||labCodex?` · Advisor ${label('advisor',form.advisor_model?.value||'')}`:''}${budget.reduced?`\nREDUCED BUDGET · ${form.max_attempts.value} of ${limits.versions} versions · ${Number(form.wall_seconds.value)/3600} of ${hoursText(limits.wall)} · not directly comparable with the official 10-version results`:''}`;
       }
