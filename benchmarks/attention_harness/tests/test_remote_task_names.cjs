@@ -8,7 +8,7 @@ const live=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
 
 function loadResolvedTask(launchOptions){
   const titles=live.match(/const taskTitles = \{[^\n]*\};/)[0];
-  const body=live.match(/function resolvedTask\(item\)\{[\s\S]*?\n  \}/)[0];
+  const body=live.match(/function taskWords\(value\)\{[\s\S]*?\n  \}/)[0]+'\n'+live.match(/function resolvedTask\(item\)\{[\s\S]*?\n  \}/)[0];
   const label=v=>String(v).replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
   return new Function('launchOptions','label','root',`${titles}\n${body}\nreturn resolvedTask;`)(launchOptions,label,{dataset:{}});
 }
@@ -43,7 +43,7 @@ test('no Archived fold: a run whose task has no known title stays in the list un
   const css=fs.readFileSync(path.join(__dirname,'../ui/index.html'),'utf8');
   assert.doesNotMatch(css,/ab-unlinked-archive/);
   const titles=live.match(/const taskTitles = \{[^\n]*\};/)[0];
-  const body=live.match(/function resolvedTask\(item\)\{[\s\S]*?\n  \}/)[0];
+  const body=live.match(/function taskWords\(value\)\{[\s\S]*?\n  \}/)[0]+'\n'+live.match(/function resolvedTask\(item\)\{[\s\S]*?\n  \}/)[0];
   const title=live.match(/function taskTitle\(item\)\{[^\n]*\}/)[0];
   const label=v=>String(v??'—').replaceAll('_',' ');
   const taskTitle=new Function('launchOptions','label','root',`${titles}\n${body}\nfunction taskName(value){return taskTitles[value]||label(value);}\n${title}\nreturn taskTitle;`)(remoteOptions,label,{dataset:{}});

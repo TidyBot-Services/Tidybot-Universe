@@ -382,16 +382,26 @@
   }
   // Task navigation projection. Keep ledger identities out of visible names.
   const taskTitles = {cube_lift:'Lift the cube',cube_stack:'Stack the cubes',counter_to_sink:'Move to the sink',counter_to_cab:'Move into the cabinet',pick_place_counter_to_sink:'Pick Place: Counter → Sink',pick_place_counter_to_cabinet:'Pick Place: Counter → Cabinet',turn_on_microwave:'Turn on the microwave',open_cabinet:'Open the cabinet'};
+  // 11-24 (owner): a task shown as its class name ("StackBowlsCabinet", uppercased to STACKBOWLSCABINET in the header) or its id
+  // (stack_bowls_cabinet) reads as words: "Stack bowls cabinet". A name that already has spaces is a chosen display name and is kept.
+  function taskWords(value){
+    const t=String(value??'').trim();
+    const camel=/^[A-Z][A-Za-z0-9]*$/.test(t)&&/[a-z0-9][A-Z]/.test(t), snake=/^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+$/.test(t);
+    if(!camel&&!snake)return t;
+    const parts=snake?t.split('_'):t.match(/[A-Z]{2,}(?=[A-Z][a-z]|\d|$)|[A-Z]?[a-z]+|\d+/g);
+    const text=parts.map(w=>/^[A-Z]{2,}$/.test(w)?w:w.toLowerCase()).join(' ');
+    return text[0].toUpperCase()+text.slice(1);
+  }
   function resolvedTask(item){
     if(!item.task_id || !item.suite || /^(unknown|undefined|null)$/i.test(item.task_id))return null;
     const saved=item.task_name||item.task_display_name;
-    if(typeof saved==='string'&&saved.trim()&&!/^unknown\b/i.test(saved))return saved.trim();
+    if(typeof saved==='string'&&saved.trim()&&!/^unknown\b/i.test(saved))return taskWords(saved);
     const official=launchOptions?.dev_v2?.franka?.tasks?.find(t=>t.id===item.task_id);
-    if((item.execution_profile==='franka'||root.dataset.embodiment==='franka')&&official)return official.env_name;
+    if((item.execution_profile==='franka'||root.dataset.embodiment==='franka')&&official)return taskWords(official.env_name);
     if(Object.hasOwn(taskTitles,item.task_id))return taskTitles[item.task_id];
     // 11-11 (user): Remote lists its tasks only under dev_v2; without it every newer task fell into "Archived · unlinked".
     const profiles=[...(launchOptions?.profiles||[]),...(launchOptions?.dev_loop?.profiles||[]),...(launchOptions?.dev_v2?.profiles||[])];
-    return profiles.some(p=>p.suite===item.suite&&(p.task_id||p.task)===item.task_id)?label(item.task_id):null;
+    return profiles.some(p=>p.suite===item.suite&&(p.task_id||p.task)===item.task_id)?taskWords(item.task_id):null;
   }
   // Operator headline, 01 Task and tab title show the task alone; the launch name suffix stays in the run list (10-30).
   function taskTitle(item){return resolvedTask(item)||(item.task_id?taskName(item.task_id):'Unknown task');}
@@ -402,7 +412,7 @@
     if(!name)return fallback;
     // The previous server generated robot / arm / base / ISO time / ID / digest.
     if(/^.+ · .+ · .+ · \d{4}-\d\d-\d\dT[^ ]+Z · [^ ]+(?: · [a-f0-9]{6})?$/.test(name))return fallback;
-    if(name===`${taskName(item.task_id)} · ${item.run_id?.slice(-8)}`)return fallback;
+    if([taskName(item.task_id),label(item.task_id)].some(t=>name===`${t} · ${item.run_id?.slice(-8)}`))return fallback;
     return name;
   }
   function recordTime(item){
@@ -2153,7 +2163,7 @@
   let graphObserver = null;
   const flowKey = snapshot => `attention.flow:${snapshot.run.run_id}`;
   const skillKey = (snapshot, attemptId) => `attention.skill:${snapshot.run.run_id}:${attemptId}`;
-  function taskName(value) {return taskTitles[value]||label(value);}
+  function taskName(value) {return taskTitles[value]||(/[ ]/.test(String(value??''))?String(value):taskWords(value)||label(value));}
   let taskPickerManifestLoad=null;
   function loadTaskPickerManifest() {
     if(!taskPickerManifestLoad)taskPickerManifestLoad=fetch('./tasks/manifest.json',{cache:'no-cache'}).then(response=>{
@@ -2758,7 +2768,7 @@
   }
   function frankaProfiles(options) {
     const offered=options?.dev_v2?.franka, defaults=options?.dev_v2?.profiles?.find(p=>p.channel==='dev_v2')||{};
-    return (offered?.tasks||[]).map(task=>({id:task.id,suite:'robocasa365',task_id:task.id,task_title:task.env_name,
+    return (offered?.tasks||[]).map(task=>({id:task.id,suite:'robocasa365',task_id:task.id,task_title:taskWords(task.env_name),
       robot:offered.robot,execution_arm:offered.execution_arm,seed:offered.seed,channel:'dev_v2',embodiment:'franka',enabled:true,
       attempt_wall_seconds:defaults.attempt_wall_seconds??options?.dev_v2?.default_cell_budget?.sdk_wall_seconds??600,
       sdk_call_limit:defaults.sdk_call_limit??options?.dev_v2?.default_cell_budget?.sdk_calls??400,
