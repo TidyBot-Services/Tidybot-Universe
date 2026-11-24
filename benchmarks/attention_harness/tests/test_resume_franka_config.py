@@ -38,3 +38,18 @@ def test_same_rejection_repeated_stops_run(tmp_path):
         assert b.repeated_rejection['error'] == 'invalid_entry' and b.repeated_rejection['count'] == REPEATED_REJECTION_LIMIT
     finally:
         b.close()
+
+
+def test_franka_docs_list_only_supported_probes(tmp_path):
+    import subprocess
+    from benchmarks.attention_harness import dev_agent_tools
+    from benchmarks.attention_harness.franka365.agent_probe import SUPPORTED_PROBES
+    assert dev_agent_tools.FRANKA_PROBES == SUPPORTED_PROBES
+    ws = Workspace(tmp_path / 'agent').prepare(dict(task_id='t', task_prompt='Move safely.'),
+                                               dict(CONFIG, embodiment='franka', agent_policy_version='agent-policy-v2'))
+    usage = subprocess.run(['/usr/bin/python3', 'docs/devtool.py', '--help'], cwd=ws.ws, capture_output=True, text=True).stdout
+    for op in ('ik_check', 'plan_dry_run', 'find_fixtures'):
+        assert op not in usage and op not in (ws.ws / 'docs/tools.md').read_text()
+    assert 'segment_camera_3d' in usage and 'observe' in usage
+    refused = subprocess.run(['/usr/bin/python3', 'docs/devtool.py', 'ik_check', '--target', '{}'], cwd=ws.ws, capture_output=True, text=True)
+    assert refused.returncode == 2 and 'invalid choice' in refused.stderr  # caught locally, no broker request

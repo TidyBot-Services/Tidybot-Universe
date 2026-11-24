@@ -157,18 +157,25 @@ def completion(value, root, rid, full=False):
     return bounded_json(block, len(suffix)) + suffix
 
 
+# Probes the broker serves per embodiment. FRANKA_PROBES must equal franka365.agent_probe.SUPPORTED_PROBES
+# (this file is published standalone into the workspace, so it cannot import the harness; a test pins them equal).
+PROBES = ('observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run')
+FRANKA_PROBES = ('observe', 'segment_camera_3d')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('op', choices=['submit', 'run', 'observe', 'segment_camera_3d', 'find_fixtures',
-        'ik_check', 'plan_dry_run', 'ask_help', 'status', 'wait', 'diagnose', 'notes'])
-    parser.add_argument('id', nargs='?')
-    parser.add_argument('--entry'); parser.add_argument('--reason', default='')
-    parser.add_argument('--summary')
     cameras = ['overview', 'left_wrist', 'right_wrist']
+    probes = PROBES
     task_file = Path(__file__).resolve().parents[1] / 'task.json'
     if task_file.is_file() and json.loads(task_file.read_text()).get('embodiment') == 'franka':
         cameras = ['overview', 'right_wrist', 'robot0_agentview_left', 'robot0_agentview_right',
                    'robot0_agentview_center', 'robot0_eye_in_hand']
+        probes = FRANKA_PROBES  # The Franka broker answers unsupported_probe to every other probe.
+    parser.add_argument('op', choices=['submit', 'run', *probes, 'ask_help', 'status', 'wait', 'diagnose', 'notes'])
+    parser.add_argument('id', nargs='?')
+    parser.add_argument('--entry'); parser.add_argument('--reason', default='')
+    parser.add_argument('--summary')
     parser.add_argument('--text-prompt'); parser.add_argument('--camera-id', choices=cameras)
     parser.add_argument('--question', default=''); parser.add_argument('--no-eval', action='store_true')
     for name in ('target', 'action', 'start-joints', 'base-offset'):
