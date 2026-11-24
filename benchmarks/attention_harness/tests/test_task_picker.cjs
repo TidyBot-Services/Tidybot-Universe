@@ -224,9 +224,16 @@ test('all 50 Franka cards use curated text and honest seed-7 examples, including
     assert.equal(card.title,copy[card.task_id].title);
     const html=api.taskCardHtml(card,{seed:19});
     assert.match(html,/Example scene \(seed 7\). Your run draws its 3 scenes from seed 19\./);
-    assert.match(html,/Goal picture not available/);
+    const done=manifest.tasks.find(t=>t.task_id===card.task_id).seeds[0].done;
+    if(done){
+      assert.ok(html.includes(`./tasks/${done}`));
+      assert.doesNotMatch(html,/Goal picture not available/);
+      assert.equal((html.match(/<img /g)||[]).length,2);
+    }else{
+      assert.match(html,/Goal picture not available/);
+      assert.equal((html.match(/<img /g)||[]).length,1);
+    }
     assert.ok(html.includes(`./tasks/franka/${card.task_id}-start.jpg`));
-    assert.equal((html.match(/<img /g)||[]).length,1);
     assert.deepEqual(plain(card.sentence),copy[card.task_id].sentence);
   }
   const card=cards[0],shown=card.pictures.get(7);

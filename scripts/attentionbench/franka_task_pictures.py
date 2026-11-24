@@ -1,8 +1,10 @@
 """Real, unstepped scene-0 Overview pictures for the official Franka target50.
 
 Run --all in the simulation Python to write all pictures and the separate manifest.
-Goal pictures use local, registry-listed official demonstrations only; no downloads.
-Their final state must pass native success and is an example, not the start scene.
+Goal pictures: the scene is photographed first, then moved into a goal state by franka_goals (objects
+placed, fixtures set, appliances switched on) and kept only if native success is True after settling with hold
+actions. Where no honest goal state exists the card keeps "Goal picture not available" (franka_goals.unavailable).
+Local official demonstrations are only a fallback (none are downloaded). Goal pictures are examples, not the start.
 --task ID prints one task's JSON without writing; add --write to save and upsert it.
 Every task renders in a fresh subprocess. Importing this module needs no simulator.
 """
@@ -124,6 +126,23 @@ def render_goal(task, out, write):
                              else 'No local official demonstration dataset available.'))
 
 
+def teleport_goal(task, env):
+    """Teleport the already photographed scene into its goal state; a picture only if native success holds."""
+    try:
+        sys.path.insert(0, str(ROOT)) if str(ROOT) not in sys.path else None
+        from scripts.attentionbench import franka_goals
+        ok, info = franka_goals.run_goal(env, task.id)
+        if not ok:
+            return dict(reason=info.get('reason', 'The goal state did not pass native success.'))
+        jpeg = overview_jpeg(env)
+        if not env._check_success():
+            return dict(reason='The goal state did not stay successful while rendering.')
+        return dict(jpeg=jpeg)
+    except Exception:
+        traceback.print_exc(file=sys.stderr)
+        return dict(reason='The goal-state teleport failed.')
+
+
 def overview_jpeg(env):
     import numpy as np
     from PIL import Image
@@ -148,7 +167,7 @@ def encode_jpeg(image):
     raise ValueError('JPEG exceeds the 80 KB picture budget')
 
 
-def render_task(task, out, write):
+def render_task(task, out, write, keep_start=False):
     # All simulator / bitmap imports stay in the per-task child, never the module's pure helpers.
     instruction, stage = '', 'sampling'
     try:
@@ -160,21 +179,30 @@ def render_task(task, out, write):
         stage = 'rebuild/render'
         env = create_env(record, camera_width=WIDTH, camera_height=HEIGHT)
         try:
-            env.sim.forward()  # No step, hold action, settling, or goal-state manipulation.
+            env.sim.forward()  # The start picture: no step, hold action, settling or manipulation.
             jpeg = overview_jpeg(env)
+            goal = teleport_goal(task, env)  # only after the start picture is taken
         finally:
             env.close()
         if write:
             stage = 'write'
             out.mkdir(parents=True, exist_ok=True)
-            (out / f'{task.id}-start.jpg').write_bytes(jpeg)
+            if not (keep_start and (out / f'{task.id}-start.jpg').is_file()):
+                (out / f'{task.id}-start.jpg').write_bytes(jpeg)
         entry = task_entry(task, instruction)
         # Goal failure must not discard a valid start picture.
-        try:
-            entry['seeds'][0].update(render_goal(task, out, write))
-        except Exception:
-            traceback.print_exc(file=sys.stderr)
-            entry['seeds'][0]['goal_reason'] = 'Official demonstration playback unavailable.'
+        if goal.get('jpeg'):
+            if write:
+                (out / f'{task.id}-done.jpg').write_bytes(goal['jpeg'])
+            entry['seeds'][0].update(done=f'franka/{task.id}-done.jpg', goal_source=dict(kind='goal_teleport'),
+                alt_done='Example goal state (seed 7, scene 1 of 3), reached by moving the objects directly; '
+                         'the official success check passes.')
+        else:
+            try:
+                entry['seeds'][0].update(render_goal(task, out, write))
+            except Exception:
+                traceback.print_exc(file=sys.stderr)
+            entry['seeds'][0]['goal_reason'] = goal['reason']
         if write and not entry['seeds'][0]['done']:
             (out / f'{task.id}-done.jpg').unlink(missing_ok=True)
         return entry
@@ -184,11 +212,13 @@ def render_task(task, out, write):
         return task_entry(task, instruction, reason=f'{stage}: {type(exc).__name__}')
 
 
-def fresh(task, out, write):
+def fresh(task, out, write, keep_start=False):
     command = [sys.executable, '-B', str(Path(__file__).resolve()),
                '--render-task', task.id, '--out', str(out)]
     if write:
         command.append('--write')
+    if keep_start:
+        command.append('--keep-start')
     try:
         result = subprocess.run(command, cwd=ROOT, env=os.environ | {
             'PYTHONHASHSEED': '0', 'PYTHONDONTWRITEBYTECODE': '1', 'OMP_NUM_THREADS': '1',
@@ -226,6 +256,8 @@ def main(argv=None):
     mode.add_argument('--task', metavar='ID', help='print JSON; writes only with --write')
     mode.add_argument('--render-task', metavar='ID', help=argparse.SUPPRESS)
     parser.add_argument('--write', action='store_true', help='save a --task picture and update its manifest entry')
+    parser.add_argument('--keep-start', action='store_true',
+                        help='keep existing start pictures byte-for-byte; only (re)make goal pictures')
     parser.add_argument('--out', type=Path, default=OUT)
     args = parser.parse_args(argv)
     args.out = args.out.resolve()
@@ -237,7 +269,7 @@ def main(argv=None):
     if wanted and wanted not in by_id:
         parser.error(f'Not an official Franka task: {wanted}')
     if args.render_task:
-        print(RESULT_PREFIX + json.dumps(render_task(by_id[wanted], args.out, args.write), ensure_ascii=False))
+        print(RESULT_PREFIX + json.dumps(render_task(by_id[wanted], args.out, args.write, args.keep_start), ensure_ascii=False))
         return 0
 
     selected = TASKS if args.all else [by_id[wanted]]
@@ -250,7 +282,7 @@ def main(argv=None):
         entries = {row['task_id']: row for row in previous['tasks']}
     failed = 0
     for task in selected:
-        row = fresh(task, args.out, write)
+        row = fresh(task, args.out, write, args.keep_start)
         entries[task.id] = row
         pictured = row['seeds'][0]['pictures']
         if not pictured:
