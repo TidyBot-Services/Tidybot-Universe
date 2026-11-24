@@ -14,7 +14,7 @@ COPIED_FROM = {
     'perf_tree': '842f119330d5762f2cd2bf9d1b583490ae06d06a40f0f8063a2d48921e8f4bd8',
     'old_run_tree': '2da48196739cbfe03e0b62a2e5aa3595a6b15ee7c8d829826e3439883c0b7215',
     'release_checks': '495df1b70a9a93862089bd12db449d6f7b512efd1884e795e91417a82111dfb8',
-    'cleanup_workers': '8ed8da68a8cf7c5c4be8da3131b6165593bd5fffc524cf55a575479e102506db',
+    'cleanup_workers': 'de45bea5eba68b8fd85ed983fa8d57d4c18b8c34af1a2fd91a13a8931f897eb1',
     'ui_failures': '5eb4b3e4bb72d424051fea9789f5feaad653e96e9344baf81cdf73f19b94c222',
     'baseline': '0a3f6b645512d354a336ab5f3db63f9fc7fd6ea7622d80a5610537545bba384a',
     'declared_alias': 'bedd7eafc8df4c594a0a90db8449a74cba9dcd881cdb3802084625dd9d9cc2a8',

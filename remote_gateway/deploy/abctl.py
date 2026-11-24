@@ -1055,7 +1055,7 @@ def cmd_stage2(cfg, args):
 
 
 def render_units(cfg, source):
-    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), OLD_DATA=str(cfg['old_data']), STAGE_DATA=str(cfg['stage_data']), STAGE2_DATA=str(cfg['stage2_data']),
+    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), OLD_DATA=str(cfg['old_data']), STAGE_DATA=str(cfg['stage_data']), STAGE2_DATA=str(cfg.get('stage2_data', DEFAULTS['stage2_data'])),
                   PUBLIC_HOST=cfg.get('public_host', DEFAULTS['public_host']), TUNNEL_NAME=cfg.get('tunnel_name', DEFAULTS['tunnel_name']),
                   **{f'PORT_{k.upper()}': str(v) for k, v in cfg['ports'].items()})
     units = {}
