@@ -8,6 +8,10 @@ import time
 
 EXTRA = 2
 REDRAWS = 2
+# 11-24: an environment error with no spare seed left the slot unverified for good, so every later version got
+# condition_invalid / scene_unverified (18 runs). The slot now stays pending and is re-verified before the next
+# version, at most this many times per slot over the run (a deterministic env error cannot loop forever).
+REVERIFY_LIMIT = 3
 # Passes needed out of 1 + EXTRA scenes (the run's own scene counts) for the run to END. Frozen into each run's
 # cross_seed block at creation. 11-20 (user): 3. The first native success on the run's own scene is recorded
 # separately (first_success_record) and counts the run as solved; the run goes on until this many scenes pass.
@@ -328,7 +332,22 @@ class Confirm:
         self.save_slots(slots)
         return True
 
+    def reverify_pending(self,on_replace):
+        """Re-check (same seed) each slot an environment error left unverified. Sequential, before any scene runs,
+        so parallel scene threads never race on scenes.json. Returns the scene numbers that became verified."""
+        done=[]
+        for number in (2,3):
+            slot=self.slots()['slots'][str(number)]
+            if slot.get('verified') or slot.get('reverify_attempts',0)>=REVERIFY_LIMIT:continue
+            slots=self.slots();slots['slots'][str(number)]['reverify_attempts']=slot.get('reverify_attempts',0)+1;self.save_slots(slots)
+            try:on_replace(number,slot['seed'])
+            except Exception as exc:
+                slots=self.slots();slots['slots'][str(number)]['error']=type(exc).__name__+': '+public_error(exc);self.save_slots(slots)
+            if self.slots()['slots'][str(number)].get('verified'):done.append(number)
+        return done
+
     def confirm_v3(self,vid,source,*,on_scene=None,evaluate_scenes=None,on_replace=None,parallel=False):
+        reverified=self.reverify_pending(on_replace) if on_replace else []
         slots=self.slots();results=[];errors=[];replaced=[];started=self.clock()
         def execute(number):
             slot=slots['slots'][str(number)];seed=slot['seed']
@@ -375,7 +394,7 @@ class Confirm:
         passed=sum(r['outcome']=='pass' for r in results)
         failed=sum(r['outcome']=='fail' for r in results)
         return dict(state='solved' if passed==2 else 'failed' if failed else 'unverified',version_id=vid,runs=results,
-                    env_errors=errors,replaced=replaced,extra=2,required=3,passed=passed,failed=failed,seconds=self.clock()-started,
+                    env_errors=errors,replaced=replaced,**({'reverified':reverified} if reverified else {}),extra=2,required=3,passed=passed,failed=failed,seconds=self.clock()-started,
                     pending_seed_drawn=any(r.get('tier')=='pending' for r in results),tiers_unknown=self.block.get('tier_source')=='untiered')
 
     def confirm(self, vid, source, *, on_scene=None, evaluate_scenes=None):

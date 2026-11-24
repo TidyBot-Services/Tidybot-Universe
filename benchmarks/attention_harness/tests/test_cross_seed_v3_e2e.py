@@ -275,3 +275,28 @@ def test_remote_thread_exceptions_redraw_in_scene_order(tmp_path):
     result=confirm.confirm_v3('v1',b'code',parallel=True,on_replace=lambda number,seed:replaced.append((number,seed)) or True)
     assert replaced==[(2,106),(3,107)] and result['replaced']==[2,3]
     assert all(r['outcome']=='env_error' and r['error']=='RuntimeError: reset failed' for r in result['runs'])
+
+
+def test_environment_error_without_spare_is_reverified_next_version(tmp_path):
+    # 11-24: one env_error with no spare seed left slot 2 unverified forever (scene_unverified on every later version).
+    ws=Workspace(tmp_path/'agent').prepare({'task_prompt':'Move safely.'},CONFIG,scenes=SCENES_V3_TEXT)
+    block=dict(visibility='scenes-v3',candidates=[104,105],configs={str(s):dict(CONFIG,seed=s,task_prompt='Move safely.') for s in (104,105)})
+    calls=[];flaky=[True]
+    def run_one(config,source,directory):
+        calls.append(config['seed'])
+        if config['seed']==104 and flaky.pop() if flaky else False:
+            return dict(outcome='env_error',status='exception',trace=[],error='RuntimeError: simulator crashed')
+        return dict(outcome='pass',status='completed',trace=[])
+    confirm=Confirm(block,ws.private/'cross-seed',run_one)
+    confirm.bootstrap_scenes(ws,dict(CONFIG,seed=101,task_prompt='Move safely.'),FakeProber(),lambda seed:FakeProber('Move safely.'))
+    refresh=lambda number,seed:confirm.refresh_slot(ws,number,lambda s:FakeProber('Move safely.'))
+    first=confirm.confirm_v3('v0001',b'code',on_replace=refresh)
+    assert first['runs'][0]['outcome']=='env_error' and confirm.slots()['slots']['2']['verified'] is False
+    second=confirm.confirm_v3('v0002',b'code',on_replace=refresh)
+    assert second['reverified']==[2] and calls==[104,105,104,105]
+    assert [r['outcome'] for r in second['runs']]==['pass','pass'] and second['state']=='solved'
+    # Bounded: a slot that keeps failing stops being re-checked after REVERIFY_LIMIT attempts.
+    from benchmarks.attention_harness.dev_agent_cross_seed import REVERIFY_LIMIT
+    slots=confirm.slots();slots['slots']['2'].update(verified=False,reverify_attempts=REVERIFY_LIMIT);confirm.save_slots(slots)
+    third=confirm.confirm_v3('v0003',b'code',on_replace=refresh)
+    assert 'reverified' not in third and third['runs'][0]['error']=='scene_unverified'
