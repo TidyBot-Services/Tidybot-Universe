@@ -24,7 +24,7 @@ test('the viewer draws the panel instead of any replay, and 3D cannot open over 
   assert.match(fn('operatorExecution'),/if\(data\.noReplay\)return noReplayViewer\(snapshot,data\.noReplay,views\);/);
   assert.match(live,/cameraSuite,cameraLabel,noReplay:noReplayFor\(snapshot\)\}\)/);
   const panel=fn('noReplayViewer');
-  assert.match(panel,/<figure class="op-video op-noreplay" data-op-stage="noreplay" role="status"><div class="op-noreplay-box"><b>No replay for this \$\{esc\(gap\.kind\|\|'try'\)\}<\/b>/);
+  assert.match(panel,/<figure class="op-video op-noreplay" data-op-stage="noreplay">\$\{backLive\}<div class="op-noreplay-box" role="status"><b>No replay for this \$\{esc\(gap\.kind\|\|'try'\)\}<\/b>/);
   assert.doesNotMatch(panel,/<video|<img/,'nothing from another try');
   assert.match(panel,/\$\{views\}/,'the view tabs stay, so the panel shows on every tab');
   assert.match(fn('openInlineFreeView'),/^  function openInlineFreeView\(base,attempt\)\{\n    if\(noReplayFor\(currentSnapshot\)\)\{closeInlineFreeView\(\);return;\}/);
@@ -98,4 +98,28 @@ test('a timeline dot of a no-replay try is the same dashed grey hollow circle, w
   assert.match(body,/\$\{norec\?' norec':''\} op-try-link/);
   assert.match(css,/\.c2 \.c2-try\.c2-norec\{border-style:dashed!important;border-color:var\(--sh-mut\)!important;background:transparent!important/);
   assert.match(css,/\.op-try-mark\.norec circle,\.op-try-mark\.norec\.red circle\{fill:none;stroke:var\(--sh-mut\);stroke-dasharray/);
+});
+
+// ---- 11-24 (owner, on staging: no way back to live from the no-replay panel): while the run is live (running or paused), the panel
+// carries the same "Back to live" pill as a replay; clicking it ends the panel and selects live. An ended run has no live: no pill.
+test('the no-replay panel has "Back to live" while the run is live, none once it ended',()=>{
+  const draw=status=>vm.runInNewContext(`${fn('isTerminal')}${fn('noReplayViewer')};noReplayViewer`,{
+    esc:x=>String(x),operatorHeading:()=>'',tryTitle:n=>'Try '+n})({run:{status,run_id:'r'}},{n:'2',kind:'try',why:'The code stopped before the robot moved'},'<div class="ab-camera-views">tabs</div>');
+  for(const status of ['running','paused']){
+    const html=draw(status);
+    const pill=html.match(/<figure class="op-video op-noreplay"[^>]*>(<button[^>]*>)/);
+    assert.ok(pill,`${status}: the pill is the first thing in the black stage, where a replay has it`);
+    assert.match(pill[1],/class="op-back-live" data-history-select="live"/);
+    assert.match(html,/Back to live<\/button><div class="op-noreplay-box" role="status"><b>No replay for this try<\/b>/);
+    assert.match(html,/tabs<\/div>/,'drawn under the view tabs, so it shows on every tab');
+  }
+  for(const status of ['completed','failed','stopped'])assert.doesNotMatch(draw(status),/op-back-live|Back to live/,`${status}: no live, no pill`);
+  // The click: a [data-history-select] target ends the panel (capture listener) and the bound handler selects live and re-renders.
+  assert.match(live,/if\(noReplayFor\.shown&&e\.target\.closest\?\.\('\[data-history-select\]/);
+  assert.match(fn('bindHistorySelection'),/\[data-history-select\]:not\(\.op-attn-watch\)'\)\.forEach\(button => button\.addEventListener\('click', \(\) => \{\n      selectAgentAttempt\(snapshot,button\.dataset\.historySelect\);[\s\S]*render\(currentSnapshot\);/);
+  const shown={};
+  const capture=vm.runInNewContext(`(e=>{${live.match(/view\.addEventListener\('click',e=>\{(if\(noReplayFor\.shown[^}]*)\},true\);/)[1]}})`,{noReplayFor:{get shown(){return shown.v;},set shown(x){shown.v=x;}}});
+  shown.v={runId:'r'};capture({target:{closest:sel=>/\[data-history-select\]/.test(sel)?{}:null}});
+  assert.equal(shown.v,null,'clicking Back to live ends the no-replay panel, so the next render is the live stage');
+  assert.match(css,/\.op-video \.op-back-live\{position:absolute;top:10px;right:10px/,'same top-right pill style (the panel figure is .op-video)');
 });
