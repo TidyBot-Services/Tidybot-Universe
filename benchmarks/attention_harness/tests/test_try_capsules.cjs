@@ -53,7 +53,7 @@ test('a run without multi-scene Tries looks as before: no capsules, no scene cou
   s.agent.tries=s.agent.tries.filter(t=>[1,4,7,8].includes(t.number));
   const {html}=draw(s);
   assert.doesNotMatch(html,/op-try-capsule| scenes</);
-  assert.match(html,/>Tries 1–3<\/text>/,'numbered by Try (the numbers in this fixture have gaps)');
+  assert.match(html,/>Tries 1–7<\/text>/,'no multi-scene request: Tries keep their execution numbers (this fixture has gaps)');
 });
 
 // ---- devexp-8414…, screenshot of 11-23 23:41: the chat said "Before Attempt 1 · 10 tries · 10 stopped" and "ATTEMPT 1 · not solved ·

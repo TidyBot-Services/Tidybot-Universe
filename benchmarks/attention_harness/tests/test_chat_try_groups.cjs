@@ -65,15 +65,15 @@ test('every chat chip resolves to a try of the run; a try without a replay says 
   const known=new Set(v.agent.tries.map(t=>String(t.number)));
   const withReplay=new Set([1,2,3,4,5,6,7].filter(n=>n!==7));   // try 7 never made a recording
   const html=window.Chat02.feed(model(v),{tryRecordings:new Map([...withReplay].map(n=>[n,'attempt:'+n]))});
-  const chips=[...html.matchAll(/<button type="button" class="c2-try ([^"]*)" data-c2-try="(\d+)" title="([^"]*)"/g)].map(m=>({cls:m[1],n:m[2],title:m[3]}));
+  const chips=[...html.matchAll(/<button type="button" class="c2-try ([^"]*)" data-c2-try="(\d+)"(?: data-c2-why="[^"]*")? title="([^"]*)"/g)].map(m=>({cls:m[1],n:m[2],title:m[3]}));
   assert.equal(chips.length,7);
   chips.forEach(c=>assert.ok(known.has(c.n),`chip ${c.n} resolves to a try`));
   assert.ok(chips.filter(c=>c.n!=='7').every(c=>!/c2-norec/.test(c.cls)&&/click to watch/.test(c.title)));
   const none=chips.find(c=>c.n==='7');
-  assert.ok(/c2-norec/.test(none.cls)&&/no replay for this try/.test(none.title));
+  assert.ok(/c2-norec/.test(none.cls)&&/no replay for this try/i.test(none.title));
   const live=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
   assert.match(live,/const playTry=n=>\{const id=recordingOfTry\(n\);if\(!id\)\{noReplayNote\(n\);return false;\}/);
-  assert.match(live,/textContent='No replay for this try'/);
+  assert.match(live,/No replay for this try/);
 });
 
 // ---- 11-24 (owner): no workspace file citations in the chat.
@@ -95,4 +95,29 @@ test('an answer, question or attempt sentence made only of citations leaves no e
   assert.match(html,/The cup slipped\./);
   assert.match(html,/The question text was not recorded/,'a question that was only citations falls back to the neutral line');
   assert.equal(h.content.includes('stdout.txt'),true,'the model text itself is not changed');
+});
+
+// ---- 11-24: "no replay" only when the execution has no video. A try whose story row has a video is playable even when its replay.json
+// cannot be read; a try without one says why, on its chip and on click.
+test('a try with a video stays playable when its replay.json cannot be read; one without a video is not made playable',async()=>{
+  const live=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
+  const a=live.indexOf('  const agentTryReplays='),b=live.indexOf('  // Extra-scene runs of a submitted attempt');
+  const ctx=vm.createContext({Map,Date,fetch:async()=>{throw new Error('offline');},isFrankaSession:()=>true,devFile:(s,u)=>'/files/'+u,tryReplayDue:()=>true,trimUsable:()=>false,attachTrim(){},tryLabel:t=>'Try '+t.number});
+  vm.runInContext(live.slice(a,b)+'\nthis.addAgentTries=addAgentTries;',ctx);
+  const sha=n=>String(n).repeat(64).slice(0,64);
+  const tries=[1,8,9,10,13].map(n=>({execution_id:id(n),number:n,submitted:false,ok:false,...([8,9,10].includes(n)?{video:`replays/${id(n)}/${sha(n)}/advisor_replay.mp4`}:{})}));
+  const snapshot={agent:{files_base:'/f/'},traces:{}};
+  await ctx.addAgentTries(snapshot,{key:'k',agent:{tries}},{session_id:'s'});
+  assert.deepEqual(Array.from(snapshot.try_attempts,t=>t.try_number),[8,9,10],'e9 is playable, e1 and e13 (no video) are not');
+  const trace=snapshot.traces['s:'+id(9)];
+  assert.match(trace.evidence[0].media_url,/replays\/e000009\/9{64}\/advisor_replay\.mp4$/);
+  assert.equal(trace.attempt_id,'try:k:9');
+});
+test('a chip of a try without a video carries the reason, and the click note shows it',()=>{
+  const v=view();v.agent.tries[0].no_video='No replay: the code stopped before the robot moved';
+  const html=window.Chat02.feed(model(v),{tryRecordings:new Map([[2,'a2']])});
+  assert.match(html,/data-c2-try="1" data-c2-why="No replay: the code stopped before the robot moved" title="[^"]*No replay: the code stopped before the robot moved/);
+  assert.match(html,/data-c2-try="3" data-c2-why="No replay for this try"/,'any other try without a replay gets the plain line');
+  assert.doesNotMatch(html,/data-c2-try="2"[^>]*data-c2-why/);
+  assert.match(fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8'),/note\.textContent=chip\.dataset\.c2Why\|\|'No replay for this try'/);
 });

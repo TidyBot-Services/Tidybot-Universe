@@ -210,3 +210,32 @@ def test_a_finished_try_gives_the_replay_panel_what_an_attempt_gives(monkeypatch
     assert kind == 'application/json' and value['replays'] == videos and value['sdk_events'] == [{'operation': 'move'}]
     assert value['recording'] == {'replay_timing': {}, 'trim': {'schema': 'trim'}, 'video_saved': True} and value['error'] == 'no reach'
     with pytest.raises(FileNotFoundError):projection.evidence({}, 'compat/e000003/replay.json')
+
+
+def test_a_try_whose_recording_is_finished_after_its_result_gets_its_replay(tmp_path):
+    """devexp-8414 Try 9: result.json was public before advisor_replay.mp4 existed; the row cached then must not stay without a video."""
+    private = tmp_path/'private';public = private/'public'
+    for number in (8, 9, 10):execution(public, number, 'run', status='completed')
+    folder = private/'executions'/'e000009'/'franka365-dev-abc'
+    for number in (8, 10):
+        done = private/'executions'/('e%06d' % number)/'franka365-dev-abc';done.mkdir(parents=True);(done/'advisor_replay.mp4').write_bytes(b'v%d' % number)
+    first = {r['number']: r for r in story.tries(private)}
+    assert 'video' in first[8] and 'video' in first[10] and 'video' not in first[9], 'the recording of try 9 is not there yet'
+    folder.mkdir(parents=True);(folder/'advisor_replay.mp4').write_bytes(b'v9')   # the recorder finishes
+    second = {r['number']: r for r in story.tries(private)}
+    assert second[9]['video'].startswith('replays/e000009/') and second[9]['video'].endswith('/advisor_replay.mp4')
+    assert second[8] == first[8] and second[10] == first[10], 'tries that already had theirs are not touched'
+    assert story.tries(private)[1]['video'] == second[9]['video'], 'and the row stays cached once it has its video'
+
+
+def test_a_try_without_a_video_says_why(tmp_path):
+    """devexp-8414 e000001-3: the policy crashed before the robot moved (controller-error.json); e000013 simply has no recording."""
+    private = tmp_path/'private';public = private/'public'
+    execution(public, 1, 'run', message='NameError: name \'isinstance\' is not defined')
+    (private/'executions'/'e000001').mkdir(parents=True);(private/'executions'/'e000001'/'controller-error.json').write_text('{}')
+    execution(public, 2, 'run', status='completed')
+    rows = {r['number']: r for r in story.tries(private)}
+    assert rows[1]['no_video'] == 'No replay: the code stopped before the robot moved'
+    assert rows[2]['no_video'] == 'No replay was saved for this try'
+    video = private/'executions'/'e000002'/'franka365-dev-x';video.mkdir(parents=True);(video/'advisor_replay.mp4').write_bytes(b'v')
+    assert 'no_video' not in {r['number']: r for r in story.tries(private)}[2] and 'video' in {r['number']: r for r in story.tries(private)}[2]

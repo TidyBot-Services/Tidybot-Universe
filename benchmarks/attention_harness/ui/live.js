@@ -5526,10 +5526,10 @@
   function operatorStepsEmpty(snapshot,attempt) {
     const running=!attempt&&/^e\d+$/.test(snapshot.agent?.executing||'')?Number(snapshot.agent.executing.slice(1)):null;
     return running
-      ? `<p class="op-steps-empty" data-tone="running"><b>Try ${running} is running</b><span>Its steps appear here when it finishes.</span></p>`
+      ? `<p class="op-steps-empty" data-tone="running"><b>${tryTitle(running)} is running</b><span>Its steps appear here when it finishes.</span></p>`
       : `<p class="op-steps-empty"><b>No steps yet</b><span>${attempt?'This try did not record any robot actions.':'Steps appear here once a try finishes.'}</span></p>`;
   }
-  function attemptName(a) {return a.scene_label||(a.try_number?`Try ${a.try_number}`:`Attempt ${a.index+1}`);}
+  function attemptName(a) {return a.scene_label||(a.try_number?tryTitle(a.try_number):`Attempt ${a.index+1}`);}
   // 11-10 run page (design C2): one pill per attempt. The left half plays the attempt; the right half
   // lists the trial runs that led up to it. Tries without a saved recording are listed but cannot play.
   // 11-20 (user): the other scenes an attempt was tried on have their own replays, one click from the attempt. Seeds are shown to people.
@@ -5567,7 +5567,7 @@
       const pickedTry=g.tries.find(t=>playable.get(t.number)?.attempt_id===shown);
       const on=g.attempt&&g.attempt.attempt_id===shown;
       const where=g.attempt?`${helpBefore(n)} · before ${attemptName(g.attempt)}`:`${helpBefore(n)} · no attempt yet`;
-      const list=g.tries.length?`<button type="button" class="op-pill-tries" data-tries-toggle aria-haspopup="listbox" aria-expanded="false"${pickedTry?' aria-pressed="true"':''}>${pickedTry?`Try ${pickedTry.number} · ${g.tries.indexOf(pickedTry)+1} of ${g.tries.length}`:`${g.tries.length} ${g.tries.length===1?'try':'tries'}`} <span aria-hidden="true">▾</span></button><div class="op-tries-list" role="listbox" aria-label="Trial runs ${esc(where)}" hidden><small>${esc(where)}</small>${g.tries.map(t=>{const a=playable.get(t.number);return `<button type="button" role="option" ${a?`data-history-select="${esc(a.attempt_id)}"`:'disabled title="No recording was saved for this try"'} aria-selected="${a?.attempt_id===shown}"><b>Try ${esc(t.number)}</b><i data-kind="${esc(t.kind||'other')}" aria-hidden="true"></i><span>${chatActive(snapshot)?(t.ok?'ran through':'stopped'):esc(t.why||'')}${a?'':' · no recording'}</span></button>`;}).join('')}</div>`:'';
+      const list=g.tries.length?`<button type="button" class="op-pill-tries" data-tries-toggle aria-haspopup="listbox" aria-expanded="false"${pickedTry?' aria-pressed="true"':''}>${pickedTry?`${tryTitle(pickedTry.number)} · ${g.tries.indexOf(pickedTry)+1} of ${g.tries.length}`:`${g.tries.length} ${g.tries.length===1?'try':'tries'}`} <span aria-hidden="true">▾</span></button><div class="op-tries-list" role="listbox" aria-label="Trial runs ${esc(where)}" hidden><small>${esc(where)}</small>${g.tries.map(t=>{const a=playable.get(t.number);return `<button type="button" role="option" ${a?`data-history-select="${esc(a.attempt_id)}"`:'disabled title="No recording was saved for this try"'} aria-selected="${a?.attempt_id===shown}"><b>${esc(tryTitle(t.number))}</b><i data-kind="${esc(t.kind||'other')}" aria-hidden="true"></i><span>${chatActive(snapshot)?(t.ok?'ran through':'stopped'):esc(t.why||'')}${a?'':' · no recording'}</span></button>`;}).join('')}</div>`:'';
       const head=g.attempt?`<button type="button" class="op-pill-attempt" data-history-select="${esc(g.attempt.attempt_id)}" aria-pressed="${on}">${mark(g.attempt)} ${attemptName(g.attempt)}</button>`:'<span class="op-pill-attempt op-pill-none">Trial runs</span>';
       return `<span class="op-pill" data-tone="${g.attempt?tone(g.attempt):'none'}" data-on="${on?'attempt':pickedTry?'try':'no'}">${head}${list}</span>`;
     };
@@ -6724,7 +6724,7 @@
     const at=src.fail!=null?`${Math.floor(src.fail/60)}:${String(Math.floor(src.fail%60)).padStart(2,'0')}`:'';
     // A stop after the last saved frame has no time inside the video; the recording's end is then where it stopped.
     const where=at?` · ${src.stopped?'stopped':'event'} at ${at}`:src.stopped?' · where it stopped (end of recording)':' · its last seconds';
-    box.innerHTML=`<video muted playsinline preload="auto"></video><p><b>Try ${esc(n)}</b> · ${esc(src.view)}${where}</p>`;
+    box.innerHTML=`<video muted playsinline preload="auto"></video><p><b>${esc(tryTitle(n))}</b> · ${esc(src.view)}${where}</p>`;
     const video=box.querySelector('video');video.src=src.url;
     document.body.append(box);
     const r=chip.getBoundingClientRect(),w=320,h=box.offsetHeight||220;
@@ -6778,7 +6778,7 @@
     const noReplayNote=n=>{
       const chip=view.querySelector(`.c2-try[data-c2-try="${n}"]`);if(!chip)return;
       view.querySelectorAll('.c2-noreplay').forEach(x=>x.remove());
-      const note=document.createElement('span');note.className='c2-noreplay';note.setAttribute('role','status');note.textContent='No replay for this try';
+      const note=document.createElement('span');note.className='c2-noreplay';note.setAttribute('role','status');note.textContent=chip.dataset.c2Why||'No replay for this try';
       (chip.closest('.c2-tryset')||chip).after(note);setTimeout(()=>note.remove(),6000);
     };
     const playTry=n=>{const id=recordingOfTry(n);if(!id){noReplayNote(n);return false;}if(!openTryRecording(id))return false;chatPlaySoon();return true;};
@@ -7652,7 +7652,7 @@
     let rows=[];try{rows=JSON.parse(group.dataset.helpGroup);}catch(_){return;}
     const picked=stored(`attention.efficiency.help:${currentSnapshot?.run?.run_id}`);
     const pop=document.createElement('div');pop.className='op-try-pop op-help-pop';pop.dataset.for=group.dataset.helpGroup;pop.setAttribute('role','listbox');pop.setAttribute('aria-label','Help requests');
-    pop.innerHTML='<div class="op-try-pop-head">Help requests</div>'+rows.map(r=>`<button type="button" role="option" class="op-help-row" data-who="${r.who==='Person replied'?'person':'auto'}" data-help-id="${esc(r.id)}" data-help-number="${esc(r.number)}" aria-selected="${r.id===picked}"><i aria-hidden="true"></i><b>Help #${esc(r.number)}</b><em>${esc(r.cost)}</em><small>${r.after!=null?`after Try ${esc(r.after)} · `:''}${esc(r.who)}</small></button>`).join('');
+    pop.innerHTML='<div class="op-try-pop-head">Help requests</div>'+rows.map(r=>`<button type="button" role="option" class="op-help-row" data-who="${r.who==='Person replied'?'person':'auto'}" data-help-id="${esc(r.id)}" data-help-number="${esc(r.number)}" aria-selected="${r.id===picked}"><i aria-hidden="true"></i><b>Help #${esc(r.number)}</b><em>${esc(r.cost)}</em><small>${r.after!=null?`after Try ${esc(tryNo(r.after))} · `:''}${esc(r.who)}</small></button>`).join('');
     view.append(pop);
     const cr=group.querySelector('rect')?.getBoundingClientRect()||group.getBoundingClientRect(),room=innerHeight-cr.bottom-14;
     pop.style.left=`${Math.max(8,Math.min(cr.left+cr.width/2-150,innerWidth-308))}px`;pop.style.top=`${cr.bottom+6}px`;pop.style.maxHeight=`${Math.max(160,Math.min(320,room))}px`;
@@ -7674,6 +7674,17 @@
     return snapshot.agent&&typeof LiteModel!=='undefined'?LiteModel.agentFlow(snapshot.agent,snapshot.dev_session?.versions||[]):{attempts:[],current:{tries:[],requests:[]},multiScene:false};
   }
   // The part of the flow drawn in the gap before attempt `index`: that attempt's tries, or (in the gap of the next attempt) the tries since the last one.
+  // How a Try is named wherever the page names one: the flow's label (LiteModel.agentFlow), looked up by its execution number.
+  const flowByAgent=new WeakMap();
+  function tryInfo(number) {
+    try {
+      const agent=currentSnapshot&&currentSnapshot.agent;if(!agent||!LiteModel.agentFlow)return null;
+      let flow=flowByAgent.get(agent);if(!flow){flow=LiteModel.agentFlow(agent,currentSnapshot.dev_session?.versions||[]);flowByAgent.set(agent,flow);}
+      return flow.info.get('e'+String(number).padStart(6,'0'))||null;
+    } catch(_) { return null; }
+  }
+  function tryNo(number) {const i=tryInfo(number);return i?i.tryNo:number;}
+  function tryTitle(number) {const i=tryInfo(number);return i?`Try ${i.tryNo}${i.of>1?` · scene ${i.scene}/${i.of}`:''}`:`Try ${number}`;}
   function flowPartFor(flow,index) {
     return flow.attempts[index]||(index===flow.attempts.length?flow.current:null);
   }
@@ -7693,7 +7704,7 @@
     const seedOf=k=>k===1?(snapshot.run?.seed??snapshot.rawCell?.seed):extraSeeds[k-2];
     const parts=capsules.map((c,ci)=>{
       at+=extraBefore(ci);
-      const n=c.scenes.length,x0=at,ord=c.ordinal;
+      const n=c.scenes.length,x0=at,ord=c.label;
       if(n>1)at+=pad;
       const marks=c.scenes.map((t,k)=>{
         const trial=known.get(t.execution_id),red=trial?trial.color==='red':!t.ok,cx=at+spacing/2,seed=seedOf(k+1),why=trial?.cause||t.why;
@@ -7708,7 +7719,7 @@
       if(n>1){at+=pad;capsule=`<rect class="op-try-capsule" x="${x0}" y="${cy-r-4}" width="${at-x0}" height="${2*r+8}" rx="${r+4}" aria-hidden="true"/>`;}
       return capsule+marks;
     }).join('');
-    const ords=capsules.map(c=>c.ordinal),label=ords.length===1?`Try ${ords[0]}`:`Tries ${Math.min(...ords)}–${Math.max(...ords)}`;
+    const ords=capsules.map(c=>c.label),label=ords.length===1?`Try ${ords[0]}`:`Tries ${Math.min(...ords)}–${Math.max(...ords)}`;
     const caption=dots>capsules.length?`${label} · ${dots} scenes`:label,extra=agentActivityCaption(activity);
     return `<g data-agent-interval="${a.index+1}">${parts}<text class="op-agent-activity op-try-caption" x="${(gapA+gapB)/2}" y="${model.baseline+26}" text-anchor="middle">${extra?`<title>${esc(extra)}</title>`:''}${caption}</text></g>`;
   }
@@ -7791,7 +7802,7 @@
   function storyKind(kind) {return {reach:"Can't reach",hold:"Can't hold",other:'Other',done:'Ran without errors'}[kind];}
   function tryName(id) {
     const found=/^e0*(\d+)$/.exec(String(id||''));
-    return found?`Try ${found[1]}`:String(id||'');
+    return found?tryTitle(Number(found[1])):String(id||'');
   }
   function storyParts(tries) {
     const parts=[];let run=[];
@@ -7804,16 +7815,16 @@
     const counts={};tries.forEach(t=>{counts[t.kind]=(counts[t.kind]||0)+1;});
     return Object.keys(counts).sort((a,b)=>counts[b]-counts[a]).map(kind=>[kind,counts[kind]]);
   }
-  function tryLabel(t) {return `${t.submitted?`Attempt ${t.attempt} · `:''}Try ${t.number} · ${t.why}`;}
+  function tryLabel(t) {return `${t.submitted?`Attempt ${t.attempt} · `:''}${tryTitle(t.number)} · ${t.why}`;}
   function agentStory(agent) {
     const tries=agent.tries||[];
     if(!tries.length)return '';
     const cards=storyParts(tries).map((part,index)=>{
-      if(part.help)return `<button type="button" class="op-story-card op-story-help" data-story-part="${index}"><small>After Try ${part.help.number}</small>Help ${part.number}<small>${part.help.help.provider==='human'?'Person replied':part.help.help.provider==='human_assisted'?'Assisted reply':'AI advisor'}</small></button>`;
+      if(part.help)return `<button type="button" class="op-story-card op-story-help" data-story-part="${index}"><small>After ${tryTitle(part.help.number)}</small>Help ${part.number}<small>${part.help.help.provider==='human'?'Person replied':part.help.help.provider==='human_assisted'?'Assisted reply':'AI advisor'}</small></button>`;
       if(part.attempt){const t=part.attempt,result=t.passed===true?'Passed':t.passed===false?'Not passed':'No review';
-        return `<button type="button" class="op-story-card op-story-attempt" data-story-part="${index}"><small>Try ${t.number}</small>Attempt ${t.attempt}<small>${result}</small></button>`;}
+        return `<button type="button" class="op-story-card op-story-attempt" data-story-part="${index}"><small>${tryTitle(t.number)}</small>Attempt ${t.attempt}<small>${result}</small></button>`;}
       const counts=storyCounts(part.tries),first=part.tries[0].number,last=part.tries.at(-1).number;
-      return `<button type="button" class="op-story-card" data-story-part="${index}" style="--weight:${Math.max(2,Math.sqrt(part.tries.length)).toFixed(2)}"><small>${first===last?`Try ${first}`:`Try ${first}–${last}`}</small><b>${storyListed(part.tries)?`${part.tries.length} ${part.tries.length===1?'try':'tries'}`:esc(storyKind(counts[0][0]))}</b><span class="op-story-mini">${counts.map(([kind,n])=>`<i data-kind="${kind}" style="flex:${n}"></i>`).join('')}</span></button>`;
+      return `<button type="button" class="op-story-card" data-story-part="${index}" style="--weight:${Math.max(2,Math.sqrt(part.tries.length)).toFixed(2)}"><small>${first===last?`Try ${tryNo(first)}`:`Try ${tryNo(first)}–${tryNo(last)}`}</small><b>${storyListed(part.tries)?`${part.tries.length} ${part.tries.length===1?'try':'tries'}`:esc(storyKind(counts[0][0]))}</b><span class="op-story-mini">${counts.map(([kind,n])=>`<i data-kind="${kind}" style="flex:${n}"></i>`).join('')}</span></button>`;
     }).join('');
     return `<div class="op-story" data-agent-history><div class="op-story-row">${cards}</div><div class="op-story-drawer" data-story-drawer></div><div class="op-story-caption" data-story-caption role="status"></div></div>`;
   }
@@ -7829,7 +7840,7 @@
     }
     const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
     let timer=0,closing=0,frame=0,pointer=null,ticks=[],rest=[],now=[],aim=[];
-    const say=t=>{caption.textContent='';if(!t)return;const name=document.createElement('b');name.textContent=t.submitted?`Attempt ${t.attempt} · Try ${t.number}`:`Try ${t.number}`;caption.append(name,document.createTextNode(t.why));
+    const say=t=>{caption.textContent='';if(!t)return;const name=document.createElement('b');name.textContent=t.submitted?`Attempt ${t.attempt} · ${tryTitle(t.number)}`:tryTitle(t.number);caption.append(name,document.createTextNode(t.why));
 };
     const paint=()=>drawer.classList.contains('list')||ticks.forEach((tick,i)=>{tick.style.height=20+34*now[i]+'px';tick.style.width=7+7*now[i]+'px';});
     const step=()=>{let moving=false;now.forEach((value,i)=>{const gap=aim[i]-value;if(Math.abs(gap)>.002){now[i]+=gap*.26;moving=true;}else now[i]=aim[i];});paint();frame=moving?requestAnimationFrame(step):0;};
@@ -7846,12 +7857,12 @@
         const cols=document.createElement('div');cols.className='op-story-cols';
         if(t.passed===null)col(cols,'What happened',t.review_error==='timeout'?'The review timed out, so this attempt has no verdict.':'No review was recorded for this attempt.');else col(cols,t.passed?'What happened':'What went wrong',t.wrong||t.review||t.why);if(t.passed===false)col(cols,'Try next',t.next);drawer.append(verdict,cols);drawer.classList.add('open','note');say(null);return;}
       drawer.classList.remove('note');
-      const first=part.tries[0].number,last=part.tries.at(-1).number,summary=document.createElement('div');summary.className='op-story-summary';const range=document.createElement('b');range.textContent=first===last?`Try ${first}`:`Try ${first}–${last}`;summary.append(range);let pinned=null;
+      const first=part.tries[0].number,last=part.tries.at(-1).number,summary=document.createElement('div');summary.className='op-story-summary';const range=document.createElement('b');range.textContent=first===last?`Try ${tryNo(first)}`:`Try ${tryNo(first)}–${tryNo(last)}`;summary.append(range);let pinned=null;
       storyCounts(part.tries).forEach(([kind,count])=>{const chip=document.createElement('button');chip.type='button';chip.innerHTML=`<i data-kind="${kind}"></i>${esc(storyKind(kind))} <b>${count}</b>`;
         chip.addEventListener('mouseenter',()=>{drawer.dataset.pick=kind;});chip.addEventListener('mouseleave',()=>{if(pinned)drawer.dataset.pick=pinned;else delete drawer.dataset.pick;});
         chip.addEventListener('click',()=>{pinned=pinned===kind?null:kind;summary.querySelectorAll('button').forEach(b=>b.classList.toggle('pin',b===chip&&pinned===kind));if(pinned)drawer.dataset.pick=pinned;else delete drawer.dataset.pick;});summary.append(chip);});
       const listed=storyListed(part.tries),line=document.createElement('div');line.className=listed?'op-story-list':'op-story-ticks';
-      ticks=part.tries.map(t=>{const tick=document.createElement('button');tick.type='button';tick.dataset.kind=t.kind;if(listed)tick.innerHTML=`<b>Try ${t.number}</b><i data-kind="${esc(t.kind)}"></i><span>${esc(t.why)}</span>`;if(t.help)tick.classList.add('help');tick.setAttribute('aria-label',`Try ${t.number}: ${t.why}`);tick.addEventListener('mouseenter',()=>say(t));tick.addEventListener('focus',()=>say(t));tick.addEventListener('click',()=>{ticks.forEach(k=>k.classList.toggle('on',k===tick));say(t);const shown=t.submitted?currentSnapshot.attempts.find(a=>a.index===t.attempt-1):currentSnapshot.try_attempts?.find(a=>a.try_number===t.number);if(shown){stored(`attention.history:${snapshot.run.run_id}`,shown.attempt_id);render(currentSnapshot);view.querySelector('[data-execution-viewer]')?.scrollIntoView({block:'start'});}});line.append(tick);return tick;});
+      ticks=part.tries.map(t=>{const tick=document.createElement('button');tick.type='button';tick.dataset.kind=t.kind;if(listed)tick.innerHTML=`<b>${tryTitle(t.number)}</b><i data-kind="${esc(t.kind)}"></i><span>${esc(t.why)}</span>`;if(t.help)tick.classList.add('help');tick.setAttribute('aria-label',`${tryTitle(t.number)}: ${t.why}`);tick.addEventListener('mouseenter',()=>say(t));tick.addEventListener('focus',()=>say(t));tick.addEventListener('click',()=>{ticks.forEach(k=>k.classList.toggle('on',k===tick));say(t);const shown=t.submitted?currentSnapshot.attempts.find(a=>a.index===t.attempt-1):currentSnapshot.try_attempts?.find(a=>a.try_number===t.number);if(shown){stored(`attention.history:${snapshot.run.run_id}`,shown.attempt_id);render(currentSnapshot);view.querySelector('[data-execution-viewer]')?.scrollIntoView({block:'start'});}});line.append(tick);return tick;});
       drawer.append(...(listed?[line]:[summary,line]));drawer.classList.add('open');drawer.classList.toggle('list',listed);now=ticks.map(()=>0);aim=ticks.map(()=>0);
       const box=drawer.getBoundingClientRect();rest=ticks.map(k=>{const r=k.getBoundingClientRect();return r.left-box.left+r.width/2;});
     }
@@ -7897,7 +7908,7 @@
     const watch=rec?`<button type="button" class="op-try-watch" data-try-watch="${esc(rec.attempt_id)}">Watch <span aria-hidden="true">→</span></button>`:'<small class="op-try-norec">No recording</small>';
     const help=t.help?`<p class="op-try-help"><b>${t.help.provider==='human'?'Person replied':t.help.provider==='human_assisted'?'Assisted reply':'Advisor hint'} before this try</b> · ${esc(t.help.why||'')}</p>`:'';
     // 11-18 (user: "too ugly"): one tidy row — title + state on the left, Watch → and × on the right, never wrapping apart.
-    return `<div class="op-try-card${t.ok?'':' stopped'}" data-try-card="${esc(number)}"><div class="op-try-head"><div class="op-try-title"><b>Try ${esc(number)}</b><small>${esc(before)}</small>${state}</div><div class="op-try-actions">${watch}</div></div><p class="op-try-why">${esc(t.why||'No reason was recorded.')}</p>${help}</div>`;
+    return `<div class="op-try-card${t.ok?'':' stopped'}" data-try-card="${esc(number)}"><div class="op-try-head"><div class="op-try-title"><b>${esc(tryTitle(number))}</b><small>${esc(before)}</small>${state}</div><div class="op-try-actions">${watch}</div></div><p class="op-try-why">${esc(t.why||'No reason was recorded.')}</p>${help}</div>`;
   }
   function agentTimelineDetail(snapshot,helpRow) {
     if(chatActive(snapshot))return '';  // 11-18 experiment: the conversation below the chart is the detail
@@ -8008,6 +8019,10 @@
   }
   // A try that was never submitted has no attempt, so it joins the replay panel beside them: it must not count as the run's latest attempt.
   const agentTryReplays=new Map(),agentTryFetches=new Map();
+  function videoOnlyReplay(t) {
+    return {recording:{video_saved:true},views:{external:{status:'saved',label:'Overview',video:'advisor_replay.mp4'}},
+      replays:{'advisor_replay.mp4':{uri:t.video,sha256:String(t.video).split('/')[2]||null}},sdk_events:[],error:null};
+  }
   async function addAgentTries(snapshot,cell,session) {
     const tries=(cell.agent.tries||[]).filter(t=>!t.submitted&&t.video);
     await Promise.all(tries.filter(t=>tryReplayDue(agentTryReplays.get(t.video),agentTryFetches.get(t.video),Date.now())).map(async t=>{
@@ -8017,7 +8032,9 @@
     }));
     snapshot.try_attempts=[];
     for(const t of tries) {
-      const raw=agentTryReplays.get(t.video);if(!raw)continue;
+      // 11-24: the story row says the try has a recording (t.video, keyed by its digest). If its replay.json cannot be read, the try is
+      // still playable from that one file; the page keeps asking for replay.json (views, trim) and uses it when it arrives.
+      const raw=agentTryReplays.get(t.video)||videoOnlyReplay(t);
       const attemptId=`try:${cell.key}:${t.number}`,traceId=`${session.session_id}:${t.execution_id}`;
       const saved=Object.entries(raw.views||{}).filter(([key,row])=>row?.status==='saved'&&raw.replays?.[row.video]);
       if(isFrankaSession(session)&&!saved.some(([key])=>key==='external')&&raw.replays?.['advisor_replay.mp4'])saved.unshift(['external',{label:'Recorded camera',video:'advisor_replay.mp4',width:raw.recording?.source_width,height:raw.recording?.source_height}]);

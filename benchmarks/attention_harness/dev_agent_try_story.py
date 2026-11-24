@@ -72,6 +72,11 @@ def _did_not_move(private, eid):
     return False
 
 
+def _recording(private, eid):
+    """The execution's finished overview recording, or None."""
+    return next(iter(sorted((Path(private)/'executions'/eid).glob('*/advisor_replay.mp4'))), None)
+
+
 def _one(private, public, eid, attempt):
     run = _json(public, f'executions/{eid}/execution.json') or {}
     result = _json(public, f'executions/{eid}/result.json') or {}
@@ -84,9 +89,14 @@ def _one(private, public, eid, attempt):
         plain = _json(private, f'eval/{vid}/plain.json') or {}
         row.update(attempt=attempt, passed=review.get('passed') if type(review.get('passed')) is bool else None,
                    wrong=plain.get('wrong'), next=plain.get('next'), review=readable_review(review), review_error=review.get('error'))
-    video = next(iter(sorted((private/'executions'/eid).glob('*/advisor_replay.mp4'))), None)
+    video = _recording(private, eid)
     if video:row['video'] = f'replays/{eid}/{hashlib.sha256(video.read_bytes()).hexdigest()}/advisor_replay.mp4'
     elif done and _did_not_move(private, eid):row['why'] = 'The code ran, but the robot did not move, so there is no video'
+    if not video:
+        # Said on the chip and on click: why this try has nothing to play (11-24).
+        row['no_video'] = ('No replay: the code stopped before the robot moved' if (Path(private)/'executions'/eid/'controller-error.json').exists() or not done and not _json(public, f'executions/{eid}/trace.json')
+                           else 'No replay: the robot did not move' if done and _did_not_move(private, eid)
+                           else 'No replay was saved for this try')
     help_row = _json(public, f'executions/{eid}/help.json')
     if help_row and help_row.get('delivered') is True:
         reason = (help_row.get('decision') or {}).get('reason')
@@ -112,6 +122,9 @@ def tries(private):
         vid = 'v%04d' % attempt
         key = (str(folder), attempt if op == 'submit' else 0, (folder/'help.json').exists(),
                op == 'submit' and (private/'eval'/vid/'plain.json').exists(), op == 'submit' and (public/'versions'/vid/'eval.json').exists())
+        # 11-24: a try's recording can be finished after its result is public, so a row cached without a video is looked at again
+        # (one glob) until the video exists; otherwise that try would never get its replay (devexp-8414 Try 9 said "no replay").
+        if key in _cache and 'video' not in _cache[key] and _recording(private, eid):del _cache[key]
         if key not in _cache:
             if len(_cache) > 4000:_cache.clear()
             _cache[key] = _one(private, public, eid, attempt)

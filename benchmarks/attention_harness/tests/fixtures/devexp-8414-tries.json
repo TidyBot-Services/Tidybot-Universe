@@ -1,0 +1,124 @@
+{
+ "source": "devexp-8414588df0c7569c6bb3577f, dev_agent_try_story.tries() on qifei 2026-11-24 00:55 EST (live code, fresh process)",
+ "tries": [
+  {
+   "execution_id": "e000001",
+   "number": 1,
+   "submitted": false,
+   "ok": false,
+   "kind": "other",
+   "why": "name 'isinstance' is not defined"
+  },
+  {
+   "execution_id": "e000002",
+   "number": 2,
+   "submitted": false,
+   "ok": false,
+   "kind": "other",
+   "why": "name 'isinstance' is not defined"
+  },
+  {
+   "execution_id": "e000003",
+   "number": 3,
+   "submitted": false,
+   "ok": false,
+   "kind": "other",
+   "why": "name 'isinstance' is not defined"
+  },
+  {
+   "execution_id": "e000004",
+   "number": 4,
+   "submitted": false,
+   "ok": false,
+   "kind": "other",
+   "why": "Uncommanded base drift exceeded 1mm/1mrad",
+   "video": "replays/e000004/c63010405fd2b869e1f1e51074637ace732dc8cf6bdce5b5a5e068393cb3977a/advisor_replay.mp4"
+  },
+  {
+   "execution_id": "e000005",
+   "number": 5,
+   "submitted": false,
+   "ok": false,
+   "kind": "other",
+   "why": "Measured Panda joint limits or velocity exceeded",
+   "video": "replays/e000005/59d1b315978bb19276b13015d463cffebb7a524663b237b2a469a30e88c4563d/advisor_replay.mp4"
+  },
+  {
+   "execution_id": "e000006",
+   "number": 6,
+   "submitted": false,
+   "ok": false,
+   "kind": "other",
+   "why": "Uncommanded base drift exceeded 1mm/1mrad",
+   "video": "replays/e000006/ead1ddb5ed5dc6efaf028f33b7f546bb37257c5f6f7bbf857ff0f67f82db86ca/advisor_replay.mp4"
+  },
+  {
+   "execution_id": "e000007",
+   "number": 7,
+   "submitted": false,
+   "ok": false,
+   "kind": "other",
+   "why": "Uncommanded base drift exceeded 1mm/1mrad",
+   "video": "replays/e000007/1e70dcde89b15dd24456dbf2139efc93721ad39dfb537ac4f6b9542a5b815ed2/advisor_replay.mp4"
+  },
+  {
+   "execution_id": "e000008",
+   "number": 8,
+   "submitted": false,
+   "ok": false,
+   "kind": "other",
+   "why": "The try failed",
+   "video": "replays/e000008/2b1ae789656332cdf5e04df000b5b816a111007eaad311d859f109e1a83702a5/advisor_replay.mp4"
+  },
+  {
+   "execution_id": "e000009",
+   "number": 9,
+   "submitted": false,
+   "ok": false,
+   "kind": "reach",
+   "why": "The arm could not hold its target closely enough",
+   "video": "replays/e000009/7f47a015044f0a986ded1928d5ea43641a69e410bb0eb09652cefa08a13ad561/advisor_replay.mp4"
+  },
+  {
+   "execution_id": "e000010",
+   "number": 10,
+   "submitted": false,
+   "ok": false,
+   "kind": "other",
+   "why": "The try failed",
+   "video": "replays/e000010/dbc7851f45706516c75399b59e3b22a472674cf6f45ed29bde466d60603cfd33/advisor_replay.mp4"
+  },
+  {
+   "execution_id": "e000011",
+   "number": 11,
+   "submitted": true,
+   "ok": false,
+   "kind": "other",
+   "why": "The try failed",
+   "attempt": 1,
+   "passed": false,
+   "wrong": "The robot opened its grip after the lift was rejected, leaving the mug beside the drip tray instead of under the dispenser.",
+   "next": "Regrip higher on the rim, check the lift and confirm the mug rises, then place it under the dispenser and check that you\u2019ve backed away.",
+   "review": "The robot reached the mug and closed its gripper, but the planner rejected the first lift. The gripper reopened at the counter, and the mug ended beside the drip tray. Placement under the dispenser failed, and the required gripper-to-mug separation was unverified.",
+   "review_error": null,
+   "video": "replays/e000011/3e94807a18b29f3d9fd897abdea413a79b3b14da1693fcf92d850e0d9975f8ef/advisor_replay.mp4"
+  },
+  {
+   "execution_id": "e000012",
+   "number": 12,
+   "submitted": false,
+   "ok": false,
+   "kind": "other",
+   "why": "The try failed",
+   "video": "replays/e000012/baf60f118eb14e2ad0dc9cfb1d9828722c7f0294a858f421866b6d37dad2ae2d/advisor_replay.mp4"
+  },
+  {
+   "execution_id": "e000013",
+   "number": 13,
+   "submitted": false,
+   "ok": true,
+   "kind": "done",
+   "why": "The code ran, but the robot did not move, so there is no video"
+  }
+ ]
+}
