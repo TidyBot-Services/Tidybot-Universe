@@ -6260,8 +6260,16 @@
   // 11-21 (user): a quick drag of a panel edge left the flow at its old width — the redraw went through refresh(),
   // which waits behind a slow in-flight poll. Redraw just the flow, from the snapshot on screen, once the width settles.
   let attnFitTimer=0;
-  const attnRefit=()=>{const box=view.querySelector('[data-b1] .op-attn-scroll');const w=box?Math.floor(box.clientWidth-16):0;
-    if(Math.abs(w-attnFitWidth)<=12)return;attnFitWidth=w;
+  // 11-24: a layout loop (the flow's width changes the layout that changes the flow's width) must not redraw forever: more than 8 refits
+  // inside 3 s stops them for 5 s and says so in the console, so the page stays responsive instead of freezing.
+  const attnRefits=[];let attnRefitPausedUntil=0;
+  const attnRefit=()=>{
+    const now=Date.now();
+    if(now<attnRefitPausedUntil)return;
+    while(attnRefits.length&&now-attnRefits[0]>3000)attnRefits.shift();
+    if(attnRefits.length>=8){attnRefitPausedUntil=now+5000;attnRefits.length=0;console.error('[attention] render failed','flow refit loop: paused for 5 s');return;}
+    const box=view.querySelector('[data-b1] .op-attn-scroll');const w=box?Math.floor(box.clientWidth-16):0;
+    if(Math.abs(w-attnFitWidth)<=12)return;attnRefits.push(now);attnFitWidth=w;
     const panel=view.querySelector('[data-attention-efficiency]'),snap=currentSnapshot;
     if(!panel||!snap?.agent){lastRendered='';refresh();return;}
     const scroll=panel.querySelector('.op-attn-scroll')?.scrollLeft||0;
@@ -6486,7 +6494,15 @@
   view.addEventListener('dblclick',e=>{if(e.target.closest?.('[data-c2-resize]'))c2SetWidth(C2_DEFAULT,true);});
   window.addEventListener('resize',()=>{const w=parseInt(getComputedStyle(root).getPropertyValue('--c2w'))||C2_DEFAULT;c2SetWidth(w,false);});
   let chatTab='chat';  // right panel tab: 'chat' | 'details' (11-18 user)
+  // 11-24: a failure while drawing the conversation must never blank the column or stop the rest of the page.
   function chatSection(snapshot,detailsHtml=''){
+    try{return chatSectionUnsafe(snapshot,detailsHtml);}
+    catch(error){
+      console.error('[attention] render failed','conversation',error);
+      return `<aside class="c2 c2-panel" data-c2 data-open="true" data-tab="chat" aria-label="Conversation and details"><div class="c2-body"><div class="c2-pane" data-pane="chat"><div class="c2-feed" data-c2-feed><p class="op-memory-error" role="alert" data-render-failed="conversation">The conversation could not be drawn: ${esc(error&&error.message||String(error))}</p></div></div></div></aside>`;
+    }
+  }
+  function chatSectionUnsafe(snapshot,detailsHtml=''){
     if(!chatActive(snapshot))return '';
     let m;
     try{m=LiteModel.build({view:snapshot.rawCell,exp:snapshot.rawExperiment||{},now:Date.now()/1000});}
@@ -6888,7 +6904,24 @@
     }
     return operatorThreeParts(regions,snapshot)+'<p class="minor" id="ab-live-message" aria-live="polite"></p>';
   }
+  // 11-24 (a run's page froze: nothing answered until a reload): render() sets the page HTML and then binds everything in one long run of
+  // statements, so one exception left every later handler unbound. Each bind/refresh step is now its own: a failing one is logged with its
+  // name and noted on the page, and the rest still runs.
+  const renderStepErrors=new Map();
+  function step(name,fn){
+    try{fn();}
+    catch(error){
+      console.error('[attention] render failed',name,error);
+      renderStepErrors.set(name,String(error&&error.message||error));
+      try{
+        let note=view.querySelector('[data-render-step-error]');
+        if(!note){note=document.createElement('p');note.className='minor';note.dataset.renderStepError='';note.setAttribute('role','status');view.append(note);}
+        note.textContent=`Part of this page could not be drawn (${[...renderStepErrors.keys()].join(', ')}). The rest works; reload if something does not respond.`;
+      }catch(_){}
+    }
+  }
   function render(snapshot) {
+    renderStepErrors.clear();
     stopGuidancePreview(); activeGuidancePreview = null;
     Lobby.beforeRender(view);
     if(snapshot.dev_v2)snapshot.lobby=Lobby.card(snapshot.dev_v2.experiment_id)||undefined;
@@ -6980,31 +7013,31 @@
     }
     const oldFeed=view.querySelector('[data-c2-feed]'),feedState=oldFeed?{top:oldFeed.scrollTop,bottom:oldFeed.scrollHeight-oldFeed.scrollTop-oldFeed.clientHeight<40}:null;
     view.innerHTML = html;
-    {const feed=view.querySelector('[data-c2-feed]');if(feed)feed.scrollTop=chatPinned()||!feedState||feedState.bottom?feed.scrollHeight:feedState.top;chatLayout();}
+    step('chat position',()=>{const feed=view.querySelector('[data-c2-feed]');if(feed)feed.scrollTop=chatPinned()||!feedState||feedState.bottom?feed.scrollHeight:feedState.top;chatLayout();});
     view.querySelector('[data-sound-slot]')?.replaceWith(alertsButton);
     if(banner)view.insertAdjacentHTML('afterbegin',banner);
     {const held=view.querySelector('img[data-held-frame]');if(held&&previousHeld&&held.getAttribute('src')===previousHeld.getAttribute('src'))held.replaceWith(previousHeld);}
-    bindAttentionEfficiency(snapshot);
-    if(snapshot.agent)bindAgentStory(snapshot);
+    step('bindAttentionEfficiency',()=>bindAttentionEfficiency(snapshot));
+    if(snapshot.agent)step('bindAgentStory',()=>bindAgentStory(snapshot));
     const requestRegion=view.querySelector('[data-core-region="request"]');
     if(requestRegion){requestRegion.id='request';requestRegion.tabIndex=-1;}
-    updateWaitCountdown();
+    step('updateWaitCountdown',()=>updateWaitCountdown());
     if(snapshot.dev_v2?.planner){
       const region=view.querySelector('[data-core-region="request"]');
       region?.insertAdjacentHTML('beforeend',plannerPanel(snapshot));
       const pending=snapshot.dev_v2.planner.requests.some(r=>r.request_type==='approval'&&r.state==='waiting');
       if(pending&&region){region.dataset.state='waiting';const action=region.querySelector('.op-action');if(action){action.className='op-action need';action.innerHTML='<h4>A robot action needs your decision</h4><p>Review the exact source and bounded permission below. Recorded public preparation is available below; the action remains blocked.</p>';}}
     }
-    bindAttentionPanels(snapshot, chosen);
-    bindPlanner(snapshot);
-    mountPolicyController();
+    step('bindAttentionPanels',()=>bindAttentionPanels(snapshot, chosen));
+    step('bindPlanner',()=>bindPlanner(snapshot));
+    step('mountPolicyController',()=>mountPolicyController());
     if (snapshot.dev_session) view.querySelector('[data-execution-viewer]').insertAdjacentHTML('beforeend',`${DEBUG_VIEW ? devVersionHistory(snapshot.dev_session) : ''}`);
     if (previousRun === run.run_id) view.querySelectorAll('.ab-flow-scroll').forEach((e,i)=>{if(graphScroll[i]){e.scrollLeft=graphScroll[i][0];e.scrollTop=graphScroll[i][1];}});
     if(previousRun===run.run_id){
       const strip=view.querySelector('.op-attn-scroll');if(strip)strip.scrollLeft=attentionScroll;
       if(attentionFocus)[...view.querySelectorAll(`[${attentionFocus[0]}]`)].find(e=>e.getAttribute(attentionFocus[0])===attentionFocus[1])?.focus({preventScroll:true});
     }
-    bindTaskFlow(snapshot);
+    step('bindTaskFlow',()=>bindTaskFlow(snapshot));
     view.querySelectorAll('[data-operator-attempt]').forEach(button=>button.addEventListener('click',()=>{selectAgentAttempt(snapshot,button.dataset.operatorAttempt);stored(`attention.history:${snapshot.run.run_id}`,button.dataset.operatorAttempt);render(currentSnapshot);view.querySelector('[data-execution-viewer]')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}));
     view.querySelectorAll('[data-operator-help]').forEach(button=>button.addEventListener('click',()=>view.querySelector('[data-core-region="request"]')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})));
     if(previousRun===run.run_id&&graphFocus) {
@@ -7064,12 +7097,12 @@
       }
     });
     for(const previous of videos.values())if(!previous.isConnected)previous.pause();
-    bindReplayTimeline(snapshot);
-    bindIndustrialReplayControls();
-    bindOperatorPresentation();
-    bindTrim(snapshot);
-    bindSelectedMomentControls(snapshot);
-    bindOperatorEnhancements(snapshot,previousRun!==run.run_id);
+    step('bindReplayTimeline',()=>bindReplayTimeline(snapshot));
+    step('bindIndustrialReplayControls',()=>bindIndustrialReplayControls());
+    step('bindOperatorPresentation',()=>bindOperatorPresentation());
+    step('bindTrim',()=>bindTrim(snapshot));
+    step('bindSelectedMomentControls',()=>bindSelectedMomentControls(snapshot));
+    step('bindOperatorEnhancements',()=>bindOperatorEnhancements(snapshot,previousRun!==run.run_id));
     const replayForPolicy=view.querySelector('video[data-history-replay]');if(replayForPolicy)updateReplayPolicy(snapshot,replayForPolicy);
     view.querySelectorAll('[data-policy-marker-seconds]').forEach(b=>b.addEventListener('click',()=>{const v=view.querySelector('video[data-history-replay]');if(v&&b.dataset.policyMarkerSeconds!==''){v.pause();v.currentTime=Number(b.dataset.policyMarkerSeconds);}}));
     view.querySelectorAll('[data-free-view]').forEach(button=>button.addEventListener('click',()=>openInlineFreeView(button.dataset.freeView,attemptLabelNow(button))));
@@ -7077,18 +7110,18 @@
       button.addEventListener('pointerdown',event=>event.preventDefault());
       button.addEventListener('click',()=>{closeInlineFreeView();cameraChoices.set(cameraContext(snapshot),button.dataset.cameraView);render(snapshot);});
     });
-    keepInlineFreeView();
-    openDefaultFreeView(snapshot);
+    step('keepInlineFreeView',()=>keepInlineFreeView());
+    step('openDefaultFreeView',()=>openDefaultFreeView(snapshot));
     view.querySelector('[data-overview-open-sidebar]')?.addEventListener('click',()=>{sidebarOpen=true;sidebarLayout();});
-    bindDevGuidance(snapshot);
-    bindAgentReply(snapshot);
-    bindAgentHistory(snapshot);
-    syncHelpAlert();
+    step('bindDevGuidance',()=>bindDevGuidance(snapshot));
+    step('bindAgentReply',()=>bindAgentReply(snapshot));
+    step('bindAgentHistory',()=>bindAgentHistory(snapshot));
+    step('syncHelpAlert',()=>syncHelpAlert());
     if(devDraftFocus){const input=view.querySelector('[data-dev-guidance] textarea,[data-agent-reply] textarea');if(input){input.focus({preventScroll:true});input.setSelectionRange(...devDraftFocus);}}
     if(previousRun===run.run_id)for(const [name,top,left] of scrolled){const box=[...view.querySelectorAll('[data-core-region] *')].find(e=>e.className===name);if(box){box.scrollTop=top;box.scrollLeft=left;}}
-    refreshAttemptDag(snapshot);
-    refreshFlowDetail(snapshot);
-    refreshMoreDialog();
+    step('refreshAttemptDag',()=>refreshAttemptDag(snapshot));
+    step('refreshFlowDetail',()=>refreshFlowDetail(snapshot));
+    step('refreshMoreDialog',()=>refreshMoreDialog());
     if (chosen && pendingControls.has(chosen.request_id)) view.querySelectorAll('[data-respond], [data-defer-request], [data-cancel-request]').forEach(button => { button.disabled = true; });
     view.querySelector('#ab-live-run')?.addEventListener('change' , event => {
       dismissRequestAlert();
@@ -7109,8 +7142,8 @@
       input?.focus({preventScroll:true});
     });
 
-    bindHistorySelection(snapshot);
-    Lobby.bindHelp(view,snapshot);Lobby.bindBanner(view);
+    step('bindHistorySelection',()=>bindHistorySelection(snapshot));
+    step('Lobby.bindHelp',()=>Lobby.bindHelp(view,snapshot));step('Lobby.bindBanner',()=>Lobby.bindBanner(view));
     view.querySelectorAll('video[data-held-video]').forEach(video => {
       if(video.dataset.seeking)return;video.dataset.seeking='1';
       const toEnd=()=>{video.currentTime=Math.max(0,video.duration-.05);};
@@ -7266,11 +7299,11 @@
         lastRendered='';await refresh();
       } catch(error) {view.querySelector('#ab-live-message').textContent=`Pause failed: ${DEBUG_VIEW ? error.message : plainError(error.message)}`;button.disabled=false;}
     });
-    mountPolicyController();
-    bindLaunch();openRequestedLaunch();
+    step('mountPolicyController',()=>mountPolicyController());
+    step('bindLaunch',()=>bindLaunch());step('openRequestedLaunch',()=>openRequestedLaunch());
     view.querySelector('[data-open-more]')?.addEventListener('click',openMore);
     view.querySelectorAll('[data-open-flow-node]').forEach(button=>button.addEventListener('click',()=>openFlowDetail(currentSnapshot,button.dataset.openFlowNode)));
-    bindOverview(snapshot);
+    step('bindOverview',()=>bindOverview(snapshot));
     connectionState(root.dataset.connection !== 'disconnected');
     if(previousRun===run.run_id&&overviewFocus)view.querySelector(overviewFocus)?.focus({preventScroll:true});
   }

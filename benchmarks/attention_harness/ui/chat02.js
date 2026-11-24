@@ -127,6 +127,20 @@
     return (notes ? `<div class="c2-msg c2-memory"><div class="c2-av mem" aria-hidden="true">M</div><div class="c2-card slim"><div class="c2-meta"><b>Memory gave ${entry.notes.length === 1 ? 'a note' : entry.notes.length + ' notes'}</b> · before Attempt ${n}</div><ul class="c2-notes">${notes}</ul></div></div>` : '') + errors;
   }
 
+  // 11-24: one message that cannot be drawn must not blank the whole conversation (or stop the page). Each builder is guarded: on an error the
+  // rest of the column still draws, with a short line in its place, and the cause goes to the console with what was being drawn.
+  const guard = (what, fn) => (...args) => {
+    try { return fn(...args); }
+    catch (error) {
+      if (global.console) console.error('[attention] render failed', what, args[1] && (args[1].number || args[1].n || args[1].id) || '', error);
+      return `<div class="c2-sys bad" data-render-failed="${esc(what)}">This message could not be drawn.</div>`;
+    }
+  };
+  practice = guard('tries', practice);
+  exchange = guard('help exchange', exchange);
+  attempt = guard('attempt', attempt);
+  memoryMsg = guard('memory note', memoryMsg);
+
   /* opts: {attemptIds: Map(n -> attempt_id), tryRecordings: Map(tryNumber -> attempt_id), memory: [{version, notes, errors}], memoryFailures: [text]} */
   function feed(m, opts) {
     const ids = opts.attemptIds || new Map(), recs = opts.tryRecordings || new Map();
