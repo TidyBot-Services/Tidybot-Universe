@@ -6,13 +6,35 @@
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   // Technical answers carry formula marks the page cannot draw.
-  const tidy = s => String(s || '').replace(/\\\(|\\\)/g, '').replace(/\\text\{([^}]*)\}/g, '$1').replace(/\\_/g, '_').replace(/\s+/g, ' ').trim();
+  // 11-24 (owner): the chat shows no workspace file citations ("See stdout.txt:11–15, trace.json:472–568, and frames/left_wrist-000087.jpg.").
+  // Only what the chat displays changes: the stored text and the Details / debug views keep them. The clause goes, the rest of the sentence
+  // stays, and nothing dangles ("See ." or an empty bubble).
+  const FILE = String.raw`(?:[\w.\-]+\/)*(?:(?:stdout|stderr)\.txt|trace\.json|summary\.json|state_log\.json|policy\.py|[\w\-]+\.(?:txt|json|jsonl|py|log)|frames\/[^\s,;)]*\.(?:jpe?g|png)|[\w.\-]+\.(?:jpe?g|png))`;
+  const LINES = String.raw`(?::\d+(?:\s*[–—-]\s*\d+)?(?:\s*,\s*\d+(?:\s*[–—-]\s*\d+)?)*)?`;
+  const CITE = `${FILE}${LINES}`;
+  const LIST = String.raw`${CITE}(?:\s*(?:,\s*(?:and\s+)?|\s+and\s+|;\s*)${CITE})*`;
+  const POINTER = new RegExp(String.raw`^\s*(?:see(?: also)?|refer to|cf\.?|check|look at|open|read|inspect|details in|more in)\b[^]*${CITE}`, 'i');
+  const INLINE = new RegExp(String.raw`[,;]?\s*\b(?:see(?: also)?|refer to|cf\.?)\s+${LIST}(?:\s+for\s+(?:more\s+)?(?:details?|evidence|context|information))?`, 'gi');
+  const PAREN = new RegExp(String.raw`\s*[\[(]\s*${LIST}\s*[\])]`, 'g');
+  const BARE = new RegExp(String.raw`(?:\s*,)?\s*\b${CITE}`, 'g');
+  function scrub(text) {
+    const t = String(text == null ? '' : text);
+    if (!/\.(?:txt|json|jsonl|py|log|jpe?g|png)\b/i.test(t)) return t;
+    // A sentence that only points at files ("See stdout.txt:11–15, trace.json:472–568, and frames/….jpg.") goes whole; inside any other
+    // sentence a "(stdout.txt:3)" or ", see trace.json:5 for details" clause goes and the rest stays.
+    return t.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(sentence => !POINTER.test(sentence))
+      .map(sentence => sentence.replace(PAREN, '').replace(INLINE, '').replace(BARE, ''))
+      .join(' ').replace(/\(\s*\)/g, '').replace(/\b(?:and|or|in|from|at|on|with|of)\s*([.!?]|$)/gi, '$1')
+      .replace(/\s+([,.;:!?])/g, '$1').replace(/([,;])\s*([.!?])/g, '$2').replace(/\s{2,}/g, ' ').trim();
+  }
+  const tidy = s => scrub(String(s || '').replace(/\\\(|\\\)/g, '').replace(/\\text\{([^}]*)\}/g, '$1').replace(/\\_/g, '_')).replace(/\s+/g, ' ').trim();
   const tryId = n => 'e' + String(n).padStart(6, '0');
   const clock = sec => global.LiteModel ? global.LiteModel.clock(sec) : '';
   const span = sec => global.LiteModel ? global.LiteModel.span(sec) : '';
 
   function long(text, limit = 260) {
     const t = tidy(text);
+    if (!t) return '';
     if (t.length <= limit) return `<p>${esc(t)}</p>`;
     const cut = t.slice(0, limit).replace(/\s+\S*$/, '') + '…';
     return `<details class="c2-more"><summary><span class="c2-short">${esc(cut)}</span><span class="c2-show">Show more</span></summary><p>${esc(t)}</p></details>`;
@@ -61,8 +83,8 @@
     const questionNote = h.question ? long(h.question) : '';
     if (h.refused) return `<div class="c2-sys" ${anchor}>${clock(h.at)} · Help #${n}: the request was not accepted (${esc(h.reasonText)}). The robot carried on.${questionNote}</div>`;
     if (h.failed) return `<div class="c2-sys bad" ${anchor} title="${esc(h.failText)}">${clock(h.at)} · Help #${n}: no answer arrived. ${/timed out/.test(h.failText) ? 'Nobody replied within the wait, and the request hit its time limit before the AI advisor could answer.' : 'The request could not be completed.'} The robot carried on without an answer.${questionNote}</div>`;
-    const ask = `<div class="c2-msg" ${anchor}><div class="c2-av">R</div><div class="c2-card slim ask"><div class="c2-meta"><b>Help #${n} · the robot asks</b> · ${clock(h.at)}</div>${h.question ? long(h.question) : '<p class="c2-dim">The question text was not recorded.</p>'}</div></div>`;
-    const content = h.content ? long(h.content) : '<p class="c2-dim">Answered, but no text was recorded.</p>';
+    const ask = `<div class="c2-msg" ${anchor}><div class="c2-av">R</div><div class="c2-card slim ask"><div class="c2-meta"><b>Help #${n} · the robot asks</b> · ${clock(h.at)}</div>${(h.question && long(h.question)) || '<p class="c2-dim">The question text was not recorded.</p>'}</div></div>`;
+    const content = (h.content && long(h.content)) || '<p class="c2-dim">Answered, but no text was recorded.</p>';
     if (h.human) {
       return ask + `<div class="c2-msg you"><div class="c2-bubble"><div class="c2-meta">You · hint ${h.hintNo} · ${clock(h.at)}${h.late ? ' · ' + esc(h.lateText) : ''}</div>${content}</div><div class="c2-av you">Y</div></div>`;
     }
@@ -74,7 +96,7 @@
     const dur = a.end && a.start ? span(a.end - a.start) : '';
     const tag = a.partial ? `<span class="c2-tag mid">${esc(a.headline)}</span>` : a.solved ? '<span class="c2-tag good">solved</span>' : `<span class="c2-tag bad">${esc(a.headline || 'not solved')}</span>`;
     return `<div class="c2-msg" data-feed-attempt="${a.n}"><div class="c2-av">R</div><div class="c2-card c2-attempt" data-outcome="${a.partial ? 'mid' : a.solved ? 'good' : 'bad'}"><div class="c2-head"><div class="c2-meta"><b class="c2-att-label">Attempt ${a.n}</b> · ${clock(a.start)}–${clock(a.end)}${dur ? ' · ' + dur : ''}</div>${tag}${watch('data-c2-attempt', a.notRun ? null : ids.get(a.n))}</div>
-      ${a.sentence ? `<p>${esc(a.sentence)}</p>` : ''}${a.cross ? `<p class="c2-cross">${esc(a.cross)}</p>` : ''}${scenes.length ? `<p class="c2-scenes">${[[`seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map(x => [`seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : ''}${a.next && !a.solved ? `<p class="c2-next"><b>Checker suggests</b> ${esc(a.next)}</p>` : ''}</div></div>`;
+      ${scrub(a.sentence) ? `<p>${esc(scrub(a.sentence))}</p>` : ''}${a.cross ? `<p class="c2-cross">${esc(a.cross)}</p>` : ''}${scenes.length ? `<p class="c2-scenes">${[[`seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map(x => [`seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : ''}${a.next && !a.solved ? `<p class="c2-next"><b>Checker suggests</b> ${esc(a.next)}</p>` : ''}</div></div>`;
   }
 
   // Memory: what the system handed the robot and what the robot itself said about it.
@@ -162,5 +184,5 @@
     return `<div class="c2-composer live"><label>Hint for Attempt ${m.attempts.length + 1} · <b class="c2-sample">SAMPLE</b> · the robot keeps running while you decide</label><div class="c2-row-in"><input type="text" placeholder="Tell it what to do differently" data-c2-demo-input><button type="button" class="c2-send" data-c2-demo-send>Send</button><button type="button" class="c2-alt" data-c2-demo-send>Let the AI advisor decide</button></div><small class="c2-err" data-c2-demo-err></small></div>`;
   }
 
-  global.Chat02 = {feed, idleComposer, demoComposer, tryId, SEND_ICON};
+  global.Chat02 = {scrub, feed, idleComposer, demoComposer, tryId, SEND_ICON};
 })(typeof window !== 'undefined' ? window : globalThis);

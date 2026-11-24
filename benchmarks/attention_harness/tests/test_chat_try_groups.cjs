@@ -75,3 +75,24 @@ test('every chat chip resolves to a try of the run; a try without a replay says 
   assert.match(live,/const playTry=n=>\{const id=recordingOfTry\(n\);if\(!id\)\{noReplayNote\(n\);return false;\}/);
   assert.match(live,/textContent='No replay for this try'/);
 });
+
+// ---- 11-24 (owner): no workspace file citations in the chat.
+const EXACT='See stdout.txt:11–15, trace.json:472–568, and frames/left_wrist-000087-sim-15.900000s.jpg.';
+test('the chat drops file citations (the exact string from the report) and keeps the rest of the text',()=>{
+  const S=window.Chat02.scrub;
+  assert.equal(S(EXACT),'');
+  assert.equal(S(`The arm lost the cup. ${EXACT}`),'The arm lost the cup.');
+  assert.equal(S('The gripper stalled (stdout.txt:11) before the lift, see trace.json:5 for details.'),'The gripper stalled before the lift.');
+  assert.equal(S('It worked. Check policy.py and summary.json for the cause. Then try again.'),'It worked. Then try again.');
+  assert.equal(S('The grasp slipped; see stderr.txt:3–9, then retry from frames/right_wrist-000012.png.'),'The grasp slipped, then retry.');
+  assert.equal(S('Nothing to hide here: version 2.0. Next go to 3.5 m.'),'Nothing to hide here: version 2.0. Next go to 3.5 m.');
+});
+test('an answer, question or attempt sentence made only of citations leaves no empty bubble; the stored text is untouched',()=>{
+  const h={at:1,human:false,question:EXACT,content:`The cup slipped. ${EXACT}`,reasonText:''};
+  const m={helps:[h],attempts:[],current:{tries:[]},waitSeconds:0,status:{}};
+  const html=window.Chat02.feed({...model(view()),helps:[h],attempts:[],current:{tries:[],start:0}},{});
+  assert.doesNotMatch(html,/stdout\.txt|trace\.json|frames\/|\.jpg/);
+  assert.match(html,/The cup slipped\./);
+  assert.match(html,/The question text was not recorded/,'a question that was only citations falls back to the neutral line');
+  assert.equal(h.content.includes('stdout.txt'),true,'the model text itself is not changed');
+});
