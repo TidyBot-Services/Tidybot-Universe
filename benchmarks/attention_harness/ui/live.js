@@ -6409,14 +6409,17 @@
       if(video.readyState>=1)start();else video.addEventListener('loadedmetadata',start,{once:true});};
     setTimeout(go,120);
   }
-  function pickTry(mark){
-    const runId=currentSnapshot?.run?.run_id;if(!runId||!mark?.dataset.tryNumber)return;
-    const same=stored(`attention.try:${runId}`)===mark.dataset.tryNumber;
-    stored(`attention.flow-attempt:${runId}`,null);stored(`attention.flow-try:${runId}`,same?null:mark.dataset.tryNumber);
-    stored(`attention.try:${runId}`,same?null:mark.dataset.tryNumber);
+  // Selects a try: its dot on the timeline is marked and its card opens (a try with no recording still shows its card).
+  // toggle: a second click on the same try closes it (the timeline dot); a chip in the conversation only ever selects.
+  function pickTryNumber(number,{toggle=true}={}){
+    const runId=currentSnapshot?.run?.run_id,n=String(number??'');if(!runId||!n)return;
+    const same=toggle&&stored(`attention.try:${runId}`)===n;
+    stored(`attention.flow-attempt:${runId}`,null);stored(`attention.flow-try:${runId}`,same?null:n);
+    stored(`attention.try:${runId}`,same?null:n);
     stored(`attention.efficiency.help:${runId}`,null);
     render(currentSnapshot);
   }
+  function pickTry(mark){pickTryNumber(mark?.dataset.tryNumber);}
   view.addEventListener('click',e=>{
     const watch=e.target.closest?.('[data-try-watch]');if(watch){e.preventDefault();openTryRecording(watch.dataset.tryWatch);return;}
     const close=e.target.closest?.('[data-try-close]');if(close){stored(`attention.try:${currentSnapshot?.run?.run_id}`,null);render(currentSnapshot);return;}
@@ -6788,9 +6791,11 @@
     if(sceneButton){e.preventDefault();e.stopPropagation();const id=sceneButton.dataset.c2Scene,base=sceneButton.dataset.of;chatMarkAttempt(base);playAttempt(base);
       let left=40;const go=()=>{const b=id===base?null:[...view.querySelectorAll('.op-scene[data-history-select]')].find(x=>x.dataset.historySelect===id);if(b){b.click();return;}if(id!==base&&left-->0)setTimeout(go,50);};go();return;}
     const tryButton=t.closest?.('[data-c2-try]');
-    if(tryButton){e.preventDefault();chatMarkTry(tryButton.dataset.c2Try);playTry(tryButton.dataset.c2Try);return;}
+    // 11-23 (user: chips 1 2 3 did nothing): a chip is the same as the try's dot, so it selects the try and opens its card
+    // even when the try has no recording (those tries ended before the robot moved); the replay opens too when there is one.
+    if(tryButton){e.preventDefault();pickTryNumber(tryButton.dataset.c2Try,{toggle:false});chatMarkTry(tryButton.dataset.c2Try);playTry(tryButton.dataset.c2Try);return;}
     const row=t.closest?.('.c2-row');
-    if(row){const first=row.querySelector('[data-c2-try]');if(first){chatMarkTry(first.dataset.c2Try);playTry(first.dataset.c2Try);}return;}
+    if(row){const first=row.querySelector('[data-c2-try]');if(first){pickTryNumber(first.dataset.c2Try,{toggle:false});chatMarkTry(first.dataset.c2Try);playTry(first.dataset.c2Try);}return;}
     const card=t.closest?.('[data-feed-attempt]');
     if(card&&!t.closest('a,summary,details')){const watch=card.querySelector('[data-c2-attempt]');if(watch){e.preventDefault();chatMarkAttempt(watch.dataset.c2Attempt);playAttempt(watch.dataset.c2Attempt);}return;}
     if(t.closest?.('[data-c2-demo-send]')){const err=view.querySelector('[data-c2-demo-err]');if(err)err.textContent='This is a sample request, so nothing was sent.';}
