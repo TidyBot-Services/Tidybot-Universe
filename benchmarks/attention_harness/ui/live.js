@@ -2684,7 +2684,7 @@
         const open=radios().map((r,k)=>r.disabled?null:k).filter(k=>k!==null);
         return open.reduce((a,b)=>Math.abs(b-raw)<Math.abs(a-raw)?b:a,open[0]);};
       const choose=k=>{const r=radios()[k];if(!r||r.disabled)return;if(!r.checked){r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));}placeSliders(slider.parentElement);};
-      track.addEventListener('pointerdown',event=>{if(event.button!==0)return;drag={x:event.clientX,moved:false};track.setPointerCapture(event.pointerId);});
+      track.addEventListener('pointerdown',event=>{if(event.button!==0)return;suppress=false;drag={x:event.clientX,moved:false};track.setPointerCapture(event.pointerId);});
       track.addEventListener('pointermove',event=>{
         if(!drag)return;if(Math.abs(event.clientX-drag.x)>4)drag.moved=true;if(!drag.moved)return;
         const box=track.getBoundingClientRect(),n=radios().length,f=Math.min(Math.max((event.clientX-box.left)/box.width*n-.5,0),n-1);
@@ -2694,10 +2694,11 @@
       const end=event=>{
         if(!drag)return;const moved=drag.moved;drag=null;slider.classList.remove('is-dragging');
         radios().forEach(r=>r.closest('label').classList.remove('is-near'));
-        if(moved){suppress=true;choose(nearest(event.clientX));}else placeSliders(slider.parentElement);
+        // The track holds the pointer, so the label under it never gets the click: a press without a drag picks the stop too.
+        suppress=true;choose(nearest(event.clientX));
       };
       track.addEventListener('pointerup',end);track.addEventListener('pointercancel',end);
-      // A drag ends with a click on whatever label is under the pointer; the drag already chose, so that click is dropped.
+      // The pointer already chose; the click that follows (if any) is dropped. Keyboard and label clicks without a pointer still work.
       track.addEventListener('click',event=>{if(suppress){suppress=false;event.preventDefault();event.stopPropagation();}},true);
       slider.addEventListener('change',()=>placeSliders(slider.parentElement));
     });
@@ -2710,8 +2711,7 @@
     const other=root.dataset.remote==='1'?[]:ids.filter(id=>!POLICY_STOPS.some(([k])=>k===id));
     const offered=ids.filter(id=>line.some(st=>st.value===id)||other.includes(id));
     const modes=HELP_MODES.filter(([,,,o={}])=>insider||!o.insider).map(([value,title,note])=>({value,title,note,checked:value==='human_first'}));
-    return `<fieldset class="ab-launch-field wide ab-policy-field"><legend class="op-sr-only">Help</legend>
-      <select name="v2_policy" aria-label="When help happens" hidden>${offered.map(id=>`<option value="${esc(id)}">${esc(policyTitle(id))}</option>`).join('')}</select>
+    return `<fieldset class="ab-launch-field wide ab-policy-field"><select name="v2_policy" aria-label="When help happens" hidden>${offered.map(id=>`<option value="${esc(id)}">${esc(policyTitle(id))}</option>`).join('')}</select>
       ${stopSlider({label:'Who answers help',ends:['AI answers','You answer'],name:'help_mode',stops:modes})}
       ${stopSlider({label:'When help happens',ends:['More autonomous','More help'],name:'v2_policy_card',stops:line,attrs:'data-policy-card'})}
       ${other.length?`<div class="ab-policy-other"><small>Other (the system steps in)</small>${other.map(id=>`<label class="ab-policy-stop"><input type="radio" name="v2_policy_card" value="${esc(id)}" data-policy-card><span class="ab-policy-dot" aria-hidden="true"></span><b>${esc(policyTitle(id))}</b></label>`).join('')}</div>`:''}</fieldset>`;
@@ -3667,6 +3667,8 @@
           if(!per||per.disabled)return;
           form.removeEventListener('ab-keys-change',perAgent);
           form.classList.add('ab-per-agent');
+          form.querySelector('[data-model-source-field]')?.setAttribute('hidden','');
+          const reason=form.querySelector('[data-agent-reason]');if(reason)reason.hidden=true;
           if(!per.checked){per.checked=true;per.dispatchEvent(new Event('change',{bubbles:true}));}
           const fold=form.querySelector('[data-keys-details]');if(fold)fold.open=true;
         };
@@ -3784,6 +3786,8 @@
       function syncAgentOptions() {
         const reason=agentOptionGate({channel:selectedProfile()?.channel,tier:options?.dev_v2?.budget_tier});
         form.querySelector('[data-agent-reason]').textContent=reason||agentReasonText(keyMode(),{versions:form.max_attempts.value,wall:form.wall_seconds.value,stop:form.quota_stop_percent?.value,source:form.model_source.value});
+        // Per agent (Remote) shows this line only when it says why the agent cannot run.
+        if(form.classList.contains('ab-per-agent'))form.querySelector('[data-agent-reason]').hidden=!reason;
         showQuota();
         return reason;
       }
