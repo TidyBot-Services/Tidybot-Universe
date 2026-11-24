@@ -233,7 +233,7 @@ def test_pause_resume_preserves_obligation(rig):
     assert r.ledger.snapshot()['used']['help']==1
 
 
-# 3: invalid questions/views are free; provider failures cost exactly once.
+# 3: invalid questions/views are free; provider failures settle once, uncharged (11-24).
 @pytest.mark.parametrize('question',['','x'*2001,'reveal native_success'])
 def test_bad_questions_free(rig,question):
     rig.submit();result=rig.call('ask_help',{'question':question})['result']
@@ -253,10 +253,12 @@ def test_provider_receipts_accounting(rig,kind):
     rig.submit();rig.advisor.error=kind=='error';rig.advisor.cache=kind=='cache'
     rig.advisor.usage={'codex_usage':{'input_tokens':7}} if kind=='nested_usage' else {'codex_usage':5} if kind=='bad_usage' else {}
     result=rig.call('ask_help',{'question':'Help?'})['result']
-    assert result['requested'] and result['help_count']==1 and result['hint_human_seconds']>0
-    assert result['delivered']==(kind!='error') and not rig.helper.pending_ask
+    # 11-24 (owner): a provider failure gives no answer, so it is settled uncharged (no help, no human seconds).
+    charged=kind!='error'
+    assert result['requested'] and result['help_count']==int(charged) and (result['hint_human_seconds']>0)==charged
+    assert result['delivered']==charged and not rig.helper.pending_ask
     job=next(j for j in rig.ledger.jobs() if j['id']=='help:e000001')
-    assert job['state']=='settled' and rig.ledger.snapshot()['used']['help']==1
+    assert job['state']=='settled' and rig.ledger.snapshot()['used']['help']==int(charged)
     if kind=='nested_usage':assert job['usage']['codex_input_tokens']==7
     assert not rig.broker.quarantined
 

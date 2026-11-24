@@ -29,10 +29,23 @@ TIMEOUTS = dict(validation=5., observe=10., segment_camera_3d=10., ik_check=240.
                 # A cold probe owner builds the simulator scene first (~55 s measured).
                 probe_startup=300.)
 HELP_TIMEOUT_MARGIN = 10.  # Public-view preparation and durable receipt writes.
+# 11-24: the same rejection (error + message) on this many consecutive requests stops the run instead of letting
+# Dev spin and burn quota (devexp-8414588d…: 360 identical invalid_policy rejections). status reads and transient
+# waits neither count nor reset the streak; any other non-rejected request resets it.
+REPEATED_REJECTION_LIMIT = 8
+REPEATED_REJECTION_IGNORED = {'busy'}
 
 
 UNCHANGED_HINT = ('This bundle is byte-identical to your previous formal version, so it was not accepted and no '
                   'version was charged. Change the code, or use run --no-eval to check repeatability.')
+
+def never_ran(result, not_dispatched=False):
+    """The try never started: not dispatched, an execution_error, or an empty initial observation (e.g. planner
+    warmup 503). Such a try publishes no initial_observation.json, so Eval could only fail on it (FileNotFoundError,
+    52 times on 11-24); it is recorded as not evaluated instead."""
+    if not_dispatched or result.get('status')=='execution_error':return True
+    return 'initial_observation' in result and not result['initial_observation']
+
 
 class BrokerInvariant(RuntimeError):
     """The only failures allowed to end a run from inside one request."""
@@ -121,6 +134,7 @@ class Broker:
         self.timeouts.setdefault('find_fixtures',self.timeouts['segment_camera_3d'])
         self.lock = threading.RLock(); self.closing = threading.Event()
         self.records = {}; self.active = None; self.quarantined = False; self.failure = None; self.owner_start_failures = 0; self.step_errors = []
+        self.rejection_streak = None; self.repeated_rejection = None
         self.histories = {k: [] for k in ('versions', 'executions', 'probes')}
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix='agent-broker')
         self.lease = (workspace.private / 'broker.lock').open('a')
@@ -164,7 +178,7 @@ class Broker:
         # private copies. Background tools cannot change code between the bundle
         # and pre-submit snapshot. Reentrant quiesce also covers snapshot hooks.
         with self.quiesce():
-            try:return self._accept(request)
+            try:return self._watch_rejections(self._accept(request))
             except Exception as exc:
                 # Request boundary: a failure while accepting a well-formed request
                 # becomes that request's rejection; malformed envelopes still raise.
@@ -174,6 +188,23 @@ class Broker:
                 record['response'].update(status='rejected',error='request_failed',
                     validation_error=redact_text(type(exc).__name__+': '+str(exc))[:500])
                 return self._publish(record['response'])
+
+    def _watch_rejections(self, response):
+        # Only fresh requests count; a replayed request id returns its old receipt.
+        seq=response.get('sequence')
+        if response.get('op')=='status' or seq is None or (self.rejection_streak and seq<=self.rejection_streak['last']):return response
+        if response.get('status')!='rejected':
+            if response.get('status')=='completed':self.rejection_streak=None
+            return response
+        if response.get('error') in REPEATED_REJECTION_IGNORED or self.stop_reason:return response
+        key=(response.get('error'),response.get('validation_error'))
+        streak=self.rejection_streak
+        if streak and streak['key']==key:streak.update(count=streak['count']+1,last=seq)
+        else:streak=self.rejection_streak=dict(key=key,count=1,last=seq)
+        if streak['count']>=REPEATED_REJECTION_LIMIT:
+            self.repeated_rejection=dict(error=key[0],validation_error=key[1],count=streak['count'],op=response.get('op'))
+            self.stop_reason='repeated_rejection'
+        return response
 
     def _accept(self, request):
         started = time.monotonic()
@@ -492,7 +523,16 @@ class Broker:
         for label in ('initial', 'final'):
             key = label + '_observation'
             if key in result:
-                observation = vision_observation(result[key])
+                raw = result[key]
+                # 11-24: a try that failed early (e.g. planner warmup 503) has no observation file, read back as {},
+                # or one without perception; KeyError 'perception' then lost the try's records and replay. Absent
+                # evidence stays absent; a supplied perception record still passes the strict gate.
+                if not raw:continue
+                if isinstance(raw, dict) and 'perception' not in raw and raw.get('embodiment') != 'franka':
+                    from openarm365_dev_v2.perception_boundary import robot_values
+                    observation = dict(robot=robot_values(raw.get('robot', {})))
+                else:
+                    observation = vision_observation(raw)
                 public[key + '.json'] = strip_seed(observation) if scene else observation
             elif result.get('status') != 'execution_error':
                 raise ValueError('public camera observation unavailable')
@@ -541,7 +581,10 @@ class Broker:
                 selected_prober=self._scene_prober(number)
                 probe_payload={k:v for k,v in payload.items() if k!='scene'}
                 cold = getattr(selected_prober, 'cold', False)
-                timeout = self.timeouts[op] + (self.timeouts['probe_startup'] if cold else 0)
+                # A cold owner may first wait for the GPU-memory floor and retry a warmup OOM (sim_timeshare, 11-24).
+                timeout = self.timeouts[op] + ((self.timeouts['probe_startup']*(1+getattr(selected_prober,'start_retries',0))
+                                                + getattr(selected_prober,'vram_wait_seconds',0)
+                                                + getattr(selected_prober,'start_retries',0)*getattr(selected_prober,'oom_retry_pause',0)) if cold else 0)
                 images=None
                 try:
                     value = self._bounded(selected_prober, selected_prober.probe, op, probe_payload, timeout=timeout, quarantine=False)
@@ -710,8 +753,11 @@ class Broker:
                     if self.agent_policy_version=='agent-policy-v2':
                         value.update(sequence=response['sequence'],source_sha256=record['source_sha256'],
                                      execution_dispatched=response.get('execution_dispatched',not invalid))
+                    from .dev_agent_eval import not_evaluated
                     if invalid or memory_revoked:
                         verdict=dict(status='memory_revoked' if memory_revoked else 'not_run_invalid_submission',passed=None)
+                    elif never_ran(result, not_dispatched):
+                        verdict=not_evaluated(vid)  # 11-24: no Eval call or Eval budget for a try that never started
                     else:
                         if not self.before_step('eval'):
                             state={name:getattr(self.executor,name,None) for name in ('result','episode','native_result_ref','recording','execution_usage')}

@@ -1,8 +1,11 @@
 """Read-only reset-scene probes; planning probes are not exposed for Franka."""
 
 
+SUPPORTED_PROBES = ('observe', 'segment_camera_3d')  # dev_agent_tools.FRANKA_PROBES lists the same in Dev's CLI.
+
+
 def validate(op, payload, *, config=None):
-    if op not in ('observe', 'segment_camera_3d'):
+    if op not in SUPPORTED_PROBES:
         raise ValueError('unsupported_probe')
     if not isinstance(payload, dict):
         raise ValueError('probe payload must be a mapping')

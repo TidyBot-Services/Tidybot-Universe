@@ -24,6 +24,9 @@ MAPS = ('versions', 'executions', 'requests')
 
 
 
+TRY_DID_NOT_RUN = 'Help needs a try that ran: this execution did not start, so there is nothing to look at. Run the code first.'
+
+
 def spread_frames(rows, count):
     """Pick up to count rows evenly over the sequence, always including the first and the last."""
     rows = sorted(rows, key=lambda r: (r.get('sim_seconds', 0), r.get('index', 0)))
@@ -424,7 +427,10 @@ class HelperV2(Helper):
             except Exception as exc:
                 record=None;usage=None
                 atomic_write(self.workspace.private, 'help/'+eid+'/error.json', encode(dict(error=str(exc),error_class=type(exc).__name__)))
-                row.update(status='unavailable', error=type(exc).__name__)
+                # 11-24: no answer means no help was given (16 tries that never ran: AdvisorUnavailable no_frames,
+                # yet help:1): charge neither the help budget nor human-help seconds, and tell Dev why.
+                row.update(status='unavailable', error=type(exc).__name__, help_count=0, hint_human_seconds=0, charged=False,
+                           message='The Advisor produced no answer, so no help was charged.'+(' '+TRY_DID_NOT_RUN if 'no_frames' in str(exc) else ''))
         # A return or ordinary provider exception proves invocation. A crash in
         # the claim/call gap or during the call keeps the obligation plus an
         # unknown active job; recovery cannot pretend it was asked or reissue it.
@@ -435,9 +441,10 @@ class HelperV2(Helper):
             if eid in entry['execution_ids'] and hid not in entry['help_ids']:entry['help_ids'].append(hid)
         self.state['active_help']['phase']='handoff_confirmed'
         self._commit('provider_handoff')
-        try:self.ledger.settle(hid, feedback(row), usage=usage)
+        charged=row.get('charged',True)
+        try:self.ledger.settle(hid, feedback(row), usage=usage, charged=charged)
         except ValueError:
-            row['usage_record']='unknown';self.ledger.settle(hid, feedback(row))
+            row['usage_record']='unknown';self.ledger.settle(hid, feedback(row), charged=charged)
         self.state['active_help']=None;self._commit('help_settled');self._publish_requests()
         # Version exports retain their original cutoff. Late help lives only in
         # execution receipts/history; no sealed vN export is rewritten.

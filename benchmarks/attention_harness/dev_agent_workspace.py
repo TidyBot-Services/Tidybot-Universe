@@ -283,12 +283,18 @@ class Workspace:
                 share(self.canonical, name, self.ws); continue
             self._restore(self.ws, name, read_beneath(self.canonical, name, max(SOURCE_LIMIT, (self.canonical / name).stat().st_size)))
 
+    def bind_config(self, config):
+        """Bind the run's embodiment/fixture config for source validation. A fresh start (prepare) and a resume
+        (task.json already present) both go through here, so a resumed Franka run keeps the Franka validator (11-24)."""
+        from curobo_v2.fixture_interaction import config_enabled
+        if config_enabled(config) or config.get('embodiment')=='franka':self.fixture_config=config  # Franka also needs its config for source validation
+
     def prepare(self, task, config, success_condition=None, budget=None, wall_unlimited=False, scenes=None, run_budget=None):
         from curobo_v2.fixture_interaction import config_enabled
         franka=config.get('embodiment')=='franka'
         instruction_text=("The exact official scene instruction is context['instruction'] at runtime, "
             "also in observe results and docs/scenes/scene-K/instruction.txt. Read each scene's instruction.") if franka else INSTRUCTION_TEXT
-        if config_enabled(config) or franka:self.fixture_config=config  # Franka also needs its config for source validation
+        self.bind_config(config)
         from .dev_tasks import dev_sdk, dev_sdk_prompt
         import hashlib
         from .dev_agent_diagnostics import public_observation, FORBIDDEN, screen_text

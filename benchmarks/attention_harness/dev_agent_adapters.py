@@ -255,6 +255,9 @@ class Prober:
         # broker runs each probe on a fresh thread. Spawn from one long-lived thread
         # so the warm owner survives between probes (10-28 real run).
         self.spawner=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='probe-owner-spawn')
+        from .sim_timeshare import VRAM_WAIT_SECONDS, free_vram_mb
+        # The broker widens a cold probe's timeout by these, so a VRAM wait is not read as a startup timeout.
+        self.vram_wait_seconds=VRAM_WAIT_SECONDS;self.start_retries=2;self.oom_retry_pause=30.;self.vram_reader=free_vram_mb
 
     def validate(self,op,payload):
         if self.config.get('embodiment')=='franka':
@@ -272,20 +275,35 @@ class Prober:
                 self.index+=1;directory=self.private/('probe-owner-%04d'%self.index)
                 try:directory.mkdir(parents=True);break
                 except FileExistsError:continue
-            atomic_write(directory,'config.json',encode(self.config))
-            atomic_write(directory,'recording_context.json',encode(dict(run_id='run:agent-probe',attempt_id='attempt:probe:0',
-                camera_name='robot0_agentview_center' if self.config.get('embodiment')=='franka' else 'robot0_agentview_left',started_monotonic=time.monotonic(),origin='agent_probe',dev_version='0')))
             self.cancelled.clear()
-            self.owner=self.owner_factory(python=self.python,config=directory/'config.json',evidence=directory,
-                deadline=self.run_deadline,cancel_check=self.cancelled.is_set,agent_mode=True)
-            try:
-                ready=self.spawner.submit(self.owner.start).result()
-                if ready.get('scene_condition') and not ready['scene_condition']['matched']:raise ValueError('scene_contract_mismatch')
-                from .dev_advisor_overview import read_overview, write_overview
-                try:write_overview(self.private/'initial-overview', read_overview(directory, phases=('initial',)), 'initial')
-                except (OSError, ValueError):pass
-            except BaseException:
-                self.start_failed=True;self.close();raise
+            from .sim_timeshare import wait_for_vram, gpu_oom, GpuMemoryUnavailable
+            # GPU-memory floor (11-24): wait before starting a simulator + cuRobo planner, and on a warmup
+            # out-of-memory / 503 wait and retry instead of counting it towards probe_owner_unrecoverable.
+            vram_until=time.monotonic()+self.vram_wait_seconds  # one wait budget shared by all attempts
+            for attempt in range(self.start_retries+1):
+                if not wait_for_vram(timeout=vram_until-time.monotonic(),cancelled=self.cancelled.is_set,reader=self.vram_reader):
+                    raise GpuMemoryUnavailable('gpu_memory_low: free GPU memory stayed below the floor; no simulator was started')
+                if attempt:
+                    while True:
+                        self.index+=1;directory=self.private/('probe-owner-%04d'%self.index)
+                        try:directory.mkdir(parents=True);break
+                        except FileExistsError:continue
+                atomic_write(directory,'config.json',encode(self.config))
+                atomic_write(directory,'recording_context.json',encode(dict(run_id='run:agent-probe',attempt_id='attempt:probe:0',
+                    camera_name='robot0_agentview_center' if self.config.get('embodiment')=='franka' else 'robot0_agentview_left',started_monotonic=time.monotonic(),origin='agent_probe',dev_version='0')))
+                self.owner=self.owner_factory(python=self.python,config=directory/'config.json',evidence=directory,
+                    deadline=self.run_deadline,cancel_check=self.cancelled.is_set,agent_mode=True)
+                try:
+                    ready=self.spawner.submit(self.owner.start).result()
+                    if ready.get('scene_condition') and not ready['scene_condition']['matched']:raise ValueError('scene_contract_mismatch')
+                    from .dev_advisor_overview import read_overview, write_overview
+                    try:write_overview(self.private/'initial-overview', read_overview(directory, phases=('initial',)), 'initial')
+                    except (OSError, ValueError):pass
+                    break
+                except BaseException as exc:
+                    self.close()
+                    if attempt<self.start_retries and gpu_oom(exc) and not self.cancelled.wait(self.oom_retry_pause):continue
+                    self.start_failed=True;raise
         # Owner's deadline is per probe. Recreate if prior deadline is already exhausted.
         self.owner.deadline=deadline
         return self.owner.rpc('owner','agent_probe',kwargs=dict(op=op,payload=payload,

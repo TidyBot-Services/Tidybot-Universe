@@ -40,6 +40,17 @@ def unavailable(version, error):
                 error=error,evidence=[],advice='Inspect the public execution record and continue.')
 
 
+def try_ran(workspace, source_prefix):
+    """A try that never started (refused or failed before its first observation) has no initial_observation.json;
+    Eval then failed with FileNotFoundError (52 times on 11-24). Such a try is not evaluated at all."""
+    return (workspace.canonical/source_prefix/'initial_observation.json').is_file()
+
+
+def not_evaluated(version):
+    return dict(status='not_evaluated',passed=None,reason=f'Not evaluated ({version}): the try did not run.',
+                error='try_did_not_run',evidence=[],advice='Read this execution\'s result.json and stderr.txt, fix why it did not start, then try again.')
+
+
 def validate(value):
     if (not isinstance(value,dict) or not set(BASE_REQUIRED)<=set(value)
             or set(value)-set(SCHEMA['properties'])): raise ValueError('schema_invalid')
@@ -168,6 +179,7 @@ class Evaluator:
 
     def evaluate(self, execution, *, deadline, source_prefix=None, eval_root=None, success_condition=None, hide_seed=False):
         vid=execution['version_id'];self.usage=None;self.usage_counted=False;self.process=None;self.cancelled.clear()
+        if not try_ran(self.workspace,source_prefix or 'executions/'+execution['execution_id']+'/'):return not_evaluated(vid)
         root=self.workspace.private/'eval'/(eval_root or vid)
         condition = self.success_condition if success_condition is None else success_condition
         error=None;answer=None;completed=False
