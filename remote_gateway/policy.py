@@ -158,7 +158,7 @@ def filter_options(options, limits, *, lab_codex=None):
     hosted = dict(limits=limits.public())
     if lab_codex is not None:
         # The harness's per-run quota cap (benchmarks.attention_harness.dev_agent_quota.RUN_CAP_POINTS).
-        hosted['lab_codex'] = dict(model=lab_codex['model'], reasoning_effort=lab_codex['effort'], quota_stop_percent=lab_codex['stop_percent'], run_cap_points=5)
+        hosted['lab_codex'] = dict(model=lab_codex['model'], models=offered_lab_models(lab_codex), reasoning_effort=lab_codex['effort'], quota_stop_percent=lab_codex['stop_percent'], run_cap_points=5)
     return dict(dev_v2={**scrub({k: v2[k] for k in keep if k in v2}), 'goal_key': 'set-by-host'}, hosted=hosted)
 
 
@@ -187,6 +187,11 @@ def _integer(value, low, high, name):
     return value
 
 
+def offered_lab_models(lab_codex):
+    """The lab Codex models this host offers, default first (a config with only `model` offers that one)."""
+    return list(lab_codex.get('models') or [lab_codex['model']])
+
+
 def lab_codex_role(role):
     return isinstance(role, dict) and role.get('credential') == 'lab' and role.get('provider') == 'openai'
 
@@ -203,8 +208,8 @@ def _roles(value, credentials, *, lab_codex=None):
     known = {row['credential_id']: row for row in credentials}
     result = {}
     for role, desc in roles.items():
-        if lab_codex is not None and lab_codex_role(desc) and desc.get('model') != lab_codex['model']:
-            raise Refused('lab_model_not_offered', f'Lab Codex here is {lab_codex["model"]} only.', 400)
+        if lab_codex is not None and lab_codex_role(desc) and desc.get('model') not in offered_lab_models(lab_codex):
+            raise Refused('lab_model_not_offered', 'Lab Codex here offers ' + ', '.join(offered_lab_models(lab_codex)) + ' only.', 400)
         if not isinstance(desc, dict) or not isinstance(desc.get('model'), str) or not 0 < len(desc['model'].strip()) <= 128:
             raise Refused('invalid_role', 'Each agent needs a model.', 400)
         name = desc.get('credential')

@@ -3141,9 +3141,9 @@
     return `${error.message||error.code||'Request failed'}${error.redacted?' (the part that looked like a key is hidden)':''}`;
   }
   // lab: the lab source every role starts on. Remote passes 'parcc' and then offers no Codex at all, unless its host
-  // offers one lab Codex model (labCodex, a test host only: {model, label}); every role then names its source.
+  // offers lab Codex models (labCodex: {model, models, label}, default first); every role then names its source.
   function bindKeys(form,lab='codex',labCodex=null) {
-    const labModels=labCodex?{...LAB_MODELS,codex:{dev:[labCodex.model],eval:[labCodex.model],advisor:[labCodex.model]}}:LAB_MODELS;
+    const labModels=labCodex?{...LAB_MODELS,codex:{dev:[...labCodex.models],eval:[...labCodex.models],advisor:[...labCodex.models]}}:LAB_MODELS;
     const box=form.querySelector('[data-keys]');
     const rolesBox=box.querySelector('[data-keys-roles]'),listBox=box.querySelector('[data-keys-list]'),note=box.querySelector('[data-keys-note]');
     const nameInput=box.querySelector('[data-key-name]'),providerSelect=box.querySelector('[data-key-provider]');
@@ -3572,8 +3572,10 @@
       const form = launchDialog.querySelector('form');
       let fork=null;
       if(forkStart)bindLaunchWizard(launchDialog,form,FORK_WIZARD_STEPS);else bindLaunchWizard(launchDialog,form);
-      // A test host may offer one lab Codex model next to PARCC; the public host never does, and then Codex is not listed.
-      const labCodex=hosted&&typeof options?.hosted?.lab_codex?.model==='string'?{...options.hosted.lab_codex,label:`Lab Codex · ${options.hosted.lab_codex.model}`}:null;
+      // A host may offer lab Codex models next to PARCC (11-23: a list, default first; older gateways send one model);
+      // without lab_codex Codex is not listed.
+      const hostedCodex=options?.hosted?.lab_codex,codexModels=hosted&&typeof hostedCodex?.model==='string'?(Array.isArray(hostedCodex.models)&&hostedCodex.models.length?hostedCodex.models:[hostedCodex.model]):null;
+      const labCodex=codexModels?{...hostedCodex,models:codexModels,label:codexModels.length>1?'Lab Codex':`Lab Codex · ${hostedCodex.model}`}:null;
       const keys = bindKeys(form,hosted?'parcc':'codex',labCodex);
       if(hosted)for(const select of [form.model_source,form.querySelector('[data-keys-source]')]){
         const codex=select.querySelector('option[value="codex"]');
@@ -3615,7 +3617,7 @@
         meter.hidden=!(select.value==='codex'&&usable);
         if(!meter.hidden){meter.querySelector('i').style.width=`${used}%`;meter.querySelector('b').style.left=`${stop}%`;}
         if(select.value==='codex'&&labCodex){
-          help.textContent=`Dev, Eval and Advisor run on ${labCodex.model}, reasoning ${labCodex.reasoning_effort||'high'}. Results are not comparable with PARCC results.`;
+          help.textContent=`${labCodex.models.length>1?`Dev, Eval and Advisor each run on the model picked below (${labCodex.models.join(', ')})`:`Dev, Eval and Advisor run on ${labCodex.model}`}, reasoning ${labCodex.reasoning_effort||'high'}. Results are not comparable with PARCC results.`;
           name.textContent=labCodex.label;note.innerHTML=`Uses the lab's Codex quota. The run stops at <span data-quota-stop-label>${stop}</span>% of the weekly quota${labCodex.run_cap_points?`, or once this run itself has used about ${labCodex.run_cap_points} points of it`:''}.`;
         }else if(select.value==='codex'){
           help.textContent='Codex results are not comparable with PARCC results and use the Codex subscription quota.';
@@ -3744,7 +3746,7 @@
         const profile=selectedProfile(),preview=form.querySelector('[data-launch-preview]');
         if(!profile){preview.textContent='';return;}
         const mine=keys.summary();
-        const label=(role,lab)=>mine[role]?`${mine[role].model} (your key ${mine[role].keyName}${mine[role].thinking?` · thinking ${mine[role].thinking}`:''}${mine[role].textOnly?' · no images':''})`:labCodex&&lab===labCodex.model?`${lab} (Lab Codex · reasoning ${labCodex.reasoning_effort||'high'})`:lab;
+        const label=(role,lab)=>mine[role]?`${mine[role].model} (your key ${mine[role].keyName}${mine[role].thinking?` · thinking ${mine[role].thinking}`:''}${mine[role].textOnly?' · no images':''})`:labCodex&&labCodex.models.includes(lab)?`${lab} (Lab Codex · reasoning ${labCodex.reasoning_effort||'high'})`:lab;
         const base=frankaMode?`PandaOmron · one arm + mobile base · scene seed ${form.seed.value} · 3 scenes per submission · up to ${form.max_attempts.value} versions · ${form.help_count.value} help requests`:runConfigSummary({robot:profile.robot,arm:'both arms',seed:form.seed.value,layout:profile.layout_id??11,
           style:profile.style_id??34,versions:form.max_attempts.value,help:form.help_count.value});
         preview.textContent=base.replace(' · up to ','\nUp to ')+` · Agent · Dev ${label('dev',form.dev_model.value)} · Eval ${label('eval',form.eval_model.value)}${mine.advisor||labCodex?` · Advisor ${label('advisor',form.advisor_model?.value||'')}`:''}${budget.reduced?`\nREDUCED BUDGET · ${form.max_attempts.value} of ${limits.versions} versions · ${Number(form.wall_seconds.value)/3600} of ${hoursText(limits.wall)} · not directly comparable with the official 10-version results`:''}`;
