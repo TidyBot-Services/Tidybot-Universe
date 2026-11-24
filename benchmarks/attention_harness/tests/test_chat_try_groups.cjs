@@ -57,3 +57,21 @@ test('the chat and the timeline number the same Tries (both read agentFlow)',()=
   assert.deepEqual(flow.current.requests.map(r=>r.ordinal),[1,2,3]);
   assert.deepEqual(model(v).current.tries.map(t=>t.tryNo),[1,1,1,2,2,2,3]);
 });
+
+// ---- 11-24: clicking Try 9 of devexp-8414 ("The arm could not hold its target closely enough") only flickered and kept playing Try 8's
+// replay: that try has no recording, so there was nothing to open and the click said nothing.
+test('every chat chip resolves to a try of the run; a try without a replay says so on its chip and on click',()=>{
+  const v=view({scene_seeds:{1:4,2:7,3:9}});
+  const known=new Set(v.agent.tries.map(t=>String(t.number)));
+  const withReplay=new Set([1,2,3,4,5,6,7].filter(n=>n!==7));   // try 7 never made a recording
+  const html=window.Chat02.feed(model(v),{tryRecordings:new Map([...withReplay].map(n=>[n,'attempt:'+n]))});
+  const chips=[...html.matchAll(/<button type="button" class="c2-try ([^"]*)" data-c2-try="(\d+)" title="([^"]*)"/g)].map(m=>({cls:m[1],n:m[2],title:m[3]}));
+  assert.equal(chips.length,7);
+  chips.forEach(c=>assert.ok(known.has(c.n),`chip ${c.n} resolves to a try`));
+  assert.ok(chips.filter(c=>c.n!=='7').every(c=>!/c2-norec/.test(c.cls)&&/click to watch/.test(c.title)));
+  const none=chips.find(c=>c.n==='7');
+  assert.ok(/c2-norec/.test(none.cls)&&/no replay for this try/.test(none.title));
+  const live=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
+  assert.match(live,/const playTry=n=>\{const id=recordingOfTry\(n\);if\(!id\)\{noReplayNote\(n\);return false;\}/);
+  assert.match(live,/textContent='No replay for this try'/);
+});

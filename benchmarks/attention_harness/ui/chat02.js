@@ -46,7 +46,8 @@
           const label = bySeed ? t.seed : (t.scene || 1);
           if (bySeed) anySeed = true; else anyScene = true;
           const where = `Try ${tryNo}${(t.of || of) > 1 ? ` · scene ${t.scene || 1}/${t.of || of}` : ''}${Number.isFinite(t.seed) ? ` · seed ${t.seed}` : ''}`;
-          return `<button type="button" class="c2-try ${t.ok ? 'ok' : 'no'}" data-c2-try="${t.number}" title="${esc(where + (recordings.has(t.number) ? ' · click to watch' : ''))}">${esc(label)}</button>`;
+          const rec = recordings.has(t.number);
+          return `<button type="button" class="c2-try ${t.ok ? 'ok' : 'no'}${rec ? '' : ' c2-norec'}" data-c2-try="${t.number}" title="${esc(where + (rec ? ' · click to watch' : ' · no replay for this try'))}">${esc(label)}</button>`;
         }).join('');
         return `<span class="c2-tryset"><b class="c2-tryname">T${esc(tryNo)}</b>${chips}</span>`;
       }).join('');
