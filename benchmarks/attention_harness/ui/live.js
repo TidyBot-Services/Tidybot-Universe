@@ -879,10 +879,14 @@
     if(!devSessions.some(d=>d.session_id===id)){navigateRun(id);return;}
     if(runSwitch?.id===id&&!runSwitch.hidden&&!runSwitch.failed)return;  // 11-11: a second press on the run that is already opening does nothing
     const switching=id!==selectedDev||!currentSnapshot;
+    // 11-24 (owner: clicking into a run from inside the page left its conversation empty and the page unresponsive; a reload of the same URL
+    // worked): leaving one run for another reloads the page on the new run's URL, so every piece of per-run state starts exactly as on a fresh load.
+    const leavingRun=Boolean(currentSnapshot)&&Boolean(selectedDev)&&id!==selectedDev;
     rememberRunView();selectedDev=id;selectedRequest=null;lastRendered='';
     const url=new URL(location.href);url.searchParams.delete('run');url.searchParams.set('dev',id);
     url.hash=devSessions.find(d=>d.session_id===id)?.experiment_id ? `exp=${devSessions.find(d=>d.session_id===id).experiment_id}` : '';
     history.replaceState(null,'',url);
+    if(leavingRun){location.reload();return;}
     if(matchMedia('(max-width:760px)').matches){sidebarOpen=false;sidebarLayout();}
     if(!switching){refresh();return;}
     renderSidebar();  // the pressed card is highlighted at once, before any data arrives

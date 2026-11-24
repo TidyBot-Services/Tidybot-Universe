@@ -77,3 +77,20 @@ test('the real view of the run that froze (1 finished try, a request in flight, 
   const html=window.Chat02.feed(m,{});
   assert.match(html,/Before Attempt 1/);assert.match(html,/data-c2-try="1"/);assert.doesNotMatch(html,/data-render-failed/);
 });
+
+test('leaving one run for another reloads the page on the new run (fresh-load state); a first open or a repeat press does not',()=>{
+  const a=live.indexOf('  function navigateRecord(id){'),b=live.indexOf('  // 11-11 (user): switching runs showed nothing');
+  const mk=(selectedDev,currentSnapshot)=>{
+    const calls=[];
+    const ctx=vm.createContext({URL,history:{replaceState:(...x)=>calls.push(['replace',String(x[2])])},location:{href:'http://x/ui/franka?dev=old#exp=devexp-old',reload:()=>calls.push(['reload'])},
+      devSessions:[{session_id:'old',experiment_id:'devexp-old'},{session_id:'new',experiment_id:'devexp-new'}],selectedDev,currentSnapshot,runSwitch:null,selectedRequest:'r',lastRendered:'x',
+      rememberRunView(){},matchMedia:()=>({matches:false}),sidebarOpen:true,sidebarLayout(){},refresh:()=>calls.push(['refresh']),renderSidebar(){calls.push(['renderSidebar']);},openRunFast:()=>calls.push(['openRunFast']),navigateRun(){}});
+    vm.runInContext(live.slice(a,b)+'\nthis.go=navigateRecord;',ctx);
+    return {calls,go:ctx.go};
+  };
+  let t=mk('old',{run:{run_id:'old'}});t.go('new');
+  assert.deepEqual(t.calls.map(c=>c[0]),['replace','reload'],'a switch from a displayed run reloads on the new URL');
+  assert.match(t.calls[0][1],/dev=new#exp=devexp-new/);
+  t=mk(null,null);t.go('new');assert.deepEqual(t.calls.map(c=>c[0]),['replace','renderSidebar','openRunFast'],'the first open stays in the page');
+  t=mk('new',{run:{run_id:'new'}});t.go('new');assert.deepEqual(t.calls.map(c=>c[0]),['replace','refresh'],'pressing the open run only refreshes');
+});
