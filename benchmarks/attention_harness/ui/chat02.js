@@ -32,7 +32,22 @@
     const rows = [...groups.values()].sort((a, b) => first(a) - first(b));
     const stopped = tries.filter(t => !t.ok).length;
     const body = rows.map(r => {
-      const nums = r.items.map(t => `<button type="button" class="c2-try ${t.ok ? 'ok' : 'no'}" data-c2-try="${t.number}" title="Try ${t.number}${recordings.has(t.number) ? ' · click to watch' : ''}">${t.number}</button>`).join('');
+      // 11-24 (user): the chips of a reason are grouped by Try ("Try 1 [seed 4] [seed 7] [seed 9]"), numbered like the timeline's
+      // capsules (LiteModel.agentFlow). A chip shows its scene's real seed when the scenes of its Try have distinct known seeds,
+      // otherwise the scene ("scene 2"); clicking it opens that scene's try and replay.
+      const byTry = new Map();
+      r.items.forEach(t => { const k = t.request || t.number; if (!byTry.has(k)) byTry.set(k, []); byTry.get(k).push(t); });
+      const nums = [...byTry.values()].map(items => {
+        const tryNo = items[0].tryNo || items[0].number, of = items[0].of || items.length;
+        const seeds = items.map(t => t.seed);
+        const bySeed = items.length >= 1 && seeds.every(v => Number.isFinite(v)) && new Set(seeds).size === seeds.length;
+        const chips = items.map(t => {
+          const label = bySeed ? `seed ${t.seed}` : (t.of || of) > 1 ? `scene ${t.scene || 1}` : Number.isFinite(t.seed) ? `seed ${t.seed}` : `scene ${t.scene || 1}`;
+          const where = `Try ${tryNo}${(t.of || of) > 1 ? ` · scene ${t.scene || 1}/${t.of || of}` : ''}${Number.isFinite(t.seed) ? ` · seed ${t.seed}` : ''}`;
+          return `<button type="button" class="c2-try ${t.ok ? 'ok' : 'no'}" data-c2-try="${t.number}" title="${esc(where + (recordings.has(t.number) ? ' · click to watch' : ''))}">${esc(label)}</button>`;
+        }).join('');
+        return `<span class="c2-tryset"><b class="c2-tryname">Try ${tryNo}</b>${chips}</span>`;
+      }).join('');
       return `<li class="c2-row ${r.ok ? 'ok' : 'no'}" ${r.items.map(t => `data-feed-try-${t.number}`).join(' ')}>${MARK[r.ok ? 'ok' : 'no']}<span class="c2-why">${esc(r.ok ? 'Ran through (not a task check)' : r.why)}${r.items.length > 1 ? ` <small>×${r.items.length}</small>` : ''}</span><span class="c2-nums">${nums}</span></li>`;
     }).join('');
     return `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim c2-trylog"><div class="c2-meta">${esc(label)} · <b>${tries.length} ${tries.length === 1 ? 'try' : 'tries'}</b>${stopped ? ` · ${stopped} stopped` : ''}</div><ul class="c2-rows">${body}</ul></div></div>`;

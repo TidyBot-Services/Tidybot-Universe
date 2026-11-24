@@ -33,8 +33,12 @@ function check(name,{tries,timeline,versions}) {
   api.layoutAgentGaps(snapshot,model);
   const html=api.agentActivityMarks(snapshot,model);
   const dots=n=>((html.split(`<g data-agent-interval="${n}">`)[1]||'').split('<g data-agent-interval=')[0].match(/class="op-try-mark /g)||[]).length;
+  const caption=n=>((html.split(`<g data-agent-interval="${n}">`)[1]||'').split('<g data-agent-interval=')[0].match(/<text[^>]*>(?:<title>[^<]*<\/title>)?([^<]*)/)||[])[1]||'';
   chat.attempts.forEach((attempt,i)=>{
     assert.equal(dots(i+1),attempt.practice.length,`${name}: Attempt ${i+1}: timeline dots == chat tries`);
+    // The chat's chips are grouped under the same Try numbers as the timeline's caption (11-24).
+    const numbers=[...new Set(attempt.practice.map(t=>t.tryNo))];
+    if(numbers.length)assert.ok(caption(i+1).startsWith(numbers.length===1?`Try ${numbers[0]}`:`Tries ${Math.min(...numbers)}–${Math.max(...numbers)}`),`${name}: Attempt ${i+1}: chat Try numbers == timeline caption (${caption(i+1)})`);
     assert.ok(strip.attempts[i]&&strip.attempts[i].index===i,`${name}: Attempt ${i+1} is drawn on the timeline`);
   });
   // The tries since the last attempt sit in the gap of the next attempt.
