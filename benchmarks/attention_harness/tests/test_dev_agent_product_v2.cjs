@@ -155,7 +155,7 @@ test('v2 automatic ask notices cover success, blocked limits and unknown codes',
 test('policy cards have distinct short names for self-ask, hints and planner',()=>{
  const api=apiFor();
  for(const inPath of [false,true]){
-   assert.equal(api.policyShort('agent_initiated_help',inPath),'Self-ask');
+   assert.equal(api.policyShort('agent_initiated_help',inPath),'Agent asks');
    assert.equal(api.policyShort('trace_aware_hint_only',inPath),'Hints');
    assert.equal(api.policyShort('full_trace_aware_attention_planner',inPath),'Planner');
  }

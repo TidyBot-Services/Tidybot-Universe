@@ -601,7 +601,8 @@
     return `<summary class="ab-task-summary"><span class="ab-task-copy"><strong title="${esc(rows.groupTitle||taskTitle(rows[0]))}">${esc(rows.groupTitle||taskTitle(rows[0]))}</strong><span class="ab-task-meta"><span class="ab-task-suite">${esc(suite)}</span>${DEBUG_VIEW?'':`<span class="op-dots" title="Latest ${recent.length} runs, newest on the right">${recent.map(r=>`<i class="op-dot ${recordTone(r)}" title="${esc(recordStatus(r))}"></i>`).join('')}</span>`}${executing?`<span class="ab-task-executing">${executing} active</span>`:''}</span></span><span class="ab-task-count" title="${esc(count)}" aria-label="${esc(count)}">${rows.length}</span><span class="ab-task-chevron" aria-hidden="true">›</span></summary>`;
   }
   // Read-only strategy and attempt badges; formal runs carry no attempt count in /api/runs yet.
-  function policyShort(id,inPath){return inPath&&id==='autonomous'?'Auto':({autonomous:'Autonomous',reactive_help:'Reactive',trace_aware_hint_only:'Hints',agent_initiated_help:'Self-ask',full_trace_aware_attention_planner:'Planner',retry_k_then_ask:'Retry-K',demo_first:'Demo first',budget_matched_random_escalation:'Random'})[id]||policyTitle(id);}
+  // 11-24 (user): badge names follow the New run slider's plain names.
+  function policyShort(id){return ({autonomous:'Zero shot',reactive_help:'Help each fail',trace_aware_hint_only:'Hints',agent_initiated_help:'Agent asks',full_trace_aware_attention_planner:'Planner',retry_k_then_ask:'Help after 2',demo_first:'Demo first',shared_help:'Anytime',budget_matched_random_escalation:'Random'})[id]||policyTitle(id);}
   function sidebarRunBadges(r,extra='',rail=false){
     const ids=(r.development?r.policy_ids||[]:r.attention_control?.segments?.length?r.attention_control.segments.map(s=>s.policy_id):[r.initial_policy]).filter(Boolean).filter((id,i,a)=>id!==a[i-1]);
     const icon=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -670,7 +671,7 @@
   const treeOpen=new Map(Object.entries((()=>{try{return JSON.parse(preference('attention.sidebar-tree')||'{}');}catch(_){return {};}})()));
   const treePolicy=new Map();
   const treeSave=()=>preference('attention.sidebar-tree',JSON.stringify(Object.fromEntries(treeOpen)));
-  const POLICY_TONE={autonomous:'auto',reactive_help:'reactive',agent_initiated_help:'self',full_trace_aware_attention_planner:'planner',trace_aware_hint_only:'hints',retry_k_then_ask:'retry'};
+  const POLICY_TONE={autonomous:'auto',demo_first:'demo',reactive_help:'reactive',agent_initiated_help:'self',full_trace_aware_attention_planner:'planner',trace_aware_hint_only:'hints',retry_k_then_ask:'retry',shared_help:'shared'};
   const runPolicy=r=>{const ids=(r.development?r.policy_ids||[]:r.attention_control?.segments?.length?r.attention_control.segments.map(s=>s.policy_id):[r.initial_policy]).filter(Boolean).filter((id,i,a)=>id!==a[i-1]);return ids;};
   const modelShort=m=>{m=String(m||'');if(!m)return '';const t=m.split('/').pop();return /sol$/i.test(t)?'sol':/astra$/i.test(t)?'astra':/^glm/i.test(t)?'GLM':/^qwen/i.test(t)?'Qwen':t.replace(/^gpt-/,'').replace(/-flash$/,'');};
   const recentOf=rows=>Math.max(...rows.map(r=>Number(recordIsActive(r))*1e12+Number(r.created_at||r.started_at||0)));
@@ -2665,7 +2666,7 @@
   function stopSlider({label,ends,name,stops,attrs=''}){
     return `<div class="ab-slider" data-slider style="--n:${stops.length}"><div class="ab-slider-head"><b>${esc(label)}</b><span aria-hidden="true">${esc(ends[0])}<i></i>${esc(ends[1])}</span></div>
       <div class="ab-slider-track" data-slider-track role="radiogroup" aria-label="${esc(label)}"><span class="ab-slider-rail" aria-hidden="true"></span><span class="ab-slider-fill" aria-hidden="true"></span><span class="ab-slider-thumb" data-slider-thumb aria-hidden="true"></span>
-      ${stops.map((st,i)=>`<label class="ab-slider-stop${st.soon?' is-soon':''}" style="--i:${i}" data-note="${esc(st.note)}"><input type="radio" name="${esc(name)}" value="${esc(st.value)}"${st.soon?' disabled':''}${st.checked?' checked':''} ${attrs}><span class="ab-slider-dot" aria-hidden="true"></span><b>${esc(st.title)}</b>${st.soon?'<em>Under construction</em>':''}</label>`).join('')}</div>
+      ${stops.map((st,i)=>`<label class="ab-slider-stop${st.soon?' is-soon':''}" style="--i:${i}" data-note="${esc(st.note)}"><input type="radio" name="${esc(name)}" value="${esc(st.value)}"${st.soon?' disabled':''}${st.checked?' checked':''} ${attrs}><span class="ab-slider-dot" aria-hidden="true"></span><b>${esc(st.title)}</b>${st.badge?`<span class="ab-tr-pol ab-slider-badge" data-pol="${esc(st.badge.tone)}" aria-hidden="true">${esc(st.badge.text)}</span>`:''}${st.soon?'<em>Under construction</em>':''}</label>`).join('')}</div>
       <p class="ab-slider-explain" data-slider-explain aria-live="polite"></p></div>`;
   }
   function placeSliders(scope){
@@ -2743,7 +2744,9 @@
   // The select stays the form's value; the slider stops only show and set it.
   function policyPicker(ids) {
     const insider=insiderView();
-    const line=POLICY_STOPS.filter(([id,,o={}])=>(o.soon||ids.includes(id))&&(insider||!o.insider)).map(([id,note,o={}])=>({value:id,title:o.title||policyTitle(id),note:o.soon?`Under construction. ${note}`:note,soon:o.soon}));
+    const line=POLICY_STOPS.filter(([id,,o={}])=>(o.soon||ids.includes(id))&&(insider||!o.insider)).map(([id,note,o={}])=>({value:id,title:o.title||policyTitle(id),note:o.soon?`Under construction. ${note}`:note,soon:o.soon,
+      // 11-24 (user): the same badge the run list shows for this policy.
+      badge:typeof POLICY_TONE==='object'&&typeof policyShort==='function'?{tone:POLICY_TONE[id]||'other',text:policyShort(id)}:null}));
     const other=root.dataset.remote==='1'?[]:ids.filter(id=>!POLICY_STOPS.some(([k])=>k===id));
     const offered=ids.filter(id=>line.some(st=>st.value===id)||other.includes(id));
     const modes=HELP_MODES.filter(([,,,o={}])=>insider||!o.insider).map(([value,title,note])=>({value,title,note,checked:value==='human_first'}));

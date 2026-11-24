@@ -1345,3 +1345,24 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
 /* 11-24 (user): the model search list: a hint row at the end, never pickable. */
 #attentionbench-clear .ab-keys-combo-list{max-height:320px;overflow-y:auto}
 #attentionbench-clear .ab-keys-combo-list .ab-keys-combo-more{cursor:default;color:var(--muted);font-size:11px;pointer-events:none}
+/* 11-24 (user): Start run is big, in the footer's right corner. The button row takes the whole footer;
+   Cancel and Back stay left, Start run / Next go right. */
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions{grid-column:1/-1;justify-content:flex-start;flex-wrap:nowrap}
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions [data-wizard-back],
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions [data-close-launch]:has(+[data-wizard-back].wz-off),
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions [data-close-launch]:not(:has(+[data-wizard-back])){margin-right:auto}
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions :is([data-start-yes],[data-wizard-next]){flex:0 0 auto;min-height:52px;min-width:180px;padding:0 30px;font-size:17px;font-weight:700;border-radius:999px;transition:transform .15s ease,box-shadow .15s ease}
+#attentionbench-clear .ab-launch-dialog.ab-session-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions [data-start-yes]{border-color:var(--orange,#d94d27);background:var(--orange,#d94d27);color:#fff;box-shadow:0 8px 22px -10px #d94d27}
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions :is([data-start-yes],[data-wizard-next]):hover:not(:disabled){transform:translateY(-1px);box-shadow:0 12px 26px -10px #d94d27}
+@media(max-width:560px){#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions :is([data-start-yes],[data-wizard-next]){min-width:0;flex:1 1 auto;padding:0 18px}}
+@media(prefers-reduced-motion:reduce){#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions :is([data-start-yes],[data-wizard-next]){transition:none}}
+/* 11-24 (user): the run list's policy badges also sit under each New run slider stop; Demo first, Help after 2 and Anytime get their own colours. */
+.ab-tr-pol[data-pol="demo"]{background:#e6f0dc;color:#3d6a1f}
+.ab-tr-pol[data-pol="retry"]{background:#f1e4f5;color:#7a2f8c}
+.ab-tr-pol[data-pol="shared"]{background:#e4eef0;color:#2c6670}
+#attentionbench-clear[data-theme="dark"] .ab-tr-pol[data-pol="demo"]{background:#253a17;color:#c3e0a5}
+#attentionbench-clear[data-theme="dark"] .ab-tr-pol[data-pol="retry"]{background:#3d1e46;color:#e2b9ec}
+#attentionbench-clear[data-theme="dark"] .ab-tr-pol[data-pol="shared"]{background:#173338;color:#a8d6de}
+#attentionbench-clear .ab-slider-stop .ab-slider-badge{white-space:nowrap;opacity:.75;transition:opacity .15s,transform .15s}
+#attentionbench-clear .ab-slider-stop:hover:not(.is-soon) .ab-slider-badge,#attentionbench-clear .ab-slider-stop:has(input:checked) .ab-slider-badge{opacity:1}
+#attentionbench-clear .ab-slider-stop:has(input:checked) .ab-slider-badge{box-shadow:0 0 0 1.5px currentColor}

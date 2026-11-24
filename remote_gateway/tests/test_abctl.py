@@ -912,7 +912,7 @@ def test_staging_shows_live_data_read_only_by_default_and_keeps_the_mode(staging
     assert abctl.cmd_stage(cfg, options(target='main', now=False)) == 0
     data = cfg['data'].resolve()
     env = dict(line.split('=', 1) for line in (cfg['stage_data']/'stage.env').read_text().splitlines())
-    assert env['STAGE_WRAP'] == f'/usr/bin/bwrap --dev-bind / / --ro-bind {data} {data} --unshare-pid --die-with-parent'
+    assert env['STAGE_WRAP'] == f'/usr/bin/bwrap --dev-bind / / --ro-bind {data} {data} --proc /proc --unshare-pid --die-with-parent'
     assert env['STAGE_SOURCE'] == f'{data}/harness' and env['STAGE_HARNESS_ARGS'] == f'--read-only --scratch {cfg["stage_data"]}/live-view'
     assert json.loads(cfg['stage_gateway_json'].read_text())['live_view'] == PUBLIC_GATEWAY['state_dir'] + '/gateway.sqlite3'
     assert 'live data, read-only' in abctl.stage_line(cfg) and started(calls) == ['ab-harness-stage', 'ab-gateway-stage']

@@ -879,7 +879,7 @@ def write_stage_env(cfg, live_data):
     lines = []
     if live_data:
         data = cfg['data'].resolve()
-        lines = [f'STAGE_WRAP=/usr/bin/bwrap --dev-bind / / --ro-bind {data} {data} --unshare-pid --die-with-parent',
+        lines = [f'STAGE_WRAP=/usr/bin/bwrap --dev-bind / / --ro-bind {data} {data} --proc /proc --unshare-pid --die-with-parent',
                  f'STAGE_SOURCE={data}/harness',
                  f'STAGE_HARNESS_ARGS=--read-only --scratch {cfg["stage_data"]}/live-view']
     cfg['stage_data'].mkdir(parents=True, exist_ok=True)
