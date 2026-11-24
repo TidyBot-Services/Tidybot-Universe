@@ -8,6 +8,13 @@ import pytest
 from benchmarks.attention_harness.franka365 import extra_views, worker
 from benchmarks.attention_harness.robocasa365.human_camera import SOURCE
 from benchmarks.attention_harness.robocasa365.recording import finalize_recording
+from openarm365_dev_v2 import extra_views as shared
+
+
+@pytest.fixture(autouse=True)
+def finish_live_publications(monkeypatch):
+    yield
+    assert shared.flush(5)
 
 
 def fake_env():
@@ -103,12 +110,15 @@ def test_worker_publishes_live_jpeg_on_capture_cadence_and_monitor_serves_it(tmp
     episode = 'e'*32
     capture = worker.recording_capture(env, evidence, context, episode)
     capture(0)
+    assert shared.flush(5)
     initial = (evidence/'live/latest.json').read_bytes()
     capture(1)
     assert (evidence/'live/latest.json').read_bytes() == initial
     for seq in (4, 8, 12):
         capture(seq)
+        assert shared.flush(5)  # Ensure three completed publications when checking keep=LIVE_KEEP.
     capture(13, boundary=True)
+    assert shared.flush(5)
     meta = json.loads((evidence/'live/latest.json').read_text())
     assert (meta['sequence'], meta['control_step'], meta['version'], meta['episode_id']) == (13, 13, 2, episode)
     image = evidence/'live'/meta['file']
@@ -141,8 +151,11 @@ def test_live_publication_fault_does_not_disable_recording_or_wrist(tmp_path):
     (tmp_path/'live/latest.tmp').mkdir()
     capture = worker.recording_capture(env, tmp_path, worker.recording_context(tmp_path, {}), 'e'*32)
     capture(0)
+    assert shared.flush(5)
     assert (tmp_path/'recording_frames/000000.jpg').is_file()
     assert (tmp_path/'live/views/left_wrist/latest.json').is_file()
+    assert 'IsADirectoryError' in shared.last_live_error
+    assert not (tmp_path/'live/error.json').exists()
 
 
 def test_overview_publisher_fallback_keeps_identity_and_adds_source_size(tmp_path, monkeypatch):
@@ -154,6 +167,7 @@ def test_overview_publisher_fallback_keeps_identity_and_adds_source_size(tmp_pat
     monkeypatch.setattr(shared.time, 'monotonic', lambda: 12.)
     monkeypatch.setattr(shared.time, 'time', lambda: 34.)
     assert shared.publish_recorded_frame(recorder, tmp_path, {'dev_version':'2'}, 'e'*32, 4)
+    assert shared.flush(5)
     expected = {'episode_id':'e'*32, 'version':2, 'sequence':4, 'control_step':4,
                 'monotonic':12., 'wall_time':34., 'file':'frame-000004.jpg',
                 'sha256':hashlib.sha256(b'already encoded JPEG').hexdigest(),
