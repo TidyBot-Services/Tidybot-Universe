@@ -76,14 +76,21 @@ def status_value(cfg):
                  units={u: unit(u) for u in cfg['stage_units']})
     stage_db = cfg['stage_data']/'gateway-state/gateway.sqlite3'
     if stage_db.exists():stage.update(safe('staging gateway database', lambda: site_counts(stage_db), {}))
+    # 11-24 (yishao): stage 2, the live runs read-only next to its own (abctl stage2). Counts are its own runs only.
+    state2 = abctl.stage2_state(cfg)
+    stage2 = dict(up=bool(state2), ref=state2.get('ref'), commit=(state2.get('commit') or '')[:12] or None, by=state2.get('by'), since=state2.get('at'),
+                  port=cfg['ports']['stage2'], units={u: unit(u) for u in cfg['stage2_units']})
+    stage2_db = cfg['stage2_data']/'gateway-state/gateway.sqlite3'
+    if stage2_db.exists():stage2.update(safe('stage 2 gateway database', lambda: site_counts(stage2_db), {}))
     used, total = safe('simulator slots', lambda: sim_slots(cfg), (None, None))
     count, _ = safe('workers', abctl.workers, (None, []))
     usage = shutil.disk_usage(cfg['data'])
     disk = dict(free_gb=round(usage.free / 1e9), total_gb=round(usage.total / 1e9), no_new_runs_gb=NO_NEW_RUNS_GB,
                 gateway_floor_gb=safe('gateway config', lambda: json.loads(cfg['gateway_json'].read_text()).get('min_free_gb')),
                 live_data_gb=safe('live data size', lambda: dir_gb(cfg['data'])),
-                stage_data_gb=safe('staging data size', lambda: dir_gb(cfg['stage_data'])))
-    return dict(at=abctl.now(), host=os.uname().nodename, live=live, stage=stage, executing_workers=count,
+                stage_data_gb=safe('staging data size', lambda: dir_gb(cfg['stage_data'])),
+                stage2_data_gb=safe('stage 2 data size', lambda: dir_gb(cfg['stage2_data'])) if cfg['stage2_data'].exists() else 0)
+    return dict(at=abctl.now(), host=os.uname().nodename, live=live, stage=stage, stage2=stage2, executing_workers=count,
                 sim=dict(in_use=used, slots=total), disk=disk, errors=errors)
 
 
