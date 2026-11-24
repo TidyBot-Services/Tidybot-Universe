@@ -13,7 +13,7 @@ const harness=fs.readFileSync(path.join(__dirname,'test_dev_workspace.cjs'),'utf
 const helper=harness.slice(harness.indexOf('function rendererAPI('),harness.indexOf("test('Current view keeps"))
   .replace('({runSettings,runOverview,executionViewer,requestPanel,resourceDetails,operatorHelpHistory,renderSidebar})',
     '({runSettings,runOverview,executionViewer,requestPanel,resourceDetails,operatorHelpHistory,renderSidebar,workspaceHTML,agentWorkspaceSnapshot,devFile,readDevEvidence,attentionLedger,attentionStripModel,attentionEfficiency,agentTimelineDetail,agentFullStory,bindAgentStory,bindAttentionEfficiency,bindHistorySelection,selectAgentAttempt,agentActivityCaption,devNavigationRecord,sidebarRunBadges,enterAgentWorkspace,agentReplayEvents,agentStripStages,operatorTitle,taskTitle,taskDisplayName,agentTrialLegend,sidebarRunCard,sidebarTaskSummary})');
-const {rendererAPI}=vm.runInNewContext(helper+'\n({rendererAPI})',{source:source.replace('  function render(snapshot) {','  function renderFullWorkspace(snapshot) {'),vm,URL,URLSearchParams});
+const {rendererAPI}=vm.runInNewContext(helper+'\n({rendererAPI})',{source:source.replace('  function render(snapshot) {','  function renderFullWorkspace(snapshot) {'),vm,URL,URLSearchParams,LiteModel:require('../ui/lite_model.js')});
 function apiFor(snapshot=null,overrides={}) {
   const calls=[];
   const fetch=async url=>{
@@ -148,6 +148,8 @@ async function timelineSnapshot() {
   const {snapshot}=await agentSnapshot();
   snapshot.dev_session.state='completed';snapshot.dev_session.reason='native_success';
   snapshot.dev_session.versions.forEach((v,i)=>Object.assign(v,r6.versions[i]));
+  // 11-23: the timeline draws its tries from agent.timeline (the version records only decorate), so the run's own timeline is given too.
+  snapshot.agent.timeline=r6.timeline;
   snapshot.requests.forEach((r,i)=>{r.agent_help=r6.versions[i+1].help_content;});
   return snapshot;
 }
@@ -164,8 +166,8 @@ test('r6 timeline shows request-sequence dots, short verdicts and clean selected
   assert.match(html,/<div class="op-attn-detail" data-attn-detail aria-live="polite"><\/div>/);
   assert.match(html,/>Start<\/text>/);
   // 11-18: tries are mini circles (op-try-mark); a safety-stopped try is red, the rest plain.
-  assert.equal((html.match(/<g class="op-try-mark ok"/g)||[]).length,3);
-  assert.equal((html.match(/<g class="op-try-mark red"/g)||[]).length,2);
+  assert.equal((html.match(/<g class="op-try-mark ok[ "]/g)||[]).length,3);
+  assert.equal((html.match(/<g class="op-try-mark red[ "]/g)||[]).length,2);
   for(const text of ['18 checks · 2 previews','23 checks · 1 preview','20 checks · 1 preview','grasp not confirmed','out of reach','solved','ran through without a safety stop','stopped by a safety limit: gripper speed limit'])assert.ok(html.includes(text),text);
   assert.match(html,/op-attn-help op-attn-help-point automatic dashed/);  // 11-22: every Agent help is a pointer (7c0b7d9), a refused one stays dashed
   assert.match(html,/Help #2 · Automatic advisor/);

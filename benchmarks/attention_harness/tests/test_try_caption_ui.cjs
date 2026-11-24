@@ -3,13 +3,14 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
+const LiteModel=require('../ui/lite_model.js');
 const source=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
-const block=source.slice(source.indexOf('  function agentTimelineTries('),source.indexOf('  function agentPlainHelpReason('));
+const block=source.slice(source.indexOf('  function agentFlowOf('),source.indexOf('  function agentPlainHelpReason('));
 const layout=source.slice(source.indexOf('  function layoutAgentGaps('),source.indexOf('  function bindAttentionEfficiency('));
 const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/try-caption-multi-scene.json')));
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll("'",'&#39;').replaceAll('"','&quot;');
-const api=vm.runInNewContext(block+layout+'\n({agentActivityMarks,looseTries,layoutAgentGaps})',{
-  esc,stored:()=>null,tryLabel:t=>`Try ${t.number}`,agentActivityCaption:()=>'',attnFitWidth:0,flowShort:()=>''
+const api=vm.runInNewContext(block+layout+'\n({agentActivityMarks,layoutAgentGaps})',{
+  LiteModel,esc,stored:()=>null,tryLabel:t=>`Try ${t.number}`,agentActivityCaption:()=>'',attnFitWidth:0,flowShort:()=>''
 });
 const snapshot=()=>structuredClone(fixture);
 function render(s){
@@ -42,7 +43,7 @@ test('multi-scene loose Try: its extra execution is a dot when it has a story ro
     const s=snapshot();
     s.agent.tries=s.agent.tries.filter(t=>t.number<=19||(extra&&t.number===20));
     s.dev_session.versions=s.dev_session.versions.filter(v=>v.version<=5);
-    assert.equal(api.looseTries(s).length,2);
+    assert.equal(LiteModel.agentFlow(s.agent,s.dev_session.versions).current.tries.length,extra?3:2,'tries since the last attempt, from the flow');
     const model={attempts:Array.from({length:6},(_,index)=>({index})),left:200,step:150,baseline:64};
     const gap=interval(api.agentActivityMarks(s,model),6);
     assert.match(gap,extra?/>Tries 18–19 · 3 scenes<\/text>/:/>Tries 18–19<\/text>/);
@@ -50,47 +51,34 @@ test('multi-scene loose Try: its extra execution is a dot when it has a story ro
   }
 });
 
-test('unmatched groups retain known caption numbers and match circle links by execution identity',()=>{
+test('a story row that is missing leaves its neighbour to carry the scene: numbers still link by execution',()=>{
   const s=snapshot();
-  // A missing story row breaks both the global count and the local count.
   s.agent.tries=s.agent.tries.filter(t=>t.number!==19);
-  let gap=interval(render(s).html,6);
-  // e20 now follows e18 in the story, so the two are drawn as one Try's scenes; the numbers still link by execution.
+  const gap=interval(render(s).html,6);
+  // e20 now follows e18 in the story, so the two are one Try's scenes.
   assert.match(gap,/>Try 18 · 2 scenes<\/text>/);
   assert.deepEqual([...gap.matchAll(/data-try-number="(\d+)"/g)].map(m=>m[1]),['18','20']);
-  assert.doesNotMatch(gap,/data-try-number="19"/);
-  // Legacy activity without execution IDs can still establish its group's caption.
-  s.dev_session.versions[5].before_attempt.trials.forEach(t=>delete t.execution_id);
+  // The version records are decoration: dropping their trial lists changes nothing about the dots.
+  s.dev_session.versions.forEach(v=>{if(v.before_attempt)v.before_attempt.trials=[];});
   assert.match(interval(render(s).html,6),/>Try 18 · 2 scenes<\/text>/);
-  s.agent.tries=s.agent.tries.filter(t=>t.number!==18);
-  gap=interval(render(s).html,6);
-  assert.match(gap,/>2 tries<\/text>/);
-  assert.doesNotMatch(gap,/data-try-number=/);
 });
 
-test('an unmatched three-row group still captions and links the two executions named by the activity',()=>{
+test('without a timeline every execution is its own Try: three dots, no capsule',()=>{
   const s=snapshot();
   delete s.agent.timeline;  // Legacy/incomplete snapshot: the group still contains e18, e19 and e20.
   const gap=interval(render(s).html,6);
-  assert.match(gap,/>Tries 18–19<\/text>/);
-  for(const n of [18,19])assert.match(gap,new RegExp(`data-try-number="${n}"`));
-  assert.doesNotMatch(gap,/data-try-number="20"/);
+  assert.match(gap,/>Tries 18–20<\/text>/);
+  for(const n of [18,19,20])assert.match(gap,new RegExp(`data-try-number="${n}"`));
+  assert.doesNotMatch(gap,/op-try-capsule/);
 });
 
-test('many circles retain partial numbers, leave unknown tries unlinked, and fall back only with no numbers',()=>{
+test('activity entries the story does not know add no dot; the dots follow the tries',()=>{
   const s=snapshot(),trials=s.dev_session.versions[5].before_attempt.trials;
   trials.push(...Array.from({length:3},(_,i)=>({execution_id:`missing-${i}`,color:'grey',cause:'trial completed'})));
-  let gap=interval(render(s).html,6),marks=tryMarks(gap);
-  // 11-23: dots follow the story's Tries and scenes; activity entries the story does not know add no dot.
+  const gap=interval(render(s).html,6),marks=tryMarks(gap);
   assert.equal(marks.length,3);
   assert.deepEqual(marks.map(m=>m[2].match(/data-try-number="(\d+)"/)?.[1]??null),['18','19','20']);
-  assert.doesNotMatch(gap,/data-try-chip/);
   assert.match(gap,/>Tries 18–19 · 3 scenes<\/text>/);
-  s.agent.tries=s.agent.tries.filter(t=>![18,19].includes(t.number));
-  gap=interval(render(s).html,6);marks=tryMarks(gap);
-  assert.equal(marks.length,5);
-  assert.match(gap,/>5 tries<\/text>/);
-  assert.doesNotMatch(gap,/data-try-number=|op-try-link|data-try-chip/);
 });
 
 test('a complete multi-scene group renders one dot per scene, linked by execution number, in capsules per request',()=>{
@@ -112,10 +100,12 @@ test('a complete multi-scene group renders one dot per scene, linked by executio
 test('large groups grow the gap and keep full-size, clickable circles with distinct help targets',()=>{
   for(const count of [5,12,40]){
     const s=snapshot(),trials=Array.from({length:count},(_,i)=>({execution_id:`try-${i+1}`,color:i%2?'grey':'red'}));
-    s.agent.tries=trials.map((t,i)=>({number:i+1,execution_id:t.execution_id,submitted:false}));
+    s.agent.tries=trials.map((t,i)=>({number:i+1,execution_id:t.execution_id,submitted:false,ok:i%2===1}));
     s.agent.timeline=trials.map(t=>({kind:'no_eval_execution',execution_id:t.execution_id}));
-    s.dev_session.versions=[{version:1,before_attempt:{trials}}];
-    const {html,model}=render(s),gap=interval(html,1),marks=tryMarks(gap);
+    s.dev_session.versions=[];   // the tries since the last attempt, before the first one
+    const model={attempts:[{index:0}],requests:[],left:200,step:150,baseline:64};
+    api.layoutAgentGaps(s,model);
+    const html=api.agentActivityMarks(s,model),gap=interval(html,1),marks=tryMarks(gap);
     assert.equal(marks.length,count);
     assert.equal(model.gaps[0].width,64+count*20);
     assert.equal(model.tryX.size,count);

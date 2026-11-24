@@ -5952,10 +5952,8 @@
     const attempts=[...snapshot.attempts].sort((a,b)=>a.index-b.index);
     const succeeded=a=>{const v=snapshot.agent&&snapshot.dev_session?.versions?.find(v=>v.version===a.index+1);if(v?.scenes_total===3)return v.scenes_passed===3;const n=snapshot.eval?.native_outcomes?.[a.attempt_id];return n?.evaluated===true?n.native_success===true:a.status==='succeeded';};
     const solved=attempts.find(succeeded)||null;
-    // 11-23 (user: Attempt 1 drawn dashed although its result is shown): a submit that has run but has no recorded version yet
-    // (Eval still going, or the submit itself failed) is not in snapshot.attempts; the submitted try still says which attempt it is.
-    const known=new Set(attempts.map(a=>a.index)),submittedOnly=new Map();
-    if(snapshot.agent)for(const t of snapshot.agent.tries||[])if(t.submitted&&Number.isInteger(t.attempt)&&!known.has(t.attempt-1))submittedOnly.set(t.attempt-1,t);
+    // 11-23: which attempts exist, and their tries, is the flow's (agentFlow); snapshot.attempts only adds their results.
+    const flow=snapshot.agent?agentFlowOf(snapshot):null;
     const rows=[], control=snapshot.attention_control, dev=snapshot.dev_session;
     if (snapshot.agent) {
       for(const request of snapshot.requests){
@@ -5991,7 +5989,7 @@
     const credits=snapshot.resources?.help_count||snapshot.resources?.assistance||null;
     const judged=rows.filter(r=>r.effect==='fixed'||r.effect==='still_failed');
     const maximum=snapshot.agent?.limits?.formal_versions??snapshot.dev_session?.budget?.executions??snapshot.task_plan?.max_attempts??attempts.length;
-    return {rows,attempts,submittedOnly,solved,passedIds:new Set(attempts.filter(succeeded).map(a=>a.attempt_id)),attemptsRun:attempts.length,maximum,humanSeconds,humanRows,assistedRows:rows.filter(r=>r.responder==='human_assisted'&&r.state==='answered').length,requests:rows.length,
+    return {rows,attempts,flow,solved,passedIds:new Set(attempts.filter(succeeded).map(a=>a.attempt_id)),attemptsRun:attempts.length,maximum,humanSeconds,humanRows,assistedRows:rows.filter(r=>r.responder==='human_assisted'&&r.state==='answered').length,requests:rows.length,
       credits:credits&&credits.used!=null?credits:{used:rows.length,limit:null},hits:rows.filter(r=>r.effect==='fixed').length,judged:judged.length,
       anyHuman:rows.some(r=>r.responder==='human'),terminal:isTerminal(snapshot)||(dev&&['stopped','budget_exhausted','failed','needs_review','completed','cancelled'].includes(dev.state))};
   }
@@ -6003,15 +6001,18 @@
     const ended=!!ledger.terminal&&ledger.attempts.length>0;
     // 11-10 (user): the strip grows with the run. Only attempts that happened are drawn, plus one circle for the next
     // attempt while none is running; the rest of the limit stays hidden (it is named in the summary instead).
-    const reached=Math.max(ledger.attempts.length,...[...(ledger.submittedOnly?.keys()||[])].map(i=>i+1)),running=ledger.attempts.some(a=>a.status==='running')||[...(ledger.submittedOnly?.values()||[])].some(t=>t.ok);
-    const upcoming=Math.max(reached+(running?0:1),ledger.rows.length?1:0);
+    const flowAttempts=ledger.flow?.attempts||[],recorded=new Set(ledger.attempts.map(a=>a.index));
+    const reached=Math.max(ledger.attempts.length,flowAttempts.length);
+    const running=ledger.attempts.some(a=>a.status==='running')||flowAttempts.some(f=>!recorded.has(f.index)&&f.submit?.ok);
+    const upcoming=Math.max(reached+(running&&!ledger.flow?.current.tries.length?0:1),ledger.rows.length?1:0);   // tries since the last attempt need its next circle
     const count=ended?reached:Math.max(reached,ledger.maximum?Math.min(ledger.maximum,upcoming):upcoming);
     const attempts=Array.from({length:count},(_,index)=>{
       const attempt=ledger.attempts.find(a=>a.index===index);
       const first=!!attempt&&ledger.solved?.attempt_id===attempt.attempt_id;
       // 11-22 (user): every attempt that passed its own scene counts, not only the run's first success.
       const solved=first||(!!attempt&&!!ledger.passedIds?.has(attempt.attempt_id));
-      const submitted=!attempt&&ledger.submittedOnly?.get(index);
+      // No snapshot attempt yet (Eval still going, or the submit failed and no version was recorded): the flow's submitted try says how it went.
+      const submitted=!attempt&&flowAttempts.find(f=>f.index===index)?.submit;
       return {index,id:attempt?.attempt_id||null,first,state:!attempt?(submitted?(submitted.ok?'running':'failed'):'future'):solved?'solved':attempt.status==='running'?'running':'failed'};
     });
     const grouped=new Map();
@@ -6231,7 +6232,7 @@
     const legend=[model.requests.some(r=>r.responder==='advisor')?'<span><i class="automatic"></i>Automatic advisor</span>':'',
       model.requests.some(r=>r.responder==='human')?'<span><i class="person"></i>Person replied</span>':'',
       model.requests.some(r=>r.responder==='human_assisted')?'<span>Assisted (not a person)</span>':'',
-      snapshot.agent?agentTrialLegend([...snapshot.dev_session.versions.flatMap(v=>v.before_attempt?.trials||[]),...looseTries(snapshot)]):''].join('');
+      snapshot.agent?agentTrialLegend(agentFlowOf(snapshot).attempts.concat([agentFlowOf(snapshot).current]).flatMap(p=>p.tries).map(t=>({color:t.ok?'grey':'red'}))):''].join('');
     const frontier=attentionFrontier(snapshot);
     const head=g.attemptsRun?`${g.solved?'1':'0'} of ${g.maximum||g.attemptsRun} attempts solved`:'No attempts yet';
     const sub=[state==='unsolved'?'not solved':state==='running'?'in progress':'',requestSummary,humanSummary,creditSummary].filter(Boolean).join(' · ');
@@ -6271,20 +6272,11 @@
   function layoutAgentGaps(snapshot,model) {
     const n=model.attempts.length,margin=48,helps=new Map(),gaps=[];
     model.requests.forEach(r=>helps.set(r.after+1,(helps.get(r.after+1)||0)+1));
-    let loose=looseTries(snapshot).length;
-    // Multi-scene Tries draw one dot per scene plus a capsule per request: the gap must be wide enough for them.
-    const scenesNeed=new Map();
-    {const {requests}=tryRequests(snapshot);
-     let dots=0,caps=0;
-     for(const t of (snapshot.agent?.tries||[]).slice().sort((a,b)=>a.number-b.number)){
-       if(t.submitted){scenesNeed.set(t.attempt-1,dots+Math.ceil(caps*1.2));dots=0;caps=0;continue;}
-       const request=requests.get(t.execution_id);if(request){dots+=request.scenes.length;if(request.scenes.length>1)caps++;}
-     }
-     scenesNeed.set('loose',dots+Math.ceil(caps*1.2));}
+    const flow=agentFlowOf(snapshot);
     for(let i=0;i<=n;i++){
-      const v=i<n?snapshot.dev_session.versions.find(v=>v.version===i+1):null;
-      let t=0;if(v)t=(v.before_attempt?.trials||[]).length;else if(i<n&&loose){t=loose;loose=0;}
-      t=Math.max(t,(scenesNeed.get(i)||(!v&&i<n&&t?scenesNeed.get('loose'):0))||0);
+      // One dot per scene, and a capsule (padding and gap) around each multi-scene Try: the gap has to fit them.
+      const part=i<n?flowPartFor(flow,i):null;
+      const t=part?part.tries.length+Math.ceil(part.requests.filter(r=>r.scenes.length>1).length*1.2):0;
       gaps.push({tries:t,width:Math.max(i===0?100:110,64+t*20,(helps.get(i)||0)*92+48)});  // 11-23 (user): keep full-size circles side by side for every try
     }
     // 11-22 (user): captions under the circles must not overlap ("Attempt 10 · solved here · 1/3" ran into Attempt 11).
@@ -7667,43 +7659,33 @@
       ||(h.content&&tries.find(t=>t.help?.content&&t.help.content===h.content));
     return t?t.number:null;
   }
-  function agentTimelineTries(snapshot) {
-    // The story has one row per execution; the request timeline names each Try's first execution.
-    // Extra scenes (even one whose registration failed) belong to that same Try.
-    const first=new Set((snapshot.agent?.timeline||[]).filter(r=>r.kind==='no_eval_execution'&&r.execution_id).map(r=>r.execution_id));
-    return (snapshot.agent?.tries||[]).filter(t=>t.submitted||!first.size||first.has(t.execution_id));
+  // 11-23: ONE structure for attempts and tries (LiteModel.agentFlow, built from the tries and the timeline alone). The chat ("Before
+  // Attempt N · K tries") and this timeline both read it; version records only add results, so a late or missing version cannot
+  // hide a try or an attempt again (it did twice: Eval still running, and a submit with no recorded version).
+  function agentFlowOf(snapshot) {
+    return snapshot.agent?LiteModel.agentFlow(snapshot.agent,snapshot.dev_session?.versions||[]):{attempts:[],current:{tries:[],requests:[]},multiScene:false};
   }
-  function looseTries(snapshot) {
-    const tries=agentTimelineTries(snapshot),last=tries.findLastIndex(t=>t.submitted);
-    return tries.slice(last+1).map(t=>({color:t.ok?'grey':'red',cause:tryLabel(t)}));
-  }
-  // 11-23 (user: "Tries 1–7" drew 3 dots): one run request is one Try and can run up to 3 scenes (3 executions). The timeline names
-  // each request's first execution; the executions after it, up to the next request, are its other scenes.
-  function tryRequests(snapshot) {
-    const primaries=new Set(agentTimelineTries(snapshot).filter(t=>!t.submitted).map(t=>t.execution_id)),requests=new Map(),ordinal=new Map();let open=null,count=0;
-    // A Try is numbered by its request (the submitted try counts as one too), so a run without extra scenes keeps the
-    // execution numbers it has always had and extra scenes do not leave gaps in the numbering.
-    for(const t of (snapshot.agent?.tries||[]).slice().sort((a,b)=>a.number-b.number)){
-      if(t.submitted){open=null;ordinal.set(t.execution_id,++count);continue;}
-      if(primaries.has(t.execution_id)||!open){open={primary:t,scenes:[t]};requests.set(t.execution_id,open);ordinal.set(t.execution_id,++count);}else open.scenes.push(t);
-    }
-    return {requests,ordinal,multiScene:[...requests.values()].some(r=>r.scenes.length>1)};
+  // The part of the flow drawn in the gap before attempt `index`: that attempt's tries, or (in the gap of the next attempt) the tries since the last one.
+  function flowPartFor(flow,index) {
+    return flow.attempts[index]||(index===flow.attempts.length?flow.current:null);
   }
   // One dot per scene; the dots of one Try sit in one light capsule, with a clear gap between capsules. Tries are numbered by
   // request ("Tries 1–3 · 7 scenes"); a dot's hover names its scene and seed, and its click opens that scene's replay.
   function agentCapsuleInterval(snapshot,model,x) {
-    const {a,capsules,activity,ordinal,playable,before,gapA,gapB}=x;
+    const {a,capsules,activity,before,gapA,gapB}=x;
     const dots=capsules.reduce((n,c)=>n+c.scenes.length,0),cy=model.baseline,pad=5,between=12;
-    const spacing=Math.min(18,Math.max(4,((gapB-gapA)-60-capsules.length*(2*pad+between))/Math.max(1,dots)));
+    // Padding only where a capsule is drawn, and a gap only next to one: single-scene Tries sit exactly as they always did.
+    const extraBefore=ci=>ci&&(capsules[ci].scenes.length>1||capsules[ci-1].scenes.length>1)?between:0,padOf=c=>c.scenes.length>1?2*pad:0;
+    const spacing=Math.min(18,Math.max(4,((gapB-gapA)-60-capsules.reduce((n,c,i)=>n+padOf(c)+extraBefore(i),0))/Math.max(1,dots)));
     const r=Math.max(3,Math.min(7,spacing/2-1));
-    let at=(gapA+gapB)/2-capsules.reduce((n,c,i)=>n+c.scenes.length*spacing+(c.scenes.length>1?2*pad:0)+(i?between:0),0)/2;
+    let at=(gapA+gapB)/2-capsules.reduce((n,c,i)=>n+c.scenes.length*spacing+padOf(c)+extraBefore(i),0)/2;
     const known=new Map((activity.trials||[]).filter(t=>t.execution_id).map(t=>[t.execution_id,t]));
     // Scene 1 runs the run's own seed; the other scenes use the run's frozen extra seeds (shown once a version has reported them).
     const extraSeeds=(Object.values(snapshot.agent?.scenes||{}).find(list=>Array.isArray(list)&&list.length)||[]).map(s=>s.seed);
     const seedOf=k=>k===1?(snapshot.run?.seed??snapshot.rawCell?.seed):extraSeeds[k-2];
     const parts=capsules.map((c,ci)=>{
-      if(ci)at+=between;
-      const n=c.scenes.length,x0=at,ord=ordinal.get(c.primary.execution_id);
+      at+=extraBefore(ci);
+      const n=c.scenes.length,x0=at,ord=c.ordinal;
       if(n>1)at+=pad;
       const marks=c.scenes.map((t,k)=>{
         const trial=known.get(t.execution_id),red=trial?trial.color==='red':!t.ok,cx=at+spacing/2,seed=seedOf(k+1),why=trial?.cause||t.why;
@@ -7718,60 +7700,20 @@
       if(n>1){at+=pad;capsule=`<rect class="op-try-capsule" x="${x0}" y="${cy-r-4}" width="${at-x0}" height="${2*r+8}" rx="${r+4}" aria-hidden="true"/>`;}
       return capsule+marks;
     }).join('');
-    const ords=capsules.map(c=>ordinal.get(c.primary.execution_id)),label=ords.length===1?`Try ${ords[0]}`:`Tries ${Math.min(...ords)}–${Math.max(...ords)}`;
+    const ords=capsules.map(c=>c.ordinal),label=ords.length===1?`Try ${ords[0]}`:`Tries ${Math.min(...ords)}–${Math.max(...ords)}`;
     const caption=dots>capsules.length?`${label} · ${dots} scenes`:label,extra=agentActivityCaption(activity);
     return `<g data-agent-interval="${a.index+1}">${parts}<text class="op-agent-activity op-try-caption" x="${(gapA+gapB)/2}" y="${model.baseline+26}" text-anchor="middle">${extra?`<title>${esc(extra)}</title>`:''}${caption}</text></g>`;
   }
   function agentActivityMarks(snapshot,model) {
-    // 11-18 (user, ui改动 02): each try is a small Attempt-style circle (dot = ran through / ✕ = stopped by a safety limit; no ✓,
-    // a try that ran is not a solved task),
-    // the caption says "N tries" (the word the replay pill uses), checks/previews moved to the caption tooltip,
-    // and a try with a recording opens it in 01 Replay.
-    const loose=looseTries(snapshot);let placed=false;
-    const allTries=agentTimelineTries(snapshot).sort((a,b)=>a.number-b.number),byAttempt=new Map();let pending=[];
-    for(const t of allTries){if(t.submitted){if(!byAttempt.has(t.attempt-1))byAttempt.set(t.attempt-1,pending);pending=[];continue;}pending.push(t);}
-    const playable=new Map([...(snapshot.attempts||[]),...(snapshot.try_attempts||[])].filter(a=>a.try_number).map(a=>[a.try_number,a]));
-    const byExecution=new Map(allTries.map(t=>[t.execution_id,t]));
-    const {requests,ordinal,multiScene}=tryRequests(snapshot);
-    // 11-20 (user: clicking a try did nothing): an attempt Eval never ran has no submitted try, so grouping by submission
-    // shifts every later group and no count matched. When the totals agree, hand the tries out in order instead.
-    const ordered=allTries.filter(t=>!t.submitted);let cursor=0;
-    const versionTrials=model.attempts.reduce((n,a)=>n+((snapshot.dev_session.versions.find(v=>v.version===a.index+1)?.before_attempt?.trials||[]).length),0);
-    const inOrder=ordered.length===versionTrials+loose.length;
+    // 11-18 (user, ui改动 02): each try is a small Attempt-style circle (dot = ran through / ✕ = stopped by a safety limit; no ✓, a try that
+    // ran is not a solved task), 11-23: one per scene, the scenes of one Try in one capsule (see agentCapsuleInterval).
+    const flow=agentFlowOf(snapshot);
     return model.attempts.map((a,index)=>{
-      const version=snapshot.dev_session.versions.find(v=>v.version===a.index+1);
-      const own=byAttempt.get(a.index)||[];
-      const isLoose=!version&&!own.length&&!placed;
-      // No version yet (see attentionLedger): the submitted try names the attempt, so the tries before it are drawn from it.
-      let activity=version?.before_attempt||(own.length?{trials:own.map(t=>({execution_id:t.execution_id,color:t.ok?'grey':'red',cause:tryLabel(t)}))}:isLoose&&(placed=true)?{trials:loose}:{});
-      // 11-23: while a submit is still being evaluated its version exists but has no interval yet (no formal_version record),
-      // so its tries sit in no interval. The submitted try already names its attempt: draw the tries before it from that.
-      if(version&&!activity.version_id&&!(activity.trials||[]).length){const own=byAttempt.get(a.index);if(own?.length)activity={...activity,trials:own.map(t=>({color:t.ok?'grey':'red',cause:tryLabel(t)}))};}
+      const part=flowPartFor(flow,a.index),version=snapshot.dev_session.versions.find(v=>v.version===a.index+1);
       const gapA=model.xs?(index?model.xs[index-1]:model.startX):model.left+index*model.step-(index?model.step:160),gapB=model.xs?model.xs[index]:model.left+index*model.step;
-      const mid=(gapA+gapB)/2,trials=activity.trials||[];
-      const spacing=Math.min(18,Math.max(4,((gapB-gapA)-60)/Math.max(1,trials.length)));
-      const r=Math.max(3,Math.min(7,spacing/2-1));
-      const group=inOrder?ordered.slice(cursor,cursor+=(activity.trials||[]).length):isLoose?pending:byAttempt.get(a.index)||[];
-      // A run with multi-scene Tries draws one dot per scene, grouped per request (see agentCapsuleInterval).
-      const capsules=multiScene?group.map(t=>requests.get(t.execution_id)).filter(Boolean):[];
-      if(capsules.length)return agentCapsuleInterval(snapshot,model,{a,capsules,activity,ordinal,playable,before:isLoose?'before the next attempt':`before Attempt ${a.index+1}`,gapA,gapB});
-      const numbered=trials.map((t,i)=>(t.execution_id&&byExecution.get(t.execution_id))||(group.length===trials.length?group[i]:null));
-      // Keep established numbers even when incomplete evidence prevents a one-to-one match.
-      const nums=(numbered.some(Boolean)?numbered:group).map(t=>t?.number).filter(Number.isFinite);
-      const caption=!trials.length?'':nums.length?(nums.length===1?`Try ${nums[0]}`:`Tries ${Math.min(...nums)}–${Math.max(...nums)}`):`${trials.length} ${trials.length===1?'try':'tries'}`;
-      const before=isLoose?'before the next attempt':`before Attempt ${a.index+1}`;
-      // 11-23 (user): no dropdown for many tries; lay them out side by side like 1–4.
-      const marks=trials.map((t,i)=>{
-        const tr=numbered[i],rec=tr&&playable.get(tr.number),red=t.color==='red';
-        const cx=mid+(i-(trials.length-1)/2)*spacing,cy=model.baseline;
-        const tip=`${tr?`Try ${tr.number}`:`Try ${i+1}`} ${before} · ${red?'stopped by a safety limit':'ran through without a safety stop (not a task check)'}${t.cause&&red?': '+t.cause:''}${tr?' · click for details':''}`;
-        const glyph=r>=5?(red?`<path class="op-try-glyph" d="M ${cx-r*.45} ${cy-r*.45} L ${cx+r*.45} ${cy+r*.45} M ${cx+r*.45} ${cy-r*.45} L ${cx-r*.45} ${cy+r*.45}"/>`:`<circle class="op-try-dot" cx="${cx}" cy="${cy}" r="${(r*.32).toFixed(2)}"/>`):'';  // a plain dot: the try ran through; no ✓ (it is not a task check)
-        if(tr)(model.tryX||(model.tryX=new Map())).set(tr.number,cx);
-        const picked=tr&&(String(tr.number)===stored(`attention.flow-try:${snapshot.run.run_id}`)||String(tr.number)===stored(`attention.try:${snapshot.run.run_id}`));
-        return `<g class="op-try-mark ${red?'red':'ok'}${tr?' op-try-link':''}${picked?' selected':''}"${tr?` data-try-number="${esc(tr.number)}" role="button" tabindex="0"`:''} aria-label="${esc(tip)}"><title>${esc(tip)}</title><circle cx="${cx}" cy="${cy}" r="${r}"/>${glyph}</g>`;
-      }).join('');
-      const extra=agentActivityCaption(activity);
-      return `<g data-agent-interval="${a.index+1}">${marks}${caption?`<text class="op-agent-activity op-try-caption" x="${mid}" y="${model.baseline+26}" text-anchor="middle">${extra?`<title>${esc(extra)}</title>`:''}${caption}</text>`:''}</g>`;
+      if(!part||!part.tries.length)return `<g data-agent-interval="${a.index+1}"></g>`;
+      // The version record, when there is one, only adds the reason and the checks/previews caption.
+      return agentCapsuleInterval(snapshot,model,{a,capsules:part.requests,activity:version?.before_attempt||{},before:part===flow.current?'before the next attempt':`before Attempt ${a.index+1}`,gapA,gapB});
     }).join('');
   }
   function agentPlainHelpReason(help) {

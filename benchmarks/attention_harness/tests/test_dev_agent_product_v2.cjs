@@ -9,7 +9,7 @@ const harness=fs.readFileSync(path.join(__dirname,'test_dev_workspace.cjs'),'utf
 const helper=harness.slice(harness.indexOf('function rendererAPI('),harness.indexOf("test('Current view keeps"))
   .replace('({runSettings,runOverview,executionViewer,requestPanel,resourceDetails,operatorHelpHistory,renderSidebar})',
     '({agentWorkspaceSnapshot,workspaceHTML,agentHelpCard,agentPolicyHelp,agentStory,agentPolicyCode,attentionLedger,attentionStripModel,agentFullStory,devPolicyChoices,agentLaunchSelection,policyShort})');
-const {rendererAPI}=vm.runInNewContext(helper+'\n({rendererAPI})',{source:source.replace('  function render(snapshot) {','  function renderFullWorkspace(snapshot) {'),vm,URL,URLSearchParams});
+const {rendererAPI}=vm.runInNewContext(helper+'\n({rendererAPI})',{source:source.replace('  function render(snapshot) {','  function renderFullWorkspace(snapshot) {'),vm,URL,URLSearchParams,LiteModel:require('../ui/lite_model.js')});
 // 11-18: the function extractor in test_dev_workspace.cjs also picks up a few module-level lines next to vsEnsure
 // (the draggable replay split and the Conversation panel observers); these inert stubs let them run outside a browser.
 const domStubs={MutationObserver:class{observe(){}},view:{addEventListener(){},querySelector:()=>null,querySelectorAll:()=>[]}};

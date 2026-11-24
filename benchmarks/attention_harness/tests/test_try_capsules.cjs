@@ -3,11 +3,12 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const LiteModel=require('../ui/lite_model.js');
 const source=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
-const block=source.slice(source.indexOf('  function agentTimelineTries('),source.indexOf('  function agentPlainHelpReason('));
+const block=source.slice(source.indexOf('  function agentFlowOf('),source.indexOf('  function agentPlainHelpReason('));
 const layout=source.slice(source.indexOf('  function layoutAgentGaps('),source.indexOf('  function bindAttentionEfficiency('));
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('"','&quot;');
-const api=vm.runInNewContext(block+layout+'\n({agentActivityMarks,layoutAgentGaps})',{esc,stored:()=>null,tryLabel:t=>`Try ${t.number}`,agentActivityCaption:()=>'',attnFitWidth:0,flowShort:()=>''});
+const api=vm.runInNewContext(block+layout+'\n({agentActivityMarks,layoutAgentGaps})',{LiteModel,esc,stored:()=>null,tryLabel:t=>`Try ${t.number}`,agentActivityCaption:()=>'',attnFitWidth:0,flowShort:()=>''});
 const id=n=>'e'+String(n).padStart(6,'0');
 function run({submitted=false}={}) {
   const tries=[1,2,3,4,5,6,7].map(n=>({execution_id:id(n),number:n,submitted:false,ok:n!==2,why:n===2?'The try failed':'The code ran without errors'}));
@@ -52,12 +53,13 @@ test('a run without multi-scene Tries looks as before: no capsules, no scene cou
   s.agent.tries=s.agent.tries.filter(t=>[1,4,7,8].includes(t.number));
   const {html}=draw(s);
   assert.doesNotMatch(html,/op-try-capsule| scenes</);
-  assert.match(html,/>Tries 1–7<\/text>/);
+  assert.match(html,/>Tries 1–3<\/text>/,'numbered by Try (the numbers in this fixture have gaps)');
 });
 
 // ---- devexp-8414…, screenshot of 11-23 23:41: the chat said "Before Attempt 1 · 10 tries · 10 stopped" and "ATTEMPT 1 · not solved ·
 // The try failed", but the timeline showed only Start and a dashed Attempt 1 with no dots: the submit had run (a submitted try),
 // but no version was recorded for it, so snapshot.attempts and the version list were empty.
+const flowSource=source.slice(source.indexOf('  function agentFlowOf('),source.indexOf('  function flowPartFor('));
 const ledgerSource=source.slice(source.indexOf('  function attentionLedger('),source.indexOf('  function attentionTime('));
 const stripSource=source.slice(source.indexOf('  function attentionStripModel('),source.indexOf('  function attentionStripModel(')+source.slice(source.indexOf('  function attentionStripModel(')).indexOf('\n  }\n')+4);
 function noVersionRun() {
@@ -75,10 +77,10 @@ test('no version recorded for a submitted try: the timeline keeps the tries befo
   assert.ok(model.gaps[0].width>=64+10*20,'the gap is wide enough for them');
 });
 test('no version recorded for a submitted try: its circle is the attempt it is, not a dashed future one',()=>{
-  const ctx=vm.createContext({isTerminal:()=>false,Date,Map,Set});
-  vm.runInContext(ledgerSource+stripSource+'\nthis.api={attentionLedger,attentionStripModel};',ctx);
+  const ctx=vm.createContext({isTerminal:()=>false,Date,Map,Set,LiteModel});
+  vm.runInContext(flowSource+ledgerSource+stripSource+'\nthis.api={attentionLedger,attentionStripModel};',ctx);
   const ledger=ctx.api.attentionLedger(noVersionRun());
-  assert.deepEqual([...ledger.submittedOnly.keys()],[0]);
+  assert.deepEqual(ledger.flow.attempts.map(x=>x.index),[0],'the flow knows Attempt 1 from its submitted try');
   const failed=ctx.api.attentionStripModel(ledger).attempts;
   assert.equal(failed.length,2,'Attempt 1 and the circle for the next attempt');
   assert.equal(failed[0].state,'failed','the submit failed, so the attempt is shown as not solved');assert.equal(failed[1].state,'future');
