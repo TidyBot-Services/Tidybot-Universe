@@ -6773,7 +6773,15 @@
     const recordingOfTry=n=>[...(currentSnapshot?.attempts||[]),...(currentSnapshot?.try_attempts||[])].find(a=>String(a.try_number)===String(n))?.attempt_id;
     const attemptIdOf=n=>(currentSnapshot?.attempts||[]).find(a=>!a.try_number&&a.index+1===Number(n))?.attempt_id;
     const playAttempt=id=>{if(!id)return false;const pill=[...view.querySelectorAll('.op-pill-attempt[data-history-select]')].find(b=>b.dataset.historySelect===id);if(!pill)return false;pill.click();chatPlaySoon();return true;};
-    const playTry=n=>{const id=recordingOfTry(n);if(!id||!openTryRecording(id))return false;chatPlaySoon();return true;};
+    // 11-24 (user: clicking Try 9 only flickered and kept playing Try 8): a try whose recording was never made (it stopped before the
+    // robot moved, or the recorder had no frames) has nothing to open, so the click says so next to its capsule instead of doing nothing.
+    const noReplayNote=n=>{
+      const chip=view.querySelector(`.c2-try[data-c2-try="${n}"]`);if(!chip)return;
+      view.querySelectorAll('.c2-noreplay').forEach(x=>x.remove());
+      const note=document.createElement('span');note.className='c2-noreplay';note.setAttribute('role','status');note.textContent='No replay for this try';
+      (chip.closest('.c2-tryset')||chip).after(note);setTimeout(()=>note.remove(),6000);
+    };
+    const playTry=n=>{const id=recordingOfTry(n);if(!id){noReplayNote(n);return false;}if(!openTryRecording(id))return false;chatPlaySoon();return true;};
     const hg=t.closest?.('[data-help-group]');
     if(hg){e.preventDefault();e.stopPropagation();openHelpGroup(hg);return;}
     const hrow=t.closest?.('.op-help-row[data-help-id]');

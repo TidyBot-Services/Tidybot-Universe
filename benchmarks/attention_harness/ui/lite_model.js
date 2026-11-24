@@ -205,11 +205,12 @@
     // top timeline both read it. A version record only adds results (solved, verdict, replay); it never decides whether an
     // attempt or a try is drawn, so a version that is late or missing (Eval running, a failed submit) cannot hide anything.
     const flow = agentFlow(a, versions);
-    // A scene's seed: scene 1 runs the run's own seed; the other scenes' seeds are the cell's scene slots (scene_seeds), else what a
-    // version reported for them. Unknown stays null (the chat then names the scene instead).
+    // A scene's seed: scene 1 runs the run's own seed; the other scenes' seeds are the cell's scene slots (scene_seeds). Unknown stays
+    // null (the chat then names the scene instead).
     const sceneSeeds = a.scene_seeds || {};
-    const reported = Object.values(a.scenes || {}).find(list => Array.isArray(list) && list.length) || [];
-    const seedOf = scene => Number.isFinite(sceneSeeds[scene]) ? sceneSeeds[scene] : scene === 1 ? num(view.seed) : (reported[scene - 2] && Number.isFinite(reported[scene - 2].seed) ? reported[scene - 2].seed : null);
+    // Franka draws all three scenes from the run's one base seed (what a version reports for scenes 2 and 3 there is the scene index,
+    // 1 and 2, not a seed), so every Franka scene carries that base seed.
+    const seedOf = scene => Number.isFinite(sceneSeeds[scene]) ? sceneSeeds[scene] : scene === 1 || sel.embodiment === 'franka' ? num(view.seed) : null;
     const triesInfo = t => { const i = flow.info.get(t.execution_id) || {}; return {tryNo: i.tryNo || t.number, scene: i.scene || 1, of: i.of || 1, request: i.request || t.execution_id, seed: seedOf(i.scene || 1)}; };
     const attempts = [];
     let prevEnd = firstAt;

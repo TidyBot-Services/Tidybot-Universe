@@ -25,19 +25,74 @@ test('the model gives every try a Try number, its scene, how many scenes its req
   assert.deepEqual(cur.map(t=>[t.number,t.tryNo,t.scene,t.of,t.seed]),
     [[1,1,1,3,4],[2,1,2,3,7],[3,1,3,3,9],[4,2,1,3,4],[5,2,2,3,7],[6,2,3,3,9],[7,3,1,1,4]]);
 });
-test('chips are grouped by Try with the real seeds, one chip for a single-scene Try',()=>{
+const groupsOf=html=>[...html.matchAll(/<span class="c2-tryset"><b class="c2-tryname">T(\d+)<\/b>(.*?)<\/span>/g)].map(m=>[m[1],[...m[2].matchAll(/data-c2-try="(\d+)"[^>]*>([^<]*)</g)].map(c=>[c[1],c[2]])]);
+test('each Try is a capsule "T1" with one small circle per scene holding its seed, sorted by Try number',()=>{
   const {html}=chat(view({scene_seeds:{1:4,2:7,3:9}}));
-  const groups=[...html.matchAll(/<span class="c2-tryset"><b class="c2-tryname">Try (\d+)<\/b>(.*?)<\/span>/g)].map(m=>[m[1],[...m[2].matchAll(/data-c2-try="(\d+)"[^>]*>([^<]*)</g)].map(c=>[c[1],c[2]])]);
-  assert.deepEqual(groups,[['1',[['1','seed 4'],['2','seed 7'],['3','seed 9']]],['2',[['4','seed 4'],['5','seed 7'],['6','seed 9']]],['3',[['7','seed 4']]]]);
+  assert.deepEqual(groupsOf(html),[['1',[['1','4'],['2','7'],['3','9']]],['2',[['4','4'],['5','7'],['6','9']]],['3',[['7','4']]]]);
   assert.match(html,/title="Try 2 · scene 2\/3 · seed 7/);
+  assert.match(html,/ · circles show seeds</,'the header says once what the circles are');
+  assert.doesNotMatch(html,/>seed \d|<b class="c2-tryname">Try /,'no "seed" word on a chip and no big "Try N" label');
 });
-test('without distinct known seeds (Franka draws its scenes from one seed) a multi-scene chip names its scene, a single one its seed',()=>{
-  const {html}=chat(view());   // no scene_seeds: scene 1 is the run seed, the others unknown
-  assert.match(html,/<b class="c2-tryname">Try 1<\/b>[^]*?>scene 1<[^]*?>scene 2<[^]*?>scene 3</);
-  assert.match(html,/<b class="c2-tryname">Try 3<\/b><button[^>]*data-c2-try="7"[^>]*>seed 4</);
+test('the capsules come out in Try order whatever order the tries arrive in, in one left-aligned run',()=>{
+  const m=model(view({scene_seeds:{1:4,2:7,3:9}}));
+  m.current.tries.reverse();
+  const html=window.Chat02.feed(m,{});
+  assert.deepEqual(groupsOf(html).map(g=>g[0]),['1','2','3']);
+  assert.equal((html.match(/<span class="c2-nums">/g)||[]).length,1,'one line under the reason');
+  const css=fs.readFileSync(path.join(__dirname,'../ui/shell.css'),'utf8');
+  assert.match(css,/\.c2-nums\{grid-column:2;[^}]*justify-content:flex-start/);
+  assert.match(css,/\.c2-tryset\{display:inline-flex;flex-wrap:nowrap;/,'a capsule never wraps inside itself');
+});
+test('Franka: all three scenes carry the run\'s one base seed, so the circles name the scenes and the hover has the seed',()=>{
+  const v=view();
+  const m=LiteModel.build({view:v,exp:{selection:{embodiment:'franka'}},now:2000});
+  assert.deepEqual(m.current.tries.map(t=>t.seed),[4,4,4,4,4,4,4]);
+  const html=window.Chat02.feed(m,{});
+  assert.deepEqual(groupsOf(html),[['1',[['1','1'],['2','2'],['3','3']]],['2',[['4','1'],['5','2'],['6','3']]],['3',[['7','4']]]]);
+  assert.match(html,/title="Try 1 · scene 3\/3 · seed 4/);
+  assert.match(html,/ · circles show seeds or scenes</);
 });
 test('the chat and the timeline number the same Tries (both read agentFlow)',()=>{
   const v=view({scene_seeds:{1:4,2:7,3:9}}),flow=LiteModel.agentFlow(v.agent,[]);
   assert.deepEqual(flow.current.requests.map(r=>r.ordinal),[1,2,3]);
   assert.deepEqual(model(v).current.tries.map(t=>t.tryNo),[1,1,1,2,2,2,3]);
+});
+
+// ---- 11-24: clicking Try 9 of devexp-8414 ("The arm could not hold its target closely enough") only flickered and kept playing Try 8's
+// replay: that try has no recording, so there was nothing to open and the click said nothing.
+test('every chat chip resolves to a try of the run; a try without a replay says so on its chip and on click',()=>{
+  const v=view({scene_seeds:{1:4,2:7,3:9}});
+  const known=new Set(v.agent.tries.map(t=>String(t.number)));
+  const withReplay=new Set([1,2,3,4,5,6,7].filter(n=>n!==7));   // try 7 never made a recording
+  const html=window.Chat02.feed(model(v),{tryRecordings:new Map([...withReplay].map(n=>[n,'attempt:'+n]))});
+  const chips=[...html.matchAll(/<button type="button" class="c2-try ([^"]*)" data-c2-try="(\d+)" title="([^"]*)"/g)].map(m=>({cls:m[1],n:m[2],title:m[3]}));
+  assert.equal(chips.length,7);
+  chips.forEach(c=>assert.ok(known.has(c.n),`chip ${c.n} resolves to a try`));
+  assert.ok(chips.filter(c=>c.n!=='7').every(c=>!/c2-norec/.test(c.cls)&&/click to watch/.test(c.title)));
+  const none=chips.find(c=>c.n==='7');
+  assert.ok(/c2-norec/.test(none.cls)&&/no replay for this try/.test(none.title));
+  const live=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
+  assert.match(live,/const playTry=n=>\{const id=recordingOfTry\(n\);if\(!id\)\{noReplayNote\(n\);return false;\}/);
+  assert.match(live,/textContent='No replay for this try'/);
+});
+
+// ---- 11-24 (owner): no workspace file citations in the chat.
+const EXACT='See stdout.txt:11–15, trace.json:472–568, and frames/left_wrist-000087-sim-15.900000s.jpg.';
+test('the chat drops file citations (the exact string from the report) and keeps the rest of the text',()=>{
+  const S=window.Chat02.scrub;
+  assert.equal(S(EXACT),'');
+  assert.equal(S(`The arm lost the cup. ${EXACT}`),'The arm lost the cup.');
+  assert.equal(S('The gripper stalled (stdout.txt:11) before the lift, see trace.json:5 for details.'),'The gripper stalled before the lift.');
+  assert.equal(S('It worked. Check policy.py and summary.json for the cause. Then try again.'),'It worked. Then try again.');
+  assert.equal(S('The grasp slipped; see stderr.txt:3–9, then retry from frames/right_wrist-000012.png.'),'The grasp slipped, then retry.');
+  assert.equal(S('Nothing to hide here: version 2.0. Next go to 3.5 m.'),'Nothing to hide here: version 2.0. Next go to 3.5 m.');
+});
+test('an answer, question or attempt sentence made only of citations leaves no empty bubble; the stored text is untouched',()=>{
+  const h={at:1,human:false,question:EXACT,content:`The cup slipped. ${EXACT}`,reasonText:''};
+  const m={helps:[h],attempts:[],current:{tries:[]},waitSeconds:0,status:{}};
+  const html=window.Chat02.feed({...model(view()),helps:[h],attempts:[],current:{tries:[],start:0}},{});
+  assert.doesNotMatch(html,/stdout\.txt|trace\.json|frames\/|\.jpg/);
+  assert.match(html,/The cup slipped\./);
+  assert.match(html,/The question text was not recorded/,'a question that was only citations falls back to the neutral line');
+  assert.equal(h.content.includes('stdout.txt'),true,'the model text itself is not changed');
 });
