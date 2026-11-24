@@ -618,12 +618,26 @@ async function livePoses(base, st) {
   holds = st.holds || holds; liveEnded = !!st.ended;
   drawTimeline();
 }
+/* 11-23 (user): when the attempt shown in the LIVE view ends, this box does not say "waiting for the next one": it turns into
+   that attempt's saved replay (the same look-only bundle, looping like any replay) and offers "Back to live". The replay is
+   built on the host the first time it is asked for, so until it is ready the box shows a short loading state and tries again. */
+const LIVE_BASE = /^(\/api\/dev-v2\/experiments\/devexp-[a-f0-9]{24}\/cells\/[a-f0-9]{64}\/agent\/files\/free-view)\/live$/;
+function replayAfterLive(base) {
+  const m = LIVE_BASE.exec(base);
+  if (!m || !/^e\d+$/.test(liveAttempt)) return false;
+  const q = new URLSearchParams(location.search);
+  q.set('data', m[1] + '/' + liveAttempt); q.set('from', base); q.delete('retry');
+  location.replace(location.pathname + '?' + q.toString());
+  return true;
+}
+const fromLiveParam = () => { const f = new URLSearchParams(location.search).get('from') || ''; return LIVE_BASE.test(f) ? f : ''; };
 async function liveTick(base) {
   let wait = 900;
   try {
     const st = await liveStatus(base);
     if (!st || st.attempt !== liveAttempt) {
       // The attempt shown has ended. Keep its last frame; when the next attempt starts, load that one.
+      if (replayAfterLive(base)) return;
       if (!liveEnded) { liveEnded = true; setLiveFollow(false); setPlaying(false); }
       $('livemsg').hidden = false; delete $('livemsg').dataset.tone;
       $('livemsg').textContent = st ? 'The next attempt has started · loading it' : 'This attempt has ended · waiting for the next one';
@@ -631,7 +645,7 @@ async function liveTick(base) {
       wait = 3000;
     } else {
       await livePoses(base, st);
-      if (st.ended) { setLiveFollow(false); $('livemsg').hidden = false; delete $('livemsg').dataset.tone; $('livemsg').textContent = 'This attempt has ended · its full replay (with doors moving) is on the run page'; }
+      if (st.ended) { if (replayAfterLive(base)) return; setLiveFollow(false); $('livemsg').hidden = false; delete $('livemsg').dataset.tone; $('livemsg').textContent = 'This attempt has ended · its full replay (with doors moving) is on the run page'; }
       else {
         // The robot moves in short bursts and stands still while it plans; say so, so a still picture does not look stuck.
         if (!lastMoveAt) lastMoveAt = Date.now();
@@ -692,7 +706,7 @@ async function load() {
   if (cut > 0) { const em = document.createElement('em'); em.textContent = name.slice(cut).replace('->', '→'); $('title').replaceChildren(name.slice(0, cut), em); } else $('title').textContent = name;
   $('attempt').textContent = (qs0.get('attempt') || '').replace(/[^\w ]+/g, ' ').replace(/\s+/g, ' ').trim();
   // Live has no label from the run page; name the try the way the run page does ("Try 5" for execution e000005).
-  if (live && !$('attempt').textContent && /^e\d+$/.test(sc.source.attempt || '')) $('attempt').textContent = 'Try ' + parseInt(sc.source.attempt.slice(1), 10);
+  if ((live || fromLiveParam()) && !$('attempt').textContent && /^e\d+$/.test(sc.source.attempt || '')) $('attempt').textContent = 'Try ' + parseInt(sc.source.attempt.slice(1), 10);
   $('src').textContent = 'Seed ' + sc.source.seed + ' · ' + sc.source.execution + (live ? ' · running now' : ' · ' + clockText((frames - 1) * dt)) + ' · ' + (sc.indices / 3).toLocaleString() + ' triangles';
   drawTimeline();
   const labels = {robot: 'Robot', fixtures: 'Doors and drawers', objects: 'Objects', colours: 'Look', live: 'Live'};
@@ -705,13 +719,29 @@ async function load() {
   if (qs.get('paused') === '1') setPlaying(false);
   introDist = cam.dist; if (!qs.has('dist') && !matchMedia('(prefers-reduced-motion:reduce)').matches) intro = 1;
   if (live) { $('live').hidden = false; time = frames - 1; setLiveFollow(true); setTimeout(() => liveTick(base), 700); }
+  else if (fromLiveParam()) {
+    // A replay we turned into after the live attempt ended: keep playing it; a way back is offered, never forced.
+    $('golive').hidden = false;
+    $('golive').onclick = () => { const q = new URLSearchParams(location.search); q.set('data', fromLiveParam()); q.delete('from'); q.delete('retry'); location.replace(location.pathname + '?' + q.toString()); };
+  }
   scene = sc; last = performance.now(); clearTimeout(slow);
   document.body.dataset.state = 'ready'; setTimeout(() => { if (document.body.dataset.state === 'ready') $('loading').hidden = true; }, 700);
 }
 const slow = setTimeout(() => { if (document.body.dataset.state !== 'loading') return; $('lhint').hidden = false; $('lhint').textContent = 'Still working · the first time an attempt is opened its scene is built on the host, later it opens at once'; }, 6000);
 // Live: between attempts, or before the robot's first step, there is nothing to show yet; look again in a few seconds.
 const retryLive = () => { if (live) { $('ltext').textContent += ' The live view comes back by itself when the robot is moving again.'; setTimeout(() => location.reload(), 5000); } };
-if (gl) load().catch(e => { fail((live ? '' : 'Could not load the scene: ') + e.message); if (live) $('word').textContent = 'WAITING'; retryLive(); });
+const REPLAY_WAIT_TRIES = 60;
+function waitForReplay() {
+  // Only a replay we reached from the live view waits (its bundle may still be built); any other replay fails at once as before.
+  if (live || !fromLiveParam()) return false;
+  const q = new URLSearchParams(location.search), n = Number(q.get('retry')) || 0;
+  if (n >= REPLAY_WAIT_TRIES) return false;
+  $('word').textContent = 'LOADING'; $('ltext').textContent = 'Loading the replay of this try'; $('lhint').hidden = true;
+  q.set('retry', String(n + 1));
+  setTimeout(() => location.replace(location.pathname + '?' + q.toString()), 3000);
+  return true;
+}
+if (gl) load().catch(e => { if (waitForReplay()) return; fail((live ? '' : 'Could not load the scene: ') + e.message); if (live) $('word').textContent = 'WAITING'; retryLive(); });
 if (gl) requestAnimationFrame(draw);
 </script>
 </body>
