@@ -542,11 +542,16 @@ class Broker:
                 probe_payload={k:v for k,v in payload.items() if k!='scene'}
                 cold = getattr(selected_prober, 'cold', False)
                 timeout = self.timeouts[op] + (self.timeouts['probe_startup'] if cold else 0)
+                images=None
                 try:
                     value = self._bounded(selected_prober, selected_prober.probe, op, probe_payload, timeout=timeout, quarantine=False)
                     self.owner_start_failures = 0
+                    if op=='observe' and getattr(selected_prober,'vision',False):
+                        from .dev_agent_vision import publish_probe_images
+                        images=publish_probe_images(self.workspace,response['probe_id'],value)
                     from openarm365_dev_v2.perception_boundary import public_probe_reply
                     value = public_probe_reply(op, value)
+                    if images is not None:value.update(images)
                 except Exception as exc:
                     # Read-only probes never touch the execution scene: report a charged
                     # probe error and restart the owner. Quarantine only if the owner
@@ -561,6 +566,7 @@ class Broker:
                         raise BrokerInvariant('probe_owner_unrecoverable')
                     value = dict(probe_error=dict(error_class=type(exc).__name__, message=screen_text(str(exc))[:500]),
                                  owner_restarted=True, state_basis='reset_scene', physics_steps=0)
+                    if images is not None:value.update(images)
                 if self.agent_policy_version=='agent-policy-v2':
                     value=dict(value,**self._metadata(response))
                 if self.cross_seed and self.cross_seed.v3:value=dict(value,scene=number)
@@ -724,7 +730,9 @@ class Broker:
                             verdict=unavailable(vid,'timeout' if isinstance(exc,TimeoutError) else type(exc).__name__)
                         if not isinstance(verdict, dict):verdict=unavailable(vid,'invalid_verdict')
                         if ledger:ledger.settle(eval_id,verdict,usage=getattr(self.evaluator,'usage',None))
-                    value['eval'] = feedback(verdict)
+                    from .dev_agent_eval import evidence_paths
+                    value['eval'] = evidence_paths(self.workspace,feedback(verdict),
+                        'executions/'+response.get('execution_id','missing')+'/',1 if self.cross_seed else None)
                     step('eval_file', self.workspace.publish, base + 'eval.json', value['eval'])
                     if self.on_cut:step('cut_post_feedback', self.on_cut, 'post-feedback', response)
                     value['help'] = dict(status='not_requested')

@@ -235,7 +235,9 @@ class Executor:
 
 
 class Prober:
-    def __init__(self, config, *, sim_python, private_dir, owner_factory=None, run_seconds=21600):
+    def __init__(self, config, *, sim_python, private_dir, owner_factory=None, run_seconds=21600, vision=None):
+        from .dev_agent_config import dev_vision_enabled
+        self.vision=dev_vision_enabled(config) if vision is None else vision
         if owner_factory is None:
             if config.get('embodiment')=='franka':
                 from .franka365.runtime import owner_class
@@ -286,7 +288,8 @@ class Prober:
                 self.start_failed=True;self.close();raise
         # Owner's deadline is per probe. Recreate if prior deadline is already exhausted.
         self.owner.deadline=deadline
-        return self.owner.rpc('owner','agent_probe',kwargs=dict(op=op,payload=payload))
+        return self.owner.rpc('owner','agent_probe',kwargs=dict(op=op,payload=payload,
+            **({'vision':True} if self.vision and op=='observe' else {})))
 
     @property
     def cold(self):return self.owner is None

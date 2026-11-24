@@ -35,6 +35,15 @@ def text_only(desc):
     return isinstance(desc,dict) and (desc.get('vision') is False or (lab_parcc(desc) and desc.get('model') in TEXT_ONLY_MODELS))
 
 
+def dev_vision_enabled(value=None):
+    """One Dev gate for a manifest/config or a role descriptor; absent roles mean lab Codex."""
+    value=value or {}
+    desc=value.get('agent_provider',{}).get('roles',{}).get('dev')
+    if desc is None:
+        desc=value if 'provider' in value else dict(credential='lab',provider='parcc',model=value.get('dev_model'))
+    return not text_only(desc) and desc.get('model') not in TEXT_ONLY_MODELS
+
+
 def routed(desc):
     """A role that runs through a provider bridge instead of Codex: a user's key, or the lab's PARCC key."""
     return isinstance(desc,dict) and (desc.get('credential','lab')!='lab' or lab_parcc(desc))
@@ -75,8 +84,8 @@ def provider_roles(value):
     for role,desc in roles.items():
         if not isinstance(desc,dict) or not {'credential','provider','model'}<=set(desc) or set(desc)-{'credential','provider','model','base_url_host','key_source','thinking','vision'}:
             raise ValueError('invalid_agent_provider_role')
-        # Only Eval and Advisor look at images, and the only statement allowed is "this one cannot".
-        if 'vision' in desc and (desc['vision'] is not False or role=='dev'):raise ValueError('invalid_agent_provider_vision')
+        # Any role may explicitly declare that it cannot read images.
+        if 'vision' in desc and desc['vision'] is not False:raise ValueError('invalid_agent_provider_vision')
         credential_name(desc['credential'])
         if not isinstance(desc['provider'],str) or desc['provider'] not in presets():raise ValueError('unsupported_agent_provider')
         model=desc['model']

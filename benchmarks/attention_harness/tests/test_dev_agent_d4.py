@@ -87,7 +87,8 @@ def test_eval_workspace_exact_public_record_and_prompt(ws):
     command=json.loads((root.parent/'command.json').read_text())
     assert '--ephemeral' in command and '--output-schema' in command and 'resume' not in command
     assert command[command.index('-m')+1]=='gpt-6-sol' and 'model_reasoning_effort="high"' in command
-    assert command[-1]==EVAL_PROMPT and ev.usage=={'input_tokens':22,'output_tokens':16}
+    from benchmarks.attention_harness.dev_agent_eval import evaluation_prompt
+    assert command[-1]==evaluation_prompt(EVAL_PROMPT) and ev.usage=={'input_tokens':22,'output_tokens':16}
     fields=manifest_fields()
     for role,prompt in [('eval',EVAL_PROMPT),('dev',DEV_PROMPT)]:
         assert fields[role+'_agent_prompt_sha256']==hashlib.sha256(prompt.encode()).hexdigest()

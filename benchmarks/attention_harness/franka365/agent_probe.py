@@ -18,7 +18,7 @@ def validate(op, payload, *, config=None):
         camera_name(payload.get('camera_id'))
 
 
-def probe(env, executor, observe, *, op, payload):
+def probe(env, executor, observe, *, op, payload, vision=False):
     from openarm365_dev_v2.agent_probe import state_fingerprint
     validate(op, payload)
     if executor.sequence != 0 or executor.physics_steps != 0:
@@ -30,8 +30,10 @@ def probe(env, executor, observe, *, op, payload):
             return dict(embodiment='franka', state_basis='reset_scene', physics_steps=0,
                         perception=perception_call(executor.perception, op, kwargs=payload))
         value = observe()
+        from ..dev_agent_vision import camera_images
         return dict(embodiment='franka', state_basis='reset_scene', physics_steps=0,
                     observation=value['robot'], instruction=value['instruction'], instruction_source='scene',
+                    **(camera_images(env,franka=True) if vision else {}),
                     **({'perception': value['perception']} if 'perception' in value else {}))
     finally:
         if state_fingerprint(env, executor) != before:

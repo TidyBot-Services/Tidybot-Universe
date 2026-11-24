@@ -130,7 +130,9 @@ def probe(env, executor, planner, observe, request):
             if op == 'observe':
                 value = observe()
                 from .scene_instruction import public_instruction
-                return dict(base, observation=value['robot'], perception=value['perception'], **public_instruction(value))
+                from benchmarks.attention_harness.dev_agent_vision import camera_images
+                return dict(base, observation=value['robot'], perception=value['perception'], **public_instruction(value),
+                    **(camera_images(env) if request.get('vision') else {}))
             from .worker import perception_call, visible_fixtures
             value = (visible_fixtures(executor.perception) if op == 'find_fixtures' else
                      perception_call(executor.perception, 'segment_camera_3d', kwargs=payload))

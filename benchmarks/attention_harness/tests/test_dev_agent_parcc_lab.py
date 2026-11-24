@@ -141,11 +141,17 @@ def test_a_text_only_advisor_on_a_run_key_passes_the_scheduler_check():
     with pytest.raises(ValueError):independent_eval_advisor(made['eval_agent'],{**checked,'cache_version':made['eval_agent']['cache_version']})
 
 
-@pytest.mark.parametrize('role,value',[('dev',False),('eval',True),('eval','no')])
-def test_only_eval_or_advisor_can_declare_text_only(role,value):
+@pytest.mark.parametrize('role,value',[('dev',True),('eval',True),('eval','no')])
+def test_roles_can_only_declare_vision_false(role,value):
     roles=dict(dev=dict(credential='mine',provider='deepseek',model='m'))
     roles[role]=dict(credential='mine',provider='deepseek',model='m',vision=value)
     with pytest.raises(ValueError,match='vision'):config.normalize(dict(BASE,agent_provider=dict(roles=roles)))
+
+
+def test_dev_can_declare_text_only():
+    roles=dict(dev=dict(credential='mine',provider='deepseek',model='m',vision=False))
+    value=config.normalize(dict(BASE,agent_provider=dict(roles=roles)))
+    assert not config.dev_vision_enabled(value)
 
 
 @pytest.mark.parametrize('roles,expected',[(lab(),['dev','dev','advisor-text']),(lab('parcc/Qwen'),['dev','dev','advisor']),

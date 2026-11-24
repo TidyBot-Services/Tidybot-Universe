@@ -339,6 +339,9 @@ class ChatBridge:
         try:
             body = json.loads(handler.rfile.read(int(handler.headers.get('Content-Length') or 0)))
             chat = to_chat(body, self.provider, vision=self.vision)
+            if self.vision and self.role in ('dev','parcc-lab'):
+                from .dev_agent_image_usage import bridge_images
+                row.update(bridge_images(body))
             row.update(requested_model=chat['model'], messages=len(chat['messages']), tools=len(chat.get('tools', [])),
                        reasoning_effort=chat.get('reasoning_effort'))
             if self.provider is None and chat['model'] not in PARCC_DEV_MODELS: raise BridgeError('model_not_bridged:' + chat['model'])
@@ -409,8 +412,8 @@ class ChatBridge:
 
 
 class ParccBridge(ChatBridge):
-    def __init__(self, log_dir, *, key=None, upstream=upstream_chunks):
-        super().__init__(log_dir, None, key or parcc_key(), token=None, upstream=upstream, role='parcc-lab')
+    def __init__(self, log_dir, *, key=None, upstream=upstream_chunks, vision=False):
+        super().__init__(log_dir, None, key or parcc_key(), token=None, upstream=upstream, role='parcc-lab',vision=vision)
 
 
 def provider_args(base_url, *, token_env=None):
