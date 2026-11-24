@@ -14,15 +14,17 @@
   const CITE = `${FILE}${LINES}`;
   const LIST = String.raw`${CITE}(?:\s*(?:,\s*(?:and\s+)?|\s+and\s+|;\s*)${CITE})*`;
   const POINTER = new RegExp(String.raw`^\s*(?:see(?: also)?|refer to|cf\.?|check|look at|open|read|inspect|details in|more in)\b[^]*${CITE}`, 'i');
+  // A sentence about the log files themselves ("Stdout confirms the gripper closed.") is file talk too, with or without a file name.
+  const LOGTALK = /^\s*(?:the\s+)?(?:stdout|stderr|state[ _]log|trace(?:\.json)?|policy\.py|summary\.json)\b/i;
   const INLINE = new RegExp(String.raw`[,;]?\s*\b(?:see(?: also)?|refer to|cf\.?)\s+${LIST}(?:\s+for\s+(?:more\s+)?(?:details?|evidence|context|information))?`, 'gi');
   const PAREN = new RegExp(String.raw`\s*[\[(]\s*${LIST}\s*[\])]`, 'g');
   const BARE = new RegExp(String.raw`(?:\s*,)?\s*\b${CITE}`, 'g');
   function scrub(text) {
     const t = String(text == null ? '' : text);
-    if (!/\.(?:txt|json|jsonl|py|log|jpe?g|png)\b/i.test(t)) return t;
+    if (!/\.(?:txt|json|jsonl|py|log|jpe?g|png)\b/i.test(t) && !LOGTALK.test(t) && !/[.!?]\s+(?:the\s+)?(?:stdout|stderr|state[ _]log|trace)\b/i.test(t)) return t;
     // A sentence that only points at files ("See stdout.txt:11–15, trace.json:472–568, and frames/….jpg.") goes whole; inside any other
     // sentence a "(stdout.txt:3)" or ", see trace.json:5 for details" clause goes and the rest stays.
-    return t.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(sentence => !POINTER.test(sentence))
+    return t.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(sentence => !POINTER.test(sentence) && !LOGTALK.test(sentence))
       .map(sentence => sentence.replace(PAREN, '').replace(INLINE, '').replace(BARE, ''))
       .join(' ').replace(/\(\s*\)/g, '').replace(/\b(?:and|or|in|from|at|on|with|of)\s*([.!?]|$)/gi, '$1')
       .replace(/\s+([,.;:!?])/g, '$1').replace(/([,;])\s*([.!?])/g, '$2').replace(/\s{2,}/g, ' ').trim();
@@ -97,7 +99,7 @@
     const dur = a.end && a.start ? span(a.end - a.start) : '';
     const tag = a.partial ? `<span class="c2-tag mid">${esc(a.headline)}</span>` : a.solved ? '<span class="c2-tag good">solved</span>' : `<span class="c2-tag bad">${esc(a.headline || 'not solved')}</span>`;
     return `<div class="c2-msg" data-feed-attempt="${a.n}"><div class="c2-av">R</div><div class="c2-card c2-attempt" data-outcome="${a.partial ? 'mid' : a.solved ? 'good' : 'bad'}"><div class="c2-head"><div class="c2-meta"><b class="c2-att-label">Attempt ${a.n}</b> · ${clock(a.start)}–${clock(a.end)}${dur ? ' · ' + dur : ''}</div>${tag}${watch('data-c2-attempt', a.notRun ? null : ids.get(a.n))}</div>
-      ${scrub(a.sentence) ? `<p>${esc(scrub(a.sentence))}</p>` : ''}${a.cross ? `<p class="c2-cross">${esc(a.cross)}</p>` : ''}${scenes.length ? `<p class="c2-scenes">${[[`seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map(x => [`seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : ''}${a.next && !a.solved ? `<p class="c2-next"><b>Checker suggests</b> ${esc(a.next)}</p>` : ''}</div></div>`;
+      ${long(a.sentence, 240)}${a.cross ? `<div class="c2-cross">${long(a.cross, 200)}</div>` : ''}${scenes.length ? `<p class="c2-scenes">${[[`seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map(x => [`seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : ''}${a.next && !a.solved && scrub(a.next) ? `<div class="c2-next"><b>Checker suggests</b>${long(a.next, 200)}</div>` : ''}</div></div>`;
   }
 
   // Memory: what the system handed the robot and what the robot itself said about it.
@@ -124,6 +126,20 @@
     const errors = (entry.errors || []).map(e => `<div class="c2-sys bad" role="alert">Memory analysis error before Attempt ${n}: ${esc(typeof e.error === 'object' ? JSON.stringify(e.error) : e.error)}</div>`).join('');
     return (notes ? `<div class="c2-msg c2-memory"><div class="c2-av mem" aria-hidden="true">M</div><div class="c2-card slim"><div class="c2-meta"><b>Memory gave ${entry.notes.length === 1 ? 'a note' : entry.notes.length + ' notes'}</b> · before Attempt ${n}</div><ul class="c2-notes">${notes}</ul></div></div>` : '') + errors;
   }
+
+  // 11-24: one message that cannot be drawn must not blank the whole conversation (or stop the page). Each builder is guarded: on an error the
+  // rest of the column still draws, with a short line in its place, and the cause goes to the console with what was being drawn.
+  const guard = (what, fn) => (...args) => {
+    try { return fn(...args); }
+    catch (error) {
+      if (global.console) console.error('[attention] render failed', what, args[1] && (args[1].number || args[1].n || args[1].id) || '', error);
+      return `<div class="c2-sys bad" data-render-failed="${esc(what)}">This message could not be drawn.</div>`;
+    }
+  };
+  practice = guard('tries', practice);
+  exchange = guard('help exchange', exchange);
+  attempt = guard('attempt', attempt);
+  memoryMsg = guard('memory note', memoryMsg);
 
   /* opts: {attemptIds: Map(n -> attempt_id), tryRecordings: Map(tryNumber -> attempt_id), memory: [{version, notes, errors}], memoryFailures: [text]} */
   function feed(m, opts) {
