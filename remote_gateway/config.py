@@ -42,7 +42,7 @@ class Limits:
         if not 30 <= self.human_reply_seconds <= 600:raise ValueError('human_reply_seconds must be 30-600')
         if not 1 <= self.help_requests <= self.max_help_requests <= 20 or self.runs_per_day < 1 or self.active_runs < 1:
             raise ValueError('help_requests, runs_per_day and active_runs must be positive')
-        if type(self.run_slots) is not int or not 1 <= self.run_slots <= 16:raise ValueError('run_slots must be 1-16')
+        if type(self.run_slots) is not int or not 1 <= self.run_slots <= 32:raise ValueError('run_slots must be 1-32')
         for name in ('logins_per_hour', 'logins_per_code_per_hour', 'logins_global_per_hour'):
             if type(getattr(self, name)) is not int or getattr(self, name) < 1:raise ValueError(name + ' must be a positive integer')
 

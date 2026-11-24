@@ -1,4 +1,4 @@
-"""python -m remote_gateway --config FILE {serve,secret,invite,revoke-invite,revoke-user,invites,pause,resume,prune,manager}"""
+"""python -m remote_gateway --config FILE {serve,secret,invite,revoke-invite,revoke-user,invites,batch-runs,pause,resume,prune,manager}"""
 import argparse
 import json
 import os
@@ -29,6 +29,10 @@ def main():
     manager.add_parser('list')
     log = manager.add_parser('log');log.add_argument('--run');log.add_argument('-n', type=int, default=100)
     for name, field in (('revoke-invite', 'invite'), ('revoke-user', 'user')):commands.add_parser(name).add_argument(field)
+    # 11-24 (user): start many runs at once as one person; each goes through the same checks as New run and joins the line.
+    batch = commands.add_parser('batch-runs', help='create and queue runs for a user from a JSON list of New run selections')
+    batch.add_argument('--user', required=True, help='email, user id or public name')
+    batch.add_argument('file', type=Path, help='JSON list of {"selection": {...}} bodies, as the New run page sends')
     commands.add_parser('pause', help='refuse new runs; running ones continue')
     commands.add_parser('resume', help='accept new runs again')
     cleanup = commands.add_parser('prune', help='list old finished run directories; delete only with --delete')
@@ -47,6 +51,19 @@ def main():
     elif args.command == 'secret':
         descriptor = os.open(config.secret_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # Never overwrites: both processes share it.
         with os.fdopen(descriptor, 'w') as stream:stream.write(secrets.token_urlsafe(48))
+    elif args.command == 'batch-runs':
+        from .policy import Refused
+        from .server import Gateway
+        gateway = Gateway(config)
+        try:user = gateway.store.resolve_user(args.user)
+        except ValueError as error:parser.error(str(error))
+        if user is None:parser.error('Unknown user: ' + args.user)
+        bodies = json.loads(args.file.read_text())
+        if not isinstance(bodies, list) or not bodies:parser.error('the file must hold a non-empty JSON list')
+        for index, body in enumerate(bodies, 1):
+            try:print(json.dumps(dict(n=index, experiment_id=gateway.new_run(user, body))), flush=True)
+            except Refused as error:print(json.dumps(dict(n=index, refused=error.code, message=str(error))), flush=True)
+            except Exception as error:print(json.dumps(dict(n=index, error=type(error).__name__, message=str(error)[:300])), flush=True)
     elif args.command == 'pause':
         config.pause_file.touch()
     elif args.command == 'resume':

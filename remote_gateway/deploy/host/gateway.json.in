@@ -17,16 +17,16 @@
     "model": "gpt-6.1-sol",
     "models": ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra"],
     "effort": "high",
-    "runs_per_day": 10,
-    "stop_percent": 77
+    "runs_per_day": 1000,
+    "stop_percent": 100
   },
   "limits": {
     "versions": 5,
-    "runs_per_day": 10,
+    "runs_per_day": 1000,
     "help_requests": 5,
     "wall_seconds": 21600,
-    "run_slots": 5,
+    "run_slots": 20,
     "logins_per_hour": 10,
-    "active_runs": 2
+    "active_runs": 20
   }
 }

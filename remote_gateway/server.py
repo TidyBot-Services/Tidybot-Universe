@@ -104,6 +104,32 @@ class Gateway:
         self.listing_ttl = self.LISTING_TTL;self.listing_lock = threading.Lock();self.listing_cache = None;self.listing_writes = 0
         self.upstream.on_write = self.forget_listing  # someone's own Start / Pause / Stop must show at once
 
+    def new_run(self, user, body):
+        """11-24 (user): the batch command's way in. The same checks and selection as New run on the page (limits, task,
+        models, lab Codex switch); the run is recorded as the person's and joins the line, which the serving gateway starts."""
+        reason = self.unavailable()
+        if reason:raise reason
+        limits = self.config.limits
+        if self.store.runs_today(user) >= limits.runs_per_day:
+            raise policy.Refused('daily_limit', f'{user} has used the {limits.runs_per_day} runs for today.', 429)
+        queued = sum(row['user_id'] == user for row in self.store.queue())
+        if policy.active_runs(self.listing(fresh=True), self.store.runs_of(user)) + queued >= limits.active_runs:
+            raise policy.Refused('run_active', f'{user} already has {limits.active_runs} runs going.', 409)
+        status, options = self.upstream.json(user, 'GET', '/api/run-options')
+        if status != 200:raise UpstreamError('the run host did not list its tasks')
+        status, credentials = self.upstream.json(user, 'GET', '/api/provider/credentials')
+        if status != 200:raise UpstreamError('the run host did not list the keys')
+        settings = dict(lab_codex=self.config.lab_codex) if self.config.lab_codex is not None else {}
+        selection = policy.rebuild(body, user=user, options=options, limits=limits, credentials=credentials, **settings)
+        codex = self.config.lab_codex is not None and policy.uses_lab_codex(selection)
+        reason = self.unavailable(codex=codex)
+        if reason:raise reason
+        status, made = self.upstream.json(user, 'POST', '/api/dev-v2/experiments', dict(selection=selection, start=False))
+        if status != 200:raise policy.Refused('host_refused', str(policy.scrub(made))[:300], status)
+        self.store.record_run(made['experiment_id'], user, self.config.host_id, lab_codex=codex)
+        self.store.start_retried(made['experiment_id']);self.store.enqueue(made['experiment_id'], user)
+        return made['experiment_id']
+
     def paused(self):
         return self.config.pause_file.exists() or any(Path(path).exists() for path in self.config.stop_files)
 
