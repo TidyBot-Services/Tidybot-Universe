@@ -232,14 +232,14 @@
         solved, ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
         sentence: clean(solved ? story.sentence || '' : sub.wrong || story.sentence || sub.why || ''),
         wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
-        practice: fa.tries.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null, ...triesInfo(t)})),
+        practice: fa.tries.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null, noVideo: t.video ? null : (t.no_video || null), ...triesInfo(t)})),
         replay: views.length ? {views, duration: num(trim ? rec.trim.trimmed_duration_seconds : rec.duration_seconds), real: trim ? num(rec.trim.original_duration_seconds) : null, trimmed: views.some(v => v.trimmed)} : null,
         notRun: !(sub.execution_id || ver.execution_id)
       });
       prevEnd = end;
     });
     // Tries after the last attempt belong to the attempt in progress (11-18: in plain words, like finished attempts).
-    const current = flow.current.tries.map(t => ({...t, why: plainWhy(t.why), ...triesInfo(t)}));
+    const current = flow.current.tries.map(t => ({...t, why: plainWhy(t.why), noVideo: t.video ? null : (t.no_video || null), ...triesInfo(t)}));
     const currentStart = prevEnd;
 
     // Help: keep refusals as notes, and recover answers that arrived after the call gave up.

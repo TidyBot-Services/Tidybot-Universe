@@ -92,6 +92,11 @@ def _one(private, public, eid, attempt):
     video = _recording(private, eid)
     if video:row['video'] = f'replays/{eid}/{hashlib.sha256(video.read_bytes()).hexdigest()}/advisor_replay.mp4'
     elif done and _did_not_move(private, eid):row['why'] = 'The code ran, but the robot did not move, so there is no video'
+    if not video:
+        # Said on the chip and on click: why this try has nothing to play (11-24).
+        row['no_video'] = ('No replay: the code stopped before the robot moved' if (Path(private)/'executions'/eid/'controller-error.json').exists() or not done and not _json(public, f'executions/{eid}/trace.json')
+                           else 'No replay: the robot did not move' if done and _did_not_move(private, eid)
+                           else 'No replay was saved for this try')
     help_row = _json(public, f'executions/{eid}/help.json')
     if help_row and help_row.get('delivered') is True:
         reason = (help_row.get('decision') or {}).get('reason')

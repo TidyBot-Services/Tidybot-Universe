@@ -6778,7 +6778,7 @@
     const noReplayNote=n=>{
       const chip=view.querySelector(`.c2-try[data-c2-try="${n}"]`);if(!chip)return;
       view.querySelectorAll('.c2-noreplay').forEach(x=>x.remove());
-      const note=document.createElement('span');note.className='c2-noreplay';note.setAttribute('role','status');note.textContent='No replay for this try';
+      const note=document.createElement('span');note.className='c2-noreplay';note.setAttribute('role','status');note.textContent=chip.dataset.c2Why||'No replay for this try';
       (chip.closest('.c2-tryset')||chip).after(note);setTimeout(()=>note.remove(),6000);
     };
     const playTry=n=>{const id=recordingOfTry(n);if(!id){noReplayNote(n);return false;}if(!openTryRecording(id))return false;chatPlaySoon();return true;};
@@ -8008,6 +8008,10 @@
   }
   // A try that was never submitted has no attempt, so it joins the replay panel beside them: it must not count as the run's latest attempt.
   const agentTryReplays=new Map(),agentTryFetches=new Map();
+  function videoOnlyReplay(t) {
+    return {recording:{video_saved:true},views:{external:{status:'saved',label:'Overview',video:'advisor_replay.mp4'}},
+      replays:{'advisor_replay.mp4':{uri:t.video,sha256:String(t.video).split('/')[2]||null}},sdk_events:[],error:null};
+  }
   async function addAgentTries(snapshot,cell,session) {
     const tries=(cell.agent.tries||[]).filter(t=>!t.submitted&&t.video);
     await Promise.all(tries.filter(t=>tryReplayDue(agentTryReplays.get(t.video),agentTryFetches.get(t.video),Date.now())).map(async t=>{
@@ -8017,7 +8021,9 @@
     }));
     snapshot.try_attempts=[];
     for(const t of tries) {
-      const raw=agentTryReplays.get(t.video);if(!raw)continue;
+      // 11-24: the story row says the try has a recording (t.video, keyed by its digest). If its replay.json cannot be read, the try is
+      // still playable from that one file; the page keeps asking for replay.json (views, trim) and uses it when it arrives.
+      const raw=agentTryReplays.get(t.video)||videoOnlyReplay(t);
       const attemptId=`try:${cell.key}:${t.number}`,traceId=`${session.session_id}:${t.execution_id}`;
       const saved=Object.entries(raw.views||{}).filter(([key,row])=>row?.status==='saved'&&raw.replays?.[row.video]);
       if(isFrankaSession(session)&&!saved.some(([key])=>key==='external')&&raw.replays?.['advisor_replay.mp4'])saved.unshift(['external',{label:'Recorded camera',video:'advisor_replay.mp4',width:raw.recording?.source_width,height:raw.recording?.source_height}]);

@@ -226,3 +226,16 @@ def test_a_try_whose_recording_is_finished_after_its_result_gets_its_replay(tmp_
     assert second[9]['video'].startswith('replays/e000009/') and second[9]['video'].endswith('/advisor_replay.mp4')
     assert second[8] == first[8] and second[10] == first[10], 'tries that already had theirs are not touched'
     assert story.tries(private)[1]['video'] == second[9]['video'], 'and the row stays cached once it has its video'
+
+
+def test_a_try_without_a_video_says_why(tmp_path):
+    """devexp-8414 e000001-3: the policy crashed before the robot moved (controller-error.json); e000013 simply has no recording."""
+    private = tmp_path/'private';public = private/'public'
+    execution(public, 1, 'run', message='NameError: name \'isinstance\' is not defined')
+    (private/'executions'/'e000001').mkdir(parents=True);(private/'executions'/'e000001'/'controller-error.json').write_text('{}')
+    execution(public, 2, 'run', status='completed')
+    rows = {r['number']: r for r in story.tries(private)}
+    assert rows[1]['no_video'] == 'No replay: the code stopped before the robot moved'
+    assert rows[2]['no_video'] == 'No replay was saved for this try'
+    video = private/'executions'/'e000002'/'franka365-dev-x';video.mkdir(parents=True);(video/'advisor_replay.mp4').write_bytes(b'v')
+    assert 'no_video' not in {r['number']: r for r in story.tries(private)}[2] and 'video' in {r['number']: r for r in story.tries(private)}[2]

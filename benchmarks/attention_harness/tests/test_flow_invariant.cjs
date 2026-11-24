@@ -58,3 +58,34 @@ if(process.env.FLOW_VIEWS)for(const file of fs.readdirSync(process.env.FLOW_VIEW
     const view=JSON.parse(fs.readFileSync(path.join(process.env.FLOW_VIEWS,file),'utf8'));
     check(file,{tries:view.agent?.tries||[],timeline:view.agent?.timeline||[],versions:view.dev_v2_compat?.versions||[]});
   });
+
+// ---- devexp-8414, read from the live harness (tries() on qifei): executions 1-13; e1-e3 have no recording (the policy crashed before
+// the robot moved), e4-e12 have one, e13 completed without one. Run requests: e1-3, e4-6, e7, e8, e9, e10, e11, e12, e13.
+test('8414: every chat chip and every timeline dot is ONE execution; "no replay" only where that execution has no video',()=>{
+  const hasVideo=n=>n>=4&&n<=12;
+  const tries=Array.from({length:13},(_,i)=>i+1).map(n=>({execution_id:id(n),number:n,submitted:false,ok:n===13,kind:n===9?'reach':'other',
+    why:n===9?'The arm could not hold its target closely enough':"name 'isinstance' is not defined",
+    ...(hasVideo(n)?{video:`replays/${id(n)}/${String(n%10).repeat(64)}/advisor_replay.mp4`}:{no_video:n<=3?'No replay: the code stopped before the robot moved':'No replay was saved for this try'})}));
+  const timeline=requests([1,4,7,8,9,10,11,12,13]);
+  const view={experiment_id:'devexp-'+'a'.repeat(24),key:'k',state:'running',seed:3,agent:{tries,timeline,limits:{formal_versions:10}},dev_v2_compat:{versions:[]}};
+  const chat=LiteModel.build({view,exp:{selection:{}},now:2000});
+  const recordings=new Map(tries.filter(t=>t.video).map(t=>[t.number,'try:k:'+t.number]));   // what the page's playable map holds
+  const chatHtml=require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../ui/chat02.js'),'utf8')+';window.Chat02',{window:{LiteModel}});
+  const html=chatHtml.feed(chat,{tryRecordings:recordings});
+  const chips=[...html.matchAll(/class="c2-try ([^"]*)" data-c2-try="(\d+)"(?: data-c2-why="([^"]*)")? title="([^"]*)"/g)].map(m=>({cls:m[1],n:Number(m[2]),why:m[3],title:m[4]}));
+  assert.deepEqual(chips.map(c=>c.n).sort((a,b)=>a-b),tries.map(t=>t.number),'one chip per execution, keyed by its execution number');
+  for(const c of chips){
+    assert.equal(/c2-norec/.test(c.cls),!hasVideo(c.n),`chip e${c.n}: dimmed exactly when the execution has no video`);
+    if(!hasVideo(c.n))assert.ok(c.why,`e${c.n} says why`);
+  }
+  assert.equal(chips.find(c=>c.n===1).why,'No replay: the code stopped before the robot moved');
+  // The timeline: one dot per execution, the same keys; its "Try N" label is a display ordinal only (e9 is Try 5, e13 is Try 9).
+  const snapshot={run:{run_id:'run',seed:3},agent:view.agent,attempts:[],requests:[],responses:{},dev_session:{versions:[]},eval:{},traces:{}};
+  const strip=api.attentionStripModel(api.attentionLedger(snapshot));
+  const model={attempts:strip.attempts.map(a=>({index:a.index})),requests:[],left:200,step:150,baseline:64};
+  api.layoutAgentGaps(snapshot,model);
+  const dots=[...api.agentActivityMarks(snapshot,model).matchAll(/data-try-number="(\d+)"[^>]*aria-label="([^"]*)"/g)].map(m=>({n:Number(m[1]),tip:m[2]}));
+  assert.deepEqual(dots.map(d=>d.n).sort((a,b)=>a-b),tries.map(t=>t.number),'one dot per execution, the same keys as the chips');
+  assert.match(dots.find(d=>d.n===9).tip,/^Try 5 · /);assert.match(dots.find(d=>d.n===13).tip,/^Try 9 · /);
+  assert.ok(recordings.has(9)&&!recordings.has(13),'clicking Try 5 (e9) has a replay to open; Try 9 (e13) really has none');
+});
