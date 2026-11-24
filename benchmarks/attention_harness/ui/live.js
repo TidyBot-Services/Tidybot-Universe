@@ -2719,9 +2719,11 @@
   function syncHelpMode(form,from) {
     const pick=form.querySelector('[name="help_mode"]:checked')?.value,mode=form.v2_mode;
     if(!pick||!mode)return;
-    const canWait=[...mode.options].some(o=>o.value==='interactive');
-    if(from==='help'&&pick!=='ai'&&canWait&&mode.value!=='interactive'){mode.value='interactive';mode.dispatchEvent(new Event('change',{bubbles:true}));}
-    if(from!=='help'&&mode.value!=='interactive'&&pick!=='ai'){const ai=form.querySelector('[name="help_mode"][value="ai"]');if(ai)ai.checked=true;}
+    // 11-24 (user): no Session type field; it follows who answers help. AI only is a frozen comparison (nobody steps
+    // in); a person answering makes the run interactive (left out of comparisons). A fixed (disabled) mode stays.
+    const set=value=>{if(!mode.disabled&&mode.value!==value&&[...mode.options].some(o=>o.value===value)){mode.value=value;mode.dispatchEvent(new Event('change',{bubbles:true}));}};
+    if(from==='help')set(pick==='ai'?'experiment':'interactive');
+    else if(mode.value!=='interactive'&&pick!=='ai'){const ai=form.querySelector('[name="help_mode"][value="ai"]');if(ai)ai.checked=true;else set('interactive');}
     placeSliders(form);
   }
   function syncPolicyCards(form) {
@@ -3045,14 +3047,14 @@
     const mode=field('v2_mode'),helpCount=field('help_count');if(mode&&helpCount)helpCount.before(mode);
     field('robot_model')?.classList.add('wz-hide');
     // 11-24 (user): on Remote a run needs no name and keeps the task's official limits, so there is no Start step; the
-    // automatic reviewer is the Eval agent, described in its Models card. Session type follows who answers help, so only
-    // admins see it (visitors' runs are interactive: a person may answer).
+    // automatic reviewer is the Eval agent, described in its Models card.
     if(root.dataset.remote==='1'){
       steps=steps.filter(step=>step.key!=='start');
       for(const name of ['limits','advanced','reviewer'])body.querySelectorAll(`[data-run-config-section="${name}"]`).forEach(el=>{el.hidden=true;el.classList.add('wz-hide');});
       field('name_suffix')?.classList.add('wz-hide');field('name_suffix')&&(field('name_suffix').hidden=true);
-      if(!insiderView()&&mode){const select=form.v2_mode;if([...select.options].some(o=>o.value==='interactive')&&select.value!=='interactive'){select.value='interactive';select.dispatchEvent(new Event('change',{bubbles:true}));}mode.hidden=true;mode.classList.add('wz-hide');}
     }
+    // 11-24 (user): Session type is not shown; syncHelpMode sets it from who answers help.
+    if(mode){mode.hidden=true;mode.classList.add('wz-hide');}
     const suffix=root.dataset.remote==='1'?null:field('name_suffix'),limitsSection=body.querySelector('[data-run-config-section="limits"]');
     if(suffix&&limitsSection){const sec=document.createElement('section');sec.className='ab-launch-section';sec.dataset.runConfigSection='name';sec.innerHTML='<div class="ab-run-section-head"><h4>Run name</h4><small>How this run is listed. The task name comes first.</small></div><div class="ab-launch-grid"></div>';sec.querySelector('.ab-launch-grid').append(suffix);limitsSection.before(sec);}
     const stepOf=new Map();steps.forEach((step,i)=>step.sections.forEach(name=>stepOf.set(name,i)));
@@ -3787,7 +3789,7 @@
         const reason=agentOptionGate({channel:selectedProfile()?.channel,tier:options?.dev_v2?.budget_tier});
         form.querySelector('[data-agent-reason]').textContent=reason||agentReasonText(keyMode(),{versions:form.max_attempts.value,wall:form.wall_seconds.value,stop:form.quota_stop_percent?.value,source:form.model_source.value});
         // Per agent (Remote) shows this line only when it says why the agent cannot run.
-        if(form.classList.contains('ab-per-agent'))form.querySelector('[data-agent-reason]').hidden=!reason;
+        if(form.classList?.contains('ab-per-agent'))form.querySelector('[data-agent-reason]').hidden=!reason;
         showQuota();
         return reason;
       }
