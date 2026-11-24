@@ -147,3 +147,19 @@ def test_a_text_only_advisor_is_not_asked_about_images():
     result=probe(presets()['openai'],key,'m',role='advisor-text',transport=vision_transport(key,seen,answer='no idea'))
     assert result.ok and result.checks['vision']=='unknown'
     assert not any(body and isinstance(body['messages'][0]['content'],list) for body in seen if body)
+
+
+def test_key_check_reads_a_large_model_list_and_openrouter_checks_the_key_itself():
+    # 11-24 (user): OpenRouter's /models is ~900 KB and public; a 64 KB read cut it off (JSONDecodeError) and proved nothing.
+    key=Secret('sk-'+secrets.token_urlsafe(32));urls=[]
+    big=json.dumps(dict(data=[dict(id='vendor/model-%d'%i,description='x'*1200) for i in range(1000)])).encode()
+    inner=vision_transport(key,[])
+    def transport(req,**kw):
+        if req.data is None:
+            urls.append(req.full_url)
+            return io.BytesIO(b'{"data":{"label":"sk-or-v1-...","usage":0}}' if req.full_url.endswith('/key') else big)
+        return inner(req,**kw)
+    assert len(big)>1<<20
+    assert probe(presets()['openai'],key,'m',role='dev',transport=transport).checks['auth']=='ok'
+    assert probe(presets()['openrouter'],key,'m',role='dev',transport=transport).checks['auth']=='ok'
+    assert urls==['https://api.openai.com/v1/models','https://openrouter.ai/api/v1/key']

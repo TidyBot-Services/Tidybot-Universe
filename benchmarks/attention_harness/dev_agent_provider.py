@@ -36,11 +36,16 @@ class ProviderSpec:
     response_format: str = 'json_schema'
     # Fixed request fields every call to this provider carries (bridge, direct client and probe alike).
     extra_body: dict = field(default_factory=dict)
+    # 11-24: where the key check goes when the model list is public or large (OpenRouter's lists ~900 KB for anyone).
+    auth_url: str | None = None
 
     @property
     def thinking(self):
         """'off' when this preset switches the provider's thinking mode off; shown in the UI and the manifest."""
         return 'off' if (self.extra_body.get('thinking') or {}).get('type') == 'disabled' else None
+
+
+MODELS_LIMIT = 8 << 20  # a provider's model list; OpenRouter's is about 0.9 MB (11-24)
 
 
 def presets():
@@ -59,6 +64,11 @@ def presets():
                                  extra_body={'thinking': {'type': 'disabled'}},
                                  # Real check (2026-11-04): deepseek-v4-pro accepts an image part and ignores it; only deepseek-flash reads it.
                                  vision_model='deepseek-flash'),
+        # 11-24 (user): a person's own OpenRouter account (Sign in with OpenRouter on Remote, or a pasted key). Many models
+        # behind one key, so the answer format goes in the instructions as on PARCC, which every model can follow.
+        'openrouter': ProviderSpec('openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1/chat/completions',
+                                   'https://openrouter.ai/api/v1/models', response_format='prompt',
+                                   auth_url='https://openrouter.ai/api/v1/key'),
         'openai-compatible': ProviderSpec('openai-compatible', 'OpenAI compatible', '', None),
     }
 
@@ -200,9 +210,11 @@ def probe(spec, secret, model, *, role, transport=None):
         errors.append(dict(code='provider_'+stage+'_failed', message=message, upstream_status=status, redacted=redacted))
         checks[stage] = 'fail'
         if status in (401,403): checks['auth'] = 'fail'
-    if spec.models_url:
+    # 11-24 (user): the key check reads a whole answer (a model list can be far over 64 KB: a cut-off one failed with
+    # JSONDecodeError) and uses the provider's own key endpoint when it has one.
+    if spec.auth_url or spec.models_url:
         try:
-            with request(spec.models_url) as response: json.loads(response.read(65536))
+            with request(spec.auth_url or spec.models_url) as response: json.loads(response.read(MODELS_LIMIT))
             checks['auth'] = 'ok'
         except Exception as exc:
             failed(exc, 'auth')
@@ -277,7 +289,7 @@ def list_models(spec, secret, *, transport=None):
     send = transport or open_request
     request = urllib.request.Request(spec.models_url, headers={'Authorization':'Bearer '+secret.reveal()})
     try:
-        with send(request, timeout=20) as response: raw = response.read(1 << 20)
+        with send(request, timeout=20) as response: raw = response.read(MODELS_LIMIT)
         clean, _ = scrub(raw.decode(errors='replace'), [secret])
         rows = json.loads(clean).get('data')
         if not isinstance(rows, list): raise ValueError('models_list_invalid')

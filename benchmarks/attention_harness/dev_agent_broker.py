@@ -133,6 +133,10 @@ class Broker:
         self.timeouts.update(timeouts or {})
         self.timeouts.setdefault('find_fixtures',self.timeouts['segment_camera_3d'])
         self.lock = threading.RLock(); self.closing = threading.Event()
+        # 11-24: a person's help wait (Only you waits until a reply) ends as soon as the run closes.
+        if self.helper is not None:
+            try: self.helper.cancelled = self.closing.is_set
+            except AttributeError: pass
         self.records = {}; self.active = None; self.quarantined = False; self.failure = None; self.owner_start_failures = 0; self.step_errors = []
         self.rejection_streak = None; self.repeated_rejection = None
         self.histories = {k: [] for k in ('versions', 'executions', 'probes')}

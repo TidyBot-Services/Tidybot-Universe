@@ -3264,7 +3264,7 @@ for(const width of [1280,390])test(`SIDEBAR-BADGES: read-only strategy and attem
   if(!await page.locator('[data-sidebar]').isVisible())await page.locator('[data-sidebar-toggle]').click();
   await page.evaluate(()=>document.querySelectorAll('[data-sidebar] details').forEach(d=>{if(d.querySelector(':scope>.ab-task-summary'))d.open=true;}));
   const badge=(id,kind)=>page.locator(`[data-run-entry="${id}"] [data-run-badge=${kind}]`);
-  assert.equal(await badge('old','strategy').innerText(),'Autonomous');
+  assert.equal(await badge('old','strategy').innerText(),'Zero shot');
   assert.equal(await badge('old','attempts').count(),0);
   assert.equal(await badge('v2-mixed','strategy').innerText(),'Auto → Reactive');
   assert.equal(await badge('v2-mixed','strategy').getAttribute('title'),'Help strategy: Autonomous → Reactive help · 1 switch');
@@ -3338,7 +3338,7 @@ test('SIDEBAR-02: names remain stable across reorder and actual path expansion',
   assert.equal(await page.locator('[data-run-entry=old] [data-run-name]').innerText(),initial);
   assert.match(await page.locator('[data-run-path=old]').innerText(),/Autonomous.*Autonomous.*2 switches/);
   await page.locator('[data-run-path=old] summary').click();
-  assert.match(await page.locator('[data-run-path=old]').innerText(),/Reactive help/);
+  assert.match(await page.locator('[data-run-path=old]').innerText(),/Help after every failed submission/);
 });
 
 async function switchViewingRun(page,id){

@@ -14,6 +14,8 @@ import shutil
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from urllib.parse import parse_qs, urlsplit
 
 from . import attention_log, gpu, policy
@@ -80,8 +82,37 @@ class Audit:
             stream.write(json.dumps(dict(at=round(self.clock(), 3), **row), sort_keys=True) + '\n')
 
 
+# 11-24 (user): Sign in with OpenRouter (OAuth PKCE, https://openrouter.ai/docs/use-cases/oauth-pkce).
+OPENROUTER_KEYS = 'https://openrouter.ai/api/v1/auth/keys'
+PKCE_VERIFIER = re.compile(r'[A-Za-z0-9._~-]{43,128}')
+# The pop-up page: BroadcastChannel reaches the New run page on this site even when OpenRouter's page cut window.opener.
+OPENROUTER_DONE = (
+    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenRouter</title>'
+    '<body style="font:15px/1.5 system-ui,sans-serif;margin:40px;color:#222;background:#f6f4ee"><p id="m">Finishing sign-in…</p>'
+    '<script>(function(){var q=new URLSearchParams(location.search),c=q.get("code"),m=document.getElementById("m");'
+    'if(!c){m.textContent="OpenRouter did not sign you in. You can close this window and try again.";return;}'
+    'try{new BroadcastChannel("hail-openrouter").postMessage({code:c});}catch(e){}'
+    'm.textContent="Signed in. You can close this window.";setTimeout(function(){window.close();},400);})();</script></body>')
+
+
+def openrouter_exchange(code, verifier, *, timeout=20):
+    """The person's OpenRouter key for this sign-in, or Refused. Plain HTTPS; nothing is logged."""
+    request = urllib.request.Request(OPENROUTER_KEYS, data=json.dumps(dict(code=code, code_verifier=verifier, code_challenge_method='S256')).encode(),
+                                     headers={'Content-Type': 'application/json'}, method='POST')
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:value = json.loads(response.read(65536))
+    except urllib.error.HTTPError as exc:
+        raise policy.Refused('openrouter_refused', 'OpenRouter did not accept the sign-in. Try again.', 400) from None
+    except (OSError, ValueError):
+        raise policy.Refused('openrouter_unreachable', 'OpenRouter could not be reached. Try again in a minute.', 502) from None
+    key = value.get('key') if isinstance(value, dict) else None
+    if not isinstance(key, str) or not 0 < len(key) <= 512:raise policy.Refused('openrouter_refused', 'OpenRouter did not return a key. Try again.', 502)
+    return key
+
+
 class Gateway:
     def __init__(self, config, *, clock=time.time, secret=None):
+        self.openrouter_exchange = openrouter_exchange  # 11-24: tests stand in for OpenRouter here
         self.config, self.clock = config, clock
         self.store = Store(config.database, clock=clock)
         secret = secret if secret is not None else config.secret()
@@ -121,7 +152,7 @@ class Gateway:
         status, credentials = self.upstream.json(user, 'GET', '/api/provider/credentials')
         if status != 200:raise UpstreamError('the run host did not list the keys')
         settings = dict(lab_codex=self.config.lab_codex) if self.config.lab_codex is not None else {}
-        selection = policy.rebuild(body, user=user, options=options, limits=limits, credentials=credentials, **settings)
+        selection = policy.rebuild(body, user=user, options=options, limits=limits, credentials=credentials, manager=self.store.is_manager(user), **settings)
         codex = self.config.lab_codex is not None and policy.uses_lab_codex(selection)
         reason = self.unavailable(codex=codex)
         if reason:raise reason
@@ -376,6 +407,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/ui/' and self.command == 'GET':return self.page(session, 'index.html')
         if path in policy.UI_PAGES and self.command == 'GET':return self.page(session, policy.UI_PAGES[path])
         if path == '/ui/free_view.html' and self.command == 'GET':return self.free_view()
+        if path == '/ui/openrouter-done' and self.command == 'GET':return self.openrouter_done()
         if path.startswith('/ui/') and self.command == 'GET':return self.asset(path[4:])
         if path == '/api/session':return self.session_route(session, token)
         if path == '/api/home/status' and self.command == 'GET':
@@ -386,6 +418,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/run-options' and self.command == 'GET':return self.options()
         if path == '/api/runs' and self.command == 'GET':return self.runs()
         if path == '/api/notices' and self.command == 'GET':return self.send_json(dict(generated_at=None, notices=[]))
+        if path == '/api/provider/openrouter' and self.command == 'POST':return self.openrouter_signin()
         if path.startswith('/api/provider/'):return self.provider(parts)
         if path == '/api/attention-log' and self.command == 'POST':return self.attention_events()
         if path == '/api/dev-v2/experiments' and self.command == 'POST':return self.create()
@@ -525,6 +558,28 @@ class Handler(BaseHTTPRequestHandler):
         if name == 'lab':raise policy.Refused('invalid_key_name', 'That key name is reserved.', 400)
         self.relay(self.path, self.read_body() if self.command in ('POST', 'PUT') else b'')
 
+    def openrouter_signin(self):
+        """11-24 (user): Sign in with OpenRouter. The page sends the code OpenRouter gave the pop-up and its PKCE verifier; this
+        trades them for the person's key (the page may only talk to this site) and saves it as their key 'openrouter',
+        exactly like a pasted key (held by the harness for 24 hours). The key never goes back to the page."""
+        if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':raise policy.Refused('invalid_body', 'JSON required.', 400)
+        try:body = json.loads(self.read_body(4096))
+        except ValueError:raise policy.Refused('invalid_body', 'JSON required.', 400) from None
+        code, verifier = (body.get('code'), body.get('code_verifier')) if isinstance(body, dict) else (None, None)
+        if not isinstance(code, str) or not 0 < len(code) <= 512 or not isinstance(verifier, str) or not PKCE_VERIFIER.fullmatch(verifier):
+            raise policy.Refused('invalid_body', 'Sign in with OpenRouter again.', 400)
+        key = self.gateway.openrouter_exchange(code, verifier)
+        status, saved = self.gateway.upstream.json(self.user, 'PUT', '/api/provider/credentials/openrouter', dict(provider='openrouter', key=key))
+        if status != 200:raise policy.Refused('key_not_saved', 'OpenRouter signed you in, but the key could not be saved. Try again.', 502)
+        self.send_json(dict(ok=True, credential_id='openrouter', provider='openrouter', expires_at=saved.get('expires_at')))
+
+    def openrouter_done(self):
+        """Where OpenRouter sends the pop-up back: hand the code to the New run form (same site) and close."""
+        page = OPENROUTER_DONE
+        inline = ' '.join("'sha256-%s'" % b64encode(sha256(script.encode()).digest()).decode() for script in SCRIPT.findall(page))
+        self.send_bytes(page.encode(), 'text/html; charset=utf-8', headers={'Content-Security-Policy':
+            f"default-src 'none'; script-src {inline}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+
     def guard_new_run(self):
         reason = self.gateway.unavailable()
         if reason:raise reason
@@ -552,7 +607,8 @@ class Handler(BaseHTTPRequestHandler):
         status, credentials = upstream.json(self.user, 'GET', '/api/provider/credentials')
         if status != 200:raise UpstreamError('the run host did not list your keys')
         settings = dict(lab_codex=self.gateway.config.lab_codex) if self.gateway.config.lab_codex is not None else {}
-        selection = policy.rebuild(body, user=self.user, options=options, limits=self.gateway.config.limits, credentials=credentials, **settings)
+        selection = policy.rebuild(body, user=self.user, options=options, limits=self.gateway.config.limits, credentials=credentials,
+                                   manager=self.gateway.store.is_manager(self.user), **settings)
         # Counted and capped only under this gateway's own lab_codex switch (see unavailable()).
         codex = self.gateway.config.lab_codex is not None and policy.uses_lab_codex(selection)
         reason = self.gateway.unavailable(codex=codex)

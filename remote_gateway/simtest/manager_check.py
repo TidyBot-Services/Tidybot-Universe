@@ -42,7 +42,7 @@ FETCH = '''async ([method, path, body]) => {
 }'''
 LAB = dict(credential='lab', provider='parcc', model='parcc/GLM')
 def selection(key):
-    return dict(selection=dict(request_key=key, tasks=['pick_place_counter_to_sink'], seeds=[101], policies=['autonomous'], mode='interactive', help_budget=1,
+    return dict(selection=dict(request_key=key, tasks=['pick_place_counter_to_sink'], seeds=[101], policies=['reactive_help'], mode='interactive', help_budget=1,
                                agent_provider=dict(roles=dict(dev=LAB, eval=LAB, advisor=LAB))))
 
 async def shot(page, path):

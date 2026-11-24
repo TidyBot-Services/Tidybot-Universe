@@ -912,7 +912,7 @@ def test_staging_shows_live_data_read_only_by_default_and_keeps_the_mode(staging
     assert abctl.cmd_stage(cfg, options(target='main', now=False)) == 0
     data = cfg['data'].resolve()
     env = dict(line.split('=', 1) for line in (cfg['stage_data']/'stage.env').read_text().splitlines())
-    assert env['STAGE_WRAP'] == f'/usr/bin/bwrap --dev-bind / / --ro-bind {data} {data} --unshare-pid --die-with-parent'
+    assert env['STAGE_WRAP'] == f'/usr/bin/bwrap --dev-bind / / --ro-bind {data} {data} --proc /proc --unshare-pid --die-with-parent'
     assert env['STAGE_SOURCE'] == f'{data}/harness' and env['STAGE_HARNESS_ARGS'] == f'--read-only --scratch {cfg["stage_data"]}/live-view'
     assert json.loads(cfg['stage_gateway_json'].read_text())['live_view'] == PUBLIC_GATEWAY['state_dir'] + '/gateway.sqlite3'
     assert 'live data, read-only' in abctl.stage_line(cfg) and started(calls) == ['ab-harness-stage', 'ab-gateway-stage']
@@ -995,3 +995,27 @@ def test_install_leaves_stage2_off_at_boot(host, monkeypatch):
     cfg['key_file'].parent.mkdir(parents=True);cfg['key_file'].write_text('k\n')
     assert abctl.cmd_install(cfg, abctl.argparse.Namespace(dry_run=False)) == 0
     for unit in cfg['stage2_units']:assert ('disable', unit) in calls and ('enable', unit) not in calls
+
+
+# ---------- 11-24: do not test the same code twice ----------
+def test_a_pass_is_remembered_by_tree_and_live_commit(host, monkeypatch):
+    cfg, _ = host
+    commit, tree = abctl.release_for(cfg, 'main');abctl.point_live(cfg, tree)
+    ran = []
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:ran.append(1));monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
+    assert abctl.release_checks(cfg, tree) is None and abctl.release_checks(cfg, tree) is None and len(ran) == 1, 'second time skipped'
+    _, older = abctl.release_for(cfg, 'main~1')
+    abctl.point_live(cfg, older);assert abctl.release_checks(cfg, tree) is None and len(ran) == 2, 'a new live release: checked again'
+    passes = abctl.read_passes(cfg);key = abctl.passed_key(cfg, tree)
+    passes[key] -= abctl.PASS_FOR_SECONDS + 1;(cfg['state']/'passed.json').write_text(json.dumps(passes))
+    assert abctl.release_checks(cfg, tree) is None and len(ran) == 3, 'an old pass expires'
+
+
+def test_a_failure_is_never_remembered(host, monkeypatch):
+    cfg, _ = host
+    commit, tree = abctl.release_for(cfg, 'main');abctl.point_live(cfg, tree)
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:'gateway tests failed');monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
+    assert abctl.release_checks(cfg, tree) == 'gateway tests failed' == abctl.release_checks(cfg, tree)
+    assert abctl.read_passes(cfg) == {}

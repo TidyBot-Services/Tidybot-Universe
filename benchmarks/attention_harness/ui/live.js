@@ -481,7 +481,7 @@
   // Colour of a status word, the same as the cover's task rail (shell.js outcome): ok, bad, run, or '' (amber).
   function outcomeKind(word){return String(word).startsWith('Solved')?'ok':String(word).startsWith('Not solved')||['Failed','System problem','Condition invalid'].includes(word)?'bad':['Running','Waiting'].includes(word)?'run':'';}
   // End task navigation projection.
-  function policyTitle(id){return ({agent_initiated_help:'Agent initiated help',demo_first:'Demonstration first',autonomous:'Autonomous',reactive_help:'Reactive help',trace_aware_hint_only:'Trace aware Hint',full_trace_aware_attention_planner:'Full trace aware planner',retry_k_then_ask:'Retry K then ask'})[id]||label(id);}
+  function policyTitle(id){return ({agent_initiated_help:'Agent asks when stuck',demo_first:'Demo first',autonomous:'Zero shot',reactive_help:'Help after every failed submission',trace_aware_hint_only:'Trace aware Hint',full_trace_aware_attention_planner:'Full trace aware planner',retry_k_then_ask:'Help after 2 failed submissions'})[id]||label(id);}
   function devEndSummary(s){
     const reason=String(s.reason||'');
     if(reason==='eval_native_disagreement')return {title:'Ended · Eval passed twice but the task check did not confirm · Review required',short:'Eval disagreed',key:'eval_native_disagreement',review:true,
@@ -601,7 +601,8 @@
     return `<summary class="ab-task-summary"><span class="ab-task-copy"><strong title="${esc(rows.groupTitle||taskTitle(rows[0]))}">${esc(rows.groupTitle||taskTitle(rows[0]))}</strong><span class="ab-task-meta"><span class="ab-task-suite">${esc(suite)}</span>${DEBUG_VIEW?'':`<span class="op-dots" title="Latest ${recent.length} runs, newest on the right">${recent.map(r=>`<i class="op-dot ${recordTone(r)}" title="${esc(recordStatus(r))}"></i>`).join('')}</span>`}${executing?`<span class="ab-task-executing">${executing} active</span>`:''}</span></span><span class="ab-task-count" title="${esc(count)}" aria-label="${esc(count)}">${rows.length}</span><span class="ab-task-chevron" aria-hidden="true">›</span></summary>`;
   }
   // Read-only strategy and attempt badges; formal runs carry no attempt count in /api/runs yet.
-  function policyShort(id,inPath){return inPath&&id==='autonomous'?'Auto':({autonomous:'Autonomous',reactive_help:'Reactive',trace_aware_hint_only:'Hints',agent_initiated_help:'Self-ask',full_trace_aware_attention_planner:'Planner',retry_k_then_ask:'Retry-K',demo_first:'Demo first',budget_matched_random_escalation:'Random'})[id]||policyTitle(id);}
+  // 11-24 (user): badge names follow the New run slider's plain names.
+  function policyShort(id){return ({autonomous:'Zero shot',reactive_help:'Help each fail',trace_aware_hint_only:'Hints',agent_initiated_help:'Agent asks',full_trace_aware_attention_planner:'Planner',retry_k_then_ask:'Help after 2',demo_first:'Demo first',shared_help:'Anytime',budget_matched_random_escalation:'Random'})[id]||policyTitle(id);}
   function sidebarRunBadges(r,extra='',rail=false){
     const ids=(r.development?r.policy_ids||[]:r.attention_control?.segments?.length?r.attention_control.segments.map(s=>s.policy_id):[r.initial_policy]).filter(Boolean).filter((id,i,a)=>id!==a[i-1]);
     const icon=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -670,7 +671,7 @@
   const treeOpen=new Map(Object.entries((()=>{try{return JSON.parse(preference('attention.sidebar-tree')||'{}');}catch(_){return {};}})()));
   const treePolicy=new Map();
   const treeSave=()=>preference('attention.sidebar-tree',JSON.stringify(Object.fromEntries(treeOpen)));
-  const POLICY_TONE={autonomous:'auto',reactive_help:'reactive',agent_initiated_help:'self',full_trace_aware_attention_planner:'planner',trace_aware_hint_only:'hints',retry_k_then_ask:'retry'};
+  const POLICY_TONE={autonomous:'auto',demo_first:'demo',reactive_help:'reactive',agent_initiated_help:'self',full_trace_aware_attention_planner:'planner',trace_aware_hint_only:'hints',retry_k_then_ask:'retry',shared_help:'shared'};
   const runPolicy=r=>{const ids=(r.development?r.policy_ids||[]:r.attention_control?.segments?.length?r.attention_control.segments.map(s=>s.policy_id):[r.initial_policy]).filter(Boolean).filter((id,i,a)=>id!==a[i-1]);return ids;};
   const modelShort=m=>{m=String(m||'');if(!m)return '';const t=m.split('/').pop();return /sol$/i.test(t)?'sol':/astra$/i.test(t)?'astra':/^glm/i.test(t)?'GLM':/^qwen/i.test(t)?'Qwen':t.replace(/^gpt-/,'').replace(/-flash$/,'');};
   const recentOf=rows=>Math.max(...rows.map(r=>Number(recordIsActive(r))*1e12+Number(r.created_at||r.started_at||0)));
@@ -1667,8 +1668,8 @@
   }
 
   function label(value) {
-    const names = {autonomous:'Autonomous',demo_first:'Demonstration first',reactive_help:'Reactive help',
-      retry_k_then_ask:'Retry k times, then ask',budget_matched_random_escalation:'Budget-matched random escalation',
+    const names = {autonomous:'Zero shot',demo_first:'Demo first',reactive_help:'Help after every failed submission',agent_initiated_help:'Agent asks when stuck',
+      retry_k_then_ask:'Help after 2 failed submissions',budget_matched_random_escalation:'Budget-matched random escalation',
       trace_aware_hint_only:'Trace-aware hints only',full_trace_aware_attention_planner:'Full trace-aware attention planner',
       live_human_first:'Human-first assistance',
       benchmark_proxy:'Automatic Advisor assistance',robosuite_sim:'Robosuite simulator',
@@ -2640,47 +2641,133 @@
   function devPolicyChoices(options) {
     return (options?.agent_policies?.policies||[]).map(p=>p.policy_id);
   }
-  // What each policy does, in the words a person choosing one needs. Groups answer "who starts help".
-  const POLICY_GROUPS=[
-    {key:'none',title:'No help during the run',note:'Dev gets nothing once the run starts.'},
-    {key:'dev',title:'Dev asks',note:'Help happens when Dev asks for it.'},
-    {key:'system',title:'System steps in',note:'Dev cannot ask. The system decides when to send a hint.'}];
-  const POLICY_HELP={
-    autonomous:['none','Dev works alone. No help of any kind during the run.'],
-    demo_first:['none','Dev gets one fixed demonstration before its first version, then works alone.'],
-    reactive_help:['dev','Dev must ask for help after every failed Eval.'],
-    retry_k_then_ask:['dev','Dev retries on its own, then must ask after 2 failed Evals in a row.'],
-    agent_initiated_help:['dev','Dev decides. It may ask after any finished Try or Attempt, or never ask.'],
-    budget_matched_random_escalation:['system','A hint arrives at a failure picked at random in advance. A control for testing whether timing matters.'],
-    trace_aware_hint_only:['system','The system reads the run and sends a hint when Dev is stuck or repeats a failure.'],
-    full_trace_aware_attention_planner:['system','Like Trace aware Hint, but it checks saved Memory first, so a known problem may need no new hint.']};
-  // The select stays the form's value; these cards only show and set it, so a policy the server adds later is still offered.
-  function policyPicker(ids) {
-    const card=id=>`<label class="ab-policy-card"><input type="radio" name="v2_policy_card" value="${esc(id)}" data-policy-card><b>${esc(policyTitle(id))}</b>${POLICY_HELP[id]?`<small>${esc(POLICY_HELP[id][1])}</small>`:''}</label>`;
-    const groups=[...POLICY_GROUPS,{key:'other',title:'Other',note:''}].map(group=>({...group,ids:ids.filter(id=>(POLICY_HELP[id]?.[0]||'other')===group.key)})).filter(group=>group.ids.length);
-    return `<fieldset class="ab-launch-field wide ab-policy-field"><legend>Attention policy</legend>
-      <select name="v2_policy" aria-label="Attention policy" hidden>${ids.map(id=>`<option value="${esc(id)}">${esc(policyTitle(id))}</option>`).join('')}</select>
-      ${helpModePicker()}
-      <div class="ab-policy-columns">${groups.map(group=>`<div class="ab-policy-group" data-policy-group="${group.key}"><p><b>${esc(group.title)}</b>${group.note?`<small>${esc(group.note)}</small>`:''}</p>${group.ids.map(card).join('')}</div>`).join('')}</div></fieldset>`;
-  }
-  // 11-20 (user): who answers a help request is a choice, not a sentence. The person-first modes need an interactive run.
+  // 11-24 (user): New run is a playground. Two sliders, most autonomous on the left: who answers help, and when help
+  // happens. Visitors see the help-based choices; admins (and local hubs) also see what only we run (AI only, Zero shot,
+  // Demo first). A stop whose backend is not built is shown greyed out as Under construction. The gateway enforces the split.
+  const POLICY_STOPS=[
+    ['autonomous','The agent works alone from the start: no example, no help.',{insider:true}],
+    ['demo_first','The agent gets one worked example before its first submission, then works alone.',{insider:true}],
+    ['retry_k_then_ask','Each submission is scored in the simulator by the ground-truth checker. After 2 failed submissions in a row, the agent must ask for help.'],
+    ['reactive_help','Each submission is scored in the simulator by the ground-truth checker. After every failed one, the agent must ask for help.'],
+    ['agent_initiated_help','The agent decides when it is stuck and asks, after any practice run or submission. It may also never ask.'],
+    ['shared_help','Like Claude Code: you can step in at any moment, and the agent can ask whenever it wants.',{title:'You or the agent, anytime',soon:true}]];
+  const POLICY_HELP=Object.fromEntries(POLICY_STOPS.map(([id,note])=>[id,note]));
+  Object.assign(POLICY_HELP,{
+    budget_matched_random_escalation:'A hint arrives at a failure picked at random in advance. A control for testing whether timing matters.',
+    trace_aware_hint_only:'The system reads the run and sends a hint when Dev is stuck or repeats a failure.',
+    full_trace_aware_attention_planner:'Like Trace aware Hint, but it checks saved Memory first, so a known problem may need no new hint.'});
   const HELP_MODES=[
-    ['ai','AI advisor only','The AI advisor answers every help request right away.'],
+    ['ai','AI only','The AI advisor answers every help request right away. Nobody needs to watch.',{insider:true}],
     ['human_first','You first, then AI','Help comes to you first. No reply within 2 minutes and the AI advisor answers.'],
-    ['human_only','Only you','Help comes only to you. You get up to 10 minutes; no reply means no hint and the robot goes on alone.']];
-  function helpModePicker() {
-    // Same look as the policy cards below (11-20 user): a group heading, then radio cards.
-    return `<div class="ab-policy-columns ab-help-mode" role="radiogroup" aria-label="Who answers help" data-help-mode-picker>${HELP_MODES.map(([value,title,note],i)=>`<div class="ab-policy-group">${i===0?'<p><b>Who answers help</b><small>When the robot asks, who replies.</small></p>':'<p aria-hidden="true"><b>&nbsp;</b><small>&nbsp;</small></p>'}<label class="ab-policy-card"><input type="radio" name="help_mode" value="${value}"${i===1?' checked':''}><b>${title}</b><small>${note}</small></label></div>`).join('')}</div>`;
+    ['human_only','Only you','Help comes only to you, and the robot waits for your reply, however long it takes, like Claude Code waits for you. Skip to let it go on without a hint.']];
+  const insiderView=()=>root.dataset.remote!=='1'||!!window.Lobby?.manager?.();
+  // One slider: radios on a track (keyboard and forms as usual), a thumb that slides to the chosen stop. Drag snaps to the
+  // nearest open stop; a click slides there quickly. bindSliders() wires every [data-slider] in a form.
+  function stopSlider({label,ends,name,stops,attrs=''}){
+    return `<div class="ab-slider" data-slider style="--n:${stops.length}"><div class="ab-slider-head"><b>${esc(label)}</b><span aria-hidden="true">${esc(ends[0])}<i></i>${esc(ends[1])}</span></div>
+      <div class="ab-slider-track" data-slider-track role="radiogroup" aria-label="${esc(label)}"><span class="ab-slider-rail" aria-hidden="true"></span><span class="ab-slider-fill" aria-hidden="true"></span><span class="ab-slider-thumb" data-slider-thumb aria-hidden="true"></span>
+      ${stops.map((st,i)=>`<label class="ab-slider-stop${st.soon?' is-soon':''}" style="--i:${i}" data-note="${esc(st.note)}"><input type="radio" name="${esc(name)}" value="${esc(st.value)}"${st.soon?' disabled':''}${st.checked?' checked':''} ${attrs}><span class="ab-slider-dot" aria-hidden="true"></span><b>${esc(st.title)}</b>${st.badge?`<span class="ab-tr-pol ab-slider-badge" data-pol="${esc(st.badge.tone)}" aria-hidden="true">${esc(st.badge.text)}</span>`:''}${st.soon?'<em>Under construction</em>':''}</label>`).join('')}</div>
+      <p class="ab-slider-explain" data-slider-explain aria-live="polite"></p></div>`;
+  }
+  function placeSliders(scope){
+    scope.querySelectorAll('[data-slider]').forEach(slider=>{
+      const radios=[...slider.querySelectorAll('input[type=radio]')],i=radios.findIndex(r=>r.checked);
+      slider.style.setProperty('--at',String(Math.max(i,0)));slider.classList.toggle('is-empty',i<0);
+      radios.forEach((r,k)=>r.closest('label').classList.toggle('is-passed',i>=0&&k<i));
+      slider.querySelector('[data-slider-explain]').textContent=i<0?'':radios[i].closest('label').dataset.note||'';
+    });
+  }
+  function bindSliders(form){
+    form.querySelectorAll('[data-slider]').forEach(slider=>{
+      const track=slider.querySelector('[data-slider-track]'),radios=()=>[...slider.querySelectorAll('input[type=radio]')];
+      let drag=null,suppress=false;
+      const nearest=x=>{const box=track.getBoundingClientRect(),n=radios().length,raw=Math.round((x-box.left)/box.width*n-.5);
+        const open=radios().map((r,k)=>r.disabled?null:k).filter(k=>k!==null);
+        return open.reduce((a,b)=>Math.abs(b-raw)<Math.abs(a-raw)?b:a,open[0]);};
+      const choose=k=>{const r=radios()[k];if(!r||r.disabled)return;if(!r.checked){r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));}placeSliders(slider.parentElement);};
+      track.addEventListener('pointerdown',event=>{if(event.button!==0)return;suppress=false;drag={x:event.clientX,moved:false};track.setPointerCapture(event.pointerId);});
+      track.addEventListener('pointermove',event=>{
+        if(!drag)return;if(Math.abs(event.clientX-drag.x)>4)drag.moved=true;if(!drag.moved)return;
+        const box=track.getBoundingClientRect(),n=radios().length,f=Math.min(Math.max((event.clientX-box.left)/box.width*n-.5,0),n-1);
+        slider.classList.add('is-dragging');slider.style.setProperty('--at',f.toFixed(3));
+        radios().forEach((r,k)=>r.closest('label').classList.toggle('is-near',k===nearest(event.clientX)));
+      });
+      const end=event=>{
+        if(!drag)return;const moved=drag.moved;drag=null;slider.classList.remove('is-dragging');
+        radios().forEach(r=>r.closest('label').classList.remove('is-near'));
+        // The track holds the pointer, so the label under it never gets the click: a press without a drag picks the stop too.
+        suppress=true;choose(nearest(event.clientX));
+      };
+      track.addEventListener('pointerup',end);track.addEventListener('pointercancel',end);
+      // The pointer already chose; the click that follows (if any) is dropped. Keyboard and label clicks without a pointer still work.
+      track.addEventListener('click',event=>{if(suppress){suppress=false;event.preventDefault();event.stopPropagation();}},true);
+      slider.addEventListener('change',()=>placeSliders(slider.parentElement));
+    });
+    placeSliders(form);
+  }
+  // 11-24 (user): Sign in with OpenRouter on the Models step. A pop-up goes to OpenRouter (OAuth PKCE); its callback page
+  // on this site hands the code back over a BroadcastChannel; the gateway trades code + verifier for the person's key
+  // and saves it as their key "openrouter". The verifier stays in this page's memory; the key never comes to the page.
+  function bindOpenRouter(form,keys){
+    const roles=form.querySelector('[data-keys-roles]');if(!roles||form.querySelector('[data-openrouter]'))return;
+    roles.insertAdjacentHTML('beforebegin',`<div class="ab-openrouter" data-openrouter><div><b>Use your own OpenRouter account</b><small>Claude, GPT, Gemini and many more with one sign-in. Your runs are billed to your OpenRouter credits; the key is kept for 24 hours.</small></div><button type="button" class="ab-button-quiet" data-openrouter-signin>Sign in with OpenRouter</button><small class="ab-openrouter-status" data-openrouter-status role="status" aria-live="polite"></small></div>`);
+    const box=form.querySelector('[data-openrouter]'),button=box.querySelector('button'),say=(text,bad)=>{const el=box.querySelector('[data-openrouter-status]');el.textContent=text;el.classList.toggle('is-bad',!!bad);};
+    const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    let pending=null;
+    button.addEventListener('click',async()=>{
+      // Open the window inside the click so pop-up blockers allow it; its address is set once the challenge is ready.
+      const popup=window.open('about:blank','hail-openrouter','width=520,height=720');
+      if(!popup){say('Allow pop-ups for this site, then try again.',true);return;}
+      try{
+        const verifier=b64(crypto.getRandomValues(new Uint8Array(48)));
+        const challenge=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
+        pending?.channel.close();
+        const channel=new BroadcastChannel('hail-openrouter');pending={verifier,channel};
+        channel.onmessage=async event=>{
+          const code=event.data?.code;if(typeof code!=='string'||!pending||pending.channel!==channel)return;
+          channel.close();const {verifier:v}=pending;pending=null;
+          say('Saving your OpenRouter key…');button.disabled=true;
+          try{
+            const answer=await window.Lobby.send('/api/provider/openrouter',{code,code_verifier:v});
+            if(!answer.ok)throw new Error((typeof answer.value?.error==='string'?answer.value.error:answer.value?.error?.message)||'OpenRouter sign-in failed. Try again.');
+            say('Signed in. Choose “openrouter” as the Source for any agent below.');
+            button.textContent='Sign in again';
+            await keys.refresh?.();
+          }catch(error){say(error.message,true);}
+          finally{button.disabled=false;}
+        };
+        popup.location.href=`https://openrouter.ai/auth?callback_url=${encodeURIComponent(location.origin+'/ui/openrouter-done')}&code_challenge=${challenge}&code_challenge_method=S256`;
+        say('Finish signing in in the OpenRouter window.');
+      }catch(error){popup.close();say('This browser cannot sign in here (it needs a secure page).',true);}
+    });
+  }
+  // The select stays the form's value; the slider stops only show and set it.
+  function policyPicker(ids) {
+    const insider=insiderView();
+    const line=POLICY_STOPS.filter(([id,,o={}])=>(o.soon||ids.includes(id))&&(insider||!o.insider)).map(([id,note,o={}])=>({value:id,title:o.title||policyTitle(id),note:o.soon?`Under construction. ${note}`:note,soon:o.soon,
+      // 11-24 (user): the same badge the run list shows for this policy.
+      badge:typeof POLICY_TONE==='object'&&typeof policyShort==='function'?{tone:POLICY_TONE[id]||'other',text:policyShort(id)}:null}));
+    const other=root.dataset.remote==='1'?[]:ids.filter(id=>!POLICY_STOPS.some(([k])=>k===id));
+    const offered=ids.filter(id=>line.some(st=>st.value===id)||other.includes(id));
+    const modes=HELP_MODES.filter(([,,,o={}])=>insider||!o.insider).map(([value,title,note])=>({value,title,note,checked:value==='human_first'}));
+    return `<fieldset class="ab-launch-field wide ab-policy-field"><select name="v2_policy" aria-label="When help happens" hidden>${offered.map(id=>`<option value="${esc(id)}">${esc(policyTitle(id))}</option>`).join('')}</select>
+      ${stopSlider({label:'Who answers help',ends:['AI answers','You answer'],name:'help_mode',stops:modes})}
+      ${stopSlider({label:'When help happens',ends:['More autonomous','More help'],name:'v2_policy_card',stops:line,attrs:'data-policy-card'})}
+      ${other.length?`<div class="ab-policy-other"><small>Other (the system steps in)</small>${other.map(id=>`<label class="ab-policy-stop"><input type="radio" name="v2_policy_card" value="${esc(id)}" data-policy-card><span class="ab-policy-dot" aria-hidden="true"></span><b>${esc(policyTitle(id))}</b></label>`).join('')}</div>`:''}</fieldset>`;
   }
   function syncHelpMode(form,from) {
     const pick=form.querySelector('[name="help_mode"]:checked')?.value,mode=form.v2_mode;
     if(!pick||!mode)return;
-    const canWait=[...mode.options].some(o=>o.value==='interactive');
-    if(from==='help'&&pick!=='ai'&&canWait&&mode.value!=='interactive'){mode.value='interactive';mode.dispatchEvent(new Event('change',{bubbles:true}));}
-    if(from!=='help'&&mode.value!=='interactive'&&pick!=='ai'){const ai=form.querySelector('[name="help_mode"][value="ai"]');if(ai)ai.checked=true;}
+    // 11-24 (user): no Session type field; it follows who answers help. AI only is a frozen comparison (nobody steps
+    // in); a person answering makes the run interactive (left out of comparisons). A fixed (disabled) mode stays.
+    const set=value=>{if(!mode.disabled&&mode.value!==value&&[...mode.options].some(o=>o.value===value)){mode.value=value;mode.dispatchEvent(new Event('change',{bubbles:true}));}};
+    if(from==='help')set(pick==='ai'?'experiment':'interactive');
+    else if(mode.value!=='interactive'&&pick!=='ai'){const ai=form.querySelector('[name="help_mode"][value="ai"]');if(ai)ai.checked=true;else set('interactive');}
+    placeSliders(form);
   }
   function syncPolicyCards(form) {
     form.querySelectorAll('[data-policy-card]').forEach(input=>{input.checked=input.value===form.v2_policy.value;});
+    placeSliders(form);
   }
   // The Agent envelope: versions 1-10 and 20 minutes to 6 hours. A run may lower both; the server refuses anything larger.
   const AGENT_DEFAULT_VERSIONS=10,AGENT_DEFAULT_WALL=21600,AGENT_MIN_WALL=1200;
@@ -2998,7 +3085,18 @@
     const field=name=>form.elements.namedItem(name)?.closest?.('label');
     const mode=field('v2_mode'),helpCount=field('help_count');if(mode&&helpCount)helpCount.before(mode);
     field('robot_model')?.classList.add('wz-hide');
-    const suffix=field('name_suffix'),limitsSection=body.querySelector('[data-run-config-section="limits"]');
+    // 11-24 (user): on Remote a run needs no name and keeps the task's official limits, so there is no Start step; the
+    // automatic reviewer is the Eval agent, described in its Models card.
+    if(root.dataset.remote==='1'){
+      steps=steps.filter(step=>step.key!=='start');
+      for(const name of ['limits','advanced','reviewer'])body.querySelectorAll(`[data-run-config-section="${name}"]`).forEach(el=>{el.hidden=true;el.classList.add('wz-hide');});
+      field('name_suffix')?.classList.add('wz-hide');field('name_suffix')&&(field('name_suffix').hidden=true);
+      // 11-24 (user): no help cap on Remote (the gateway sets it), so no field for it.
+      if(helpCount){helpCount.hidden=true;helpCount.classList.add('wz-hide');}
+    }
+    // 11-24 (user): Session type is not shown; syncHelpMode sets it from who answers help.
+    if(mode){mode.hidden=true;mode.classList.add('wz-hide');}
+    const suffix=root.dataset.remote==='1'?null:field('name_suffix'),limitsSection=body.querySelector('[data-run-config-section="limits"]');
     if(suffix&&limitsSection){const sec=document.createElement('section');sec.className='ab-launch-section';sec.dataset.runConfigSection='name';sec.innerHTML='<div class="ab-run-section-head"><h4>Run name</h4><small>How this run is listed. The task name comes first.</small></div><div class="ab-launch-grid"></div>';sec.querySelector('.ab-launch-grid').append(suffix);limitsSection.before(sec);}
     const stepOf=new Map();steps.forEach((step,i)=>step.sections.forEach(name=>stepOf.set(name,i)));
     // Every body child joins a step: a section by its name, anything else (notices, queue) the step before it.
@@ -3056,7 +3154,8 @@
     note.hidden=!parts.length;
   }
   function launchSourceNotice(source,profile,reason) {
-    return source?`<p class="ab-launch-note ab-launch-source" data-launch-source><span>COPIED FROM</span><strong>${esc(displayRun(source).replace(/\s--\s/g,' · '))}</strong>${profile?'':`<small>The current configuration is unavailable for a new run: ${esc(reason)} Choose a supported configuration below.</small>`}</p>`:'';
+    // 11-24 (user): no "Copied from" line; the note stays only when the source's configuration cannot be reused.
+    return source&&!profile?`<p class="ab-launch-note ab-launch-source" data-launch-source><span>COPIED FROM</span><strong>${esc(displayRun(source).replace(/\s--\s/g,' · '))}</strong>${profile?'':`<small>The current configuration is unavailable for a new run: ${esc(reason)} Choose a supported configuration below.</small>`}</p>`:'';
   }
 
   // The cover's New run links here with #new-run. Startup may rewrite the address to the newest
@@ -3070,7 +3169,7 @@
   // limit; this page keeps only names and expiry times, never the key, and writes nothing to browser storage.
   const BYOK_ALL_ROLES = true; // Dev, Eval and Advisor can each use a saved key; the server preflights every role.
   const KEYS_API='/api/provider/credentials';
-  const KEY_ROLES=[['dev','Dev agent','Writes and revises the robot program'],['eval','Eval agent','Reviews each attempt'],['advisor','Advisor','Answers help requests']];
+  const KEY_ROLES=[['dev','Dev agent','Writes the robot program and practices it in the simulator, then submits it'],['eval','Eval agent','After each submission runs on its seeds, looks at the scene and gives a verdict, evidence and suggestions'],['advisor','Advisor','Answers help requests that the AI answers']];
   // What each lab source offers per role. PARCC runs Dev on GLM only; Eval may use Qwen, which reads images (11-11, user);
   // the Advisor may also use gpt-oss-120b, which reads text only and cannot call tools on PARCC.
   const LAB_MODELS={codex:{dev:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol','gpt-6.2-sol','gpt-6.2-astra'],eval:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol','gpt-6.2-sol','gpt-6.2-astra'],advisor:['gpt-6.1-sol','gpt-6-astra','gpt-6.2-sol','gpt-6.2-astra']},
@@ -3203,12 +3302,25 @@
     }
     // What the model picker offers: the provider's own list for a saved key, else the preset's suggestions.
     const modelChoices=(id,provider)=>(state.models[id]?.length?state.models[id]:preset(provider)?.suggested_models)||[];
+    // 11-24 (user): OpenRouter lists hundreds of models, so the field is also a search box: what is typed filters the list
+    // (every word must appear, any order, any case). A chosen model shows the whole list again; at most 60 rows are drawn.
+    const MODEL_ROWS=60;
+    function modelMatches(choices,text){
+      const query=String(text||'').trim().toLowerCase();
+      if(!query||choices.includes(text))return choices;
+      const words=query.split(/[\s/]+/).filter(Boolean);
+      return choices.filter(m=>{const name=m.toLowerCase();return words.every(w=>name.includes(w));});
+    }
     function drawCombo(id,choices,current) {
       const button=box.querySelector(`[data-model-menu="${id}"]`),list=box.querySelector(`[data-model-list="${id}"]`);
-      const open=state.menu===id&&choices.length>0;
+      const shown=modelMatches(choices,current),open=state.menu===id&&choices.length>0;
       button.hidden=!choices.length;button.setAttribute?.('aria-expanded',String(open));
       list.hidden=!open;
-      list.innerHTML=open?choices.map(m=>`<li role="option" data-model-option="${esc(m)}" aria-selected="${m===current}">${esc(m)}</li>`).join(''):'';
+      list.innerHTML=!open?'':shown.length?shown.slice(0,MODEL_ROWS).map(m=>`<li role="option" data-model-option="${esc(m)}" aria-selected="${m===current}">${esc(m)}</li>`).join('')
+        +(shown.length>MODEL_ROWS?`<li class="ab-keys-combo-more" aria-disabled="true">${shown.length-MODEL_ROWS} more · keep typing to narrow</li>`:'')
+        :'<li class="ab-keys-combo-more" aria-disabled="true">No model matches · the name is used as typed</li>';
+      const input=list.parentElement?.querySelector('input');
+      if(input&&choices.length>20&&!input.disabled&&!input.readOnly)input.placeholder=`Type to search ${choices.length} models`;
     }
     function drawAddCombo() {
       const saved=state.mode==='all'?cred(state.shared.credential):null;
@@ -3464,8 +3576,9 @@
     });
     box.addEventListener('input',event=>{
       const model=event.target.closest('[data-role-model]');
-      if(model){state.model[model.dataset.roleModel]=model.value;state.test[model.dataset.roleModel]=null;drawRoles();}
-      if(event.target===modelInput)drawAddCombo();
+      // Typing opens the list, filtered to what is typed.
+      if(model){state.model[model.dataset.roleModel]=model.value;state.test[model.dataset.roleModel]=null;state.menu=model.dataset.roleModel;drawRoles();}
+      if(event.target===modelInput){state.menu='add';drawAddCombo();}
       if(event.target===modelInput&&state.mode==='all'&&state.shared.credential){
         // Editing the model of the saved shared key does not require re-entering its secret.
         state.shared.model=modelInput.value;state.keyModel[state.shared.credential]=modelInput.value;drawRoles();
@@ -3506,6 +3619,9 @@
     // Enter anywhere in this block must never implicitly submit the enclosing run form.
     box.addEventListener('keydown',event=>{
       if(event.key==='Escape'&&state.menu){event.preventDefault?.();state.menu='';drawRoles();return;}
+      // Enter in a model search box takes the top match.
+      const top=state.menu&&event.key==='Enter'&&event.target.closest?.('.ab-keys-combo')&&box.querySelector(`[data-model-list="${state.menu}"] [data-model-option]`);
+      if(top){event.preventDefault?.();chooseModel(state.menu,top.dataset.modelOption);return;}
       if(event.key==='Enter'){
         if(event.target.closest('button,summary'))return; // Native controls retain their explicit action.
         event.preventDefault();
@@ -3524,6 +3640,8 @@
     launchDialog.addEventListener('close',()=>{valueInput.value='';clearInterval(clock);},{once:true});
     drawMode();load();
     return {
+      // 11-24: Sign in with OpenRouter saves a key on the server; the list then shows it.
+      refresh() { return refreshList(); },
       // The public part of the choice, or null when everything runs on the lab's defaults.
       selection() { return keysSelection({...state,labModel:Object.fromEntries(KEY_ROLES.map(([role])=>[role,form[`${role}_model`]?.value]))}); },
       // Which lab source the Model source row chose; a repeated run names the models it used.
@@ -3556,7 +3674,7 @@
         <header class="ab-launch-header"><div><span class="kicker">NEW RUN / SIMULATION</span><h3>Run configuration</h3></div><button class="ab-button-quiet" type="button" data-close-launch aria-label="Close configuration">Close</button></header>
         <form id="ab-launch-form"><div class="ab-launch-body">
           ${window.Lobby.newRunNotice()}${forkStart?'':launchSourceNotice(source,sourceProfile,sourceUnavailable)}
-          ${forkStart?'<section class="ab-launch-section ab-fork" data-fork-panel></section>':''}<section class="ab-launch-section" data-run-config-section="what"><div class="ab-run-section-head"><h4><span class="op-number">01</span>What to run</h4><small>${frankaMode?'Choose an official Franka task. Each submission runs 3 scenes from the pretrain kitchens.':forkStart?'Task and scene are fixed to the source run.':'Choose the task and its starting scene. Left: how it starts. Right: what done looks like.'}</small></div>
+          ${forkStart?'<section class="ab-launch-section ab-fork" data-fork-panel></section>':''}<section class="ab-launch-section" data-run-config-section="what"><div class="ab-run-section-head"><h4><span class="op-number">01</span>What to run</h4><small>${frankaMode?'Choose an official Franka task. Each submission is tested on 3 random seeds of that task.':forkStart?'Task and scene are fixed to the source run.':'Choose the task and its starting scene. Left: how it starts. Right: what done looks like.'}</small></div>
           <div class="tp" data-task-picker><div class="tp-toolbar" data-task-toolbar></div><p class="tp-error" data-task-picker-error role="alert" hidden></p><div class="tp-grid" data-task-cards></div><div data-task-seeds></div></div>
           <div class="ab-launch-grid">
             <label class="ab-launch-field">Benchmark<select name="benchmark" aria-label="Benchmark" required></select></label>
@@ -3566,9 +3684,9 @@
             <label class="ab-launch-field">Robot <small class="ab-field-meta">· Set by task</small><output data-robot-summary>OpenArm365 · both arms</output><select name="robot_model" aria-label="Robot" required></select><select name="execution_arm" aria-label="Execution mode" required></select></label>
             <label class="ab-launch-field">Name suffix (optional)<input name="name_suffix" aria-label="Name suffix" maxlength="80" placeholder="e.g. lower-grasp-v2"><small data-launch-name-preview aria-live="polite"></small></label>
           </div></section>
-          <section class="ab-launch-section" data-run-config-section="help"><div class="ab-run-section-head"><h4><span class="op-number">02</span>Help and attention</h4><small>Each request uses one unit of human attention.</small></div><div class="ab-launch-grid">
+          <section class="ab-launch-section" data-run-config-section="help"><div class="ab-run-section-head"><h4><span class="op-number">02</span>Help</h4><small>How the robot gets help while it works.</small></div><div class="ab-launch-grid">
             ${policyPicker(devPolicyChoices(options?.dev_v2))}
-            <label class="ab-launch-field">Help requests per task<input name="help_count" type="number" min="1" max="${limits.maxHelp}" value="${limits.help}"></label>
+            <label class="ab-launch-field">Help requests per run<input name="help_count" type="number" min="1" max="${limits.maxHelp}" value="${limits.help}"></label>
           </div></section>
           ${keysSectionHtml()}
           <section class="ab-launch-section" data-run-config-section="reviewer"><div class="ab-run-section-head"><h4><span class="op-number">04</span>Automatic reviewer</h4><small>Check the outcome after every formal version.</small></div>
@@ -3603,6 +3721,22 @@
       if(labCodex&&Number.isFinite(labCodex.quota_stop_percent))form.quota_stop_percent.value=String(labCodex.quota_stop_percent);
       form.addEventListener('ab-keys-change',updateSummary);
       window.Lobby.shapeNewRun(form);
+      // 11-24 (user): on Remote each agent picks its own model; the shared source menu and the fold are not shown.
+      // The keys load after the form opens, so this is tried again on each change until per agent can be chosen.
+      if(root.dataset.remote==='1'){
+        const perAgent=()=>{
+          const per=form.querySelector('[data-keys-mode][value="different"]');
+          if(!per||per.disabled)return;
+          form.removeEventListener('ab-keys-change',perAgent);
+          form.classList.add('ab-per-agent');
+          form.querySelector('[data-model-source-field]')?.setAttribute('hidden','');
+          const reason=form.querySelector('[data-agent-reason]');if(reason)reason.hidden=true;
+          if(!per.checked){per.checked=true;per.dispatchEvent(new Event('change',{bubbles:true}));}
+          const fold=form.querySelector('[data-keys-details]');if(fold)fold.open=true;
+        };
+        form.addEventListener('ab-keys-change',perAgent);perAgent();
+        bindOpenRouter(form,keys);
+      }
       const quotaLine=form.querySelector('[data-codex-quota]');
       let dialogQuota=null;
       // 03's Model source is a view over two existing controls: the hidden model_source select (PARCC / Codex) and the
@@ -3715,6 +3849,8 @@
       function syncAgentOptions() {
         const reason=agentOptionGate({channel:selectedProfile()?.channel,tier:options?.dev_v2?.budget_tier});
         form.querySelector('[data-agent-reason]').textContent=reason||agentReasonText(keyMode(),{versions:form.max_attempts.value,wall:form.wall_seconds.value,stop:form.quota_stop_percent?.value,source:form.model_source.value});
+        // Per agent (Remote) shows this line only when it says why the agent cannot run.
+        if(form.classList?.contains('ab-per-agent'))form.querySelector('[data-agent-reason]').hidden=!reason;
         showQuota();
         return reason;
       }
@@ -3762,6 +3898,9 @@
       function updateSummary() {
         const profile=selectedProfile(),preview=form.querySelector('[data-launch-preview]');
         if(!profile){preview.textContent='';return;}
+        // 11-24 (user): the Franka form says it all above; no summary line at the bottom (a reduced budget is noted next to it).
+        if(frankaMode){preview.textContent='';preview.hidden=true;return;}
+        preview.hidden=false;
         const mine=keys.summary();
         const label=(role,lab)=>mine[role]?`${mine[role].model} (your key ${mine[role].keyName}${mine[role].thinking?` · thinking ${mine[role].thinking}`:''}${mine[role].textOnly?' · no images':''})`:labCodex&&labCodex.models.includes(lab)?`${lab} (Lab Codex · reasoning ${labCodex.reasoning_effort||'high'})`:lab;
         const base=frankaMode?`PandaOmron · one arm + mobile base · 3 random scenes per submission · up to ${form.max_attempts.value} versions · ${form.help_count.value} help requests`:runConfigSummary({robot:profile.robot,arm:'both arms',seed:form.seed.value,layout:profile.layout_id??11,
@@ -3992,10 +4131,12 @@
       form.task_id.addEventListener('change',syncTask);
       form.robot_model.addEventListener('change',syncArm);
       form.execution_arm.addEventListener('change',syncProfile);
+      bindSliders(form);
       syncPolicyCards(form);
       form.addEventListener('change',event=>{
         if(!event.target.matches('[data-policy-card]'))return;
         form.v2_policy.value=event.target.value;
+        syncPolicyCards(form);
         form.v2_policy.dispatchEvent(new Event('change',{bubbles:true}));
       });
       form.querySelector('[data-random-scene-seed]')?.addEventListener('click',()=>{
@@ -4876,7 +5017,9 @@
   function resourceRows(snapshot) {
     const resources=snapshot.resources,s=snapshot.dev_session;
     if(snapshot.agent){
-      const a=snapshot.agent,resource=key=>({used:a.counts[key]??0,limit:a.limits[key],unlimited:['moving_executions','read_only_probes'].includes(key)&&a.limits[key]===null});
+      // 11-24 (user): Remote help has no cap; the harness's stand-in budget (UNLIMITED_HELP) shows as "no limit".
+      const unlimitedHelp=key=>key==='help'&&Number(a.limits[key])>=1000;  // dev_agent_ledger.UNLIMITED_HELP
+      const a=snapshot.agent,resource=key=>({used:a.counts[key]??0,limit:unlimitedHelp(key)?null:a.limits[key],unlimited:(['moving_executions','read_only_probes'].includes(key)&&a.limits[key]===null)||unlimitedHelp(key)});
       return [['formal_versions','Versions',resource('formal_versions')],['executions','Tries',resource('moving_executions')],['probes','Probes',resource('read_only_probes')],['help_count','Help',resource('help')],['eval_calls','Eval',{used:a.counts.eval_runs??0,limit:a.limits.formal_versions}],['wall_seconds','Total time',resources.wall_seconds,true]];
     }
     const attempts=s?resources.executions:{used:snapshot.attempts.length,limit:snapshot.task_plan?.max_attempts ?? launches.find(l=>l.run_id===snapshot.run.run_id)?.locked?.max_attempts};
@@ -6726,7 +6869,7 @@
     return true;
   }
   // Sample countdown (the real one is ticked by the reply form's own [data-agent-reply-countdown] code).
-  setInterval(()=>{view.querySelectorAll('[data-c2-deadline]').forEach(el=>{const left=Math.max(0,Math.round(Number(el.dataset.c2Deadline)-Date.now()/1000));const only=currentSnapshot?.agent?.help_mode==='human_only';el.textContent=left?(only?`${left} s left · no AI fallback`:`${left} s left, then the AI advisor answers`):(only?'No reply · the robot goes on without a hint':'The AI advisor is answering');});},1000);
+  setInterval(()=>{view.querySelectorAll('[data-c2-deadline]').forEach(el=>{const left=Math.max(0,Math.round(Number(el.dataset.c2Deadline)-Date.now()/1000));const only=currentSnapshot?.agent?.help_mode==='human_only';el.textContent=only?'Waiting for your reply · no AI fallback':left?(only?`${left} s left · no AI fallback`:`${left} s left, then the AI advisor answers`):(only?'No reply · the robot goes on without a hint':'The AI advisor is answering');});},1000);
   // Reverse link: what is at the top of the open conversation lights up on the chart.
   let chatFocusFrame=0;
   function chatFocus(){
@@ -7366,6 +7509,13 @@
     // 11-12: since the run page has three parts (11-10) a waiting reply's countdown sits in the 02 heading, outside
     // .op-reply-live; reading .style of null threw during every refresh, and the page showed "could not load run data".
     const left=Math.max(0,Number(clock.dataset.deadline)-Date.now()/1000),whole=Math.ceil(left),panel=clock.closest('.op-reply-live')||view.querySelector('.op-reply-live');
+    // 11-24 (user): Only you waits until a reply (the harness sets a wait of days), so it counts up, not down.
+    if(Number(clock.dataset.seconds)>86400){
+      const waited=Math.max(0,Math.floor(Number(clock.dataset.seconds)-left)),h=Math.floor(waited/3600),m=Math.floor(waited%3600/60),s=waited%60;
+      clock.textContent=`waiting ${h?`${h}:${String(m).padStart(2,'0')}`:m}:${String(s).padStart(2,'0')}`;
+      if(panel){panel.style.setProperty('--reply-left','1');panel.dataset.urgent='false';}
+      return;
+    }
     clock.textContent=`${Math.floor(whole/60)}:${String(whole%60).padStart(2,'0')}`;
     if(!panel)return;
     panel.style.setProperty('--reply-left',Math.min(1,left/Number(clock.dataset.seconds)).toFixed(3));

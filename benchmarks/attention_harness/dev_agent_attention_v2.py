@@ -409,7 +409,7 @@ class HelperV2(Helper):
                 actual_human_seconds=0 if assisted else outcome['at']-wait['started_at'], **cost)
             atomic_write(self.workspace.private, 'help/'+eid+'/human.json', encode(dict(content=reply)))
         elif self.config.get('help_mode')=='human_only':
-            # 11-20 (user): Human only — no reply in time (or a skip, or a forced stop) means no help; the Advisor is
+            # 11-20 (user): Human only — a skip, a forced stop or the run ending means no help; the Advisor is
             # never asked. The robot goes on without a hint.
             row.update(status='unavailable', reason='no_human_reply')
         else:
@@ -457,7 +457,7 @@ class HelperV2(Helper):
         """A person's words if this run asks one first and they answer in time; otherwise None and the Advisor answers."""
         seconds = min(self.config.get('human_reply_seconds') or 0, deadline-time.monotonic(), self.ledger.snapshot()['wall_remaining'])
         if seconds <= 0:return None
-        try:return human_reply.answer(self.workspace.private, eid, question=view['question'], seconds=seconds)
+        try:return human_reply.answer(self.workspace.private, eid, question=view['question'], seconds=seconds, cancelled=getattr(self, 'cancelled', None))
         except OSError:return None
 
     def force_pending(self, *, trigger, deadline):

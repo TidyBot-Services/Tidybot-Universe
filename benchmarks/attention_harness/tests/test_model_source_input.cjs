@@ -339,17 +339,21 @@ test('MODEL-SOURCE-CODEX-SUBMIT: a Codex run sends no provider routing', async t
   assert.equal(sent.dev_model, 'gpt-6.1-sol');
 });
 
-test('NEW-RUN-POLICY: three groups say who starts help, and a card sets the value the run is created with', async t => {
+test('NEW-RUN-POLICY: two sliders, most autonomous on the left; a stop sets the value the run is created with', async t => {
   const {form} = await dialog(t);
   const select = form.locator('select[name="v2_policy"]');
-  assert.deepEqual(await form.locator('[data-policy-group] > p b').allInnerTexts(), ['No help during the run', 'Dev asks', 'System steps in']);
+  const line = await form.locator('[data-slider] [data-policy-card]').evaluateAll(els => els.map(el => el.value));
+  const order = ['autonomous', 'demo_first', 'retry_k_then_ask', 'reactive_help', 'agent_initiated_help', 'shared_help'];
+  assert.deepEqual(line, order.filter(id => line.includes(id)));
+  assert.equal(await form.locator('[data-policy-card][value="shared_help"]').isDisabled(), true);
+  assert.match(await form.locator('.ab-slider-stop.is-soon').innerText(), /Under construction/);
   assert.equal(await select.isVisible(), false);
   assert.equal(await form.locator('[data-policy-card]:checked').getAttribute('value'), await select.inputValue());
-  const card = form.locator('.ab-policy-card', {hasText: 'Reactive help'});
-  assert.match(await card.innerText(), /must ask for help after every failed Eval/);
-  await card.click();
+  await form.locator('.ab-slider-stop', {hasText: 'Help after every failed submission'}).click();
   assert.equal(await select.inputValue(), 'reactive_help');
+  assert.match(await form.locator('[data-slider-explain]').last().innerText(), /ground-truth checker/);
   assert.equal(await form.locator('[data-policy-card]:checked').count(), 1);
+  assert.deepEqual(await form.locator('[name="help_mode"]').evaluateAll(els => els.map(el => el.value)), ['ai', 'human_first', 'human_only']);
 });
 
 // The same trap anywhere else in the dialog: a control the form repaints on input must still hold what the user chose.

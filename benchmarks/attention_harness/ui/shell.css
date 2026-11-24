@@ -1295,3 +1295,74 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
 #attentionbench-clear .op-noreplay .op-noreplay-box{margin:auto;padding:24px;max-width:36em;text-align:center;color:#f2f2ef;display:flex;flex-direction:column;gap:8px;font:500 14px/1.45 "DM Sans",system-ui,sans-serif}
 #attentionbench-clear .op-noreplay .op-noreplay-box b{font-size:17px;font-weight:600;color:#fff}
 #attentionbench-clear .op-noreplay .op-noreplay-box span{color:#c9cbc6}
+
+/* 11-24 (user): New run sliders. Radios sit on a rail; the thumb slides to the chosen stop (quick ease on click, follows
+   the pointer while dragging, then snaps). Hover lifts a stop; a stop still being built is greyed out. */
+#attentionbench-clear .ab-slider{--at:0;display:grid;gap:10px;margin:0 0 22px;text-transform:none;letter-spacing:normal;font-family:var(--body,inherit)}
+#attentionbench-clear .ab-slider-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#attentionbench-clear .ab-slider-head b{font-size:13px;font-weight:600;color:var(--text)}
+#attentionbench-clear .ab-slider-head span{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+#attentionbench-clear .ab-slider-head i{display:block;width:34px;height:1px;background:linear-gradient(90deg,var(--muted),transparent 50%,var(--orange))}
+#attentionbench-clear .ab-slider-track{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));padding-top:2px;touch-action:none;user-select:none}
+#attentionbench-clear .ab-slider-rail,#attentionbench-clear .ab-slider-fill{position:absolute;top:11px;height:4px;border-radius:2px;left:calc(50% / var(--n))}
+#attentionbench-clear .ab-slider-rail{right:calc(50% / var(--n));background:var(--line)}
+#attentionbench-clear .ab-slider-fill{width:calc(var(--at) / var(--n) * 100%);background:var(--orange);opacity:.55;transition:width .18s cubic-bezier(.3,.7,.2,1)}
+#attentionbench-clear .ab-slider-thumb{position:absolute;top:3px;left:calc((var(--at) + .5) / var(--n) * 100%);width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--orange);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--orange) 22%,transparent),0 2px 6px rgb(0 0 0 / .25);transition:left .18s cubic-bezier(.3,.7,.2,1),transform .15s,box-shadow .15s;pointer-events:none;z-index:2}
+#attentionbench-clear .ab-slider.is-empty .ab-slider-thumb{opacity:0}
+#attentionbench-clear .ab-slider.is-dragging .ab-slider-thumb{transition:none;transform:scale(1.15);box-shadow:0 0 0 7px color-mix(in srgb,var(--orange) 25%,transparent),0 3px 10px rgb(0 0 0 / .3)}
+#attentionbench-clear .ab-slider.is-dragging .ab-slider-fill{transition:none}
+#attentionbench-clear .ab-slider-track:has(input:focus-visible) .ab-slider-thumb{outline:2px solid var(--orange);outline-offset:3px}
+#attentionbench-clear .ab-slider-stop{position:relative;display:grid;justify-items:center;align-content:start;gap:8px;padding:0 4px 4px;text-align:center;cursor:pointer;min-width:0;z-index:1}
+#attentionbench-clear .ab-policy-field .ab-slider-stop input{position:absolute;opacity:0;width:1px!important;height:1px!important;min-height:0!important;margin:0;padding:0;pointer-events:none}
+#attentionbench-clear .ab-slider-dot{width:12px;height:12px;margin-top:7px;border-radius:50%;border:2px solid var(--line);background:var(--panel,var(--bg));box-sizing:border-box;transition:transform .15s,border-color .15s,background .15s}
+#attentionbench-clear .ab-slider-stop.is-passed .ab-slider-dot{border-color:var(--orange)}
+#attentionbench-clear .ab-slider-stop b{font-size:12px;font-weight:500;line-height:1.3;color:var(--muted);overflow-wrap:anywhere;transition:color .15s,transform .15s}
+#attentionbench-clear .ab-slider-stop:hover:not(.is-soon) b,#attentionbench-clear .ab-slider-stop.is-near b{color:var(--text);transform:translateY(-1px)}
+#attentionbench-clear .ab-slider-stop:hover:not(.is-soon) .ab-slider-dot,#attentionbench-clear .ab-slider-stop.is-near .ab-slider-dot{transform:scale(1.35);border-color:var(--orange)}
+#attentionbench-clear .ab-slider-stop:has(input:checked) b{color:var(--text);font-weight:600}
+#attentionbench-clear .ab-slider-stop.is-soon{cursor:not-allowed;opacity:.5}
+#attentionbench-clear .ab-slider-stop.is-soon .ab-slider-dot{border-style:dashed}
+#attentionbench-clear .ab-slider-stop em{font-style:normal;font-size:10px;line-height:1.2;padding:1px 6px;border:1px dashed var(--line);border-radius:999px;color:var(--muted)}
+#attentionbench-clear .ab-slider-explain{margin:0;min-height:2.8em;font-size:12px;line-height:1.4;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){#attentionbench-clear .ab-slider *{transition:none!important}}
+#attentionbench-clear .ab-policy-other{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:4px;font-size:12px;color:var(--muted)}
+#attentionbench-clear .ab-policy-other .ab-policy-stop{display:flex;align-items:center;gap:6px;cursor:pointer}
+#attentionbench-clear .ab-policy-other input{width:14px!important;height:14px!important;min-height:0!important;margin:0}
+#attentionbench-clear .ab-policy-other .ab-policy-dot{display:none}
+/* 11-24 (user): Remote's Models step is the per-agent view only: no shared source menu, no fold. */
+#attentionbench-clear form.ab-per-agent .ab-model-source,#attentionbench-clear form.ab-per-agent [data-keys-details]>summary{display:none}
+#attentionbench-clear form.ab-per-agent [data-keys-roles]{counter-reset:agent}
+#attentionbench-clear form.ab-per-agent [data-key-role] .ab-keys-role-name b::before{counter-increment:agent;content:counter(agent) " · ";color:var(--orange)}
+/* 11-24 (user): Sign in with OpenRouter, above the per-agent rows. */
+#attentionbench-clear .ab-openrouter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;margin:4px 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;text-transform:none;letter-spacing:normal;font-family:var(--body,inherit)}
+#attentionbench-clear .ab-openrouter b{display:block;font-size:13px;font-weight:600;color:var(--text)}
+#attentionbench-clear .ab-openrouter small{display:block;font-size:12px;line-height:1.4;color:var(--muted)}
+#attentionbench-clear .ab-openrouter .ab-openrouter-status{grid-column:1/-1}
+#attentionbench-clear .ab-openrouter .ab-openrouter-status:empty{display:none}
+#attentionbench-clear .ab-openrouter .ab-openrouter-status.is-bad{color:var(--red,#c0392b)}
+@media(max-width:560px){#attentionbench-clear .ab-openrouter{grid-template-columns:1fr}}
+/* 11-24 (user): the model search list: a hint row at the end, never pickable. */
+#attentionbench-clear .ab-keys-combo-list{max-height:320px;overflow-y:auto}
+#attentionbench-clear .ab-keys-combo-list .ab-keys-combo-more{cursor:default;color:var(--muted);font-size:11px;pointer-events:none}
+/* 11-24 (user): Start run is big, in the footer's right corner. The button row takes the whole footer;
+   Cancel and Back stay left, Start run / Next go right. */
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions{grid-column:1/-1;justify-content:flex-start;flex-wrap:nowrap}
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions [data-wizard-back],
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions [data-close-launch]:has(+[data-wizard-back].wz-off),
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions [data-close-launch]:not(:has(+[data-wizard-back])){margin-right:auto}
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions :is([data-start-yes],[data-wizard-next]){flex:0 0 auto;min-height:52px;min-width:180px;padding:0 30px;font-size:17px;font-weight:700;border-radius:999px;transition:transform .15s ease,box-shadow .15s ease}
+#attentionbench-clear .ab-launch-dialog.ab-session-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions [data-start-yes]{border-color:var(--orange,#d94d27);background:var(--orange,#d94d27);color:#fff;box-shadow:0 8px 22px -10px #d94d27}
+#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions :is([data-start-yes],[data-wizard-next]):hover:not(:disabled){transform:translateY(-1px);box-shadow:0 12px 26px -10px #d94d27}
+@media(max-width:560px){#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions :is([data-start-yes],[data-wizard-next]){min-width:0;flex:1 1 auto;padding:0 18px}}
+@media(prefers-reduced-motion:reduce){#attentionbench-clear .ab-launch-dialog .ab-launch-shell .ab-launch-footer .ab-launch-actions :is([data-start-yes],[data-wizard-next]){transition:none}}
+/* 11-24 (user): the run list's policy badges also sit under each New run slider stop; Demo first, Help after 2 and Anytime get their own colours. */
+.ab-tr-pol[data-pol="demo"]{background:#e6f0dc;color:#3d6a1f}
+.ab-tr-pol[data-pol="retry"]{background:#f1e4f5;color:#7a2f8c}
+.ab-tr-pol[data-pol="shared"]{background:#e4eef0;color:#2c6670}
+#attentionbench-clear[data-theme="dark"] .ab-tr-pol[data-pol="demo"]{background:#253a17;color:#c3e0a5}
+#attentionbench-clear[data-theme="dark"] .ab-tr-pol[data-pol="retry"]{background:#3d1e46;color:#e2b9ec}
+#attentionbench-clear[data-theme="dark"] .ab-tr-pol[data-pol="shared"]{background:#173338;color:#a8d6de}
+#attentionbench-clear .ab-slider-stop .ab-slider-badge{white-space:nowrap;opacity:.75;transition:opacity .15s,transform .15s}
+#attentionbench-clear .ab-slider-stop:hover:not(.is-soon) .ab-slider-badge,#attentionbench-clear .ab-slider-stop:has(input:checked) .ab-slider-badge{opacity:1}
+#attentionbench-clear .ab-slider-stop:has(input:checked) .ab-slider-badge{box-shadow:0 0 0 1.5px currentColor}

@@ -31,7 +31,7 @@ def wait_up(url):
         except Exception:time.sleep(.2)
     raise SystemExit('not up: ' + url)
 LAB = dict(credential='lab', provider='parcc', model='parcc/GLM')
-SELECTION = dict(selection=dict(request_key='bob-run-1-xyz', tasks=['pick_place_counter_to_sink'], seeds=[101], policies=['autonomous'], mode='interactive', help_budget=1,
+SELECTION = dict(selection=dict(request_key='bob-run-1-xyz', tasks=['pick_place_counter_to_sink'], seeds=[101], policies=['reactive_help'], mode='interactive', help_budget=1,
                                 agent_provider=dict(roles=dict(dev=LAB, eval=LAB, advisor=LAB))), start=True)
 
 async def main():

@@ -56,7 +56,7 @@ class Link:
     def choice(self, browser):
         value = browser.json('GET', '/api/run-options')[1]['dev_v2']
         profile = next(p for p in value['profiles'] if p['enabled'] and not p.get('rules_profile'))
-        return dict(request_key='client-key-' + secrets.token_hex(4), tasks=[profile['task_id']], seeds=[102], policies=['autonomous'], mode='interactive', help_budget=2,
+        return dict(request_key='client-key-' + secrets.token_hex(4), tasks=[profile['task_id']], seeds=[102], policies=['reactive_help'], mode='interactive', help_budget=2,
                     agent_provider=dict(roles=dict(dev=PARCC(), eval=PARCC(), advisor=PARCC('parcc/Qwen'))))
 
     def close(self):
