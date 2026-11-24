@@ -54,7 +54,7 @@ test('home pauses when hidden and prevents overlapping loads',async()=>{
 test('shell and view start while orchestrator and first view are pending',async()=>{
   const source=read('live.js');
   const start=source.lastIndexOf('  async function refresh() {');
-  const block=source.slice(source.indexOf('  function isFrankaSession('),source.indexOf('  function newRunProfiles('))+source.slice(start,source.indexOf("  view.innerHTML = '<div class=\"op-skeleton",start));
+  const block=source.slice(source.indexOf('  function isFrankaSession('),source.indexOf('  function newRunProfiles('))+source.slice(source.indexOf('  const RUN_LOAD_MS'),source.indexOf('  async function refresh() {',source.indexOf('  const RUN_LOAD_MS')))+source.slice(start,source.indexOf("  view.innerHTML = '<div class=\"op-skeleton",start));
   let finishOrchestrator,finishView;const events=[];
   const context=vm.createContext({
     frankaMode:false,document:{hidden:false},refreshing:false,refreshQueued:false,launchOptions:{},launchOptionsLoading:false,
@@ -63,7 +63,7 @@ test('shell and view start while orchestrator and first view are pending',async(
     root:{dataset:{}},experimentRestored:true,initialExperiment:null,runs:[],devSessions:[],selectedDev:'selected',selectedRun:'selected',
     allNavigationRecords:()=>[],recordIsActive:()=>false,renderSidebar:()=>events.push('rail'),bootDone:()=>events.push('boot'),
     updateDevSnapshot:()=>{events.push('view');return new Promise(r=>finishView=r);},connectionState(){},
-    console,queueMicrotask,view:{querySelector:()=>null},bootError:message=>{throw Error(message);},noticeController:null,
+    console,queueMicrotask,setTimeout,clearTimeout,view:{querySelector:()=>null},bootError:message=>{throw Error(message);},noticeController:null,
   });
   vm.runInContext(block,context);
   const pending=context.refresh();await tick();assert.deepEqual(events,['list','rail','boot','view']);
