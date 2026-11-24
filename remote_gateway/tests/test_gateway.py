@@ -1398,3 +1398,10 @@ def test_stage2_session_ends_when_the_live_person_is_revoked(tmp_path):
 def test_stage2_needs_the_live_database():
     with pytest.raises(ValueError, match='live_upstream needs live_view'):
         Config(state_dir=Path('/tmp/x'), upstream='http://127.0.0.1:1', live_upstream='http://127.0.0.1:2', ui_dir=UI)
+
+
+def test_batch_runs_go_through_new_run_checks_and_join_the_line(world):
+    browser = world.person();user = browser.json('GET', '/api/session')[1]['user']
+    made = world.gateway.gateway.new_run(user, dict(selection=SELECTION))
+    assert world.gateway.gateway.store.owner(made) == user and [r['experiment_id'] for r in world.gateway.gateway.store.queue()] == [made]
+    with pytest.raises(gateway_server.policy.Refused):world.gateway.gateway.new_run(user, dict(selection=SELECTION))  # one run a person here
