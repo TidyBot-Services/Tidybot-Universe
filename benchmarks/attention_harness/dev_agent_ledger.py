@@ -22,7 +22,7 @@ NO_PROGRESS_SECONDS = 7200
 
 class AgentLedger:
     def __init__(self, path, cell, *, help_limit=1, clock=time.time, validation=False, budget=None, run_budget=None, wall_unlimited=False):
-        if type(help_limit) is not int or not 0 <= help_limit <= 10:
+        if type(help_limit) is not int or not 0 <= help_limit <= 20:
             raise ValueError('invalid_help_budget')
         self.path, self.cell, self.clock = Path(path), cell, clock
         # Parallel side scenes share one clock interval until the last scene leaves.
