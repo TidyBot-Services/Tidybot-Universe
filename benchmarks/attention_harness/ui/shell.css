@@ -483,7 +483,7 @@ html body #attentionbench-clear .op-try-card .op-try-why{margin:6px 0 0;font:500
 .c2-av{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--sh-ink);color:var(--sh-bg);font:700 12px "DM Sans",system-ui,sans-serif}
 .c2-av.adv{background:var(--sh-mut)}
 .c2-av.you{background:var(--sh-fill);color:#fff}
-.c2-card,.c2-bubble{min-width:0;padding:10px 14px;border:1px solid var(--sh-line);border-radius:14px;background:var(--sh-card);color:var(--sh-ink);font:400 14px/1.5 "DM Sans",system-ui,sans-serif}
+.c2-card,.c2-bubble{min-width:0;max-width:100%;overflow-wrap:anywhere;padding:10px 14px;border:1px solid var(--sh-line);border-radius:14px;background:var(--sh-card);color:var(--sh-ink);font:400 14px/1.5 "DM Sans",system-ui,sans-serif}
 .c2-card p,.c2-bubble p{margin:4px 0 0}
 .c2-card.ask{background:var(--sh-chip);border-style:dashed}
 .c2-card.ask.live{border:1.5px solid var(--sh-acc);border-style:solid;box-shadow:0 0 0 4px color-mix(in srgb,var(--sh-acc) 14%,transparent)}
@@ -539,7 +539,7 @@ html body #attentionbench-clear .c2-row-in .c2-alt{background:transparent!import
 /* 11-18 experiment: conversation as a right-side panel */
 #attentionbench-clear.c2-on .ab-workspace{padding-right:56px;transition:padding-right .22s ease}
 #attentionbench-clear.c2-on.c2-open .ab-workspace{padding-right:432px}
-.c2-panel{position:fixed;z-index:45;top:var(--sh-bar,68px);right:0;bottom:0;display:flex;pointer-events:none}
+.c2-panel{position:fixed;z-index:28;top:var(--sh-bar,68px);right:0;bottom:0;max-height:calc(100dvh - var(--sh-bar,68px));display:flex;pointer-events:none}   /* 11-24: under the top bar (z 30), never over its title or buttons */
 .c2-panel .c2-body{pointer-events:auto;width:420px;display:flex;flex-direction:column;border-left:1px solid var(--sh-line);background:var(--sh-panel);box-shadow:-10px 0 24px -18px #0006;transform:translateX(0);transition:transform .24s cubic-bezier(.2,.7,.3,1)}
 .c2-panel[data-open="false"] .c2-body{transform:translateX(100%);visibility:hidden;transition:transform .24s cubic-bezier(.2,.7,.3,1),visibility 0s .24s}
 .c2-panel .c2-head-row{flex:none;display:flex;align-items:center;gap:10px;padding:12px 14px 12px 18px;border-bottom:1px solid var(--sh-line2)}
@@ -1284,3 +1284,4 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
 .ab-shell-logo.hail-logo .hail-bench{color:var(--sh-acc);font-weight:500}
 .ab-shell-logo.hail-logo::after,html #attentionbench-clear[data-operator-view="true"] header.top.ab-shell-top .brand b.ab-shell-logo.hail-logo::after{display:none!important}
 @media (max-width:860px){.ab-shell-logo.hail-logo,html #attentionbench-clear[data-operator-view="true"] header.top.ab-shell-top .brand b.ab-shell-logo.hail-logo{font-size:22px}}
+.op-run-loading{margin:12px 2px 0;color:var(--sh-mut)}   /* 11-24: a page waiting for its first snapshot says so instead of showing only an empty grid */

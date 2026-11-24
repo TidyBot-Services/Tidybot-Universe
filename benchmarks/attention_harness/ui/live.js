@@ -8270,6 +8270,15 @@
     }
   }
 
+  // 11-24 (a just-started run's page stayed on its empty skeleton while 20 runs loaded the server): one request that never answers must
+  // not hold the page for good. refresh() ignores new polls while one is running, so a hung load blocked every later one. A load that
+  // takes longer than this stops, the page says so (with the real cause) and the next poll tries again.
+  const RUN_LOAD_MS = 40000;
+  function withTimeout(promise, ms, what) {
+    let timer;
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} took longer than ${Math.round(ms / 1000)} s (the server is busy)`)), ms); });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  }
   async function refresh() {
     if (document.hidden) return;
     if (refreshing) { refreshQueued = true; return; }
@@ -8311,7 +8320,7 @@
       bootDone();  // The rail and shell are usable while version evidence loads.
       if(selectedDev){
         const dev=devSessions.find(d=>d.session_id===selectedDev&&!d.history_deleted_at);
-        if(dev){await updateDevSnapshot(dev);connectionState(true);return;}
+        if(dev){await withTimeout(updateDevSnapshot(dev),RUN_LOAD_MS,'Loading this run');connectionState(true);return;}
         const response=await fetch(`/api/dev/sessions/${encodeURIComponent(selectedDev)}`,{cache:'no-store'});
         if(response.ok){const session=await response.json();if(!session.history_deleted_at&&isFrankaSession(session)===frankaMode){await updateDevSnapshot(session);connectionState(true);return;}}
         selectedDev=null;
@@ -8381,7 +8390,7 @@
     }
   }
 
-  view.innerHTML = '<div class="op-skeleton" aria-hidden="true"><i></i><i></i><i></i></div>';
+  view.innerHTML = '<div class="op-skeleton" aria-hidden="true"><i></i><i></i><i></i></div><p class="minor op-run-loading" role="status" data-run-loading>Loading this run…</p>';
   root.classList.add('ready');
   Lobby.start({changed:()=>{bootFromLobby();lastRendered='';renderSidebar();refresh();},open:experimentId=>{const go=n=>{const d=devSessions.find(x=>x.experiment_id===experimentId);if(d)navigateRecord(d.session_id);else if(n<10)setTimeout(()=>go(n+1),700);};go(0);},toast:(message,tone)=>toast(message,tone)});
   refresh();

@@ -1,0 +1,743 @@
+{
+ "source": "view of devexp-6bdbc5e0d4e52db6aca043cc (Franka, just started, no executions) built by the live code read-only on qifei 2026-11-24 01:28 EST",
+ "view": {
+  "key": "d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551",
+  "experiment_id": "devexp-6bdbc5e0d4e52db6aca043cc",
+  "state": "running",
+  "reason": null,
+  "error": null,
+  "task_id": "store_leftovers_in_bowl",
+  "seed": 0,
+  "policy_id": "autonomous",
+  "mode": "experiment",
+  "budget": {
+   "advisor_calls": 1,
+   "control_steps": 96000,
+   "dev_calls": 10,
+   "eval_calls": 0,
+   "execution_seconds": 19800,
+   "executions": 10,
+   "help_count": 1,
+   "help_credits": 1,
+   "help_wait_seconds": 120,
+   "hint_human_seconds": 1950,
+   "input_tokens": 1650000,
+   "model_seconds": 3720,
+   "output_tokens": 82944,
+   "provider_tokens": 1732944,
+   "sdk_calls": 3200
+  },
+  "used": {
+   "advisor_calls": 0,
+   "control_steps": 0,
+   "dev_calls": 0,
+   "eval_calls": 0,
+   "execution_seconds": 0,
+   "executions": 0,
+   "help_count": 0,
+   "help_credits": 0,
+   "help_wait_seconds": 0,
+   "hint_human_seconds": 0,
+   "input_tokens": 0,
+   "model_seconds": 0,
+   "output_tokens": 0,
+   "provider_tokens": 0,
+   "sdk_calls": 0
+  },
+  "versions": [],
+  "jobs": [],
+  "first_success": null,
+  "best_scene": null,
+  "pending_seed_drawn": null,
+  "tiers_unknown": null,
+  "dev_mode": "agent",
+  "agent": {
+   "phase": "turn running",
+   "reason": null,
+   "fatal_cause": null,
+   "errors": [
+    {
+     "source": "5eb13844935541f9bdeaefc6cb3ad301",
+     "error": "ValueError: unsupported_probe"
+    },
+    {
+     "source": "5eb13844935541f9bdeaefc6cb3ad301",
+     "error": "invalid_request"
+    },
+    {
+     "source": "6f761ee86ba84591bf54aa311149cbc6",
+     "error": "busy"
+    },
+    {
+     "source": "9550eae34b3d4b21879470861fe8011c",
+     "error": "ValueError: unsupported_probe"
+    },
+    {
+     "source": "9550eae34b3d4b21879470861fe8011c",
+     "error": "invalid_request"
+    },
+    {
+     "source": "c326877aff7b42f09e33d7f04d311efc",
+     "error": "busy"
+    },
+    {
+     "source": "c67dd60a52bf4803bc9093a955f16b88",
+     "error": "busy"
+    },
+    {
+     "source": "d43352f7f0bd4726a7346e22607235df",
+     "error": "busy"
+    },
+    {
+     "source": "faa476f87ff54592b4c247d3e50a490e",
+     "error": "busy"
+    },
+    {
+     "source": "grasp1",
+     "error": "invalid_policy:plain imports forbidden"
+    },
+    {
+     "source": "grasp1",
+     "error": "invalid_source"
+    }
+   ],
+   "counts": {
+    "eval_runs": 0,
+    "formal_versions": 0,
+    "help": 0,
+    "moving_executions": 0,
+    "read_only_probes": 2
+   },
+   "held": {
+    "eval_runs": 0,
+    "formal_versions": 0,
+    "help": 0,
+    "moving_executions": 0,
+    "read_only_probes": 0
+   },
+   "limits": {
+    "eval_runs": 20,
+    "formal_versions": 20,
+    "help": 1,
+    "moving_executions": null,
+    "read_only_probes": null
+   },
+   "remaining": {
+    "eval_runs": 20,
+    "formal_versions": 20,
+    "help": 1,
+    "moving_executions": null,
+    "read_only_probes": null
+   },
+   "wall_seconds": 305.4895899295807,
+   "wall_limit": null,
+   "quota": {
+    "account_points": 1.0,
+    "at": 1795501703.931829,
+    "observed_at": 1795501703.724,
+    "reason": "broker:run",
+    "resets_at": 1795818523,
+    "run_cap_points": 10.0,
+    "run_cap_reached": false,
+    "run_points": 0.02160604,
+    "run_points_source": "own_tokens",
+    "run_tokens": 540151,
+    "stale": false,
+    "stop_percent": 100,
+    "stopped": false,
+    "tokens_per_point": 25000000,
+    "used_percent": 35.0
+   },
+   "dev_model": "gpt-6.2-astra",
+   "eval_model": "gpt-6.2-astra",
+   "advisor_model": "gpt-6.2-astra",
+   "quota_stop_percent": 100,
+   "timeline": [
+    {
+     "id": "3bd6f8d777344342843bee176bee2585",
+     "kind": "probe",
+     "op": "observe",
+     "status": "completed",
+     "at": 1795501579.2510026,
+     "version_id": null,
+     "execution_id": null,
+     "probe_id": "p000001",
+     "error": null,
+     "links": [
+      {
+       "label": "receipt",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/rpc/responses/3bd6f8d777344342843bee176bee2585.json",
+       "size_bytes": 18133
+      },
+      {
+       "label": "diagnostics",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/probes/p000001.json",
+       "size_bytes": 16383
+      }
+     ]
+    },
+    {
+     "id": "6f761ee86ba84591bf54aa311149cbc6",
+     "kind": "probe",
+     "op": "observe",
+     "status": "rejected",
+     "at": null,
+     "version_id": null,
+     "execution_id": null,
+     "probe_id": null,
+     "error": "busy",
+     "links": [
+      {
+       "label": "receipt",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/rpc/responses/6f761ee86ba84591bf54aa311149cbc6.json",
+       "size_bytes": 283
+      }
+     ]
+    },
+    {
+     "id": "c67dd60a52bf4803bc9093a955f16b88",
+     "kind": "probe",
+     "op": "observe",
+     "status": "rejected",
+     "at": null,
+     "version_id": null,
+     "execution_id": null,
+     "probe_id": null,
+     "error": "busy",
+     "links": [
+      {
+       "label": "receipt",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/rpc/responses/c67dd60a52bf4803bc9093a955f16b88.json",
+       "size_bytes": 283
+      }
+     ]
+    },
+    {
+     "id": "c326877aff7b42f09e33d7f04d311efc",
+     "kind": "probe",
+     "op": "segment_camera_3d",
+     "status": "rejected",
+     "at": null,
+     "version_id": null,
+     "execution_id": null,
+     "probe_id": null,
+     "error": "busy",
+     "links": [
+      {
+       "label": "receipt",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/rpc/responses/c326877aff7b42f09e33d7f04d311efc.json",
+       "size_bytes": 293
+      }
+     ]
+    },
+    {
+     "id": "d43352f7f0bd4726a7346e22607235df",
+     "kind": "probe",
+     "op": "segment_camera_3d",
+     "status": "rejected",
+     "at": null,
+     "version_id": null,
+     "execution_id": null,
+     "probe_id": null,
+     "error": "busy",
+     "links": [
+      {
+       "label": "receipt",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/rpc/responses/d43352f7f0bd4726a7346e22607235df.json",
+       "size_bytes": 293
+      }
+     ]
+    },
+    {
+     "id": "faa476f87ff54592b4c247d3e50a490e",
+     "kind": "probe",
+     "op": "segment_camera_3d",
+     "status": "rejected",
+     "at": null,
+     "version_id": null,
+     "execution_id": null,
+     "probe_id": null,
+     "error": "busy",
+     "links": [
+      {
+       "label": "receipt",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/rpc/responses/faa476f87ff54592b4c247d3e50a490e.json",
+       "size_bytes": 293
+      }
+     ]
+    },
+    {
+     "id": "e93c42f303714f7684a4a5b3283da725",
+     "kind": "probe",
+     "op": "segment_camera_3d",
+     "status": "completed",
+     "at": 1795501638.130417,
+     "version_id": null,
+     "execution_id": null,
+     "probe_id": "p000002",
+     "error": null,
+     "links": [
+      {
+       "label": "receipt",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/rpc/responses/e93c42f303714f7684a4a5b3283da725.json",
+       "size_bytes": 4894
+      },
+      {
+       "label": "diagnostics",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/probes/p000002.json",
+       "size_bytes": 4198
+      }
+     ]
+    },
+    {
+     "id": "5eb13844935541f9bdeaefc6cb3ad301",
+     "kind": "probe",
+     "op": "ik_check",
+     "status": "rejected",
+     "at": null,
+     "version_id": null,
+     "execution_id": null,
+     "probe_id": null,
+     "error": "invalid_request",
+     "links": [
+      {
+       "label": "receipt",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/rpc/responses/5eb13844935541f9bdeaefc6cb3ad301.json",
+       "size_bytes": 351
+      }
+     ]
+    },
+    {
+     "id": "9550eae34b3d4b21879470861fe8011c",
+     "kind": "probe",
+     "op": "plan_dry_run",
+     "status": "rejected",
+     "at": null,
+     "version_id": null,
+     "execution_id": null,
+     "probe_id": null,
+     "error": "invalid_request",
+     "links": [
+      {
+       "label": "receipt",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/rpc/responses/9550eae34b3d4b21879470861fe8011c.json",
+       "size_bytes": 355
+      }
+     ]
+    },
+    {
+     "id": "grasp1",
+     "kind": "no_eval_execution",
+     "op": "run",
+     "status": "rejected",
+     "at": null,
+     "version_id": null,
+     "execution_id": null,
+     "probe_id": null,
+     "error": "invalid_source",
+     "links": [
+      {
+       "label": "receipt",
+       "available": true,
+       "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/rpc/responses/grasp1.json",
+       "size_bytes": 328
+      }
+     ]
+    }
+   ],
+   "versions": [],
+   "memory_use": [],
+   "history": [
+    {
+     "label": "version history",
+     "available": true,
+     "url": "/api/dev-v2/experiments/devexp-6bdbc5e0d4e52db6aca043cc/cells/d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551/agent/files/history/version_history.json",
+     "size_bytes": 36
+    }
+   ],
+   "state_basis": "reset_scene",
+   "wall_unlimited": true,
+   "sim_wait_seconds": 0,
+   "no_progress_seconds": 7200,
+   "robot": null,
+   "stop_detail": null,
+   "model_source": "codex",
+   "agent_provider": {
+    "roles": {
+     "advisor": {
+      "base_url_host": "api.openai.com",
+      "credential": "lab",
+      "key_source": "lab",
+      "model": "gpt-6.2-astra",
+      "provider": "openai"
+     },
+     "dev": {
+      "base_url_host": "api.openai.com",
+      "credential": "lab",
+      "key_source": "lab",
+      "model": "gpt-6.2-astra",
+      "provider": "openai"
+     },
+     "eval": {
+      "base_url_host": "api.openai.com",
+      "credential": "lab",
+      "key_source": "lab",
+      "model": "gpt-6.2-astra",
+      "provider": "openai"
+     }
+    }
+   },
+   "text_only_roles": [],
+   "reduced_budget": {
+    "versions": 20,
+    "wall_seconds": 21600,
+    "default_versions": 10,
+    "default_wall_seconds": 21600
+   },
+   "agent_policy_version": "agent-policy-v2",
+   "pending_ask": null,
+   "active_help": null,
+   "human_wait": null,
+   "help_mode": null,
+   "tries": [],
+   "executing": null,
+   "scene_seeds": null,
+   "forced_fallback": null,
+   "ask_required": [],
+   "cross_seed": {
+    "extra": 2,
+    "required": 3,
+    "visibility": "scenes-v3"
+   },
+   "scenes": {},
+   "failure_errors": [],
+   "details": [
+    {
+     "source": "5eb13844935541f9bdeaefc6cb3ad301",
+     "error": "ValueError: unsupported_probe",
+     "execution_id": null,
+     "version_id": null
+    },
+    {
+     "source": "5eb13844935541f9bdeaefc6cb3ad301",
+     "error": "invalid_request",
+     "execution_id": null,
+     "version_id": null
+    },
+    {
+     "source": "6f761ee86ba84591bf54aa311149cbc6",
+     "error": "busy",
+     "execution_id": null,
+     "version_id": null
+    },
+    {
+     "source": "9550eae34b3d4b21879470861fe8011c",
+     "error": "ValueError: unsupported_probe",
+     "execution_id": null,
+     "version_id": null
+    },
+    {
+     "source": "9550eae34b3d4b21879470861fe8011c",
+     "error": "invalid_request",
+     "execution_id": null,
+     "version_id": null
+    },
+    {
+     "source": "c326877aff7b42f09e33d7f04d311efc",
+     "error": "busy",
+     "execution_id": null,
+     "version_id": null
+    },
+    {
+     "source": "c67dd60a52bf4803bc9093a955f16b88",
+     "error": "busy",
+     "execution_id": null,
+     "version_id": null
+    },
+    {
+     "source": "d43352f7f0bd4726a7346e22607235df",
+     "error": "busy",
+     "execution_id": null,
+     "version_id": null
+    },
+    {
+     "source": "faa476f87ff54592b4c247d3e50a490e",
+     "error": "busy",
+     "execution_id": null,
+     "version_id": null
+    },
+    {
+     "source": "grasp1",
+     "error": "invalid_policy:plain imports forbidden",
+     "execution_id": null,
+     "version_id": null
+    },
+    {
+     "source": "grasp1",
+     "error": "invalid_source",
+     "execution_id": null,
+     "version_id": null
+    }
+   ],
+   "attention": {
+    "hint_human_seconds": 0,
+    "actual_human_seconds": 0,
+    "help_by_provider": {
+     "advisor": 0,
+     "human": 0,
+     "human_assisted": 0
+    }
+   }
+  },
+  "dev_v2_compat": {
+   "key": "d39b4407df119f8cbe8633d8b4b94adaddac684e9a80b839aa4b59d563cbf551",
+   "experiment_id": "devexp-6bdbc5e0d4e52db6aca043cc",
+   "state": "running",
+   "reason": null,
+   "task_id": "store_leftovers_in_bowl",
+   "seed": 0,
+   "policy_id": "autonomous",
+   "mode": "experiment",
+   "reduced_budget": {
+    "versions": 20,
+    "wall_seconds": 21600,
+    "default_versions": 10,
+    "default_wall_seconds": 21600
+   },
+   "dev_mode": "agent",
+   "agent_policy_version": "agent-policy-v2",
+   "artifact_dir": "agent-view",
+   "versions": [],
+   "help_intervals": [],
+   "trailing_activity": {
+    "checks": 1,
+    "previews": 1,
+    "trials": [],
+    "exploration": [
+     "observed scene",
+     "found objects"
+    ],
+    "version_id": null
+   },
+   "jobs": [],
+   "budget": {
+    "executions": null,
+    "dev_calls": null,
+    "eval_calls": 20,
+    "help_count": 1,
+    "provider_tokens": null
+   },
+   "used": {
+    "executions": 0,
+    "dev_calls": 0,
+    "eval_calls": 0,
+    "help_count": 0,
+    "provider_tokens": null
+   },
+   "ledger": {
+    "goal": {
+     "wall_used": 305.4895899295807,
+     "wall_limit": null,
+     "wall_remaining": null,
+     "limits": {
+      "executions": null,
+      "dev_calls": null,
+      "eval_calls": 20,
+      "help_count": 1,
+      "provider_tokens": null
+     },
+     "used": {
+      "executions": 0,
+      "dev_calls": 0,
+      "eval_calls": 0,
+      "help_count": 0,
+      "provider_tokens": null
+     },
+     "reserved": {
+      "executions": 0,
+      "dev_calls": 0,
+      "eval_calls": 0,
+      "help_count": 0
+     }
+    }
+   },
+   "lifecycle": {
+    "phase": "model",
+    "can_stop": true
+   },
+   "run_controls": {
+    "state": "running",
+    "can_pause": true,
+    "can_resume": false,
+    "can_keep_running": false,
+    "resume_blocked_reason": null,
+    "current_step": null,
+    "paused_since": null,
+    "paused_seconds_total": 0,
+    "interrupted_by_stop": null,
+    "pause_reason": null,
+    "pause_detail": null
+   },
+   "quota_usage": {
+    "before": 34.0,
+    "after": 35.0
+   }
+  }
+ },
+ "exp_selection": {
+  "advisor_model": "gpt-6.2-astra",
+  "advisor_proxy": {
+   "answer_latency_seconds": 0,
+   "attempt_timeout_seconds": 55,
+   "cache_namespace": "advisor",
+   "cache_version": "advisor-image-cache-v2",
+   "enabled": true,
+   "max_attempts": 2,
+   "max_selected_frames": 10,
+   "mode": "vision",
+   "model": "gpt-6.2-astra",
+   "model_source": "codex",
+   "prompt_sha256": "a5c4d378cf8008d165755d0d1422af2d26ef6be6a3f706e2f768bc1345d9523a",
+   "prompt_version": "advisor-vision-v4",
+   "reading_seconds": 30,
+   "reasoning_effort": "high",
+   "session_namespace": "advisor-vision"
+  },
+  "agent_limits": {
+   "versions": 20,
+   "wall_seconds": 21600
+  },
+  "agent_policy_version": "agent-policy-v2",
+  "agent_provider": {
+   "roles": {
+    "advisor": {
+     "base_url_host": "api.openai.com",
+     "credential": "lab",
+     "key_source": "lab",
+     "model": "gpt-6.2-astra",
+     "provider": "openai"
+    },
+    "dev": {
+     "base_url_host": "api.openai.com",
+     "credential": "lab",
+     "key_source": "lab",
+     "model": "gpt-6.2-astra",
+     "provider": "openai"
+    },
+    "eval": {
+     "base_url_host": "api.openai.com",
+     "credential": "lab",
+     "key_source": "lab",
+     "model": "gpt-6.2-astra",
+     "provider": "openai"
+    }
+   }
+  },
+  "arm_motion": "long",
+  "attempt_wall_seconds": 1920,
+  "budget_tier": "dev",
+  "cell_budget": {
+   "advisor_calls": 1,
+   "control_steps": 96000,
+   "dev_calls": 10,
+   "eval_calls": 0,
+   "execution_seconds": 19800,
+   "executions": 10,
+   "help_count": 1,
+   "help_credits": 1,
+   "help_wait_seconds": 120,
+   "hint_human_seconds": 1950,
+   "input_tokens": 1650000,
+   "model_seconds": 3720,
+   "output_tokens": 82944,
+   "provider_tokens": 1732944,
+   "sdk_calls": 3200
+  },
+  "coverage": "budget_limited",
+  "dev_mode": "agent",
+  "dev_model": "gpt-6.2-astra",
+  "dev_reasoning_effort": "high",
+  "embodiment": "franka",
+  "eval_agent": {
+   "attempt_timeout_seconds": 55,
+   "cache_namespace": "eval",
+   "cache_version": "eval-agent-image-cache-v1",
+   "enabled": false,
+   "max_attempts": 2,
+   "model": "gpt-6.2-astra",
+   "model_source": "codex",
+   "prompt_sha256": "2dd17ccd24234131a6f05eaf2bba1d3d831502b202b1a6c7de9f2a3dcf80cc2c",
+   "prompt_version": "eval-agent-vision-v3",
+   "reasoning_effort": "high",
+   "session_namespace": "eval-vision"
+  },
+  "eval_model": "gpt-6.2-astra",
+  "goal_key": "gw-u-1e861dddb4833e9c-c4d05ecb60fad44a373a8cfca5801b66",
+  "goal_limits": {
+   "advisor_calls": 1,
+   "control_steps": 96000,
+   "dev_calls": 10,
+   "eval_calls": 0,
+   "execution_seconds": 19800,
+   "executions": 10,
+   "help_count": 1,
+   "help_credits": 1,
+   "help_wait_seconds": 120,
+   "hint_human_seconds": 1950,
+   "input_tokens": 1650000,
+   "model_seconds": 3720,
+   "output_tokens": 82944,
+   "provider_tokens": 1732944,
+   "sdk_calls": 3200
+  },
+  "help_budget": 1,
+  "max_input_bytes_per_request": 150000,
+  "max_versions": 10,
+  "mode": "experiment",
+  "model_reserve_seconds": 360,
+  "model_source": "codex",
+  "name_suffix": "baseline A autonomous",
+  "policies": [
+   "autonomous"
+  ],
+  "policy_parameters": {
+   "autonomous": {}
+  },
+  "public_failure_rule": {
+   "completion_signal": "none_registered",
+   "execution_statuses": [
+    "failed",
+    "timeout",
+    "timed_out"
+   ],
+   "no_declared_completion_is_failure": true,
+   "public_errors": true,
+   "schema": "attentionbench.public-failure.v1",
+   "validation_failure": true
+  },
+  "quota_stop_percent": 100,
+  "request_key": "gw-u-1e861dddb4833e9c-c4d05ecb60fad44a373a8cfca5801b66",
+  "seeds": [
+   0
+  ],
+  "startup_cleanup_seconds": 60,
+  "target_depth": 10,
+  "target_valid_executions": 10,
+  "tasks": [
+   "store_leftovers_in_bowl"
+  ],
+  "trace_visible": true,
+  "wall_limit": 21600
+ }
+}
