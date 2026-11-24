@@ -99,6 +99,8 @@ def fake_probe_transport(*, fail=False, blind=False, canary=''):
 def fake_process(monkeypatch):
     calls=[]
     def popen(argv,**kwargs):
+        # 11-24: the gateway's GPU-memory floor reads nvidia-smi; that is not a run launch, and unreadable means "no floor".
+        if argv and argv[0]=='nvidia-smi':raise OSError('no GPU in tests')
         calls.append((argv,kwargs))
         return SimpleNamespace(pid=99999999,poll=lambda:None)
     monkeypatch.setattr(daily.subprocess,'Popen',popen)

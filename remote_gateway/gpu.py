@@ -20,7 +20,7 @@ def free_vram_mb():
         result = subprocess.run(['nvidia-smi', '--query-gpu=memory.free', '--format=csv,noheader,nounits'],
                                 capture_output=True, text=True, timeout=5, check=True)
         value = min(int(line.strip()) for line in result.stdout.splitlines())
-    except (OSError, ValueError, subprocess.SubprocessError):value = None
+    except Exception:value = None  # any failure (no nvidia-smi, a test stubbing subprocess) means unknown, never a refused start
     _CACHE[:] = [now, value]
     return value
 
