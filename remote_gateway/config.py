@@ -25,6 +25,12 @@ class Limits:
     # Runs open at once on the host (Dev writing code, waiting for a model or a person). The robot itself is one token,
     # taken by the harness for one execution at a time. Set from measured GPU memory and disk; see the time-share plan.
     run_slots: int = 5
+    # 11-24 (owner): GPU admission. At most one run starts per start_spacing_seconds, and each run started in the last
+    # start_reserve_seconds counts start_reserve_mb against the free-GPU reading (its planners allocate later). Env
+    # ATTENTIONBENCH_START_SPACING_SECONDS / _START_RESERVE_MB / _START_RESERVE_SECONDS / _RUN_SLOTS override (gpu.admission).
+    start_spacing_seconds: int = 60
+    start_reserve_mb: int = 1536
+    start_reserve_seconds: int = 180
     # Opening one run page makes dozens of calls (views, evidence, video ranges); 5 a second with a burst of 20 broke the page.
     requests_per_second: float = 10
     request_burst: int = 60
@@ -43,6 +49,8 @@ class Limits:
         if not 1 <= self.help_requests <= self.max_help_requests <= 20 or self.runs_per_day < 1 or self.active_runs < 1:
             raise ValueError('help_requests, runs_per_day and active_runs must be positive')
         if type(self.run_slots) is not int or not 1 <= self.run_slots <= 32:raise ValueError('run_slots must be 1-32')
+        for name in ('start_spacing_seconds', 'start_reserve_mb', 'start_reserve_seconds'):
+            if type(getattr(self, name)) is not int or getattr(self, name) < 0:raise ValueError(name + ' must be a nonnegative integer')
         for name in ('logins_per_hour', 'logins_per_code_per_hour', 'logins_global_per_hour'):
             if type(getattr(self, name)) is not int or getattr(self, name) < 1:raise ValueError(name + ' must be a positive integer')
 

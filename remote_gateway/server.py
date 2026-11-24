@@ -98,6 +98,8 @@ class Gateway:
         # Runs started in the last 30 seconds, which the host may not list as running yet: they hold their slot meanwhile.
         self.dispatching = threading.Lock();self.settling_until = 0.0;self.starting = {}
         self.free_vram_mb = gpu.free_vram_mb  # tests replace the reader
+        # 11-24 GPU admission: when recent runs started (spacing + reservation) and why the head of the line waits.
+        self.started_at = [];self.queue_wait = None
         # 11-11: every page refresh, lobby poll and notice check asked the host for its whole run list (2-4 s of host CPU
         # each); with a few pages open the harness ran at 100% and pages took 30-50 s. One shared answer serves all
         # readers for LISTING_TTL seconds, and only one request to the host is in flight at a time. Decisions (starting,
@@ -197,6 +199,10 @@ class Gateway:
         board = policy.board(listing, owners=self.store.owners(), nicknames=self.store.nicknames(), queue=self.store.queue(), viewer=viewer, limits=self.config.limits, now=self.clock(), start_errors=self.store.start_failures(), run_order=self.store.run_order(), manager=manager, managed=self.store.last_manager_actions())
         reason = self.unavailable(codex=self.config.lab_codex is not None or any(self.store.codex_run(row['experiment_id']) for row in board['queue']))
         board['availability'] = dict(code=reason.code, message=reason.message) if reason else None
+        # 11-24: why the line is not moving (the dispatcher's last decision, a few seconds old at most).
+        wait = self.queue_wait if self.queue_wait and self.clock() - self.queue_wait['at'] < 30 else None
+        for card in board.get('queue', []):
+            if wait and wait['code'] != 'unavailable':card['wait_reason'] = wait['code']
         if self.stage2:
             own = self.store.own_runs()
             robot = board.get('robot') or {}
@@ -224,14 +230,21 @@ class Gateway:
         line = self.store.queue()
         listing = self.own_listing(self.listing(fresh=True))
         if not line:return None
-        head = line[0]
+        head = line[0];now = self.clock();values = gpu.admission(self.config.limits)
+        self.started_at = [at for at in self.started_at if now - at < max(values['spacing'], values['reserve_seconds'])]
+        def wait(code):
+            self.queue_wait = dict(code=code, at=now);return None
         # A paused run still holds its own slot, so resuming it needs no free one.
-        if len(self.open_runs(listing) - {head['experiment_id']}) >= self.config.limits.run_slots:return None
+        if len(self.open_runs(listing) - {head['experiment_id']}) >= values['run_slots']:return wait('run_slot')
         reason = self.unavailable(codex=self.store.codex_run(head['experiment_id']))
-        if reason:return None
+        if reason:return wait('unavailable')
+        # 11-24: one start per spacing window, so each run's planners allocate before the next run is admitted.
+        if self.started_at and now - max(self.started_at) < values['spacing']:return wait('spacing')
         # GPU-memory floor (11-24): several runs starting together ran the cuRobo warmup out of memory. The run keeps
-        # its place in line and a later pass starts it once free GPU memory is back above the floor.
-        if gpu.below_floor(self.free_vram_mb()):return None
+        # its place in line and a later pass starts it once free GPU memory, less what recent starts will still take,
+        # is back above the floor.
+        if gpu.short_of_memory(self.free_vram_mb(), self.started_at, now, values):return wait('gpu_memory')
+        self.queue_wait = None
         status, value = self.upstream.json(head['user_id'], 'POST', f'/api/dev-v2/experiments/{head["experiment_id"]}/run', {})
         if status != 200:print('dispatch refused:', status, str(value.get('error') if isinstance(value, dict) else value)[:200], file=sys.stderr, flush=True)
         # A stopped run is listed as ended before its processes are gone, so for a while a refusal keeps this one's place and the next pass retries.
@@ -242,6 +255,7 @@ class Gateway:
         if status == 200:
             self.store.started(head['experiment_id'])
             self.starting[head['experiment_id']] = self.clock() + 30
+            self.started_at.append(self.clock())
         else:
             # Whoever waited in line may be away; the reason stays on the run for them to read.
             self.store.start_failed(head['experiment_id'], str(value.get('error') if isinstance(value, dict) and value.get('error') else f'The run host refused the start (HTTP {status}).')[:300])

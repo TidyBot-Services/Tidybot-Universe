@@ -46,7 +46,7 @@ def test_templates_render_every_placeholder(host):
                           'ab-harness-stage2.service', 'ab-harness-stage2-live.service', 'ab-gateway-stage2.service'}
     assert f'{cfg["ws"]}/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py' in units['ab-harness-stage.service'], 'staging runs its own link'
     assert f'--code {cfg["ws"]}/repos/attentionbench-stage' in units['ab-harness-stage.service']
-    assert 'secrets/parcc.key' in units['ab-harness-stage.service'] and '--run-slots 5' in units['ab-harness-stage.service'], 'same key and slots as the public harness'
+    assert 'secrets/parcc.key' in units['ab-harness-stage.service'] and '--run-slots 20' in units['ab-harness-stage.service'], 'same key and slots ceiling as the public harness (the gateway decides how many run)'
     assert all('--sim-slots 5' in units[name] for name in ('ab-harness-stage.service', 'ab-harness-live.service'))
     assert f'{cfg["stage_data"]}/gateway.json serve' in units['ab-gateway-stage.service'] and '8862' in units['ab-gateway-stage.service']
     for name in ('ab-harness-stage.service', 'ab-gateway-stage.service'):  # 11-23: abctl stage writes stage.env
