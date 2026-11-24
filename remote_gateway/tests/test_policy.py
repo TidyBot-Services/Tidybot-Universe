@@ -336,7 +336,7 @@ def test_franka_generator_single_task_is_json_only_and_does_not_write(tmp_path, 
     monkeypatch.setitem(sys.modules, 'benchmarks.attention_harness.franka365.tasks', SimpleNamespace(TASKS=[task]))
     calls = []
 
-    def fresh(selected, out, write):
+    def fresh(selected, out, write, keep_start=False):
         calls.append((selected, out, write))
         return pictures.task_entry(selected, 'Close the fridge.')
 

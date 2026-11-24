@@ -7,7 +7,29 @@ from types import SimpleNamespace as NS
 import pytest
 
 from benchmarks.attention_harness.franka365.registry import TASKS
-from scripts.attentionbench import franka_task_pictures as pictures
+from scripts.attentionbench import franka_goals, franka_task_pictures as pictures
+
+
+def assert_marks(task_id, seed):
+    """Marks are projected from the scene (franka_goals.marks); numbered iff the task has several steps."""
+    marks = seed['marks']
+    steps = franka_goals.STEPS.get(task_id)
+    if not steps or not marks:
+        assert marks == [] and 'step_texts' not in seed, task_id
+        return
+    assert len(marks) == len(steps), task_id
+    for index, mark in enumerate(marks, 1):
+        assert mark['kind'] in ('move', 'press', 'part')
+        assert mark.get('n') == (index if len(marks) > 1 else None)
+        if 'circle' in mark:  # a step behind the Overview camera keeps its number but is not drawn
+            assert mark['circle']['r'] > 0
+            assert -300 < mark['circle']['cx'] < 1260 and -300 < mark['circle']['cy'] < 840, task_id
+    if len(marks) > 1:
+        assert len(seed['step_texts']) == len(marks)
+        text = ''.join(s['text'] for s in seed['sentence'])
+        assert all(symbol in text for symbol in '①②'[:len(marks)]), task_id
+    else:
+        assert 'step_texts' not in seed
 
 
 def test_all_fifty_handwritten_cards_and_checked_in_manifest():
@@ -25,16 +47,29 @@ def test_all_fifty_handwritten_cards_and_checked_in_manifest():
         seed = row['seeds'][0]
         assert seed['sentence'] == text['sentence'] and seed['rule'] == row['rule']
         assert seed['start'] == f"franka/{row['task_id']}-start.jpg"
-        assert seed['marks'] == []  # No invented image coordinates.
+        assert_marks(row['task_id'], seed)
         assert 'Example scene (seed 7)' in seed['alt_start']
         if seed['done']:
-            assert seed['goal_source']['kind'] == 'official_demonstration'
-            assert 'not this scene' in seed['alt_done']
+            assert seed['goal_source']['kind'] in ('official_demonstration', 'goal_teleport')
+            assert 'not this scene' in seed['alt_done'] or 'success check passes' in seed['alt_done']
+            assert row['task_id'] not in franka_goals.UNAVAILABLE
         else:
             assert seed['goal_reason']
     for path in [pictures.TEXT_PATH, *pictures.OUT.glob('*')]:
         if path.is_file():
             assert path.stat().st_size <= 80_000, path.name
+
+
+def test_every_task_has_a_goal_teleport_or_an_honest_reason():
+    ids = {t.id for t in TASKS}
+    assert set(franka_goals.GOALS) | set(franka_goals.UNAVAILABLE) == ids
+    assert not set(franka_goals.GOALS) & set(franka_goals.UNAVAILABLE)
+    assert all(len(reason) > 20 for reason in franka_goals.UNAVAILABLE.values())
+    manifest = json.loads((pictures.OUT / 'manifest.json').read_text())
+    for row in manifest['tasks']:
+        seed = row['seeds'][0]
+        if row['task_id'] in franka_goals.UNAVAILABLE:
+            assert seed['done'] is None and seed['goal_reason'] == franka_goals.UNAVAILABLE[row['task_id']]
 
 
 def test_generated_manifest_budget_with_fifty_goal_examples(tmp_path):
