@@ -12,8 +12,15 @@ from .dev_agent_workspace import atomic_write, encode, read_beneath, share, shar
 from .dev_agent_prompts import EVAL_PROMPT
 from .dev_agent_diagnostics import FORBIDDEN
 
-SCHEMA = {'type':'object','additionalProperties':False,'required':['passed','reason','evidence','advice'],
+# evidence_frames (standards/dev-eval-vision.md v1) is required in the schema sent to the model (strict
+# structured output lists every property), but old verdicts without it still validate (BASE_REQUIRED).
+BASE_REQUIRED = ('passed','reason','evidence','advice')
+SCHEMA = {'type':'object','additionalProperties':False,'required':[*BASE_REQUIRED,'evidence_frames'],
           'properties':{'passed':{'type':'boolean'},'reason':{'type':'string'},'advice':{'type':'string'},
+          'evidence_frames':{'type':'array','items':{'type':'object','additionalProperties':False,
+              'required':['scene','frame','index','note'],'properties':{
+                  'scene':{'type':['integer','null']},'frame':{'type':'string'},
+                  'index':{'type':['integer','null']},'note':{'type':'string'}}}},
           'evidence':{'type':'array','items':{'type':'object','additionalProperties':False,
               'required':['claim','source'],'properties':{'claim':{'type':'string'},'source':{'type':'string'}}}}}}
 PUBLIC_FILES = ('stdout.txt','stderr.txt','state_log.json','trace.json','diagnostics/planner.json',
@@ -34,14 +41,48 @@ def unavailable(version, error):
 
 
 def validate(value):
-    if not isinstance(value,dict) or set(value) != set(SCHEMA['required']): raise ValueError('schema_invalid')
+    if (not isinstance(value,dict) or not set(BASE_REQUIRED)<=set(value)
+            or set(value)-set(SCHEMA['properties'])): raise ValueError('schema_invalid')
     if type(value['passed']) is not bool or any(not isinstance(value[k],str) for k in ('reason','advice')):
         raise ValueError('schema_invalid')
     if not isinstance(value['evidence'],list): raise ValueError('schema_invalid')
     for row in value['evidence']:
         if not isinstance(row,dict) or set(row)!={'claim','source'} or any(not isinstance(v,str) for v in row.values()):
             raise ValueError('schema_invalid')
+    if 'evidence_frames' in value:
+        if not isinstance(value['evidence_frames'],list):raise ValueError('schema_invalid')
+        for row in value['evidence_frames']:
+            if (not isinstance(row,dict) or set(row)!={'scene','frame','index','note'}
+                    or not isinstance(row['frame'],str) or not isinstance(row['note'],str)
+                    or (row['scene'] is not None and (type(row['scene']) is not int or row['scene'] not in (1,2,3)))
+                    or (row['index'] is not None and type(row['index']) is not int)):
+                raise ValueError('schema_invalid')
     return value
+
+
+def evidence_paths(workspace, verdict, prefix, scene=None):
+    """Bind citations to this evaluated execution; keep invalid raw values visibly flagged."""
+    if 'evidence_frames' not in verdict:return verdict
+    rows=[]
+    for row in verdict['evidence_frames']:
+        raw=row.get('raw_frame',row['frame']);name=prefix+raw;exists=False
+        try:
+            if not raw.startswith('frames/'):raise ValueError('frame_outside_execution')
+            read_beneath(workspace.canonical,name,32*1024*1024,shared=shared_name(name))
+            exists=True
+        except (ValueError,OSError):pass
+        rows.append(dict(row,scene=scene,raw_frame=raw,frame=name if exists else raw,exists=exists))
+    return dict(verdict,evidence_frames=rows)
+
+
+def evaluation_prompt(prompt, vision=True):
+    """Runtime addition only: the frozen EVAL_PROMPT (hash-checked as agent_prompt_drift) stays as it is."""
+    if not vision:return prompt+'\nReturn "evidence_frames": [] (this Eval model is sent no images).\n'
+    return prompt+('\n## Evidence frames\nAlso return "evidence_frames": [{"scene": int or null, "frame": str, "index": int or null, "note": str}],'
+        '\nlisting every frame you actually opened and relied on for the verdict and advice. frame is its relative path'
+        '\nunder this execution (for example frames/overview-000120-sim-6.000000s.jpg); scene is the formal scene'
+        '\nnumber 1-3 when known, otherwise null; index is its frames.json index or null; note says what it shows.'
+        '\nDev receives these citations and can open the same images.\n')
 
 
 # 2026-11-11 (user): PARCC's Qwen may run Eval. It often ended on prose instead of the JSON (real check 2026-11-05: 1 of 6
@@ -139,7 +180,7 @@ class Evaluator:
                     listener.bind(('127.0.0.1',0));listener.listen()
                     verify_runtime(ws,root,planner_port=listener.getsockname()[1])
             atomic_write(root,'schema.json',encode(SCHEMA))
-            command=list(self.command_factory(ws,self.prompt))
+            command=list(self.command_factory(ws,evaluation_prompt(self.prompt,getattr(self.provider,'vision',True))))
             command[command.index('-m')+1]=self.model
             options={}
             if self.provider is not None:

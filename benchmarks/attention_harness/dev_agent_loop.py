@@ -244,10 +244,13 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                                 except Exception as exc:verdict=unavailable(scene_vid,type(exc).__name__+': '+public_error(exc))
                             else:verdict=unavailable(scene_vid,'timeout')
                             if not isinstance(verdict,dict):verdict=unavailable(scene_vid,'invalid_verdict')
-                            verdict=eval_feedback(verdict)
+                            from .dev_agent_eval import evidence_paths
+                            verdict=evidence_paths(workspace,eval_feedback(verdict),
+                                f'versions/{scene_vid}/scenes/scene-{number}/',number)
                             workspace.publish(f'versions/{scene_vid}/scenes/scene-{number}/eval.json',verdict)
                             run.update(eval='passed' if verdict.get('passed') is True else 'failed' if verdict.get('passed') is False else 'unavailable',
-                                       eval_reason=verdict.get('reason'),eval_advice=verdict.get('advice'),eval_usage=evaluator.usage)
+                                       eval_reason=verdict.get('reason'),eval_advice=verdict.get('advice'),eval_usage=evaluator.usage,
+                                       evidence_frames=verdict.get('evidence_frames',[]))
                             if evaluator.quota and evaluator.usage is not None and not getattr(evaluator,'usage_counted',False):
                                 evaluator.quota.spent(evaluator.usage)
                         pool.shutdown(wait=False,cancel_futures=True)
@@ -265,6 +268,14 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                     eval='unavailable',eval_reason=error,eval_advice='Inspect the scene files.',reason='Scene verification unavailable.') for _ in (2,3)] if v3 else []),
                     env_errors=[dict(error=error)],redraws=0,extra=2,passed=0,failed=0,seconds=0)
             from .dev_agent_cross_seed import first_success_record
+            if full_visible:
+                own_eval=dict(value.get('eval') or {})
+                workspace.publish(f'versions/{vid}/scenes/scene-1/eval.json',own_eval)
+                frames=list(own_eval.get('evidence_frames',[]))
+                for run in cross.get('runs',[]):frames.extend(run.get('evidence_frames',[]))
+                if frames:
+                    value['eval']=dict(own_eval,evidence_frames=frames)
+                    workspace.publish(f'versions/{vid}/eval.json',value['eval'])
             marker=workspace.private/'first-success.json'
             if not marker.exists() and (not v3 or success is True and cross.get('state')=='solved'):
                 # The run counts as solved from here on, whatever the extra scenes say. Stored once, with the attention used so far.
@@ -376,6 +387,9 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             if response.get('result',{}).get('message'):event['message']=response['result']['message']
             for key in ('eval','help','memory_message'):
                 if key in response.get('result',{}):event[key]=response['result'][key]
+            frames=response.get('result',{}).get('eval',{}).get('evidence_frames',[])
+            if frames:
+                event['evidence_frame_paths']=[row['frame'] for row in frames if row.get('exists')]
             if response['op']=='ask_help':event['help']=response.get('result')
             events.append(event);workspace.publish('events/evt%06d.json'%len(events),event);save()
         snap=ledger.snapshot()
@@ -583,7 +597,7 @@ def continuation():
 def provider_for_run(manifest, *, role='dev', allow_private_hosts=(), public_gateway_mode=False):
     import secrets
     from types import SimpleNamespace
-    from .dev_agent_config import text_only
+    from .dev_agent_config import text_only,dev_vision_enabled
     from .dev_agent_key_vault import run_key,run_role
     from .dev_agent_provider import resolve_provider,ProviderError
     desc=manifest.get('agent_provider',{}).get('roles',{}).get(role)
@@ -594,7 +608,7 @@ def provider_for_run(manifest, *, role='dev', allow_private_hosts=(), public_gat
     if desc['credential']=='lab' and desc['provider']=='openai':return None
     spec=resolve_provider(desc['provider'],bound.get('base_url'),allow_custom=True,
                           allow_private_hosts=allow_private_hosts,public_gateway_mode=public_gateway_mode)
-    return SimpleNamespace(spec=spec,secret=run_key(desc['credential']),model=desc['model'],vision=not text_only(desc),
+    return SimpleNamespace(spec=spec,secret=run_key(desc['credential']),model=desc['model'],vision=dev_vision_enabled(desc) if role=='dev' else not text_only(desc),
                            token=secrets.token_urlsafe(32),token_env='ATTENTION_BYOK_BRIDGE_TOKEN')
 
 
@@ -633,10 +647,11 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         condition=manifest.get('success_conditions',{}).get(f"{cell['task_id']}:{cell['seed']}")
         # Dev also reads the public rule (10-29 step 6); earlier manifests kept it Eval-only.
         dev_condition=condition if manifest.get('success_condition_dev_visible') else None
+        from .dev_agent_config import dev_vision_enabled
         if not (workspace.canonical/'task.json').exists():
-            workspace_config=config
+            workspace_config=dict(config,dev_vision_enabled=dev_vision_enabled(manifest))
             if config.get('embodiment')=='franka':
-                workspace_config=dict(config,help_budget=manifest['selection']['help_budget'],
+                workspace_config=dict(workspace_config,help_budget=manifest['selection']['help_budget'],
                     help_mode=manifest['selection'].get('help_mode','ai'),
                     agent_policy_parameters=manifest['policies'][cell['policy_id']])
             workspace.prepare(dict(task_id=cell['task_id'],task_prompt=config['task_prompt']),
@@ -726,11 +741,11 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
                         +(manifest.get('eval_native_criteria_rule','') if scene_criteria else ''))
                 return scene_eval,'container' if scene_condition else 'none'
         scene_prober_factory=(lambda seed:Prober(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
-            private_dir=workspace.private/'scenes'/str(seed),run_seconds=None if sim_lock is not None else ledger.wall_seconds)) if cross_seed and cross_seed.v3 else None
+            private_dir=workspace.private/'scenes'/str(seed),vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds)) if cross_seed and cross_seed.v3 else None
         scene_executor_factory=(lambda seed:Executor(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
             runner_factory=runner_factory)) if cross_seed and cross_seed.v3 else None
         result=drive(workspace,session,ledger,executor=Executor(config,sim_python=SIM_PYTHON,runner_factory=runner_factory,**execution_options),
-            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,run_seconds=None if sim_lock is not None else ledger.wall_seconds),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,policy=cell['policy_id'],
+            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,policy=cell['policy_id'],
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,

@@ -56,12 +56,17 @@ def _last_usage(path):
 def token_usage(private, home=None):
     """{'dev': {input, cached_input, output, unsplit}, 'calls': total} for one run's agent/private folder, or None."""
     own = Path(private) / 'quota-own.json'
+    images = Path(private) / 'image-usage.json'
     try:stat = own.stat()
-    except OSError:return None
-    key = (str(own), stat.st_size, stat.st_mtime_ns)
+    except OSError:stat=None
+    try:image_stat=images.stat()
+    except OSError:image_stat=None
+    if stat is None and image_stat is None:return None
+    key = (str(own), stat.st_size if stat else 0, stat.st_mtime_ns if stat else 0,
+           image_stat.st_size if image_stat else 0,image_stat.st_mtime_ns if image_stat else 0)
     with _LOCK:
         if key in _CACHE:return _CACHE[key]
-        try:data = json.loads(own.read_bytes())
+        try:data = json.loads(own.read_bytes()) if stat else {}
         except (OSError, ValueError):return None
         sessions = _codex_sessions(home)
         dev = dict(input=0, cached_input=0, output=0, unsplit=0)
@@ -74,5 +79,6 @@ def token_usage(private, home=None):
             else:
                 dev['unsplit'] += int(thread.get('tokens') or 0)
         result = dict(dev=dev, calls=int(data.get('call_tokens') or 0))
+        if image_stat:result.update(json.loads(images.read_bytes())['usage'])
         _CACHE[key] = result
         return result

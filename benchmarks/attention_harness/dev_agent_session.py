@@ -58,11 +58,13 @@ class CodexAgentSession(AgentSession):
         command=list(self.command_factory(self.workspace,'-'))
         i=command.index('-m');command[i+1]=self.model
         if self.provider is not None:
-            if self.bridge is None:self.bridge=ChatBridge(self.private/'parcc-bridge',self.provider.spec,self.provider.secret,token=self.provider.token)
+            if self.bridge is None:self.bridge=ChatBridge(self.private/'parcc-bridge',self.provider.spec,self.provider.secret,
+                token=self.provider.token,vision=getattr(self.provider,'vision',True))
             command[i:i]=provider_args(self.bridge.base_url,token_env=self.provider.token_env)
         elif self.model in PARCC_DEV_MODELS:
             # Same Codex harness; only the provider changes (loopback bridge, key stays in the bridge).
-            if self.bridge is None:self.bridge=ParccBridge(self.private/'parcc-bridge')
+            from .dev_agent_config import dev_vision_enabled
+            if self.bridge is None:self.bridge=ParccBridge(self.private/'parcc-bridge',vision=dev_vision_enabled(dict(dev_model=self.model)))
             command[i:i]=provider_args(self.bridge.base_url)
         i=next(i for i,v in enumerate(command) if v.startswith('model_reasoning_effort='))
         command[i]='model_reasoning_effort='+json.dumps(self.reasoning_effort)
@@ -145,7 +147,9 @@ class CodexAgentSession(AgentSession):
             finally:
                 self.cancel(self.cancelled or 'turn_cleanup')
                 if self.process and self.process.stdout:self.process.stdout.close()
-                atomic_write(directory,'usage.json',encode(dict(usage=self.usage,completed=completed)))
+                from .dev_agent_image_usage import refresh_dev_usage
+                images=refresh_dev_usage(self.private,self.workspace,self.thread_id)
+                atomic_write(directory,'usage.json',encode(dict(usage=self.usage,completed=completed,image_usage=images)))
 
     def checkpoint(self):
         # File rehydration only. Never copy CODEX_HOME or claim hidden-state replay.

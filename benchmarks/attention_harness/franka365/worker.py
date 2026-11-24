@@ -119,7 +119,7 @@ def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=N
         return perception_call(executor.perception, op, args, kwargs)
     if group == 'owner':
         if operation == 'agent_probe' and agent_mode:
-            if args or set(kwargs) != {'op', 'payload'}:
+            if args or not {'op','payload'}<=set(kwargs) or set(kwargs)-{'op','payload','vision'}:
                 raise ValueError('Invalid agent probe arguments')
             from .agent_probe import probe
             return probe(env, executor, lambda: observe(env, executor, episode, instruction), **kwargs)
