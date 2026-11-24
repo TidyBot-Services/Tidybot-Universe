@@ -87,7 +87,7 @@ class Config:
             value = self.lab_codex
             if not isinstance(value, dict) or set(value) != {'model', 'effort', 'runs_per_day', 'stop_percent'}:raise ValueError('invalid lab_codex settings')
             # Eval and Advisor currently fix Codex effort at high, so only offer a setting all three roles can honour.
-            if value['model'] not in ('gpt-6.1-sol', 'gpt-6-astra') or value['effort'] != 'high':raise ValueError('unsupported lab_codex model or effort (must be high)')
+            if value['model'] not in ('gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.2-astra') or value['effort'] != 'high':raise ValueError('unsupported lab_codex model or effort (must be high)')
             if type(value['runs_per_day']) is not int or value['runs_per_day'] < 1:raise ValueError('lab_codex runs_per_day must be a positive integer')
             if type(value['stop_percent']) not in (int, float) or not math.isfinite(value['stop_percent']) or not 0 < value['stop_percent'] <= 100:raise ValueError('invalid lab_codex stop_percent')
 

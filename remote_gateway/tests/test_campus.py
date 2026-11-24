@@ -509,6 +509,11 @@ def test_prune_cli_uses_config_retention_and_requires_explicit_delete(retention,
     assert not (r.root / r.ids[0]).exists()
 
 
+def test_lab_codex_config_accepts_gpt_6_2_sol(tmp_path):
+    config = Config(state_dir=tmp_path, upstream='http://127.0.0.1:1', ui_dir=tmp_path, lab_codex=dict(CODEX, model='gpt-6.2-sol'))
+    assert config.lab_codex['model'] == 'gpt-6.2-sol'
+
+
 def test_campus_example_loads_with_frozen_limits():
     config = load(DEPLOY / 'gateway.json.example')
     assert config.cookie_secure and config.trusted_proxy and config.listen_host == '127.0.0.1'

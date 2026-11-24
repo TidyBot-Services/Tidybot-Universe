@@ -48,8 +48,9 @@ in_app_local_automation remote_plugin recommended_plugins image_generation
 shell_snapshot workspace_dependencies'''.split()
 
 
-# 2026-10-29: bumped from 0.155.1 (gpt-6.1-sol needs the newer CLI); re-verified by preflight + canary.
-PINNED_VERSION = 'codex-cli 0.165.0'
+# 2026-10-29: bumped from 0.155.1 to 0.165.0 for gpt-6.1-sol.
+# 2026-11-23: bumped from 0.165.0 (gpt-6.2-astra / gpt-6.2-sol need 0.172.0); re-verified by preflight + canary.
+PINNED_VERSION = 'codex-cli 0.172.0'
 
 
 class IsolationUnavailable(RuntimeError): pass

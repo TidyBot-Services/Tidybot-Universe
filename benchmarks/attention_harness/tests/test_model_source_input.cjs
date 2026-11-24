@@ -129,8 +129,9 @@ test('MODEL-SOURCE-PARCC-AGENT: each source keeps its own model picks', async t 
   await source.selectOption('codex');
   const codex = await models(form);
   assert.equal(codex.eval.value, 'gpt-6-astra');
-  assert.deepEqual(codex.dev.options, ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol']);
-  assert.deepEqual(codex.advisor.options, ['gpt-6.1-sol', 'gpt-6-astra']);
+  assert.deepEqual(codex.eval.options, codex.dev.options);
+  assert.deepEqual(codex.dev.options, ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6.2-sol', 'gpt-6.2-astra']);
+  assert.deepEqual(codex.advisor.options, ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.2-astra']);
   await source.selectOption('parcc');
   const parcc = await models(form);
   assert.equal(parcc.advisor.value, 'parcc/Qwen');
