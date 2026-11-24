@@ -51,3 +51,29 @@ def test_scene_json_carries_the_overview_pose_only_when_there_is_one():
     source = (Path(exporter.__file__)).read_text()
     assert '**({"overview": overview} if overview else {})' in source
     assert 'xquat0=xquat[0]' in source
+
+
+def test_a_camera_on_a_moving_base_matches_mujocos_own_camera_pose_when_the_base_has_moved(tmp_path):
+    """The Franka Overview camera rides on the mobile base: its pose from the body's pose must equal MuJoCo's, including base yaw."""
+    xml = '''<mujoco><worldbody><body name="mobilebase0_base" pos="0 0 0.1">
+      <joint name="x" type="slide" axis="1 0 0"/><joint name="y" type="slide" axis="0 1 0"/><joint name="yaw" axis="0 0 1"/>
+      <geom size=".1"/><camera name="robot0_agentview_center" pos="-0.4 0.2 1.1" xyaxes="0 -1 0 0.3 0 1"/></body></worldbody></mujoco>'''
+    m = mujoco.MjModel.from_xml_string(xml)
+    d = mujoco.MjData(m)
+    d.qpos[:] = [2.0, -1.5, 1.1]   # the base is 2 m / -1.5 m from the origin and turned by 63 degrees
+    mujoco.mj_forward(m, d)
+    cid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, 'robot0_agentview_center')
+    forward = -d.cam_xmat[cid].reshape(3, 3)[:, 2]
+    centre = d.cam_xpos[cid] + 2.5 * forward + np.array([0.0, 0.0, 0.0])   # the robot stands 2.5 m in front of the camera
+    pose = exporter.overview_pose(m, tmp_path, d.xpos.copy(), d.xquat.copy(), centre, 'PandaOmron')
+    assert np.allclose(pose['eye'], d.cam_xpos[cid], atol=1e-3)
+    toward = np.array(pose['target']) - np.array(pose['eye'])
+    assert np.allclose(toward / np.linalg.norm(toward), forward, atol=1e-2), 'the target lies on the camera\'s own optical axis'
+
+
+def test_bundles_built_before_the_overview_pose_are_rebuilt_not_reused():
+    from benchmarks.attention_harness import free_view
+    from pathlib import Path
+    assert free_view.FOLDER == 'free_view_v3'
+    cleanup = (Path(free_view.__file__).with_name('frame_cleanup.py')).read_text()
+    assert "'free_view_v3'" in cleanup, 'frame cleanup must not delete the rebuilt bundles'

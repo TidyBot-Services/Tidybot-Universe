@@ -25,7 +25,7 @@ from pathlib import Path
 NAME = re.compile(r'free-view/(e\d+)/(scene\.json|geom\.bin\.gz|poses\.bin\.gz)')
 SCENE = re.compile(r'free-view/(v[0-9]{4})/scene-([2-9]|[1-9][0-9]+)/(scene\.json|geom\.bin\.gz|poses\.bin\.gz)')
 TYPES = {'scene.json': 'application/json', 'geom.bin.gz': 'application/octet-stream', 'poses.bin.gz': 'application/octet-stream'}
-FOLDER = 'free_view_v2'  # Rebuild bundles that predate recorded fixture/object reset poses.
+FOLDER = 'free_view_v3'  # v2: rebuild bundles that predate recorded fixture/object reset poses. v3: bundles that predate scene.json's "overview" camera pose.
 EXPORT = Path(__file__).resolve().parents[2]/'scripts/attentionbench/free_view_export.py'
 TIMEOUT = 180
 RETRY_SECONDS = 600  # A failed build is remembered this long, so a broken attempt is not rebuilt on every click.
