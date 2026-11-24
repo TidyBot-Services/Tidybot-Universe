@@ -51,13 +51,13 @@ test('Franka: the placeholder seed 0 is never shown; the chips have no number, t
   const chips=[...html.matchAll(/class="c2-try[^"]*" data-c2-try="(\d+)"[^>]*>([^<]*)</g)];
   assert.ok(chips.length>=12);
   assert.ok(chips.every(c=>c[2]===''),'no number in any circle');
-  assert.doesNotMatch(html,/seed 0|circles show/);
+  assert.doesNotMatch(html,/seed 0|s0<|scene seed|circles show/);
   assert.ok(m.setup.some(([k,v])=>k==='Scene'&&v==='seed not recorded'));
 });
 test('Franka with a drawn seed shows it; OpenArm seed 0 is a real seed and stays',()=>{
   const m=build({...fixture.view,seed:2718281828});
   assert.ok(tries(m).every(t=>t.seed===2718281828));
-  assert.match(window.Chat02.feed(m,{}),/data-c2-try="1"[^>]*>2718281828</);
+  assert.match(window.Chat02.feed(m,{}),/data-c2-try="1"[^>]*title="[^"]*scene seed 2718281828[^"]*">s2718281828</);
   const openarm=LiteModel.build({view:fixture.view,exp:{selection:{...fixture.exp_selection,embodiment:'openarm'}},now:Date.now()/1000});
   assert.equal(openarm.runSeed,0);
   assert.match(live,/r\.seed!=null&&!\(r\.franka&&Number\(r\.seed\)===0\)\?`Seed \$\{r\.seed\}`/,'run list card');

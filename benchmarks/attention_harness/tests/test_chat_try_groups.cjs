@@ -28,9 +28,9 @@ test('the model gives every try a Try number, its scene, how many scenes its req
 const groupsOf=html=>[...html.matchAll(/<span class="c2-tryset"><b class="c2-tryname">T(\d+)<\/b>(.*?)<\/span>/g)].map(m=>[m[1],[...m[2].matchAll(/data-c2-try="(\d+)"[^>]*>([^<]*)</g)].map(c=>[c[1],c[2]])]);
 test('each Try is a capsule "T1" with one small circle per scene holding its seed, sorted by Try number',()=>{
   const {html}=chat(view({scene_seeds:{1:4,2:7,3:9}}));
-  assert.deepEqual(groupsOf(html),[['1',[['1','4'],['2','7'],['3','9']]],['2',[['4','4'],['5','7'],['6','9']]],['3',[['7','4']]]]);
-  assert.match(html,/title="Try 2 · scene 2\/3 · seed 7/);
-  assert.match(html,/ · circles show seeds</,'the header says once what the circles are');
+  assert.deepEqual(groupsOf(html),[['1',[['1','s4'],['2','s7'],['3','s9']]],['2',[['4','s4'],['5','s7'],['6','s9']]],['3',[['7','s4']]]]);
+  assert.match(html,/title="Try 2 · scene 2\/3 · scene seed 7/);
+  assert.match(html,/ · s = scene seed</,'11-24 (owner): the header says once what \"s\" means');
   assert.doesNotMatch(html,/>seed \d|<b class="c2-tryname">Try /,'no "seed" word on a chip and no big "Try N" label');
 });
 test('the capsules come out in Try order whatever order the tries arrive in, in one left-aligned run',()=>{
@@ -48,9 +48,9 @@ test('Franka: all three scenes carry the run\'s one base seed, so the circles na
   const m=LiteModel.build({view:v,exp:{selection:{embodiment:'franka'}},now:2000});
   assert.deepEqual(m.current.tries.map(t=>t.seed),[4,4,4,4,4,4,4]);
   const html=window.Chat02.feed(m,{});
-  assert.deepEqual(groupsOf(html),[['1',[['1','1'],['2','2'],['3','3']]],['2',[['4','1'],['5','2'],['6','3']]],['3',[['7','4']]]]);
-  assert.match(html,/title="Try 1 · scene 3\/3 · seed 4/);
-  assert.match(html,/ · circles show seeds or scenes</);
+  assert.deepEqual(groupsOf(html),[['1',[['1','1'],['2','2'],['3','3']]],['2',[['4','1'],['5','2'],['6','3']]],['3',[['7','s4']]]]);
+  assert.match(html,/title="Try 1 · scene 3\/3 · scene seed 4/);
+  assert.match(html,/ · s = scene seed, a plain number is the scene</);
 });
 test('the chat and the timeline number the same Tries (both read agentFlow)',()=>{
   const v=view({scene_seeds:{1:4,2:7,3:9}}),flow=LiteModel.agentFlow(v.agent,[]);

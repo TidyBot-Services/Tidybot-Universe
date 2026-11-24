@@ -7775,7 +7775,7 @@
         const trial=known.get(t.execution_id),red=trial?trial.color==='red':!t.ok,cx=at+spacing/2,seed=seedOf(k+1),why=trial?.cause||t.why;
         at+=spacing;
         const norec=Array.isArray(snapshot.try_attempts)&&!recorded.has(String(t.number));  // only when the page knows the recordings
-        const tip=`Try ${ord}${n>1?` · scene ${k+1}/${n}`:''}${seed==null?'':` · seed ${seed}`} · ${before} · ${red?'stopped by a safety limit':'ran through without a safety stop (not a task check)'}${red&&why?': '+why:''}${norec?` · ${noReplayWhyOf(t)}`:''} · click for details`;
+        const tip=`Try ${ord}${n>1?` · scene ${k+1}/${n}`:''}${seed==null?'':` · scene seed ${seed}`} · ${before} · ${red?'stopped by a safety limit':'ran through without a safety stop (not a task check)'}${red&&why?': '+why:''}${norec?` · ${noReplayWhyOf(t)}`:''} · click for details`;
         const glyph=norec?'':r>=5?(red?`<path class="op-try-glyph" d="M ${cx-r*.45} ${cy-r*.45} L ${cx+r*.45} ${cy+r*.45} M ${cx+r*.45} ${cy-r*.45} L ${cx-r*.45} ${cy+r*.45}"/>`:`<circle class="op-try-dot" cx="${cx}" cy="${cy}" r="${(r*.32).toFixed(2)}"/>`):'';
         (model.tryX||(model.tryX=new Map())).set(t.number,cx);
         const picked=String(t.number)===stored(`attention.flow-try:${snapshot.run.run_id}`)||String(t.number)===stored(`attention.try:${snapshot.run.run_id}`);
