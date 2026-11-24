@@ -153,10 +153,15 @@ class AgentLedger:
         db.execute('UPDATE v2_agent_jobs SET state=?,payload=? WHERE cell=? AND id=?',
                    (state,json.dumps(row,sort_keys=True),self.cell,jid))
 
-    def settle(self, jid, receipt, *, usage=None, unknown=False):
+    def settle(self, jid, receipt, *, usage=None, unknown=False, charged=True):
+        """charged=False (help only, 11-24): the provider was asked but produced no answer, so the job is settled
+        with zero resources; the original reservation is kept on the row as uncharged_resources for audit."""
         with self.tx() as db:
             row = next(r for r in self._jobs(db) if r['id']==jid)
             if row['state'] not in ('claimed','unknown'): raise ValueError('settle_requires_claim')
+            if not charged:
+                if row['kind']!='help' or unknown:raise ValueError('uncharged_settle_requires_help')
+                row.update(uncharged_resources=row['resources'],resources={k:0 for k in row['resources']})
             if usage is not None:
                 if not isinstance(usage,dict) or any(type(v) is not int or v<0 for v in usage.values()):
                     raise ValueError('invalid_usage')
