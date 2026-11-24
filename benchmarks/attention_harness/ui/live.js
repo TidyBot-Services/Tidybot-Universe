@@ -7663,7 +7663,7 @@
   // Attempt N · K tries") and this timeline both read it; version records only add results, so a late or missing version cannot
   // hide a try or an attempt again (it did twice: Eval still running, and a submit with no recorded version).
   function agentFlowOf(snapshot) {
-    return snapshot.agent?LiteModel.agentFlow(snapshot.agent,snapshot.dev_session?.versions||[]):{attempts:[],current:{tries:[],requests:[]},multiScene:false};
+    return snapshot.agent&&typeof LiteModel!=='undefined'?LiteModel.agentFlow(snapshot.agent,snapshot.dev_session?.versions||[]):{attempts:[],current:{tries:[],requests:[]},multiScene:false};
   }
   // The part of the flow drawn in the gap before attempt `index`: that attempt's tries, or (in the gap of the next attempt) the tries since the last one.
   function flowPartFor(flow,index) {

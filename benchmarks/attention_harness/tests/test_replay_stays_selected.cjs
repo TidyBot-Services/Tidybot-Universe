@@ -7,7 +7,7 @@ const source=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
 // The renderer harness and snapshot fixture of the Dev workspace tests, taken as written.
 const harness=fs.readFileSync(path.join(__dirname,'test_dev_workspace.cjs'),'utf8');
 const piece=harness.slice(harness.indexOf('function rendererAPI('),harness.indexOf("test('Current view keeps its tab selected"));
-const {rendererAPI,rendererSnapshot}=vm.runInNewContext(piece+'\n({rendererAPI,rendererSnapshot})',{source,vm,Map,Set,Date,URL,URLSearchParams,console});
+const {rendererAPI,rendererSnapshot}=vm.runInNewContext(piece+'\n({rendererAPI,rendererSnapshot})',{source,vm,Map,Set,Date,URL,URLSearchParams,console,LiteModel:require('../ui/lite_model.js')});
 const cell=`/api/dev-v2/experiments/devexp-${'a'.repeat(24)}/cells/${'b'.repeat(64)}`;
 function pausedAgentRun() {
   const s=rendererSnapshot('dev2');
