@@ -429,6 +429,7 @@ html body #attentionbench-clear[data-operator-view="true"] .op-page-title .op-ti
 html body #attentionbench-clear .op-attention .op-attn-detail:empty{display:none!important}
 
 /* 11-18 ui改动 02: tries drawn as small attempts */
+.op-try-capsule{fill:var(--sh-mut);fill-opacity:.14;stroke:none}  /* 11-23: the scenes of one Try */
 .op-try-mark circle{fill:var(--sh-card);stroke:var(--sh-mut);stroke-width:1.5}
 .op-try-mark .op-try-glyph{fill:none;stroke:var(--sh-mut);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .op-try-mark.red circle{fill:var(--sh-badbg);stroke:var(--sh-acc)}

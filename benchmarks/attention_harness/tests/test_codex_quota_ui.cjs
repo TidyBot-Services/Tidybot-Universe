@@ -35,7 +35,7 @@ test('Run page renders the specific failure and charged probe usage',()=>{
   const helper=harness.slice(harness.indexOf('function rendererAPI('),harness.indexOf("test('Current view keeps"))
     .replace('({runSettings,runOverview,executionViewer,requestPanel,resourceDetails,operatorHelpHistory,renderSidebar})',
       '({operatorOutcome,resourceDetails})');
-  const {rendererAPI}=vm.runInNewContext(helper+'\n({rendererAPI})',{source,vm,URL,URLSearchParams});
+  const {rendererAPI}=vm.runInNewContext(helper+'\n({rendererAPI})',{source,vm,URL,URLSearchParams,LiteModel:require('../ui/lite_model.js')});
   const snapshot={run:{status:'needs_review'},agent:{reason:'quota_unreadable_after_probe',quota:{error:'quota_unreadable_after_probe'}},attempts:[]};
   // 11-18: the page now wires Conversation-panel/attention observers at load; stub them.
   const api=rendererAPI(snapshot,false,{Lobby:{outcomeHtml:()=>''},view:{querySelector:()=>null,querySelectorAll:()=>[],addEventListener:()=>{}},MutationObserver:class{observe(){}},ResizeObserver:class{observe(){}}});

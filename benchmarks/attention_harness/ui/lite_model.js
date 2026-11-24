@@ -127,6 +127,56 @@
     return {kind, label: kind === 'error' ? (REASONS[reason] || ['Stopped on error'])[0] : KIND_LABEL[kind], ended};
   }
 
+  // The one structure of a run's attempts and tries (11-23). Input: the agent view (tries, timeline) and, optionally, the version
+  // records. A try is an execution; a run request is one Try and can run up to 3 scenes (executions): the timeline names each
+  // request's first execution, the executions after it up to the next request are its other scenes. A submitted try closes an attempt
+  // (it names it); the tries before it belong to it. Tries after the last submitted one belong to the attempt in progress.
+  // Versions only add attempts that have no submitted try (so they still show); they never remove or move tries.
+  function agentFlow(agent, versions) {
+    const a = agent || {};
+    // Runs of the first agent policy have no tries list: the timeline alone names every run request and every submit, so the same
+    // structure is read from it (colour and reason then come from the version records, which only decorate).
+    let list = a.tries || [];
+    if (!list.length && (a.timeline || []).length) {
+      let attemptNo = 0, seq = 0;
+      list = (a.timeline || []).filter(r => r.execution_id && (r.kind === 'no_eval_execution' || r.kind === 'formal_version')).map(r => {
+        const number = /^e(\d+)$/.test(r.execution_id) ? Number(r.execution_id.slice(1)) : ++seq;
+        return r.kind === 'formal_version'
+          ? {execution_id: r.execution_id, number, submitted: true, attempt: ++attemptNo, ok: true}
+          : {execution_id: r.execution_id, number, submitted: false, ok: r.status === 'completed', why: ''};
+      });
+    }
+    const tries = list.slice().sort((x, y) => x.number - y.number);
+    const first = new Set((a.timeline || []).filter(r => r.kind === 'no_eval_execution' && r.execution_id).map(r => r.execution_id));
+    const attempts = [];
+    let tryList = [], requests = [], open = null, ordinal = 0;
+    const ordinals = new Map();
+    for (const t of tries) {
+      if (t.submitted) {
+        ordinals.set(t.execution_id, ++ordinal);
+        const n = Number.isInteger(t.attempt) ? t.attempt : attempts.length + 1;
+        attempts.push({index: n - 1, n, submit: t, tries: tryList, requests});
+        tryList = []; requests = []; open = null;
+        continue;
+      }
+      if (!first.size || first.has(t.execution_id) || !open) {
+        open = {primary: t, scenes: [t]};
+        requests.push(open);
+        ordinals.set(t.execution_id, ++ordinal);
+      } else open.scenes.push(t);
+      tryList.push(t);
+    }
+    const current = {tries: tryList, requests};
+    // An attempt with a version but no submitted try, or a hole in the numbering, still shows (without tries of its own).
+    const indexes = new Set(attempts.map(x => x.index));
+    const highest = Math.max(-1, ...attempts.map(x => x.index), ...(versions || []).map(v => (Number(v.version) || 0) - 1));
+    for (let i = 0; i <= highest; i++) if (!indexes.has(i)) attempts.push({index: i, n: i + 1, submit: null, tries: [], requests: []});
+    attempts.sort((x, y) => x.index - y.index);
+    for (const x of attempts) for (const r of x.requests) r.ordinal = ordinals.get(r.primary.execution_id);
+    for (const r of current.requests) r.ordinal = ordinals.get(r.primary.execution_id);
+    return {attempts, current, multiScene: [...attempts.flatMap(x => x.requests), ...current.requests].some(r => r.scenes.length > 1), ordinals};
+  }
+
   function build(input) {
     const {session = {}, view, exp = {}, options = {}, now = Date.now() / 1000} = input;
     const a = view.agent || {}, compat = view.dev_v2_compat || {}, sel = exp.selection || {};
@@ -144,16 +194,17 @@
     // Attempts = submitted versions. Practice runs before one belong to it.
     const eventsByExec = {};
     timeline.forEach(t => { if (t.execution_id) (eventsByExec[t.execution_id] = eventsByExec[t.execution_id] || []).push(t); });
-    let submitted = tries.filter(t => t.submitted).sort((x, y) => x.number - y.number);
-    // A run whose tries list lacks its submits still has its versions: show those, without practice runs.
-    if (!submitted.length && versions.length) submitted = versions.map((v, i) => ({execution_id: v.execution_id, number: Number(String(v.execution_id || 'e0').slice(1)) || i + 1, why: 'The attempt was submitted'}));
+    // 11-23: attempts, tries and scenes come from ONE place (agentFlow), built from the tries and the timeline alone: the chat and the
+    // top timeline both read it. A version record only adds results (solved, verdict, replay); it never decides whether an
+    // attempt or a try is drawn, so a version that is late or missing (Eval running, a failed submit) cannot hide anything.
+    const flow = agentFlow(a, versions);
     const attempts = [];
-    let prev = 0, prevEnd = firstAt;
-    submitted.forEach((sub, i) => {
-      const practice = tries.filter(t => !t.submitted && t.number > prev && t.number < sub.number);
-      const ver = versions.find(v => v.execution_id === sub.execution_id) || versions[i] || {};
+    let prevEnd = firstAt;
+    flow.attempts.forEach(fa => {
+      const sub = fa.submit || {};
+      const ver = (sub.execution_id && versions.find(v => v.execution_id === sub.execution_id)) || versions.find(v => v.version === fa.n) || {};
       const submitEv = (eventsByExec[sub.execution_id] || []).find(e => e.kind === 'formal_version');
-      const end = submitEv ? submitEv.at : Math.max(...(eventsByExec[sub.execution_id] || [{at: prevEnd}]).map(e => e.at));
+      const end = submitEv ? submitEv.at : sub.execution_id ? Math.max(...(eventsByExec[sub.execution_id] || [{at: prevEnd}]).map(e => e.at)) : prevEnd;
       const rec = ver.recording || {}, trim = rec.trim && rec.trim.videos ? rec.trim : null;
       const views = VIEW_ORDER.map(([name, key, label]) => {
         const r = (ver.replays || {})[name];
@@ -161,53 +212,21 @@
         const tUri = trim && trim.videos && trim.videos[TRIM_KEY[key] || key] && trim.videos[TRIM_KEY[key] || key].uri;
         return {key, label, url: fileUrl(base, tUri || r.uri), trimmed: Boolean(tUri)};
       }).filter(v => v && v.url);
-      const cross = crossOf(ver, a.scenes?.[ver.version_id] || []), solved = cross.here;
+      const cross = crossOf(ver, a.scenes?.[ver.version_id] || []), solved = cross.here, story = ver.story || {};
       attempts.push({
-        n: i + 1, version: ver.version || i + 1, executionId: sub.execution_id, start: prevEnd, end,
-        solved, ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean((ver.story && ver.story.short) || 'not solved'),
-        sentence: clean(solved ? (ver.story && ver.story.sentence) || '' : sub.wrong || (ver.story && ver.story.sentence) || sub.why),
+        n: fa.n, version: ver.version || fa.n, executionId: sub.execution_id || ver.execution_id || null, start: prevEnd, end,
+        solved, ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
+        sentence: clean(solved ? story.sentence || '' : sub.wrong || story.sentence || sub.why || ''),
         wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
-        practice: practice.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null})),
-        replay: views.length ? {views, duration: num(trim ? rec.trim.trimmed_duration_seconds : rec.duration_seconds), real: trim ? num(rec.trim.original_duration_seconds) : null, trimmed: views.some(v => v.trimmed)} : null
+        practice: fa.tries.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null})),
+        replay: views.length ? {views, duration: num(trim ? rec.trim.trimmed_duration_seconds : rec.duration_seconds), real: trim ? num(rec.trim.original_duration_seconds) : null, trimmed: views.some(v => v.trimmed)} : null,
+        notRun: !(sub.execution_id || ver.execution_id)
       });
-      prev = sub.number; prevEnd = end;
+      prevEnd = end;
     });
-    // Tries after the last submitted attempt belong to the attempt in progress.
-    // 11-18 (user): the tries of the attempt in progress showed raw class names ("RecoverablePlanRejection: start_state_…"); same words as finished attempts
-    let current = tries.filter(t => !t.submitted && t.number > prev).map(t => ({...t, why: plainWhy(t.why)}));
-    let currentStart = prevEnd;
-    // 11-20 (user: the chart said Attempt 3, the conversation Attempt 2): number attempts the way the chart does — one per
-    // version, including a version Eval never ran (it has no submitted try) — and hand the tries out in order using
-    // each version's own try count. Only when the counts agree; otherwise keep the submission-based list above.
-    const sortedVersions = versions.slice().sort((x, y) => (x.version || 0) - (y.version || 0));
-    const ordered = tries.filter(t => !t.submitted).sort((x, y) => x.number - y.number);
-    const counted = sortedVersions.reduce((n, v) => n + ((v.before_attempt && v.before_attempt.trials) || []).length, 0);
-    // 11-23: a version whose submit is still being evaluated has no formal_version record yet, so its before_attempt is the empty
-    // default (no version_id) and every try would be pushed after it. Re-partition only when each version has a real interval.
-    const everyInterval = sortedVersions.every(v => v.before_attempt && v.before_attempt.version_id);
-    if (sortedVersions.length && everyInterval && counted <= ordered.length && sortedVersions.length >= attempts.length) {
-      const formalAt = vid => { const e = timeline.find(t => t.kind === 'formal_version' && t.version_id === vid); return e ? e.at : null; };
-      let cursor = 0, startAt = firstAt;
-      const byVersion = sortedVersions.map((ver, i) => {
-        const k = ((ver.before_attempt && ver.before_attempt.trials) || []).length, practice = ordered.slice(cursor, cursor + k);cursor += k;
-        const sub = (ver.execution_id && tries.find(t => t.submitted && t.execution_id === ver.execution_id)) || {};
-        const old = attempts.find(x => ver.execution_id && x.executionId === ver.execution_id);
-        const end = formalAt(ver.version_id) ?? (old ? old.end : startAt);
-        const cross = crossOf(ver, a.scenes?.[ver.version_id] || []), solved = cross.here, story = ver.story || {};
-        const row = {
-          n: ver.version || i + 1, version: ver.version || i + 1, executionId: ver.execution_id || null, start: startAt, end, solved,
-          ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
-          sentence: clean(solved ? story.sentence || '' : sub.wrong || story.sentence || sub.why || ''),
-          wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
-          practice: practice.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null})),
-          replay: old ? old.replay : null, notRun: !ver.execution_id
-        };
-        startAt = end;return row;
-      });
-      attempts.splice(0, attempts.length, ...byVersion);
-      current = ordered.slice(cursor).map(t => ({...t, why: plainWhy(t.why)}));
-      currentStart = startAt;
-    }
+    // Tries after the last attempt belong to the attempt in progress (11-18: in plain words, like finished attempts).
+    const current = flow.current.tries.map(t => ({...t, why: plainWhy(t.why)}));
+    const currentStart = prevEnd;
 
     // Help: keep refusals as notes, and recover answers that arrived after the call gave up.
     const intervals = compat.help_intervals || [];
@@ -321,7 +340,7 @@
     return d < 90 ? d + ' s ago' : d < 5400 ? Math.round(d / 60) + ' min ago' : d < 172800 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' days ago';
   }
 
-  const api = {build, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS};
+  const api = {build, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.LiteModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

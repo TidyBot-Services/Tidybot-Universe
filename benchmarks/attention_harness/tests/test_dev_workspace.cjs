@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {webcrypto,createHash}=require('node:crypto');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../ui/live.js'),'utf8');
+const LiteModel=require('../ui/lite_model.js');   // the timeline reads the same attempt/try structure as the chat (11-23)
 const block=source.slice(source.indexOf('  // Dev workspace projection:'),source.indexOf('  // End Dev workspace projection.'));
 const sid='dev-'+'a'.repeat(24), root='/evidence/'+sid;
 function setup(change=()=>{}) {
@@ -180,7 +181,7 @@ function rendererAPI(snapshot,debug=false,overrides={}) {
  // 11-18: replayChapters reads the top-level REPLAY_STAGES constant; take it from live.js as written.
  const stages=(source.match(/^  const REPLAY_STAGES=\[[^\n]*\];$/m)||[''])[0];
  return vm.runInNewContext(stages+'\n'+functions+'\n({runSettings,runOverview,executionViewer,requestPanel,resourceDetails,operatorHelpHistory,renderSidebar})',{
-  DEBUG_VIEW:debug,Map,Set,Date,URL,URLSearchParams,console,
+  DEBUG_VIEW:debug,Map,Set,Date,URL,URLSearchParams,console,LiteModel,
   taskTitles:{cube_lift:'Lift the cube',pick_place_counter_to_sink:'Pick Place: Counter → Sink'},
   root:{dataset:{}},runs:[],launches:[],devSessions:[],launchOptions:null,currentSnapshot:snapshot,selectedRequest:null,
   observedRunPhase:null,newlyLinkedRun:null,runNotice:{hidden:true},submissionReceipts:new Map(),

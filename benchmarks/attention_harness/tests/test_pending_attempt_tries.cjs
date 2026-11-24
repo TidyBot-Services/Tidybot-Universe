@@ -3,12 +3,12 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const model=require('../ui/lite_model.js');
+const model=require('../ui/lite_model.js'),LiteModel=model;
 const source=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
-const block=source.slice(source.indexOf('  function agentTimelineTries('),source.indexOf('  function agentPlainHelpReason('));
+const block=source.slice(source.indexOf('  function agentFlowOf('),source.indexOf('  function agentPlainHelpReason('));
 const layout=source.slice(source.indexOf('  function layoutAgentGaps('),source.indexOf('  function bindAttentionEfficiency('));
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('"','&quot;');
-const api=vm.runInNewContext(block+layout+'\n({agentActivityMarks,layoutAgentGaps})',{esc,stored:()=>null,tryLabel:t=>`Try ${t.number}`,agentActivityCaption:()=>'',attnFitWidth:0,flowShort:()=>''});
+const api=vm.runInNewContext(block+layout+'\n({agentActivityMarks,layoutAgentGaps})',{LiteModel,esc,stored:()=>null,tryLabel:t=>`Try ${t.number}`,agentActivityCaption:()=>'',attnFitWidth:0,flowShort:()=>''});
 const id=n=>'e'+String(n).padStart(6,'0');
 // Tries 1-5 practice (1 ran, 2-5 stopped), try 6 submitted = Attempt 1 with Eval and the 3 scenes still running.
 function pending(){
