@@ -182,7 +182,10 @@
     const sortedVersions = versions.slice().sort((x, y) => (x.version || 0) - (y.version || 0));
     const ordered = tries.filter(t => !t.submitted).sort((x, y) => x.number - y.number);
     const counted = sortedVersions.reduce((n, v) => n + ((v.before_attempt && v.before_attempt.trials) || []).length, 0);
-    if (sortedVersions.length && counted <= ordered.length && sortedVersions.length >= attempts.length) {
+    // 11-23: a version whose submit is still being evaluated has no formal_version record yet, so its before_attempt is the empty
+    // default (no version_id) and every try would be pushed after it. Re-partition only when each version has a real interval.
+    const everyInterval = sortedVersions.every(v => v.before_attempt && v.before_attempt.version_id);
+    if (sortedVersions.length && everyInterval && counted <= ordered.length && sortedVersions.length >= attempts.length) {
       const formalAt = vid => { const e = timeline.find(t => t.kind === 'formal_version' && t.version_id === vid); return e ? e.at : null; };
       let cursor = 0, startAt = firstAt;
       const byVersion = sortedVersions.map((ver, i) => {

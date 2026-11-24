@@ -7616,7 +7616,10 @@
     return model.attempts.map((a,index)=>{
       const version=snapshot.dev_session.versions.find(v=>v.version===a.index+1);
       const isLoose=!version&&!placed;
-      const activity=version?.before_attempt||(isLoose&&(placed=true)?{trials:loose}:{});
+      let activity=version?.before_attempt||(isLoose&&(placed=true)?{trials:loose}:{});
+      // 11-23: while a submit is still being evaluated its version exists but has no interval yet (no formal_version record),
+      // so its tries sit in no interval. The submitted try already names its attempt: draw the tries before it from that.
+      if(version&&!activity.version_id&&!(activity.trials||[]).length){const own=byAttempt.get(a.index);if(own?.length)activity={...activity,trials:own.map(t=>({color:t.ok?'grey':'red',cause:tryLabel(t)}))};}
       const gapA=model.xs?(index?model.xs[index-1]:model.startX):model.left+index*model.step-(index?model.step:160),gapB=model.xs?model.xs[index]:model.left+index*model.step;
       const mid=(gapA+gapB)/2,trials=activity.trials||[];
       const spacing=Math.min(18,Math.max(4,((gapB-gapA)-60)/Math.max(1,trials.length)));
