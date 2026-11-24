@@ -1285,3 +1285,9 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
 .ab-shell-logo.hail-logo::after,html #attentionbench-clear[data-operator-view="true"] header.top.ab-shell-top .brand b.ab-shell-logo.hail-logo::after{display:none!important}
 @media (max-width:860px){.ab-shell-logo.hail-logo,html #attentionbench-clear[data-operator-view="true"] header.top.ab-shell-top .brand b.ab-shell-logo.hail-logo{font-size:22px}}
 .op-run-loading{margin:12px 2px 0;color:var(--sh-mut)}   /* 11-24: a page waiting for its first snapshot says so instead of showing only an empty grid */
+
+/* 11-24: a try with no replay — the viewer shows a black stage of the video's size with the reason, never another try's replay. */
+#attentionbench-clear .ab-viewer-media>figure.op-video.op-noreplay{position:relative;background:#000;aspect-ratio:16/9;width:100%;min-height:220px;margin:0;border-radius:0}
+#attentionbench-clear .op-noreplay .op-noreplay-box{margin:auto;padding:24px;max-width:36em;text-align:center;color:#f2f2ef;display:flex;flex-direction:column;gap:8px;font:500 14px/1.45 "DM Sans",system-ui,sans-serif}
+#attentionbench-clear .op-noreplay .op-noreplay-box b{font-size:17px;font-weight:600;color:#fff}
+#attentionbench-clear .op-noreplay .op-noreplay-box span{color:#c9cbc6}

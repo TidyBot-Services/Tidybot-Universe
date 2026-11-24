@@ -67,8 +67,9 @@
         const seeds = items.map(t => t.seed);
         const bySeed = seeds.every(v => Number.isFinite(v)) && (items.length === 1 || new Set(seeds).size === seeds.length);
         const chips = items.map(t => {
-          const label = bySeed ? t.seed : (t.scene || 1);
-          if (bySeed) anySeed = true; else anyScene = true;
+          // A one-scene try with no known seed (a Franka run whose seed was not recorded) gets an empty circle: no number at all.
+          const multi = (t.of || of) > 1, label = bySeed ? t.seed : multi ? (t.scene || 1) : '';
+          if (bySeed) anySeed = true; else if (multi) anyScene = true;
           const where = `Try ${tryNo}${(t.of || of) > 1 ? ` · scene ${t.scene || 1}/${t.of || of}` : ''}${Number.isFinite(t.seed) ? ` · seed ${t.seed}` : ''}`;
           const rec = recordings.has(t.number);
           const why = t.noVideo || 'No replay for this try';
@@ -99,7 +100,7 @@
     const dur = a.end && a.start ? span(a.end - a.start) : '';
     const tag = a.partial ? `<span class="c2-tag mid">${esc(a.headline)}</span>` : a.solved ? '<span class="c2-tag good">solved</span>' : `<span class="c2-tag bad">${esc(a.headline || 'not solved')}</span>`;
     return `<div class="c2-msg" data-feed-attempt="${a.n}"><div class="c2-av">R</div><div class="c2-card c2-attempt" data-outcome="${a.partial ? 'mid' : a.solved ? 'good' : 'bad'}"><div class="c2-head"><div class="c2-meta"><b class="c2-att-label">Attempt ${a.n}</b> · ${clock(a.start)}–${clock(a.end)}${dur ? ' · ' + dur : ''}</div>${tag}${watch('data-c2-attempt', a.notRun ? null : ids.get(a.n))}</div>
-      ${long(a.sentence, 240)}${a.cross ? `<div class="c2-cross">${long(a.cross, 200)}</div>` : ''}${scenes.length ? `<p class="c2-scenes">${[[`seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map(x => [`seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : ''}${a.next && !a.solved && scrub(a.next) ? `<div class="c2-next"><b>Checker suggests</b>${long(a.next, 200)}</div>` : ''}</div></div>`;
+      ${long(a.sentence, 240)}${a.cross ? `<div class="c2-cross">${long(a.cross, 200)}</div>` : ''}${scenes.length ? `<p class="c2-scenes">${[[m.franka || ownSeed == null ? 'scene 1' : `seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map((x, i) => [m.franka || x.seed == null ? `scene ${i + 2}` : `seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : ''}${a.next && !a.solved && scrub(a.next) ? `<div class="c2-next"><b>Checker suggests</b>${long(a.next, 200)}</div>` : ''}</div></div>`;
   }
 
   // Memory: what the system handed the robot and what the robot itself said about it.

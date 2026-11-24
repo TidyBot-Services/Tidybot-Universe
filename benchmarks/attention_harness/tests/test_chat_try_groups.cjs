@@ -72,7 +72,7 @@ test('every chat chip resolves to a try of the run; a try without a replay says 
   const none=chips.find(c=>c.n==='7');
   assert.ok(/c2-norec/.test(none.cls)&&/no replay for this try/i.test(none.title));
   const live=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
-  assert.match(live,/const playTry=n=>\{const id=recordingOfTry\(n\);if\(!id\)\{noReplayNote\(n\);return false;\}/);
+  assert.match(live,/const playTry=n=>\{const id=recordingOfTry\(n\);if\(!id\)\{noReplayNote\(n\);showNoReplay\(n\);return false;\}/,'11-24: and the viewer switches to the no-replay panel');
   assert.match(live,/No replay for this try/);
 });
 

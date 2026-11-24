@@ -432,7 +432,7 @@
     const agent=session.dev_mode==='agent'||!!session.agent;
     const versions=session.versions||[];
     const counts=session.agent?.counts||session.agent_resources?.used;
-    return {agent,run_id:session.session_id,session_id:session.session_id,suite:cfg.suite,task_id:cfg.task_id,task_name:cfg.task_name,
+    return {agent,franka:cfg.embodiment==='franka'||session.execution_profile==='franka',run_id:session.session_id,session_id:session.session_id,suite:cfg.suite,task_id:cfg.task_id,task_name:cfg.task_name,
       dev_sdk_description:cfg.dev_sdk_description||'base stationary',dev_sdk_sha256:cfg.dev_sdk_sha256,
       created_at:session.created_at,seed:cfg.seed,model:session.model||cfg.model||'',name_suffix:session.name_suffix,history_deleted_at:session.history_deleted_at,lobby:session.lobby,robot:{model:cfg.robot,execution_arm:cfg.execution_arm},
       status:devV2State(session.state,session.experiment_state),reason:session.reason,end_summary:devEndSummary(session),development:true,fork:session.fork,lifecycle:session.lifecycle,versions:session.versions||[],jobs:session.jobs||[],
@@ -741,7 +741,7 @@
     const lobbyTitle=r.lobby?`${r.lobby.nickname}${r.lobby.mine?' (you)':''}`:'';
     const title=flat?(lobbyTitle||customRunName(r)||taskTitle(r)):lobbyTitle||(lead?meta:customRunName(r)||(DEBUG_VIEW?recordTime(r):relativeTime(r.created_at??r.started_at,recordTime(r))));
     // Flat cards name the task under the person (dropped when a task chip already names it) and the scene seed.
-    const flatSub=flat?[(r.lobby||customRunName(r))&&!sidebarTask?taskTitle(r):'',r.seed!=null?`Seed ${r.seed}`:''].filter(Boolean).join(' · '):'';
+    const flatSub=flat?[(r.lobby||customRunName(r))&&!sidebarTask?taskTitle(r):'',r.seed!=null&&!(r.franka&&Number(r.seed)===0)?`Seed ${r.seed}`:''].filter(Boolean).join(' · '):'';
     const status=`<span class="ab-run-status" data-active="${recordIsActive(r)}" data-outcome="${outcomeKind(recordStatus(r))}" data-status="${esc(r.all_attempts_failed?'failed':r.status||'unknown')}"${r.all_attempts_failed?` title="${esc(`Ran all ${r.attempts_limit??''} attempts; none succeeded`.replace('  ',' '))}"`:''}>${esc(recordStatus(r))}</span>`;
     return `<article data-run-entry="${esc(r.run_id)}" data-viewing="${viewing}" data-development="${Boolean(r.development)}" data-tone="${recordTone(r)}"${lead?' data-card="rail"':''}><div class="ab-sidebar-run-head"><button type="button" ${target} aria-current="${viewing?'page':'false'}" title="${esc(displayRun(r))}"${lead?` aria-label="${esc(`${meta} · ${recordStatus(r)} · ${recordTime(r)}`)}"`:''}><strong data-run-name title="${esc(recordTime(r))}">${r.lobby?window.Lobby.avatar(r.lobby,'sm'):''}${esc(title)}</strong>${lead?`<small class="ab-record-time">${esc(r.lobby?Lobby.simAgo(relativeTime(r.created_at??r.started_at,shortRecordTime(r))):shortRecordTime(r))}</small>`:status}</button>${r.session_id?.startsWith('v2-')?`${DEBUG_VIEW ? '<span title="Immutable experiment evidence">Retained</span>' : ''}`:r.history_deleted_at?`<button type="button" class="ab-record-restore" data-restore-record="${esc(r.run_id)}" data-record-kind="${kind}">Restore</button>`:`<button type="button" class="ab-record-delete" data-delete-record="${esc(r.run_id)}" data-record-kind="${kind}" aria-label="Delete ${esc(displayRun(r))}" title="${recordIsActive(r)?'Stop this record before deleting it':'Delete record · recoverable'}" ${recordIsActive(r)?'disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>`}<details class="ab-record-more" data-record-more="${esc(r.run_id)}"><summary aria-label="More options for ${esc(displayRun(r))}">⋯</summary><div class="ab-record-menu">${!r.development?`<div class="ab-run-actions"><button type="button" data-copy-run="${esc(r.run_id)}">Copy configuration</button><button type="button" data-retry-run="${esc(r.run_id)}">Retry run</button></div><details data-run-name-editor="${esc(r.run_id)}"><summary>Edit name</summary><form data-run-rename="${esc(r.run_id)}"><input name="display_name" aria-label="Run display name" value="${esc(customRunName(r)||'')}" placeholder="Give this execution a name" maxlength="160" required><button>Save name</button></form></details>${policyPath(r)}`:`<small>${r.versions.length} policy versions · ${r.jobs.filter(j=>j.kind==='execute').length} executions</small>`}<small>Started ${esc(dateTime(r.created_at??r.started_at))} · Seed ${esc(r.seed??'Not recorded')}</small>${DEBUG_VIEW ? `<code>${esc(r.run_id)}</code><button type="button" data-copy-record-id="${esc(r.run_id)}">Copy full ID</button>` : ''}</div></details></div>${flatSub?`<small class="ab-run-sub" data-run-sub>${esc(flatSub)}</small>`:''}${ownName?`<small class="ab-run-label" title="${esc(ownName)}">${esc(ownName)}</small>`:''}${lead?sidebarRunBadges(r,status,true):sidebarRunBadges(r)}${!lead&&meta?`<small class="ab-run-metadata">${esc(meta)}</small>`:''}${r.development?'<span class="ab-development-tag">Development</span>':''}${!lead&&customRunName(r)?`<small class="ab-record-time">${esc(recordTime(r))}</small>`:''}</article>`;
   }
@@ -917,7 +917,7 @@
       const ids=(rec.development?rec.policy_ids||[]:[rec.initial_policy]).filter(Boolean);
       const used=Number(rec.attempts_used)||0,limit=Number(rec.attempts_limit)||0;
       const when=relativeTime(rec.created_at??rec.started_at,shortRecordTime(rec));
-      layer.querySelector('.ab-run-switch-info').textContent=[rec.seed!=null?`Seed ${rec.seed}`:'',active?'':when,limit?`${used}/${limit} versions`:'',ids.length?policyShort(ids.at(-1)):''].filter(Boolean).join(' · ');
+      layer.querySelector('.ab-run-switch-info').textContent=[rec.seed!=null&&!(rec.franka&&Number(rec.seed)===0)?`Seed ${rec.seed}`:'',active?'':when,limit?`${used}/${limit} versions`:'',ids.length?policyShort(ids.at(-1)):''].filter(Boolean).join(' · ');
     }
     document.body.append(layer);
     layer.querySelector('[data-run-switch-retry]').addEventListener('click',()=>{runSwitch=null;openRunFast(id,true);});
@@ -4515,7 +4515,7 @@
         : cameraStation(snapshot).camera_url ? `<div class="ab-station-camera"><img id="ab-camera-frame" ${cameraStation(snapshot).camera_image_transform === 'flip_y' ? 'style="transform:scaleY(-1)"' : ''} ${streaming ? `hidden data-live-stream-key="${esc(previewKey(snapshot))}" data-preview-url="${esc(cameraStation(snapshot).camera_preview_url)}"` : `src="${esc(cameraStation(snapshot).camera_url)}"`} alt="${esc(cameraSuite)} public RGB camera frame"><span>${esc(cameraLabel)}</span></div><div class="ab-camera-caption"><span data-camera-resolution>Reading source resolution…</span>${streaming ? '<span data-preview-freshness role="status" title="Frame age starts when the executor receives public RGB and conservatively includes this download. It does not measure camera exposure time.">Connecting to live preview…</span>' : active ? '<span data-preview-freshness data-state="unavailable">Frame age is unavailable for this camera preview.</span>' : ''}<a href="${esc(cameraStation(snapshot).camera_url)}" target="_blank" rel="noopener">Open original image</a></div>` : `<div class="ab-camera-empty" data-camera-empty data-state="${active ? 'waiting' : 'unavailable'}" role="status" aria-live="polite"><span class="ab-camera-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5 9.5 3.5h5L16 5.5h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z"/><circle cx="12" cy="12.5" r="4"/></svg></span><span class="ab-camera-empty-label">Execution camera</span><strong>${active ? snapshot.dev_session ? 'Execution in progress' : 'Waiting for the execution camera' : 'No camera feed connected'}</strong><p>${esc(snapshot.dev_session ? snapshot.station.preview_state?.error || (active ? 'Simulator initializing. The live preview will appear when the first real camera frame arrives.' : snapshot.dev_session.state==='needs_review' ? 'Execution could not start or requires review. Open the attempt execution details for the error.' : 'No camera frame was recorded for this attempt. Open execution details for the result.') : active ? 'The live preview will appear when the first frame arrives.' : 'No camera image has been published for this run.')}</p>${active && !snapshot.dev_session ? '<span class="ab-camera-empty-state"><i aria-hidden="true"></i>Waiting for frames</span>' : ''}</div>`}
       </div><aside class="ab-viewer-trace">${attempt ? `<div class="ab-timeline-head"><h4>Action timeline</h4><span class="ab-timing-badge">${videos.length ? recording?.replay_timing ? 'Synchronized samples' : 'Approximate position' : 'No replay'}</span></div><p class="ab-timeline-help">${videos.length ? 'Click a time or action to seek the replay' : 'No replay recorded; expand actions to view parameters'}</p><p class="ab-replay-status" data-replay-status role="status" aria-live="polite">${videos.length ? 'SDK call completion times · authorized trace' : 'Authorized trace'}</p><div class="ab-history-events">${switchMarkers}${eventView || '<p class="minor">No persisted action records yet.</p>'}</div><details class="ab-trace-meta"><summary>Execution details · ${esc(attemptLabel(attempt.status))}</summary><p class="minor ab-history-identity">${esc(trace?.execution_id || 'Execution ID not recorded yet')}</p>${executionFailure(trace)?.message ? `<p class="ab-history-failure">${esc(executionFailure(trace).message)}</p>` : ''}</details>` : `<div class="ab-timeline-head"><h4>Execution history</h4></div><p class="ab-history-intro">Select an attempt above to review its replay, actions and outcome.</p><p class="ab-history-note">Your selection is retained across refreshes.</p><p class="ab-history-recording-note">${esc(recordingHelp)}</p>`}</aside></div>
       <details class="ab-viewer-details" data-persist-detail="execution"><summary>Execution & recording details</summary><div class="station-tile"><span>LATEST EXECUTION</span><b>${esc(latestExecution || 'Current attempt execution ID not recorded')}</b></div>${attempt ? `<p>${esc(dateTime(attempt.started_at))} → ${attempt.ended_at == null ? 'Not ended yet' : esc(dateTime(attempt.ended_at))}</p>` : ''}${recording?.control_interface_status ? `<p data-execution-status>Control interface: ${esc(recording.control_interface_status)} · Execution: ${esc(recording.execution_status || 'Not recorded')} · Recording: ${esc(recording.status)} · native_success: ${esc(native?.evaluated === true ? String(native.native_success) : 'not evaluated')}</p>` : ''}${recording ? `<p data-recording-summary>Recording ${esc(recording.status || (recording.video_saved ? 'saved' : 'not available'))} · ${esc(recording.reason || '')} · Source ${esc(recording.source_width || 'Not recorded')}×${esc(recording.source_height || 'Not recorded')} · actual capture ${esc(recording.actual_capture_fps==null?"Not recorded":number(recording.actual_capture_fps))} FPS · camera samples ${esc(recording.frame_count ?? 'Unknown')} frames / ${esc(number(recording.sampled_seconds))} s${recording.truncated ? ' · Recording limit reached; later frames were not recorded' : ''}${recording.error ? ` · ${esc(recording.error)}` : ''}</p>` : ''}</details>
-      ${snapshot.dev_session?operatorAIReview(snapshot.dev_session.versions.find(v=>v.version===(attempt?.dev_version || snapshot.dev_session.versions.at(-1)?.version))?.evaluator_review,attempt?.dev_version,true):''}</section>` : operatorExecution(snapshot,{attempt,selected,currentReplay,startingStill,attempts,trace,recording,videos,images,recordingViews,viewOptions,chosenView,streaming,active,flipStaticRows,cameraSuite,cameraLabel})}`;
+      ${snapshot.dev_session?operatorAIReview(snapshot.dev_session.versions.find(v=>v.version===(attempt?.dev_version || snapshot.dev_session.versions.at(-1)?.version))?.evaluator_review,attempt?.dev_version,true):''}</section>` : operatorExecution(snapshot,{attempt,selected,currentReplay,startingStill,attempts,trace,recording,videos,images,recordingViews,viewOptions,chosenView,streaming,active,flipStaticRows,cameraSuite,cameraLabel,noReplay:noReplayFor(snapshot)})}`;
   }
 
   let guidancePreviewTimer = null, guidancePreviewController = null, guidancePreviewGeneration = 0;
@@ -5391,6 +5391,28 @@
   // box, the same size as the others. The frame lives outside the re-rendered page (moving an iframe reloads it) and is
   // laid over the camera box each frame; it follows the chosen attempt and goes away when another camera is chosen.
   let inlineFree=null;
+  // 11-24 (user: clicking a try with no replay only added a note and left the previous try's video / 3D in the viewer): the viewer
+  // switches to that try and shows a black panel the size of the video stage saying why there is nothing to watch, on every view tab
+  // and in 3D. It stays until another replay (a try, an attempt, a scene, live) is opened. The state lives on noReplayFor itself.
+  function noReplayWhy(n){
+    const chip=view.querySelector(`.c2-try[data-c2-try="${n}"]`);
+    const why=chip?.dataset.c2Why||(currentSnapshot?.agent?.tries||[]).find(t=>String(t.number)===String(n))?.no_video||'';
+    // The panel's title already says "No replay"; the line under it is only the reason ("the code stopped before the robot moved").
+    const reason=String(why).replace(/^\s*No replay(?: (?:video|was saved)(?: for this (?:try|attempt))?)?\s*[:·.-]?\s*/i,'').trim();
+    return reason?reason[0].toUpperCase()+reason.slice(1):'';
+  }
+  function showNoReplay(n){
+    const runId=currentSnapshot?.run?.run_id;if(!runId)return;
+    noReplayFor.shown={runId,n:String(n),why:noReplayWhy(n)};
+    closeInlineFreeView();
+    view.querySelectorAll('[data-execution-viewer] video').forEach(v=>{try{v.pause();}catch(_){}});
+    render(currentSnapshot);
+    view.querySelector('[data-execution-viewer]')?.scrollIntoView({block:'start',behavior:'smooth'});
+  }
+  function noReplayFor(snapshot){const shown=noReplayFor.shown;return shown&&shown.runId===snapshot?.run?.run_id?shown:null;}
+  function noReplayViewer(snapshot,gap,views){
+    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="" data-no-replay-try="${esc(gap.n)}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media"><figure class="op-video op-noreplay" data-op-stage="noreplay" role="status"><div class="op-noreplay-box"><b>No replay for this try</b>${gap.why?`<span>${esc(gap.why)}</span>`:''}</div></figure></div><aside class="ab-viewer-trace"><div class="op-trace-head"><h4>${esc(tryTitle(gap.n))}</h4></div><p class="op-hint">This try left no recording, so there is nothing to play.</p></aside></div></section>`;
+  }
   // 11-23 (user): a replayed try opens on 3D; a try that is running stays on Overview. Only the default changes: a camera
   // picked by hand, or a 3D box closed by hand, switches this off, and a replay whose 3D cannot load goes back to Overview.
   let replay3dAuto=true;
@@ -5400,6 +5422,7 @@
     return bases.find(b=>!/\/free-view\/live$/.test(b)&&!state.failed.has(b))||null;
   }
   function openDefaultFreeView(snapshot){
+    if(noReplayFor(snapshot))return;
     const buttons=[...view.querySelectorAll('[data-free-view]')];
     const base=defaultFreeViewBase(buttons.map(b=>b.dataset.freeView),{auto:replay3dAuto,chosen:cameraChoices.has(cameraContext(snapshot)),open:Boolean(inlineFree),failed:free3dFailed});
     if(!base)return;
@@ -5417,6 +5440,7 @@
     return view.querySelector('[data-execution-viewer] figure.op-video:not([data-starting-scene])')||view.querySelector('[data-op-stage="live"]');
   }
   function openInlineFreeView(base,attempt){
+    if(noReplayFor(currentSnapshot)){closeInlineFreeView();return;}
     if(inlineFree?.base!==base){
       closeInlineFreeView();
       const frame=document.createElement('iframe');
@@ -5522,6 +5546,7 @@
     // 11-18 (user: the two text lines above the picture were ugly; "Watch Try N's recording" removed): one small label on the picture
     const replayNote=currentReplay && selected==='live' && attempt
       ? `<span class="op-start-tag" data-current-replay-note>${(run.status==='running'||Lobby.isActive({lobby:snapshot.lobby})) ? 'Starting scene · the next attempt begins here' : 'Starting scene of the last attempt'}</span>` : '';
+    if(data.noReplay)return noReplayViewer(snapshot,data.noReplay,views);
     return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active)}${operatorSceneStrip(snapshot,attempt,currentReplay)}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media">${currentReplay?(startingStill.replace('data-starting-scene>',`data-starting-scene>${replayNote}`)||replayNote):attempt?(videoHTML || stillHTML || noVideo):live}${attempt?.try_number?'':snapshot.agent&&attempt?agentEvalStrip(version,attempt.attempt_id):''}</div><aside class="ab-viewer-trace"><div class="op-trace-head" data-bare="${Boolean(attempt&&!currentReplay&&videos.length)}">${attempt&&!currentReplay&&videos.length?'':`<h4>${heading}</h4>`}${trimBar}</div>${attempt&&!currentReplay&&videos.length?'':`<p class="op-hint">${attempt?'Steps are listed in the order they happened.':active?'New steps appear here as the robot works.':'Steps from the latest attempt.'}</p>`}<div class="ab-history-events" ${!attempt?'data-op-follow':''}>${plan}${operatorEvents(shownTrace,attempt&&!currentReplay&&videos.length>0) || operatorStepsEmpty(snapshot,attempt)}</div></aside></div>${attempt&&!snapshot.agent?(DEBUG_VIEW?operatorAIReview(version?.evaluator_review,version?.version,true):operatorEvalReview(version?.evaluator_review,attempt.attempt_id)):''}</section>`;
   }
 
@@ -6521,7 +6546,7 @@
     const memoryFailures=(snapshot.agent.errors||[]).filter(e=>e.source==='Memory analysis').map(e=>typeof e.error==='object'?JSON.stringify(e.error):String(e.error));
     const sceneIds=new Map();
     for(const sc of snapshot.scene_attempts||[]){if(!sceneIds.has(sc.dev_version))sceneIds.set(sc.dev_version,[]);sceneIds.get(sc.dev_version).push({id:sc.attempt_id,of:sc.scene_of,label:sc.scene_label,seed:sc.seed,ok:sc.status==='succeeded'});}
-    let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds,crossSeed:snapshot.agent.cross_seed||null,ownSeed:snapshot.rawCell?.seed??null,
+    let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds,crossSeed:snapshot.agent.cross_seed||null,ownSeed:m.runSeed!==undefined?m.runSeed:(snapshot.rawCell?.seed??null),
       // 11-22 (user): a run a manager stopped says so in the conversation too.
       stoppedBy:snapshot.lobby?.managed?.action==='stop'?'manager':null});
     if(m.wait&&!m.wait.demo)html=html.replace(/<div class="c2-count" data-c2-deadline="([^"]*)"><\/div>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
@@ -6775,6 +6800,8 @@
   }
   // 11-20 (user: from the conversation it took two clicks): the mark is remembered, so the redraw that opening the
   // recording causes keeps it; marking a try clears the attempt mark and the reverse.
+  // Opening any other replay ends the no-replay panel (a capture listener, so it runs before the click handlers that open it).
+  view.addEventListener('click',e=>{if(noReplayFor.shown&&e.target.closest?.('[data-history-select],[data-attn-watch],[data-c2-attempt],[data-c2-scene],[data-operator-attempt],[data-try-watch],[data-feed-attempt]'))noReplayFor.shown=null;},true);
   function chatMarkTry(n){const rid=currentSnapshot?.run?.run_id;if(rid){stored(`attention.flow-try:${rid}`,String(n));stored(`attention.flow-attempt:${rid}`,null);}view.querySelectorAll('.op-try-mark.selected,.op-attn-attempt.selected').forEach(g=>g.classList.remove('selected'));view.querySelector(`.op-try-mark[data-try-number="${n}"]`)?.classList.add('selected');}
   function chatMarkAttempt(id){const rid=currentSnapshot?.run?.run_id;if(!rid||!id)return;stored(`attention.flow-attempt:${rid}`,id);stored(`attention.flow-try:${rid}`,null);stored(`attention.try:${rid}`,null);view.querySelectorAll('.op-try-mark.selected,.op-attn-attempt.selected').forEach(g=>g.classList.remove('selected'));view.querySelector(`.op-attn-attempt[data-attn-watch="${id}"]`)?.classList.add('selected');}
   view.addEventListener('click',e=>{
@@ -6801,7 +6828,7 @@
       const note=document.createElement('span');note.className='c2-noreplay';note.setAttribute('role','status');note.textContent=chip.dataset.c2Why||'No replay for this try';
       (chip.closest('.c2-tryset')||chip).after(note);setTimeout(()=>note.remove(),6000);
     };
-    const playTry=n=>{const id=recordingOfTry(n);if(!id){noReplayNote(n);return false;}if(!openTryRecording(id))return false;chatPlaySoon();return true;};
+    const playTry=n=>{const id=recordingOfTry(n);if(!id){noReplayNote(n);showNoReplay(n);return false;}if(noReplayFor.shown){noReplayFor.shown=null;render(currentSnapshot);}if(!openTryRecording(id))return false;chatPlaySoon();return true;};
     const hg=t.closest?.('[data-help-group]');
     if(hg){e.preventDefault();e.stopPropagation();openHelpGroup(hg);return;}
     const hrow=t.closest?.('.op-help-row[data-help-id]');
@@ -7738,7 +7765,11 @@
     const known=new Map((activity.trials||[]).filter(t=>t.execution_id).map(t=>[t.execution_id,t]));
     // Scene 1 runs the run's own seed; the other scenes use the run's frozen extra seeds (shown once a version has reported them).
     const extraSeeds=(Object.values(snapshot.agent?.scenes||{}).find(list=>Array.isArray(list)&&list.length)||[]).map(s=>s.seed);
-    const seedOf=k=>k===1?(snapshot.run?.seed??snapshot.rawCell?.seed):extraSeeds[k-2];
+    // Franka draws all three scenes from the run's one base seed (its scenes list carries scene indexes, not seeds).
+    const franka=snapshot.dev_session?.locked?.config?.embodiment==='franka'||snapshot.dev_session?.execution_profile==='franka'||snapshot.rawExperiment?.selection?.embodiment==='franka';
+    const runSeed=snapshot.run?.seed??snapshot.rawCell?.seed,baseSeed=franka&&Number(runSeed)===0?null:runSeed;
+    // 11-24 (owner: every Franka try said seed 0): 0 is the gateway's placeholder for the seed the server draws, never shown.
+    const seedOf=k=>k===1||franka?baseSeed:extraSeeds[k-2];
     const parts=capsules.map((c,ci)=>{
       at+=extraBefore(ci);
       const n=c.scenes.length,x0=at,ord=c.label;
@@ -7961,7 +7992,8 @@
     const row=(label,body,kind='')=>`<li class="op-agent-story-row ${kind}"><div class="op-agent-story-node">${label}</div><div>${body}</div></li>`;
     const work=activity=>row('Explore &amp; try',`<div class="op-agent-before">${(activity.exploration||[]).map(text=>`<span>${esc(text)}</span>`).join('')}${agentActivityCaption(activity)?`<span>${esc(agentActivityCaption(activity))}</span>`:''}${agentTrialChips(activity)}</div>`);
     const activities=[...versions.map(v=>v.before_attempt||{}),snapshot.dev_v2?.trailing_activity||{}];
-    let flow=row('Start',`Seed ${esc(snapshot.run.seed??'not recorded')}`);
+    const frankaRun=snapshot.dev_session?.locked?.config?.embodiment==='franka'||snapshot.rawExperiment?.selection?.embodiment==='franka';
+    let flow=row('Start',`Seed ${esc(frankaRun&&Number(snapshot.run.seed)===0?'not recorded':snapshot.run.seed??'not recorded')}`);
     for(const [index,help] of rows.entries())if(help.nextIndex===0)flow+=row('Help',agentHelpCard(help.help,index+1));
     for(const version of versions){
       flow+=work(version.before_attempt||{});
