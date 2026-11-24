@@ -146,5 +146,7 @@ def dev_view(verdict, condition, final_observation=None):
     from . import dev_fixture_success as fixture
     if condition.get('schema') == fixture.SCHEMA:return dict(verdict)
     hide = lambda text: redact(text, condition, final_observation)
+    frames=({'evidence_frames':[dict(row,note=hide(row['note'])) for row in verdict['evidence_frames']]}
+            if 'evidence_frames' in verdict else {})
     return dict(verdict, reason=hide(verdict['reason']), advice=hide(verdict['advice']),
-                evidence=[dict(r, claim=hide(r['claim']), source=hide(r['source'])) for r in verdict['evidence']])
+                evidence=[dict(r, claim=hide(r['claim']), source=hide(r['source'])) for r in verdict['evidence']],**frames)

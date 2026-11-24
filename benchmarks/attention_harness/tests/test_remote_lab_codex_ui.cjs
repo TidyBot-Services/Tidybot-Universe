@@ -34,10 +34,17 @@ test('without the host offer, local Lab Codex still leaves the roles to the serv
   assert.equal(keysSelection(s, true, 100), null);
 });
 test('the launch form lists Lab Codex on Remote only when the host offers it, and shows the Advisor in the summary', () => {
-  assert.match(source, /typeof options\?\.hosted\?\.lab_codex\?\.model==='string'/);
+  assert.match(source, /typeof hostedCodex\?\.model==='string'/);
   assert.match(source, /if\(labCodex\)codex\.textContent=labCodex\.label;else codex\.remove\(\);/);
   assert.match(source, /mine\.advisor\|\|labCodex\?` · Advisor \$\{label\('advisor',form\.advisor_model\?\.value\|\|''\)\}`/);
   assert.match(source, /if\(labCodex\)form\.model_source\.value='parcc';/);
   // 11-14 post-R3 ④: hosted Lab Codex shows the host's quota too (same endpoint and display path).
   assert.match(source, /quotaLine\.hidden=form\.model_source\.value!=='codex'\|\|keyMode\(\)!=='lab';/);
+});
+test('Lab Codex with a model list: each role sends the model picked for it', () => {
+  const list = ['gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6.2-astra'];
+  const s = hosted({labSource: 'codex', labModels: {...LAB_MODELS, codex: {dev: list, eval: list, advisor: list}},
+    labModel: {dev: 'gpt-6.2-sol', eval: 'gpt-6.2-astra', advisor: 'gpt-6.1-sol'}});
+  const as = model => ({...codex, model});
+  assert.deepEqual(plain(keysSelection(s, true, 100)), {roles: {dev: as('gpt-6.2-sol'), eval: as('gpt-6.2-astra'), advisor: as('gpt-6.1-sol')}});
 });

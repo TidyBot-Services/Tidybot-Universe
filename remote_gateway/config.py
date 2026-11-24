@@ -85,9 +85,14 @@ class Config:
         if type(self.retention_days) is not int or self.retention_days < 1:raise ValueError('retention_days must be a positive integer')
         if self.lab_codex is not None:
             value = self.lab_codex
-            if not isinstance(value, dict) or set(value) != {'model', 'effort', 'runs_per_day', 'stop_percent'}:raise ValueError('invalid lab_codex settings')
+            # 11-23: `models` lists every offered model, default first; the old single `model` still loads (a list of one).
+            if not isinstance(value, dict) or not {'model', 'models'} & set(value) or not set(value) <= {'model', 'models', 'effort', 'runs_per_day', 'stop_percent'} or not {'effort', 'runs_per_day', 'stop_percent'} <= set(value):raise ValueError('invalid lab_codex settings')
+            models = value['models'] if 'models' in value else [value['model']]
+            if not isinstance(models, list) or not models or len(set(models)) != len(models) or ('model' in value and value['model'] != models[0]):raise ValueError('lab_codex models must be a non-empty list without repeats, default first')
             # Eval and Advisor currently fix Codex effort at high, so only offer a setting all three roles can honour.
-            if value['model'] not in ('gpt-6.1-sol', 'gpt-6-astra') or value['effort'] != 'high':raise ValueError('unsupported lab_codex model or effort (must be high)')
+            if any(m not in ('gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.2-astra') for m in models) or value['effort'] != 'high':raise ValueError('unsupported lab_codex model or effort (must be high)')
+            object.__setattr__(self, 'lab_codex', {**value, 'model': models[0], 'models': list(models)})
+            value = self.lab_codex
             if type(value['runs_per_day']) is not int or value['runs_per_day'] < 1:raise ValueError('lab_codex runs_per_day must be a positive integer')
             if type(value['stop_percent']) not in (int, float) or not math.isfinite(value['stop_percent']) or not 0 < value['stop_percent'] <= 100:raise ValueError('invalid lab_codex stop_percent')
 

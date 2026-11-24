@@ -158,7 +158,7 @@ def filter_options(options, limits, *, lab_codex=None):
     hosted = dict(limits=limits.public())
     if lab_codex is not None:
         # The harness's per-run quota cap (benchmarks.attention_harness.dev_agent_quota.RUN_CAP_POINTS).
-        hosted['lab_codex'] = dict(model=lab_codex['model'], reasoning_effort=lab_codex['effort'], quota_stop_percent=lab_codex['stop_percent'], run_cap_points=5)
+        hosted['lab_codex'] = dict(model=lab_codex['model'], models=offered_lab_models(lab_codex), reasoning_effort=lab_codex['effort'], quota_stop_percent=lab_codex['stop_percent'], run_cap_points=5)
     return dict(dev_v2={**scrub({k: v2[k] for k in keep if k in v2}), 'goal_key': 'set-by-host'}, hosted=hosted)
 
 
@@ -187,6 +187,11 @@ def _integer(value, low, high, name):
     return value
 
 
+def offered_lab_models(lab_codex):
+    """The lab Codex models this host offers, default first (a config with only `model` offers that one)."""
+    return list(lab_codex.get('models') or [lab_codex['model']])
+
+
 def lab_codex_role(role):
     return isinstance(role, dict) and role.get('credential') == 'lab' and role.get('provider') == 'openai'
 
@@ -203,8 +208,8 @@ def _roles(value, credentials, *, lab_codex=None):
     known = {row['credential_id']: row for row in credentials}
     result = {}
     for role, desc in roles.items():
-        if lab_codex is not None and lab_codex_role(desc) and desc.get('model') != lab_codex['model']:
-            raise Refused('lab_model_not_offered', f'Lab Codex here is {lab_codex["model"]} only.', 400)
+        if lab_codex is not None and lab_codex_role(desc) and desc.get('model') not in offered_lab_models(lab_codex):
+            raise Refused('lab_model_not_offered', 'Lab Codex here offers ' + ', '.join(offered_lab_models(lab_codex)) + ' only.', 400)
         if not isinstance(desc, dict) or not isinstance(desc.get('model'), str) or not 0 < len(desc['model'].strip()) <= 128:
             raise Refused('invalid_role', 'Each agent needs a model.', 400)
         name = desc.get('credential')
@@ -219,23 +224,28 @@ def _roles(value, credentials, *, lab_codex=None):
     return result
 
 
+# The harness replaces this with a random seed when it creates a Franka run (franka365.selection.draw_seed).
+FRANKA_SEED_PLACEHOLDER = 0
+
+
 def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
     """The selection the harness receives: built from named fields, never copied, so nothing else a browser sends gets through."""
     selection = body.get('selection') if isinstance(body, dict) else None
     if not isinstance(selection, dict):raise Refused('invalid_body', 'A selection is required.', 400)
     v2 = options.get('dev_v2') or {}
     tasks, seeds, policies = selection.get('tasks'), selection.get('seeds'), selection.get('policies')
-    if not all(isinstance(v, list) and len(v) == 1 for v in (tasks, seeds, policies)):raise Refused('single_run_required', 'Choose one task, seed and policy.', 400)
     embodiment = selection.get('embodiment', 'openarm')
     if embodiment not in ('openarm', 'franka'):raise Refused('invalid_embodiment', 'Choose OpenArm or Franka.', 400)
     franka = embodiment == 'franka'
+    # 11-23 (user): every new Franka run gets a random scene seed drawn by the harness; whatever a client sends is ignored.
+    if franka:seeds = [FRANKA_SEED_PLACEHOLDER]
+    if not all(isinstance(v, list) and len(v) == 1 for v in (tasks, seeds, policies)):raise Refused('single_run_required', 'Choose one task and policy.' if franka else 'Choose one task, seed and policy.', 400)
     if franka:
         forbidden = {'rules_profile', 'fixture', 'bimanual_collaboration', 'test_fixture',
                      'planner_features', 'memory_authority', 'agent_validation', 'validation_experiment',
                      'positive_control', 'scene_contract', 'reproducible_reset', 'configuration', 'memory_family', 'run_notes'}
         if forbidden.intersection(selection):raise Refused('franka_unsupported', 'That option is not supported by Franka.', 400)
         offered = v2.get('franka') or {}
-        if type(seeds[0]) is not int or not 0 <= seeds[0] < 2**32:raise Refused('invalid_seed', 'Choose a Franka scene seed in 0..4294967295.', 400)
     rules = selection.get('rules_profile')
     profile = next((p for p in v2.get('profiles', []) if p.get('task_id') == tasks[0] and p.get('rules_profile') == rules and p.get('enabled')), None)
     if franka:profile = next((t for t in offered.get('tasks', []) if t.get('id') == tasks[0]), None)

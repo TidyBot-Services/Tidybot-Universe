@@ -6,11 +6,14 @@ beside the original recording, and every failure is contained. The original reco
 checks are untouched; `external` in the manifest is that original recording.
 """
 import hashlib
+import io
 import json
 import os
 import shutil
 import subprocess
+import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from benchmarks.attention_harness.ffmpeg_hold import final_hold
@@ -44,28 +47,98 @@ def live_version(context):
     return int(value) if str(value).isdigit() else value
 
 
-def publish_recorded_frame(recorder, evidence, context, episode, sequence, *, keep=None):
-    """Publish the just-encoded Overview, without another render or JPEG encode.
+@dataclass(frozen=True)
+class _LiveJob:
+    data: bytes
+    sequence: int
+    episode: str
+    version: object
+    evidence: Path
+    keep: object
 
-    Defaults preserve the OpenArm worker's publication bytes and retention. Other
-    embodiments may bound the disposable live copies independently of evidence.
+
+_live_condition = threading.Condition()
+_live_pending = {}  # One latest-wins slot per evidence directory; no encoding under the lock.
+_live_sequences = {}  # Highest accepted sequence, including active and replaced jobs.
+_live_thread = None
+_live_active = False
+last_live_error = None
+
+
+def publish_recorded_frame(recorder, evidence, context, episode, sequence, *, keep=None):
+    """Accept a disposable Overview for asynchronous publication. Never modify evidence.
+
+    Capture the bytes now so recorder cleanup/overwrites cannot race the worker. Duplicate or older
+    matching frames are accepted as no-ops; only a missing/mismatched recorder frame returns False.
     """
+    global _live_thread
     if not recorder.count or recorder.last_sequence != sequence:
         return False
-    live = Path(evidence) / 'live'
+    source = recorder.directory / f'{recorder.count-1:06d}.jpg'
+    job = _LiveJob(source.read_bytes(), sequence, episode, live_version(context), Path(evidence).absolute(), keep)
+    with _live_condition:
+        if sequence <= _live_sequences.get(job.evidence, -1):
+            return True
+        if _live_thread is None:
+            thread = threading.Thread(target=_live_worker, name='live-preview', daemon=True)
+            thread.start()
+            _live_thread = thread
+        _live_pending[job.evidence] = job
+        _live_sequences[job.evidence] = sequence
+        _live_condition.notify_all()
+    return True
+
+
+def flush(timeout=None):
+    """Wait for active and pending live publications; return False if the timeout expires."""
+    with _live_condition:
+        return _live_condition.wait_for(lambda: not _live_pending and not _live_active, timeout)
+
+
+def _live_worker():
+    global _live_active, last_live_error
+    while True:
+        with _live_condition:
+            _live_condition.wait_for(lambda: bool(_live_pending))
+            job = _live_pending.pop(next(iter(_live_pending)))
+            _live_active = True
+        try:
+            _publish_live_job(job)
+        except Exception as exc:
+            # Display faults must never affect execution/recording or create live/error.json.
+            last_live_error = f'{type(exc).__name__}: {exc}'[:ERROR_CHARS]
+        finally:
+            with _live_condition:
+                _live_active = False
+                _live_condition.notify_all()
+
+
+def _publish_live_job(job):
+    live = job.evidence / 'live'
     live.mkdir(exist_ok=True)
-    image = live / f'frame-{sequence:06d}.jpg'
-    shutil.copyfile(recorder.directory / f'{recorder.count-1:06d}.jpg', image)
-    row = {'episode_id': episode, 'version': live_version(context), 'sequence': sequence,
-           'control_step': sequence, 'monotonic': time.monotonic(), 'wall_time': time.time(),
-           'file': image.name, 'sha256': hashlib.sha256(image.read_bytes()).hexdigest()}
+    image = live / f'frame-{job.sequence:06d}.jpg'
+    temporary = image.with_suffix('.jpg.tmp')
+    width, height = 1920, 1080  # Recorder contract, also usable when a corrupt JPEG has no readable header.
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(job.data)) as original:
+            width, height = original.size
+            original.resize((1280, 720), Image.Resampling.BILINEAR).save(
+                temporary, format='JPEG', quality=65, optimize=True, progressive=False, subsampling=2)
+        width, height = 1280, 720
+    except Exception:
+        temporary.write_bytes(job.data)  # Best effort: retain the original display if resizing fails.
+    temporary.replace(image)
+    row = {'episode_id': job.episode, 'version': job.version, 'sequence': job.sequence,
+           'control_step': job.sequence, 'monotonic': time.monotonic(), 'wall_time': time.time(),
+           'file': image.name, 'sha256': hashlib.sha256(image.read_bytes()).hexdigest(),
+           'source_width': width, 'source_height': height}
     tmp = live / 'latest.tmp'
     tmp.write_text(json.dumps(row)); tmp.replace(live / 'latest.json')
-    if keep is not None:
-        for old in sorted(live.glob('frame-*.jpg'))[:-keep]:
+    if job.keep is not None:
+        for old in sorted(live.glob('frame-*.jpg'))[:-job.keep]:
             try: old.unlink()
             except OSError: pass
-    return True
 
 
 def _json(path, value):

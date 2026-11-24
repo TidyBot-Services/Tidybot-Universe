@@ -254,7 +254,7 @@ def test_test_gateway_codex_still_works_without_campus_lab_codex(app, monkeypatc
 def test_lab_codex_options_offer_the_configured_model_next_to_parcc(app, model):
     settings(app, lab_codex=dict(CODEX, model=model))
     offered = request(app, 'GET', '/api/run-options').value
-    assert offered['hosted']['lab_codex'] == dict(model=model, reasoning_effort='high', quota_stop_percent=77, run_cap_points=5)
+    assert offered['hosted']['lab_codex'] == dict(model=model, models=[model], reasoning_effort='high', quota_stop_percent=77, run_cap_points=5)
     assert 'limits' in offered['hosted'] and offered['dev_v2']['profiles'] == OPTIONS['dev_v2']['profiles']
 
 
@@ -270,6 +270,27 @@ def test_lab_codex_preserves_each_role_and_sets_effort_and_stop_only_for_codex(a
     assert all(selected[role + '_model'] == (CODEX['model'] if role in roles else LAB['model']) for role in ('dev', 'eval', 'advisor'))
     assert selected['dev_reasoning_effort'] == 'high' and selected['quota_stop_percent'] == 77
     assert app.gateway.store.codex_run(response.value['experiment_id']) and app.gateway.store.codex_today() == 1
+
+
+def test_lab_codex_model_list_is_offered_and_each_role_may_pick_any_listed_model(app):
+    models = ['gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6.2-astra']
+    settings(app, lab_codex={k: v for k, v in CODEX.items() if k != 'model'} | dict(models=models))
+    assert app.gateway.config.lab_codex['model'] == 'gpt-6.1-sol'
+    assert request(app, 'GET', '/api/run-options').value['hosted']['lab_codex']['models'] == models
+    headers, _ = person(app)
+    value = codex_body(roles=('dev', 'eval', 'advisor'))
+    for role, model in zip(('dev', 'eval', 'advisor'), ('gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-sol')):
+        value['selection']['agent_provider']['roles'][role]['model'] = model
+    assert request(app, 'POST', '/api/dev-v2/experiments', value, headers=headers).status == 200
+    value['selection']['agent_provider']['roles']['eval']['model'] = 'gpt-6-astra'
+    response = request(app, 'POST', '/api/dev-v2/experiments', value, headers=headers)
+    assert response.status == 400 and response.value['code'] == 'lab_model_not_offered'
+
+
+@pytest.mark.parametrize('bad', [dict(models=[]), dict(models=['gpt-6.2-sol', 'gpt-6.2-sol']), dict(models=['gpt-9']), dict(model='gpt-6.2-sol', models=['gpt-6.1-sol', 'gpt-6.2-sol'])])
+def test_lab_codex_bad_model_list_refused(tmp_path, bad):
+    with pytest.raises(ValueError):
+        Config(state_dir=tmp_path, upstream='http://127.0.0.1:1', ui_dir=tmp_path, lab_codex={k: v for k, v in CODEX.items() if k != 'model'} | bad)
 
 
 @pytest.mark.parametrize('lab_codex', [None, CODEX])
@@ -509,13 +530,18 @@ def test_prune_cli_uses_config_retention_and_requires_explicit_delete(retention,
     assert not (r.root / r.ids[0]).exists()
 
 
+def test_lab_codex_config_accepts_gpt_6_2_sol(tmp_path):
+    config = Config(state_dir=tmp_path, upstream='http://127.0.0.1:1', ui_dir=tmp_path, lab_codex=dict(CODEX, model='gpt-6.2-sol'))
+    assert config.lab_codex['model'] == 'gpt-6.2-sol'
+
+
 def test_campus_example_loads_with_frozen_limits():
     config = load(DEPLOY / 'gateway.json.example')
     assert config.cookie_secure and config.trusted_proxy and config.listen_host == '127.0.0.1'
     assert (config.limits.versions, config.limits.runs_per_day, config.limits.help_requests, config.limits.active_runs, config.limits.run_slots, config.limits.logins_per_hour) == (3, 5, 5, 2, 5, 10)
     assert config.upstream == 'http://127.0.0.1:__HARNESS_PORT__'
     assert config.disk_path == Path('__HARNESS_DATA__') and config.min_free_gb == 150 and config.retention_days == 7
-    assert config.lab_codex == dict(CODEX, runs_per_day=6)
+    assert config.lab_codex == dict(CODEX, runs_per_day=6, models=['gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6.2-astra'])
     assert len(config.stop_files) == 1 and 'no-new-runs' not in config.stop_files[0]
 
 

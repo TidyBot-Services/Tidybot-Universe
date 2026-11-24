@@ -12,10 +12,10 @@ import os as _os
 MAX_VERSIONS=max(DEFAULT_VERSIONS,int(_os.environ.get('ATTENTIONBENCH_AGENT_MAX_VERSIONS') or 20))
 MAX_WALL_SECONDS=DEFAULT_WALL_SECONDS*-(-MAX_VERSIONS//DEFAULT_VERSIONS)
 MIN_WALL_SECONDS=1200
-MODELS={'gpt-6.1-sol','gpt-6-astra','gpt-6-sol'}
+MODELS={'gpt-6.1-sol','gpt-6-astra','gpt-6-sol','gpt-6.2-astra','gpt-6.2-sol'}
 DEFAULT_MODEL='gpt-6.1-sol'
 # AdvisorProxy on agent runs (10-29). Absent in older selections, which keep the fixed one-call Advisor.
-ADVISOR_MODELS={'gpt-6-astra','gpt-6.1-sol'}
+ADVISOR_MODELS={'gpt-6-astra','gpt-6.1-sol','gpt-6.2-astra','gpt-6.2-sol'}
 # Lab Dev also supports PARCC GLM through the text-only loopback Responses bridge.
 DEV_MODELS=MODELS|{'parcc/GLM'}
 # PARCC is the free lab source for all three roles. GLM reads text only. Qwen reads images and calls tools; as Eval it often
@@ -33,6 +33,15 @@ def lab_parcc(desc):
 def text_only(desc):
     """A role that is sent no images: a lab model that reads none, or a model declared so after its image check failed."""
     return isinstance(desc,dict) and (desc.get('vision') is False or (lab_parcc(desc) and desc.get('model') in TEXT_ONLY_MODELS))
+
+
+def dev_vision_enabled(value=None):
+    """One Dev gate for a manifest/config or a role descriptor; absent roles mean lab Codex."""
+    value=value or {}
+    desc=value.get('agent_provider',{}).get('roles',{}).get('dev')
+    if desc is None:
+        desc=value if 'provider' in value else dict(credential='lab',provider='parcc',model=value.get('dev_model'))
+    return not text_only(desc) and desc.get('model') not in TEXT_ONLY_MODELS
 
 
 def routed(desc):
@@ -75,8 +84,8 @@ def provider_roles(value):
     for role,desc in roles.items():
         if not isinstance(desc,dict) or not {'credential','provider','model'}<=set(desc) or set(desc)-{'credential','provider','model','base_url_host','key_source','thinking','vision'}:
             raise ValueError('invalid_agent_provider_role')
-        # Only Eval and Advisor look at images, and the only statement allowed is "this one cannot".
-        if 'vision' in desc and (desc['vision'] is not False or role=='dev'):raise ValueError('invalid_agent_provider_vision')
+        # Any role may explicitly declare that it cannot read images.
+        if 'vision' in desc and desc['vision'] is not False:raise ValueError('invalid_agent_provider_vision')
         credential_name(desc['credential'])
         if not isinstance(desc['provider'],str) or desc['provider'] not in presets():raise ValueError('unsupported_agent_provider')
         model=desc['model']

@@ -11,7 +11,7 @@
  },
  "codex": {
   "model": "gpt-6.1-sol",
-  "version": "codex-cli 0.165.0"
+  "version": "codex-cli 0.172.0"
  },
  "curobo_env": {
   "conda_explicit": "config/attentionbench/curobo-env/conda-explicit.txt",
@@ -74,9 +74,9 @@
  "schema": "attentionbench.installer.v1",
  "tools": {
   "codex": {
-   "bytes": 163200349,
-   "sha256": "e97c4463d7f146692a955d7b0e1c8cf48f97cd4d616cd45c5dcab2e8d9743316",
-   "url": "https://github.com/openai/codex/releases/download/rust-v0.165.0/codex-package-x86_64-unknown-linux-musl.tar.gz"
+   "bytes": 200434347,
+   "sha256": "63e3b00065ed7f62166d0522e17f663cb866a31d80d03e63365482ed34a1d991",
+   "url": "https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-package-x86_64-unknown-linux-musl.tar.gz"
   },
   "conda": {
    "bytes": 152329234,

@@ -231,16 +231,19 @@
       transfer.controller = new AbortController();
       const timeout = setTimeout(() => transfer.controller?.abort(), 5000);
       try {
-        // Dev v2 gets authoritative identity before every download. Old stations
-        // retain their existing preview protocol and bounded after sequence.
-        if (station.camera_monitor_v2) await refreshPreview();
+        // Combined stations receive identity with the JPEG; old stations keep their existing protocol.
+        if (station.camera_monitor_v2 && !station.camera_combined) await refreshPreview();
         if (!current()) return;
-        const meta = previewReading?.key === key ? previewReading.meta : null;
-        if (station.camera_monitor_v2 && (!meta || !['live','stale'].includes(meta.state) || currentSnapshot.station.camera_monitor_terminal)) {
+        let meta = previewReading?.key === key ? previewReading.meta : null;
+        if (station.camera_monitor_v2 && !station.camera_combined && (!meta || !['live','stale'].includes(meta.state) || currentSnapshot.station.camera_monitor_terminal)) {
           transfer.failures++; showPreviewState(); return;
         }
         const url = new URL(frame.dataset.previewUrl || station.camera_preview_url, location.href);
-        if (station.camera_monitor_v2) {
+        if (station.camera_combined) {
+          url.searchParams.set('combined','1');
+          // Retry a failed transfer/decode even if the published sequence has not changed.
+          if (transfer.sequence != null && !transfer.failures) url.searchParams.set('after',transfer.sequence);
+        } else if (station.camera_monitor_v2) {
           for (const [param,field] of [['episode','episode_id'],['version','version'],['seq','sequence'],['sha','frame_sha256']]) {
             if (meta[field] == null) throw new Error('Missing frame identity');
             url.searchParams.set(param,meta[field]);
@@ -255,9 +258,17 @@
         }
         if (response.status !== 204) {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          if (station.camera_combined) {
+            const stateOnly = response.headers.get('Content-Type')?.startsWith('application/json');
+            meta = stateOnly ? await response.json() : JSON.parse(decodeURIComponent(response.headers.get('X-Live-State') || ''));
+            if (!current()) return;
+            readPreviewState(key,meta);
+            if (stateOnly) {transfer.failures=0;showPreviewState();return;}
+            if (!['live','stale'].includes(meta.state)) throw new Error('Invalid camera frame state');
+          }
           if (station.camera_monitor_v2) {
             for (const [header,field] of [['X-Episode-Id','episode_id'],['X-Frame-Version','version'],['X-Frame-Sequence','sequence'],['X-Frame-Sha256','frame_sha256']]) {
-              if (response.headers.get(header) !== String(meta[field])) throw new Error('Frame response identity mismatch');
+              if (meta[field] == null || response.headers.get(header) !== String(meta[field])) throw new Error('Frame response identity mismatch');
             }
           }
           const blob = await response.blob();
@@ -294,11 +305,21 @@
     transfer.receive = receive;
     receive();
   }
+  function readPreviewState(key,meta) {
+    if (!meta || typeof meta.state !== 'string') throw new Error('Invalid camera metadata');
+    const waitingAt=previewReading?.key===key?previewReading.waitingAt:performance.now();
+    previewReading={key,meta,receivedAt:performance.now(),waitingAt};
+    // Only a successfully decoded frame clears a decode/download error.
+    const resolution=view.querySelector('[data-camera-resolution]');
+    if(resolution && meta.source_width && meta.source_height)resolution.textContent=`Source resolution ${meta.source_width} × ${meta.source_height} · live JPEG preview`;
+    showPreviewState();
+  }
   async function refreshPreview() {
     showPreviewState();
     const frame = view.querySelector('#ab-camera-frame[data-live-stream-key]');
     const snapshot = currentSnapshot;
     if (previewPolling || !frame || !cameraStation(snapshot)?.camera_state_url) return;
+    if (cameraStation(snapshot).camera_combined) return;
     if(document.hidden)return;
     previewHiddenReadAt=performance.now();
     const key=previewKey(snapshot),controller=new AbortController();previewController=controller;
@@ -308,14 +329,7 @@
       const meta=await response.json();
       if (!response.ok && meta.state !== 'error') throw new Error(`HTTP ${response.status}`);
       if (view.querySelector('#ab-camera-frame')!==frame || previewKey(currentSnapshot)!==key) return;
-      if (!meta || typeof meta.state !== 'string') throw new Error('Invalid camera metadata');
-      const waitingAt=previewReading?.key===key?previewReading.waitingAt:performance.now();
-      previewReading={key,meta,receivedAt:performance.now(),waitingAt};
-      // A good metadata read does not clear a decode/download error; only a
-      // successfully decoded frame does. Thus bad images stay clearly errors.
-      const resolution=view.querySelector('[data-camera-resolution]');
-      if(resolution && meta.source_width && meta.source_height)resolution.textContent=`Source resolution ${meta.source_width} × ${meta.source_height} · live JPEG preview`;
-      showPreviewState();
+      readPreviewState(key,meta);
     } catch(error) {
       if(view.querySelector('#ab-camera-frame')===frame && previewKey(currentSnapshot)===key) {
         previewReading={key,meta:{state:'error',error:error.message,phase:'unknown'},receivedAt:performance.now(),waitingAt:previewReading?.key===key?previewReading.waitingAt:performance.now()};showPreviewState();
@@ -3055,7 +3069,7 @@
   const KEY_ROLES=[['dev','Dev agent','Writes and revises the robot program'],['eval','Eval agent','Reviews each attempt'],['advisor','Advisor','Answers help requests']];
   // What each lab source offers per role. PARCC runs Dev on GLM only; Eval may use Qwen, which reads images (11-11, user);
   // the Advisor may also use gpt-oss-120b, which reads text only and cannot call tools on PARCC.
-  const LAB_MODELS={codex:{dev:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol'],eval:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol'],advisor:['gpt-6.1-sol','gpt-6-astra']},
+  const LAB_MODELS={codex:{dev:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol','gpt-6.2-sol','gpt-6.2-astra'],eval:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol','gpt-6.2-sol','gpt-6.2-astra'],advisor:['gpt-6.1-sol','gpt-6-astra','gpt-6.2-sol','gpt-6.2-astra']},
     parcc:{dev:['parcc/GLM'],eval:['parcc/GLM','parcc/Qwen'],advisor:['parcc/GLM','parcc/Qwen','openai/gpt-oss-120b']}};
   const KEY_CHECKS=[['auth','Key accepted'],['chat','Chat works'],['streaming','Streaming'],['tools','Tool calls'],['vision','Images']];
   // Eval and Advisor may use a model that cannot read images; the run then says so, and is sent none.
@@ -3141,9 +3155,9 @@
     return `${error.message||error.code||'Request failed'}${error.redacted?' (the part that looked like a key is hidden)':''}`;
   }
   // lab: the lab source every role starts on. Remote passes 'parcc' and then offers no Codex at all, unless its host
-  // offers one lab Codex model (labCodex, a test host only: {model, label}); every role then names its source.
+  // offers lab Codex models (labCodex: {model, models, label}, default first); every role then names its source.
   function bindKeys(form,lab='codex',labCodex=null) {
-    const labModels=labCodex?{...LAB_MODELS,codex:{dev:[labCodex.model],eval:[labCodex.model],advisor:[labCodex.model]}}:LAB_MODELS;
+    const labModels=labCodex?{...LAB_MODELS,codex:{dev:[...labCodex.models],eval:[...labCodex.models],advisor:[...labCodex.models]}}:LAB_MODELS;
     const box=form.querySelector('[data-keys]');
     const rolesBox=box.querySelector('[data-keys-roles]'),listBox=box.querySelector('[data-keys-list]'),note=box.querySelector('[data-keys-note]');
     const nameInput=box.querySelector('[data-key-name]'),providerSelect=box.querySelector('[data-key-provider]');
@@ -3543,7 +3557,7 @@
           <div class="ab-launch-grid">
             <label class="ab-launch-field">Benchmark<select name="benchmark" aria-label="Benchmark" required></select></label>
             <label class="ab-launch-field" hidden data-task-select>Task<select name="task_id" aria-label="Task" required></select></label>
-            ${frankaMode?`<label class="ab-launch-field">Scene seed<input type="number" name="seed" aria-label="Scene seed" min="0" max="4294967295" step="1" required value="${options.dev_v2.franka.seed}"><button class="ab-button-quiet" type="button" data-random-scene-seed>Random</button><small data-seed-note role="status"></small></label>`:'<label class="ab-launch-field" >Scene seed<select name="seed" aria-label="Scene seed"></select><small data-seed-note role="status"></small></label>'}
+            ${frankaMode?`<label class="ab-launch-field" hidden>Scene seed<input type="number" name="seed" aria-label="Scene seed" min="0" max="4294967295" step="1" required value="${options.dev_v2.franka.seed}"><small data-seed-note role="status"></small></label>`:'<label class="ab-launch-field" >Scene seed<select name="seed" aria-label="Scene seed"></select><small data-seed-note role="status"></small></label>'}
             <label class="ab-launch-field">Session type<select name="v2_mode"><option value="experiment">Frozen policy comparison</option><option value="interactive">Interactive · excluded from comparison</option></select></label>
             <label class="ab-launch-field">Robot <small class="ab-field-meta">· Set by task</small><output data-robot-summary>OpenArm365 · both arms</output><select name="robot_model" aria-label="Robot" required></select><select name="execution_arm" aria-label="Execution mode" required></select></label>
             <label class="ab-launch-field">Name suffix (optional)<input name="name_suffix" aria-label="Name suffix" maxlength="80" placeholder="e.g. lower-grasp-v2"><small data-launch-name-preview aria-live="polite"></small></label>
@@ -3572,8 +3586,10 @@
       const form = launchDialog.querySelector('form');
       let fork=null;
       if(forkStart)bindLaunchWizard(launchDialog,form,FORK_WIZARD_STEPS);else bindLaunchWizard(launchDialog,form);
-      // A test host may offer one lab Codex model next to PARCC; the public host never does, and then Codex is not listed.
-      const labCodex=hosted&&typeof options?.hosted?.lab_codex?.model==='string'?{...options.hosted.lab_codex,label:`Lab Codex · ${options.hosted.lab_codex.model}`}:null;
+      // A host may offer lab Codex models next to PARCC (11-23: a list, default first; older gateways send one model);
+      // without lab_codex Codex is not listed.
+      const hostedCodex=options?.hosted?.lab_codex,codexModels=hosted&&typeof hostedCodex?.model==='string'?(Array.isArray(hostedCodex.models)&&hostedCodex.models.length?hostedCodex.models:[hostedCodex.model]):null;
+      const labCodex=codexModels?{...hostedCodex,models:codexModels,label:codexModels.length>1?'Lab Codex':`Lab Codex · ${hostedCodex.model}`}:null;
       const keys = bindKeys(form,hosted?'parcc':'codex',labCodex);
       if(hosted)for(const select of [form.model_source,form.querySelector('[data-keys-source]')]){
         const codex=select.querySelector('option[value="codex"]');
@@ -3615,7 +3631,7 @@
         meter.hidden=!(select.value==='codex'&&usable);
         if(!meter.hidden){meter.querySelector('i').style.width=`${used}%`;meter.querySelector('b').style.left=`${stop}%`;}
         if(select.value==='codex'&&labCodex){
-          help.textContent=`Dev, Eval and Advisor run on ${labCodex.model}, reasoning ${labCodex.reasoning_effort||'high'}. Results are not comparable with PARCC results.`;
+          help.textContent=`${labCodex.models.length>1?`Dev, Eval and Advisor each run on the model picked below (${labCodex.models.join(', ')})`:`Dev, Eval and Advisor run on ${labCodex.model}`}, reasoning ${labCodex.reasoning_effort||'high'}. Results are not comparable with PARCC results.`;
           name.textContent=labCodex.label;note.innerHTML=`Uses the lab's Codex quota. The run stops at <span data-quota-stop-label>${stop}</span>% of the weekly quota${labCodex.run_cap_points?`, or once this run itself has used about ${labCodex.run_cap_points} points of it`:''}.`;
         }else if(select.value==='codex'){
           help.textContent='Codex results are not comparable with PARCC results and use the Codex subscription quota.';
@@ -3655,8 +3671,7 @@
         if(frankaMode){
           form.seed.disabled=!!forkStart;
           if(forkStart)form.seed.value=String(source.seed);
-          form.querySelector('[data-random-scene-seed]').disabled=!!forkStart;
-          form.querySelector('[data-seed-note]').textContent='Three scenes drawn from pretrain, without screening.';
+          // 11-23 (user): no seed control for Franka. The server draws a random seed for every new run and ignores this field.
           return;
         }
         if(forkStart){form.seed.innerHTML=`<option value="${esc(source.seed)}">${esc(source.seed)}</option>`;form.seed.value=String(source.seed);return;}
@@ -3744,8 +3759,8 @@
         const profile=selectedProfile(),preview=form.querySelector('[data-launch-preview]');
         if(!profile){preview.textContent='';return;}
         const mine=keys.summary();
-        const label=(role,lab)=>mine[role]?`${mine[role].model} (your key ${mine[role].keyName}${mine[role].thinking?` · thinking ${mine[role].thinking}`:''}${mine[role].textOnly?' · no images':''})`:labCodex&&lab===labCodex.model?`${lab} (Lab Codex · reasoning ${labCodex.reasoning_effort||'high'})`:lab;
-        const base=frankaMode?`PandaOmron · one arm + mobile base · scene seed ${form.seed.value} · 3 scenes per submission · up to ${form.max_attempts.value} versions · ${form.help_count.value} help requests`:runConfigSummary({robot:profile.robot,arm:'both arms',seed:form.seed.value,layout:profile.layout_id??11,
+        const label=(role,lab)=>mine[role]?`${mine[role].model} (your key ${mine[role].keyName}${mine[role].thinking?` · thinking ${mine[role].thinking}`:''}${mine[role].textOnly?' · no images':''})`:labCodex&&labCodex.models.includes(lab)?`${lab} (Lab Codex · reasoning ${labCodex.reasoning_effort||'high'})`:lab;
+        const base=frankaMode?`PandaOmron · one arm + mobile base · 3 random scenes per submission · up to ${form.max_attempts.value} versions · ${form.help_count.value} help requests`:runConfigSummary({robot:profile.robot,arm:'both arms',seed:form.seed.value,layout:profile.layout_id??11,
           style:profile.style_id??34,versions:form.max_attempts.value,help:form.help_count.value});
         preview.textContent=base.replace(' · up to ','\nUp to ')+` · Agent · Dev ${label('dev',form.dev_model.value)} · Eval ${label('eval',form.eval_model.value)}${mine.advisor||labCodex?` · Advisor ${label('advisor',form.advisor_model?.value||'')}`:''}${budget.reduced?`\nREDUCED BUDGET · ${form.max_attempts.value} of ${limits.versions} versions · ${Number(form.wall_seconds.value)/3600} of ${hoursText(limits.wall)} · not directly comparable with the official 10-version results`:''}`;
       }
@@ -7107,7 +7122,9 @@
     const cameraFrame = view.querySelector('#ab-camera-frame');
     const resolution = view.querySelector('[data-camera-resolution]');
     const updateResolution = () => {
-      if (resolution && cameraFrame?.naturalWidth) resolution.textContent = `Source resolution ${cameraFrame.naturalWidth} × ${cameraFrame.naturalHeight}${cameraFrame.naturalWidth < 1920 || cameraFrame.naturalHeight < 1080 ? ' · recorded below 1080p' : ' · 1080p or higher'}`;
+      if (resolution && cameraFrame?.naturalWidth) resolution.textContent = cameraFrame.dataset.liveStreamKey
+        ? `Source resolution ${cameraFrame.naturalWidth} × ${cameraFrame.naturalHeight} · live JPEG preview`
+        : `Source resolution ${cameraFrame.naturalWidth} × ${cameraFrame.naturalHeight}${cameraFrame.naturalWidth < 1920 || cameraFrame.naturalHeight < 1080 ? ' · recorded below 1080p' : ' · 1080p or higher'}`;
       if (cameraFrame?.naturalWidth && cameraFrame.naturalWidth < 512) cameraFrame.style.maxWidth = `${Math.max(256, cameraFrame.naturalWidth)}px`;
     };
     // Reused stream elements keep one pair of listeners across snapshot renders.
@@ -7942,8 +7959,8 @@
     const agentCell=`/api/dev-v2/experiments/${encodeURIComponent(cell.experiment_id)}/cells/${encodeURIComponent(cell.key)}`;
     snapshot.agent.files_base=agentCell+'/agent/files/';
     const liveView=(key,name)=>[key,{name,preview_url:`${agentCell}/live/frame${key==='external'?'':`?view=${key}`}`,state_url:`${agentCell}/live${key==='external'?'':`?view=${key}`}`}];
-    Object.assign(snapshot.station,cell.agent.executing?{camera_url:agentCell+'/live/frame',camera_preview_url:agentCell+'/live/frame',camera_state_url:agentCell+'/live',camera_views:Object.fromEntries((isFrankaSession(s)?[['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Wrist']]:[['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Left wrist'],['right_wrist','Right wrist']]).map(row=>liveView(...row))),camera_monitor_v2:true,camera_monitor_terminal:false,camera_monitor_identity:`${cell.key}:${cell.agent.executing}`}
-      :{camera_url:null,camera_preview_url:null,camera_state_url:null,camera_views:null,camera_monitor_v2:false});
+    Object.assign(snapshot.station,cell.agent.executing?{camera_url:agentCell+'/live/frame',camera_preview_url:agentCell+'/live/frame',camera_state_url:agentCell+'/live',camera_views:Object.fromEntries((isFrankaSession(s)?[['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Wrist']]:[['external','Overview'],['side','Side'],['top','Top-down'],['left_wrist','Left wrist'],['right_wrist','Right wrist']]).map(row=>liveView(...row))),camera_monitor_v2:true,camera_combined:true,camera_monitor_terminal:false,camera_monitor_identity:`${cell.key}:${cell.agent.executing}`}
+      :{camera_url:null,camera_preview_url:null,camera_state_url:null,camera_views:null,camera_monitor_v2:false,camera_combined:false});
     await Promise.all([addAgentTries(snapshot,cell,session),addAgentScenes(snapshot,cell,session)]);
     // 11-22: each attempt's frame list is read all at once up front (it was read one attempt after another).
     for(const v of snapshot.dev_session.versions){if(!v.frames)continue;const k=JSON.stringify(['agent-frames',cell.key,v.frames.sha256]);if(devEvidenceCache.get(k))continue;
@@ -8070,7 +8087,7 @@
     const episode=cell.active_episode || (terminal && previousIdentity?.version===version ? previousIdentity.episode : '');
     v2MonitorIdentities.set(cell.key,{episode,version});
     // Extra live angles exist only while an attempt runs; a finished run is browsed through its saved replays.
-    const liveViews=terminal?null:Object.fromEntries([['external','Overview',1920,1080],['side','Side',960,540],['top','Top-down',960,540],['left_wrist','Left wrist',960,540],['right_wrist','Right wrist',960,540]]
+    const liveViews=terminal?null:Object.fromEntries([['external','Overview',1280,720],['side','Side',960,540],['top','Top-down',960,540],['left_wrist','Left wrist',960,540],['right_wrist','Right wrist',960,540]]
       .filter(([key])=>isFrankaSession(s)?key!=='right_wrist':!launchOptions?.dev_v2?.bridge_schema||key==='external').map(([key,name,width,height]) => [key,{name:isFrankaSession(s)&&key==='left_wrist'?'Wrist':name,width,height,preview_url:monitorBase+'/frame'+(key==='external'?'':'?view='+key),state_url:monitorBase+(key==='external'?'':'?view='+key)}]));
     if(terminal)Object.assign(snapshot.station,{camera_url:null,camera_preview_url:null,camera_state_url:null,camera_views:null,camera_monitor_v2:false,camera_monitor_terminal:true});
     else if(!lifecycle || lifecycle.phase==='sdk')Object.assign(snapshot.station,{camera_url:monitorBase+'/frame',camera_preview_url:monitorBase+'/frame',camera_views:liveViews,

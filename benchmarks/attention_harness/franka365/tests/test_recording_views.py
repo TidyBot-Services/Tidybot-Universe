@@ -8,6 +8,13 @@ import pytest
 from benchmarks.attention_harness.franka365 import extra_views, worker
 from benchmarks.attention_harness.robocasa365.human_camera import SOURCE
 from benchmarks.attention_harness.robocasa365.recording import finalize_recording
+from openarm365_dev_v2 import extra_views as shared
+
+
+@pytest.fixture(autouse=True)
+def finish_live_publications(monkeypatch):
+    yield
+    assert shared.flush(5)
 
 
 def fake_env():
@@ -92,7 +99,7 @@ def test_display_and_scene_state_failures_do_not_fail_run(tmp_path, monkeypatch,
     assert (tmp_path/'recording_frames/000000.jpg').is_file()
 
 
-def test_worker_publishes_existing_hd_jpeg_on_capture_cadence_and_monitor_serves_it(tmp_path):
+def test_worker_publishes_live_jpeg_on_capture_cadence_and_monitor_serves_it(tmp_path):
     import hashlib
     from benchmarks.attention_harness.dev_live_monitor import live, agent_response
     env, calls = fake_env()
@@ -103,19 +110,25 @@ def test_worker_publishes_existing_hd_jpeg_on_capture_cadence_and_monitor_serves
     episode = 'e'*32
     capture = worker.recording_capture(env, evidence, context, episode)
     capture(0)
+    assert shared.flush(5)
     initial = (evidence/'live/latest.json').read_bytes()
     capture(1)
     assert (evidence/'live/latest.json').read_bytes() == initial
     for seq in (4, 8, 12):
         capture(seq)
+        assert shared.flush(5)  # Ensure three completed publications when checking keep=LIVE_KEEP.
     capture(13, boundary=True)
+    assert shared.flush(5)
     meta = json.loads((evidence/'live/latest.json').read_text())
     assert (meta['sequence'], meta['control_step'], meta['version'], meta['episode_id']) == (13, 13, 2, episode)
     image = evidence/'live'/meta['file']
-    assert image.read_bytes() == (evidence/'recording_frames/000004.jpg').read_bytes()
+    from PIL import Image
+    assert Image.open(image).size == (1280, 720)
+    assert Image.open(evidence/'recording_frames/000004.jpg').size == (1920, 1080)
+    assert image.read_bytes() != (evidence/'recording_frames/000004.jpg').read_bytes()
     assert meta['sha256'] == hashlib.sha256(image.read_bytes()).hexdigest()
     assert len(list((evidence/'live').glob('frame-*.jpg'))) == 3
-    assert len([c for c in calls if c[0] == 1920]) == 5  # no extra live render/encode
+    assert len([c for c in calls if c[0] == 1920]) == 5  # no extra live render
     cell = dict(experiment_id='exp', key='key', state='running', artifact_dir=str(root),
                 active_episode=str(evidence), active_version=2)
     store = NS(cell=lambda key: cell)
@@ -138,11 +151,14 @@ def test_live_publication_fault_does_not_disable_recording_or_wrist(tmp_path):
     (tmp_path/'live/latest.tmp').mkdir()
     capture = worker.recording_capture(env, tmp_path, worker.recording_context(tmp_path, {}), 'e'*32)
     capture(0)
+    assert shared.flush(5)
     assert (tmp_path/'recording_frames/000000.jpg').is_file()
     assert (tmp_path/'live/views/left_wrist/latest.json').is_file()
+    assert 'IsADirectoryError' in shared.last_live_error
+    assert not (tmp_path/'live/error.json').exists()
 
 
-def test_overview_publisher_keeps_openarm_default_metadata_bytes(tmp_path, monkeypatch):
+def test_overview_publisher_fallback_keeps_identity_and_adds_source_size(tmp_path, monkeypatch):
     from openarm365_dev_v2 import extra_views as shared
     import hashlib
     directory = tmp_path/'recording_frames'; directory.mkdir()
@@ -151,8 +167,10 @@ def test_overview_publisher_keeps_openarm_default_metadata_bytes(tmp_path, monke
     monkeypatch.setattr(shared.time, 'monotonic', lambda: 12.)
     monkeypatch.setattr(shared.time, 'time', lambda: 34.)
     assert shared.publish_recorded_frame(recorder, tmp_path, {'dev_version':'2'}, 'e'*32, 4)
+    assert shared.flush(5)
     expected = {'episode_id':'e'*32, 'version':2, 'sequence':4, 'control_step':4,
                 'monotonic':12., 'wall_time':34., 'file':'frame-000004.jpg',
-                'sha256':hashlib.sha256(b'already encoded JPEG').hexdigest()}
+                'sha256':hashlib.sha256(b'already encoded JPEG').hexdigest(),
+                'source_width':1920, 'source_height':1080}
     assert (tmp_path/'live/latest.json').read_text() == json.dumps(expected)
     assert not shared.publish_recorded_frame(recorder, tmp_path, {}, 'e'*32, 5)

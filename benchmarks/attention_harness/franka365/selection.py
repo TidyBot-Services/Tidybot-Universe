@@ -1,4 +1,5 @@
 """Franka creation restrictions, shared by daily and direct creation."""
+import hashlib, json, secrets
 from .registry import get_task
 
 class FrankaUnsupported(ValueError):
@@ -45,3 +46,21 @@ def normalize(selection):
     if selection.get('arm_motion', 'long') not in ('short', 'long'):
         raise ValueError('arm_motion must be short or long')
     return {**selection, 'seeds': seeds, 'arm_motion': selection.get('arm_motion', 'long')}
+
+
+def draw_seed(store, selection):
+    """11-23 (user): every new Franka run gets a random scene seed, drawn here and never taken from the client.
+
+    A retry with the same request key keeps the seed its first attempt drew, so one request never makes two scenes.
+    A fork keeps its source's scenes (its seed comes from the fork record), and OpenArm selections are untouched."""
+    if selection.get('embodiment') != 'franka' or 'fork' in selection:
+        return selection
+    key = selection.get('request_key')
+    if isinstance(key, str) and key:
+        with store.tx() as db:
+            row = db.execute('SELECT payload FROM v2_experiments WHERE id=?', ('devexp-' + hashlib.sha256(key.encode()).hexdigest()[:24],)).fetchone()
+        if row:
+            seeds = json.loads(row[0]).get('selection', {}).get('seeds')
+            if isinstance(seeds, list) and len(seeds) == 1 and type(seeds[0]) is int:
+                return {**selection, 'seeds': seeds}
+    return {**selection, 'seeds': [secrets.randbelow(2**32)]}

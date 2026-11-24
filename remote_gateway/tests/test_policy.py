@@ -317,7 +317,7 @@ def test_franka_generator_manifest_assembly_needs_no_simulator():
     assert seed['seed'] == 7 and seed['pictures'] is True
     assert seed['start'] == 'franka/turn_on_microwave-start.jpg' and seed['done'] is None
     assert seed['sentence'] == pictures.task_text(task.id)['sentence'] and seed['marks'] == []
-    assert seed['alt_start'].startswith('Example scene (seed 7), scene 1 of 3')
+    assert seed['alt_start'].startswith('Example scene · ') and 'seed' not in seed['alt_start'].lower()
     assert seed['alt_start'].endswith(instruction) and seed['alt_done'] == ''
     assert policy.ui_asset('tasks/' + seed['start']) == 'image/jpeg'
     for text in ('', instruction):
@@ -429,7 +429,7 @@ def test_franka_options_and_valid_selection():
     assert policy.filter_options(options, LIMITS)['dev_v2']['franka'] == FRANKA
     for mode in ('interactive', 'experiment'):
         result = franka_rebuilt(mode=mode, cross_seed={'extra': 2})
-        assert result['embodiment'] == 'franka' and result['tasks'] == ['close_fridge'] and result['seeds'] == [7]
+        assert result['embodiment'] == 'franka' and result['tasks'] == ['close_fridge'] and result['seeds'] == [policy.FRANKA_SEED_PLACEHOLDER]
         assert result['dev_mode'] == 'agent' and result['mode'] == mode
         assert 'rules_profile' not in result and result['arm_motion'] == 'long'
 
@@ -442,10 +442,6 @@ def test_franka_options_and_valid_selection():
     (dict(fixture={}), 'franka_unsupported'),
     (dict(fork={}), 'invalid_body'),
     (dict(memory_authority='x'), 'franka_unsupported'),
-    (dict(seeds=[-1]), 'invalid_seed'),
-    (dict(seeds=[2**32]), 'invalid_seed'),
-    (dict(seeds=[7.0]), 'invalid_seed'),
-    (dict(seeds=[True]), 'invalid_seed'),
     (dict(cross_seed={'extra': 1}), 'invalid_body'),
 ])
 def test_franka_refuses_unoffered_tasks_and_openarm_options(change, code):
@@ -487,11 +483,28 @@ def test_franka_fork_payload_is_identifiers_only():
 
 
 @pytest.mark.parametrize('seed', [0, 7, 19, 101, 9999, 2**32-1])
-def test_franka_scene_seed_is_not_screened_or_replaced(seed):
+def test_franka_client_seed_is_ignored(seed):
+    # 11-23 (user): the harness draws a random seed for every new Franka run; a client cannot choose one.
     selection = body(embodiment='franka', tasks=['close_fridge'], seeds=[seed])
     options = dict(OPTIONS, dev_v2=dict(OPTIONS['dev_v2'], franka=FRANKA))
     result = policy.rebuild(selection, user='u', options=options, limits=LIMITS, credentials=MINE)
-    assert result['seeds'] == [seed]
+    assert result['seeds'] == [policy.FRANKA_SEED_PLACEHOLDER]
+
+
+@pytest.mark.parametrize('sent', [dict(seeds=[-1]), dict(seeds=[2**32]), dict(seeds=['x']), dict(seeds=[]), dict(seeds=[1, 2]), dict()])
+def test_franka_accepts_any_or_no_seed_from_old_and_new_clients(sent):
+    selection = body(embodiment='franka', tasks=['close_fridge'], seeds=[7])
+    selection['selection'].pop('seeds', None)
+    selection['selection'].update(sent)
+    options = dict(OPTIONS, dev_v2=dict(OPTIONS['dev_v2'], franka=FRANKA))
+    assert policy.rebuild(selection, user='u', options=options, limits=LIMITS, credentials=MINE)['seeds'] == [policy.FRANKA_SEED_PLACEHOLDER]
+
+
+def test_openarm_still_requires_and_validates_its_seed():
+    for seeds in ([], [1, 2], [0], ['x']):
+        selection = body(tasks=['pick_place_counter_to_sink'], seeds=seeds)
+        with pytest.raises(policy.Refused):
+            policy.rebuild(selection, user='u', options=OPTIONS, limits=LIMITS, credentials=MINE)
 
 @pytest.mark.parametrize('motion', ['short', 'long'])
 def test_franka_motion_uses_shared_selection_validation(motion):

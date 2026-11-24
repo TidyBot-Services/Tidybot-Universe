@@ -3,7 +3,7 @@ import pytest
 
 from benchmarks.attention_harness import codex_client
 from benchmarks.attention_harness.codex_client import CodexClient, ParccError
-from benchmarks.attention_harness.dev_agent_config import configuration, normalize
+from benchmarks.attention_harness.dev_agent_config import DEFAULT_MODEL, configuration, normalize
 from benchmarks.attention_harness.dev_agent_loop import advisor_client
 from benchmarks.attention_harness.tests.test_dev_agent_configuration import SELECTION
 
@@ -21,6 +21,12 @@ def test_selection_without_advisor_model_keeps_the_fixed_advisor():
     assert configuration(selection)['advisor_proxy']['model'] == 'gpt-6-astra'
 
 
+@pytest.mark.parametrize('model', ['gpt-6.2-astra', 'gpt-6.2-sol'])
+def test_new_agent_models_keep_the_default(model):
+    value = normalize(dict(SELECTION, dev_model=model, eval_model=model, advisor_model=model))
+    assert value['dev_model'] == value['eval_model'] == value['advisor_model'] == model and DEFAULT_MODEL == 'gpt-6.1-sol'
+
+
 def test_unknown_agent_advisor_model_refused():
     with pytest.raises(ValueError):normalize(dict(SELECTION, advisor_model='gpt-6-sol'))
 
@@ -29,7 +35,7 @@ def test_one_call_client_still_refuses_other_models():
     with pytest.raises(ParccError, match='model'):
         CodexClient().chat(model='gpt-6.1-sol', messages=[], max_tokens=1)
     client = advisor_client(None, {'model_source': 'codex'})
-    assert client.models == {'gpt-6-astra', 'gpt-6.1-sol'} and client.timeout_seconds == 90
+    assert client.models == {'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.2-astra', 'gpt-6.2-sol'} and client.timeout_seconds == 90
     assert codex_client.MODEL == 'gpt-6-astra'
 
 
