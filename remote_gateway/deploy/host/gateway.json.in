@@ -27,6 +27,6 @@
     "wall_seconds": 21600,
     "run_slots": 20,
     "logins_per_hour": 10,
-    "active_runs": 20
+    "active_runs": 30
   }
 }
