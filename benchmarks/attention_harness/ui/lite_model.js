@@ -174,7 +174,14 @@
     attempts.sort((x, y) => x.index - y.index);
     for (const x of attempts) for (const r of x.requests) r.ordinal = ordinals.get(r.primary.execution_id);
     for (const r of current.requests) r.ordinal = ordinals.get(r.primary.execution_id);
-    return {attempts, current, multiScene: [...attempts.flatMap(x => x.requests), ...current.requests].some(r => r.scenes.length > 1), ordinals};
+    // Per execution: its Try number, which scene of the request it ran (the journaled run request names each scene's number; without
+    // that the k-th execution of the request is scene k) and how many scenes the request ran.
+    const sceneNo = new Map();
+    for (const r of a.timeline || []) for (const s of (r.result && r.result.scenes) || []) if (s && s.execution_id && Number.isInteger(s.scene)) sceneNo.set(s.execution_id, s.scene);
+    const info = new Map();
+    for (const r of [...attempts.flatMap(x => x.requests), ...current.requests])
+      r.scenes.forEach((t, i) => info.set(t.execution_id, {tryNo: r.ordinal, scene: sceneNo.get(t.execution_id) || i + 1, of: r.scenes.length, request: r.primary.execution_id}));
+    return {attempts, current, info, multiScene: [...attempts.flatMap(x => x.requests), ...current.requests].some(r => r.scenes.length > 1), ordinals};
   }
 
   function build(input) {
@@ -198,6 +205,12 @@
     // top timeline both read it. A version record only adds results (solved, verdict, replay); it never decides whether an
     // attempt or a try is drawn, so a version that is late or missing (Eval running, a failed submit) cannot hide anything.
     const flow = agentFlow(a, versions);
+    // A scene's seed: scene 1 runs the run's own seed; the other scenes' seeds are the cell's scene slots (scene_seeds), else what a
+    // version reported for them. Unknown stays null (the chat then names the scene instead).
+    const sceneSeeds = a.scene_seeds || {};
+    const reported = Object.values(a.scenes || {}).find(list => Array.isArray(list) && list.length) || [];
+    const seedOf = scene => Number.isFinite(sceneSeeds[scene]) ? sceneSeeds[scene] : scene === 1 ? num(view.seed) : (reported[scene - 2] && Number.isFinite(reported[scene - 2].seed) ? reported[scene - 2].seed : null);
+    const triesInfo = t => { const i = flow.info.get(t.execution_id) || {}; return {tryNo: i.tryNo || t.number, scene: i.scene || 1, of: i.of || 1, request: i.request || t.execution_id, seed: seedOf(i.scene || 1)}; };
     const attempts = [];
     let prevEnd = firstAt;
     flow.attempts.forEach(fa => {
@@ -218,14 +231,14 @@
         solved, ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
         sentence: clean(solved ? story.sentence || '' : sub.wrong || story.sentence || sub.why || ''),
         wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
-        practice: fa.tries.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null})),
+        practice: fa.tries.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null, ...triesInfo(t)})),
         replay: views.length ? {views, duration: num(trim ? rec.trim.trimmed_duration_seconds : rec.duration_seconds), real: trim ? num(rec.trim.original_duration_seconds) : null, trimmed: views.some(v => v.trimmed)} : null,
         notRun: !(sub.execution_id || ver.execution_id)
       });
       prevEnd = end;
     });
     // Tries after the last attempt belong to the attempt in progress (11-18: in plain words, like finished attempts).
-    const current = flow.current.tries.map(t => ({...t, why: plainWhy(t.why)}));
+    const current = flow.current.tries.map(t => ({...t, why: plainWhy(t.why), ...triesInfo(t)}));
     const currentStart = prevEnd;
 
     // Help: keep refusals as notes, and recover answers that arrived after the call gave up.

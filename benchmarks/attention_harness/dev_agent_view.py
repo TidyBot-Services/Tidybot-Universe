@@ -201,6 +201,19 @@ def artifact(cell,name,*,_internal=False,wire_json=False):
     return clean(text),'text/plain; charset=utf-8'
 
 
+def _scene_seeds(slots,cell,selection):
+    """Scene number -> seed for the operator's try chips (seeds are shown to people, never to Dev). Scene 1 is the cell's own seed; the
+    others are the cell's scene slots (scenes.json, which follows scene replacements). Franka draws its three scenes from one base
+    seed, so it has no per-scene seeds to show."""
+    if selection.get('embodiment')=='franka' or type(cell.get('seed')) is not int:return None
+    rows=slots.get('slots') if isinstance(slots,dict) else None
+    if not isinstance(rows,dict):return None
+    seeds={'1':cell['seed']}
+    for number,row in rows.items():
+        if isinstance(row,dict) and type(row.get('seed')) is int and str(number).isdigit():seeds[str(number)]=row['seed']
+    return {int(k):v for k,v in seeds.items()} if len(seeds)>1 else None
+
+
 def _projection(store,cell,*,api='/api/dev-v2',now=None):
     if not is_agent(cell):raise ValueError('agent_view_requires_agent')
     now=time.time() if now is None else now
@@ -409,6 +422,7 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
             pending_ask=clean(attention.get('pending_ask')), active_help=clean(attention.get('active_help')),
             human_wait=clean(human_pending(private,cell=key)),help_mode=selection.get('help_mode'),
             tries=clean(story_tries(private)),executing=None if stopped else story_active(private),
+            scene_seeds=_scene_seeds(soft(private,'scenes.json',None),cell,selection),
             forced_fallback=clean(soft(public,'events/forced-fallback.json')),
             ask_required=[r for r in records if r.get('error')=='ask_required'])
     from .dev_agent_ui_projection import compat, error_groups, scenes_of
