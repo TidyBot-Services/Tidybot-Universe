@@ -5401,9 +5401,10 @@
     const reason=String(why).replace(/^\s*No replay(?: (?:video|was saved)(?: for this (?:try|attempt))?)?\s*[:·.-]?\s*/i,'').trim();
     return reason?reason[0].toUpperCase()+reason.slice(1):'';
   }
-  function showNoReplay(n){
+  // kind/title/why (11-24): the same panel for an attempt or a scene that has nothing to play ("No replay for this attempt").
+  function showNoReplay(n,{kind='try',title='',why=null}={}){
     const runId=currentSnapshot?.run?.run_id;if(!runId)return;
-    noReplayFor.shown={runId,n:String(n),why:noReplayWhy(n)};
+    noReplayFor.shown={runId,n:String(n),kind,title,why:why??noReplayWhy(n)};
     closeInlineFreeView();
     view.querySelectorAll('[data-execution-viewer] video').forEach(v=>{try{v.pause();}catch(_){}});
     render(currentSnapshot);
@@ -5411,7 +5412,7 @@
   }
   function noReplayFor(snapshot){const shown=noReplayFor.shown;return shown&&shown.runId===snapshot?.run?.run_id?shown:null;}
   function noReplayViewer(snapshot,gap,views){
-    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="" data-no-replay-try="${esc(gap.n)}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media"><figure class="op-video op-noreplay" data-op-stage="noreplay" role="status"><div class="op-noreplay-box"><b>No replay for this try</b>${gap.why?`<span>${esc(gap.why)}</span>`:''}</div></figure></div><aside class="ab-viewer-trace"><div class="op-trace-head"><h4>${esc(tryTitle(gap.n))}</h4></div><p class="op-hint">This try left no recording, so there is nothing to play.</p></aside></div></section>`;
+    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="" ${(gap.kind||'try')==='try'?`data-no-replay-try="${esc(gap.n)}"`:`data-no-replay="${esc(gap.title)}"`}>${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media"><figure class="op-video op-noreplay" data-op-stage="noreplay" role="status"><div class="op-noreplay-box"><b>No replay for this ${esc(gap.kind||'try')}</b>${gap.why?`<span>${esc(gap.why)}</span>`:''}</div></figure></div><aside class="ab-viewer-trace"><div class="op-trace-head"><h4>${esc(gap.title||tryTitle(gap.n))}</h4></div><p class="op-hint">This ${esc(gap.kind||'try')} left no recording, so there is nothing to play.</p></aside></div></section>`;
   }
   // 11-23 (user): a replayed try opens on 3D; a try that is running stays on Overview. Only the default changes: a camera
   // picked by hand, or a 3D box closed by hand, switches this off, and a replay whose 3D cannot load goes back to Overview.
@@ -6820,6 +6821,29 @@
     const recordingOfTry=n=>[...(currentSnapshot?.attempts||[]),...(currentSnapshot?.try_attempts||[])].find(a=>String(a.try_number)===String(n))?.attempt_id;
     const attemptIdOf=n=>(currentSnapshot?.attempts||[]).find(a=>!a.try_number&&a.index+1===Number(n))?.attempt_id;
     const playAttempt=id=>{if(!id)return false;const pill=[...view.querySelectorAll('.op-pill-attempt[data-history-select]')].find(b=>b.dataset.historySelect===id);if(!pill)return false;pill.click();chatPlaySoon();return true;};
+    // 11-24 (owner, devexp-916d…: Attempt 2's circle and the scene chips under both attempts did nothing): a run that died after a
+    // submit has no version for it, so no attempt (and no pill, no scene strip) is built and the clicks above found nothing to press.
+    // Now an attempt resolves to its replay, else to its submit execution's own recording; a scene opens its replay by id (it does not
+    // need its attempt's strip); anything with nothing to play shows the no-replay panel. Never a dead click.
+    const submitRecordingOf=n=>{const snap=currentSnapshot,a=snap?.agent;if(!a||typeof LiteModel==='undefined'||!LiteModel.agentFlow)return null;
+      const exec=LiteModel.agentFlow(a,snap.dev_session?.versions||[]).attempts[Number(n)-1]?.submit?.execution_id;
+      const t=exec&&(a.tries||[]).find(x=>x.execution_id===exec);return t?recordingOfTry(t.number)||null:null;};
+    const attemptReplayOf=n=>attemptIdOf(n)||submitRecordingOf(n);
+    const replayKnown=id=>[...(currentSnapshot?.attempts||[]),...(currentSnapshot?.try_attempts||[]),...(currentSnapshot?.scene_attempts||[])].some(a=>a.attempt_id===id);
+    const openReplay=id=>{
+      if(!id||!replayKnown(id))return false;
+      if(noReplayFor.shown){noReplayFor.shown=null;}
+      const button=[...view.querySelectorAll('[data-history-select]')].find(b=>b.dataset.historySelect===id);
+      if(button)button.click();else{selectAgentAttempt(currentSnapshot,id);render(currentSnapshot);}
+      view.querySelector('[data-execution-viewer]')?.scrollIntoView({block:'start',behavior:'smooth'});chatPlaySoon();return true;};
+    const attemptNo=id=>{const m=String(id||'').match(/^attempt:.*:(\d+)$/);return m?Number(m[1])+1:null;};
+    const openAttempt=n=>{const id=attemptReplayOf(n);if(openReplay(id))return true;
+      showNoReplay(n,{kind:'attempt',title:`Attempt ${n}`,why:'The run stopped before this attempt\'s recording was saved'});return false;};
+    const openScene=(id,base,label)=>{const n=attemptNo(base);
+      if(id===base)return n?openAttempt(n):false;
+      if(openReplay(id))return true;
+      const row=(currentSnapshot?.scene_attempts||[]).find(x=>x.attempt_id===id);
+      showNoReplay(n||0,{kind:'scene',title:`Attempt ${n||'?'} · ${label||'scene'}`,why:row?'No replay was saved for this scene':'This scene\'s record was not found'});return false;};
     // 11-24 (owner: the chat block jumped around): a try with no recording is marked on its chip and its timeline dot (dashed grey
     // circle, reason in the tooltip); clicking it shows the reason in the viewer. Nothing is ever inserted into a chip row.
     const playTry=n=>{const id=recordingOfTry(n);if(!id){showNoReplay(n);return false;}if(noReplayFor.shown){noReplayFor.shown=null;render(currentSnapshot);}if(!openTryRecording(id))return false;chatPlaySoon();return true;};
@@ -6832,10 +6856,10 @@
     const help=t.closest?.('[data-attn-help]');
     if(help){const n=(help.getAttribute('aria-label')||'').match(/Help #(\d+)/)?.[1];if(n&&chatScrollTo(`[data-feed-help="${n}"]`)){e.preventDefault();e.stopPropagation();}return;}
     const att=t.closest?.('[data-attn-attempt]');
-    if(att&&t.closest('.op-attn-scroll')){const rid=currentSnapshot?.run?.run_id,aid=attemptIdOf(att.dataset.attnAttempt);if(rid&&aid)chatMarkAttempt(aid);if(playAttempt(aid)){e.preventDefault();e.stopPropagation();}showInConversation(`[data-feed-attempt="${att.dataset.attnAttempt}"]`);return;}
+    if(att&&t.closest('.op-attn-scroll')){const rid=currentSnapshot?.run?.run_id,aid=attemptIdOf(att.dataset.attnAttempt);if(rid&&aid)chatMarkAttempt(aid);e.preventDefault();e.stopPropagation();openAttempt(att.dataset.attnAttempt);showInConversation(`[data-feed-attempt="${att.dataset.attnAttempt}"]`);return;}
     const sceneButton=t.closest?.('[data-c2-scene]');
-    if(sceneButton){e.preventDefault();e.stopPropagation();const id=sceneButton.dataset.c2Scene,base=sceneButton.dataset.of;chatMarkAttempt(base);playAttempt(base);
-      let left=40;const go=()=>{const b=id===base?null:[...view.querySelectorAll('.op-scene[data-history-select]')].find(x=>x.dataset.historySelect===id);if(b){b.click();return;}if(id!==base&&left-->0)setTimeout(go,50);};go();return;}
+    if(sceneButton){e.preventDefault();e.stopPropagation();const id=sceneButton.dataset.c2Scene,base=sceneButton.dataset.of;if(attemptIdOf(attemptNo(base)))chatMarkAttempt(base);
+      openScene(id,base,sceneButton.textContent.replace(/[✓✕]/g,'').trim());return;}
     const tryButton=t.closest?.('[data-c2-try]');
     // 11-23 (user: chips 1 2 3 did nothing): a chip is the same as the try's dot, so it selects the try and opens its card
     // even when the try has no recording (those tries ended before the robot moved); the replay opens too when there is one.
@@ -6843,7 +6867,7 @@
     const row=t.closest?.('.c2-row');
     if(row){const first=row.querySelector('[data-c2-try]');if(first){pickTryNumber(first.dataset.c2Try,{toggle:false});chatMarkTry(first.dataset.c2Try);playTry(first.dataset.c2Try);}return;}
     const card=t.closest?.('[data-feed-attempt]');
-    if(card&&!t.closest('a,summary,details')){const watch=card.querySelector('[data-c2-attempt]');if(watch){e.preventDefault();chatMarkAttempt(watch.dataset.c2Attempt);playAttempt(watch.dataset.c2Attempt);}return;}
+    if(card&&!t.closest('a,summary,details')){const watch=card.querySelector('[data-c2-attempt]');e.preventDefault();if(watch)chatMarkAttempt(watch.dataset.c2Attempt);if(card.classList.contains('c2-msg'))openAttempt(card.dataset.feedAttempt);return;}
     if(t.closest?.('[data-c2-demo-send]')){const err=view.querySelector('[data-c2-demo-err]');if(err)err.textContent='This is a sample request, so nothing was sent.';}
   },true);
   // 11-18 (user: the 03 cards were too big for a dropdown): the same facts as a small list.
@@ -8091,7 +8115,9 @@
       replays:{'advisor_replay.mp4':{uri:t.video,sha256:String(t.video).split('/')[2]||null}},sdk_events:[],error:null};
   }
   async function addAgentTries(snapshot,cell,session) {
-    const tries=(cell.agent.tries||[]).filter(t=>!t.submitted&&t.video);
+    // 11-24: a submit whose version was never recorded (the run died after it) has no attempt; its own recording stays playable as a try.
+    const versioned=new Set((cell.dev_v2_compat?.versions||[]).map(v=>v.execution_id).filter(Boolean));
+    const tries=(cell.agent.tries||[]).filter(t=>t.video&&(!t.submitted||!versioned.has(t.execution_id)));
     await Promise.all(tries.filter(t=>tryReplayDue(agentTryReplays.get(t.video),agentTryFetches.get(t.video),Date.now())).map(async t=>{
       const now=Date.now(),fetched=agentTryFetches.get(t.video)||{first:now};fetched.last=now;agentTryFetches.set(t.video,fetched);
       const response=await fetch(`${snapshot.agent.files_base}compat/${t.execution_id}/replay.json`,{cache:'no-store'}).catch(()=>null);

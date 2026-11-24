@@ -24,7 +24,7 @@ test('the viewer draws the panel instead of any replay, and 3D cannot open over 
   assert.match(fn('operatorExecution'),/if\(data\.noReplay\)return noReplayViewer\(snapshot,data\.noReplay,views\);/);
   assert.match(live,/cameraSuite,cameraLabel,noReplay:noReplayFor\(snapshot\)\}\)/);
   const panel=fn('noReplayViewer');
-  assert.match(panel,/<figure class="op-video op-noreplay" data-op-stage="noreplay" role="status"><div class="op-noreplay-box"><b>No replay for this try<\/b>/);
+  assert.match(panel,/<figure class="op-video op-noreplay" data-op-stage="noreplay" role="status"><div class="op-noreplay-box"><b>No replay for this \$\{esc\(gap\.kind\|\|'try'\)\}<\/b>/);
   assert.doesNotMatch(panel,/<video|<img/,'nothing from another try');
   assert.match(panel,/\$\{views\}/,'the view tabs stay, so the panel shows on every tab');
   assert.match(fn('openInlineFreeView'),/^  function openInlineFreeView\(base,attempt\)\{\n    if\(noReplayFor\(currentSnapshot\)\)\{closeInlineFreeView\(\);return;\}/);
