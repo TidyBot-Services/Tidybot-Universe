@@ -48,10 +48,11 @@ def test_all_fifty_handwritten_cards_and_checked_in_manifest():
         assert seed['sentence'] == text['sentence'] and seed['rule'] == row['rule']
         assert seed['start'] == f"franka/{row['task_id']}-start.jpg"
         assert_marks(row['task_id'], seed)
-        assert 'Example scene (seed 7)' in seed['alt_start']
+        assert seed['alt_start'].startswith('Example scene') and 'seed' not in seed['alt_start'].lower().replace('wipe','')
         if seed['done']:
             assert seed['goal_source']['kind'] in ('official_demonstration', 'goal_teleport')
             assert 'not this scene' in seed['alt_done'] or 'success check passes' in seed['alt_done']
+            assert 'seed' not in seed['alt_done'].lower()
             assert row['task_id'] not in franka_goals.UNAVAILABLE
         else:
             assert seed['goal_reason']

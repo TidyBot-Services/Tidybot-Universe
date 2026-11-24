@@ -189,16 +189,12 @@ for(const gateway of [false,true])browserTest(`Franka tab selected, 50 cards, 3 
     await page.locator(`[data-task-tab="${id}"]`).click();
     assert.equal(await page.locator('[data-task-cards] .tp-item').count(),n);
   }
-  assert.equal(await page.locator('[name="seed"]').inputValue(),'7');
+  // 11-23 (user): no scene-seed control for Franka; the server draws a random seed for every new run.
+  assert.equal(await page.locator('[name="seed"]').isVisible(),false);
+  assert.equal(await page.locator('[data-random-scene-seed]').count(),0);
   assert.equal(await page.locator('[data-task-seed]').count(),0);
-  assert.equal(await page.locator('[name="seed"]').getAttribute('type'),'number');
-  await page.locator('[name="seed"]').fill('19');
-  await page.locator('[name="seed"]').dispatchEvent('input');
   await page.locator('[data-task-preview] img').first().waitFor();
-  assert.equal(await page.locator('[data-task-preview]').getByText(/Example scene|Example goal state/).count(),0);
-  await page.locator('[data-random-scene-seed]').click();
-  const random=Number(await page.locator('[name="seed"]').inputValue());
-  assert.ok(random>=1&&random<=9999);
+  assert.equal(await page.locator('[data-task-preview]').getByText(/Example scene|Example goal state|seed/i).count(),0);
   assert.doesNotMatch(await page.locator('dialog[open]').innerText(),/fixture rules|R5/);
   assert.deepEqual(errors,[]);
 });
@@ -238,13 +234,12 @@ test('Franka seed edits survive updates and task changes; continuation keeps sou
   const start=live.indexOf('      function syncSeedOptions()');
   const code=live.slice(start,live.indexOf('      function syncAgentOptions()',start));
   for(const forkStart of [null,{}]){
-    const note={},random={},form={seed:{value:'19'},querySelector:s=>s==='[data-seed-note]'?note:random};
+    const note={},form={seed:{value:'19'},querySelector:()=>note};
     const sync=vm.runInNewContext(code+'\nsyncSeedOptions',{frankaMode:true,forkStart,source:{seed:77},form});
     sync();sync();
     assert.equal(form.seed.value,forkStart?'77':'19');
     assert.equal(form.seed.disabled,!!forkStart);
-    assert.equal(random.disabled,!!forkStart);
-    assert.match(note.textContent,/without screening/);
+    assert.equal(note.textContent,undefined,'no seed note or Random button for Franka');
   }
   assert.equal(api.randomSceneSeed(()=>0),1);
   assert.equal(api.randomSceneSeed(()=>0.999999),9999);

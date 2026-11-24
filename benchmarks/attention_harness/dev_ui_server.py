@@ -288,7 +288,8 @@ def serve(store,artifact_root,port,budget_file=None,*,allow_custom=None,allow_pr
                         for desc in body['agent_provider']['roles'].values():
                             if desc['provider']=='openai-compatible' and desc['credential'] in known:
                                 desc['base_url_host']=known[desc['credential']]['base_url_host']
-                    self.obj(agent_display(experiments.create(store,artifact_root,body)),201);return
+                    from .franka365.selection import draw_seed
+                    self.obj(agent_display(experiments.create(store,artifact_root,draw_seed(store,body))),201);return
                 approval=re.fullmatch(r'/api/dev/experiments/(devexp-[a-f0-9]{24})/approvals/(planner-[a-f0-9]{64})/decision',path)
                 if approval:
                     supplied=self.headers.get('X-Attention-Human-Token','')
