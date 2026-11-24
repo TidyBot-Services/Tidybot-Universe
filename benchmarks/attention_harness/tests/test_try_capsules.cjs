@@ -31,10 +31,10 @@ function check(html,model,interval) {
   assert.equal((gap.match(/class="op-try-capsule"/g)||[]).length,2,'the two three-scene Tries have a capsule, the single scene does not');
   const caps=[...gap.matchAll(/<rect class="op-try-capsule" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/g)].map(m=>[+m[1],+m[1]+ +m[2]]);
   assert.ok(caps[1][0]-caps[0][1]>=8,'a clear gap between capsules');
-  assert.match(dots[0].tip,/^Try 1 · scene 1\/3 · seed 77 · /);
-  assert.match(dots[4].tip,/^Try 2 · scene 2\/3 · seed 88 · /);
-  assert.match(dots[5].tip,/^Try 2 · scene 3\/3 · seed 99 · /);
-  assert.match(dots[6].tip,/^Try 3 · seed 77 · /,'a single-scene Try has no scene part');
+  assert.match(dots[0].tip,/^Try 1 · scene 1\/3 · scene seed 77 · /);
+  assert.match(dots[4].tip,/^Try 2 · scene 2\/3 · scene seed 88 · /);
+  assert.match(dots[5].tip,/^Try 2 · scene 3\/3 · scene seed 99 · /);
+  assert.match(dots[6].tip,/^Try 3 · scene seed 77 · /,'a single-scene Try has no scene part');
   assert.equal(new Set([...model.tryX.values()]).size,7,'each scene is its own help target');
 }
 test('3 + 3 + 1 scenes before the first attempt draw 7 dots in two capsules, labelled Tries 1–3 · 7 scenes',()=>{

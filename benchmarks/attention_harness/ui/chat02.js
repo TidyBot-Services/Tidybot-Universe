@@ -68,9 +68,10 @@
         const bySeed = seeds.every(v => Number.isFinite(v)) && (items.length === 1 || new Set(seeds).size === seeds.length);
         const chips = items.map(t => {
           // A one-scene try with no known seed (a Franka run whose seed was not recorded) gets an empty circle: no number at all.
-          const multi = (t.of || of) > 1, label = bySeed ? t.seed : multi ? (t.scene || 1) : '';
+          // 11-24 (owner: a bare "7" means nothing to other people): a seed reads "s7", explained once in the header ("s = scene seed").
+          const multi = (t.of || of) > 1, label = bySeed ? `s${t.seed}` : multi ? (t.scene || 1) : '';
           if (bySeed) anySeed = true; else if (multi) anyScene = true;
-          const where = `Try ${tryNo}${(t.of || of) > 1 ? ` · scene ${t.scene || 1}/${t.of || of}` : ''}${Number.isFinite(t.seed) ? ` · seed ${t.seed}` : ''}`;
+          const where = `Try ${tryNo}${(t.of || of) > 1 ? ` · scene ${t.scene || 1}/${t.of || of}` : ''}${Number.isFinite(t.seed) ? ` · scene seed ${t.seed}` : ''}`;
           const rec = recordings.has(t.number);
           const why = t.noVideo || 'No replay for this try';
           return `<button type="button" class="c2-try ${t.ok ? 'ok' : 'no'}${rec ? '' : ' c2-norec'}" data-c2-try="${t.number}"${rec ? '' : ` data-c2-why="${esc(why)}"`} title="${esc(where + (rec ? ' · click to watch' : ' · ' + why))}">${esc(label)}</button>`;
@@ -79,7 +80,7 @@
       }).join('');
       return `<li class="c2-row ${r.ok ? 'ok' : 'no'}" ${r.items.map(t => `data-feed-try-${t.number}`).join(' ')}>${MARK[r.ok ? 'ok' : 'no']}<span class="c2-why">${esc(r.ok ? 'Ran through (not a task check)' : r.why)}${r.items.length > 1 ? ` <small>×${r.items.length}</small>` : ''}</span><span class="c2-nums">${nums}</span></li>`;
     }).join('');
-    return `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim c2-trylog"><div class="c2-meta">${esc(label)} · <b>${tries.length} ${tries.length === 1 ? 'try' : 'tries'}</b>${stopped ? ` · ${stopped} stopped` : ''}${anySeed || anyScene ? ` · circles show ${anySeed && !anyScene ? 'seeds' : anyScene && !anySeed ? 'scenes' : 'seeds or scenes'}` : ''}</div><ul class="c2-rows">${body}</ul></div></div>`;
+    return `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim c2-trylog"><div class="c2-meta">${esc(label)} · <b>${tries.length} ${tries.length === 1 ? 'try' : 'tries'}</b>${stopped ? ` · ${stopped} stopped` : ''}${anySeed && anyScene ? ' · s = scene seed, a plain number is the scene' : anySeed ? ' · s = scene seed' : anyScene ? ' · circles show scenes' : ''}</div><ul class="c2-rows">${body}</ul></div></div>`;
   }
 
   function exchange(m, h, n) {
