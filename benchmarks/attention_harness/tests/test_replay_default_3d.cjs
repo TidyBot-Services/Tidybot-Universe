@@ -33,7 +33,7 @@ test('a replay whose 3D failed to load falls back to Overview and is not retried
   assert.equal(pick([`${cell}/e000003`, `${cell}/e000004`], {failed: new Set([`${cell}/e000003`])}), `${cell}/e000004`);
 });
 test('the run page applies the default after each render and handles close / failed from the viewer', () => {
-  assert.match(source, /keepInlineFreeView\(\);\s*openDefaultFreeView\(snapshot\);/);
+  assert.match(source, /step\('keepInlineFreeView',\(\)=>keepInlineFreeView\(\)\);\s*step\('openDefaultFreeView',\(\)=>openDefaultFreeView\(snapshot\)\);/);
   assert.match(source, /type==='close'\)\{replay3dAuto=false;closeInlineFreeView\(\)/);
   assert.match(source, /type==='failed'&&inlineFree\?\.frame===frame&&inlineFree\.auto\)\{free3dFailed\.add\(base\)/);
 });
