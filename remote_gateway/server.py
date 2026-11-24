@@ -121,7 +121,7 @@ class Gateway:
         status, credentials = self.upstream.json(user, 'GET', '/api/provider/credentials')
         if status != 200:raise UpstreamError('the run host did not list the keys')
         settings = dict(lab_codex=self.config.lab_codex) if self.config.lab_codex is not None else {}
-        selection = policy.rebuild(body, user=user, options=options, limits=limits, credentials=credentials, **settings)
+        selection = policy.rebuild(body, user=user, options=options, limits=limits, credentials=credentials, manager=self.store.is_manager(user), **settings)
         codex = self.config.lab_codex is not None and policy.uses_lab_codex(selection)
         reason = self.unavailable(codex=codex)
         if reason:raise reason
@@ -552,7 +552,8 @@ class Handler(BaseHTTPRequestHandler):
         status, credentials = upstream.json(self.user, 'GET', '/api/provider/credentials')
         if status != 200:raise UpstreamError('the run host did not list your keys')
         settings = dict(lab_codex=self.gateway.config.lab_codex) if self.gateway.config.lab_codex is not None else {}
-        selection = policy.rebuild(body, user=self.user, options=options, limits=self.gateway.config.limits, credentials=credentials, **settings)
+        selection = policy.rebuild(body, user=self.user, options=options, limits=self.gateway.config.limits, credentials=credentials,
+                                   manager=self.gateway.store.is_manager(self.user), **settings)
         # Counted and capped only under this gateway's own lab_codex switch (see unavailable()).
         codex = self.gateway.config.lab_codex is not None and policy.uses_lab_codex(selection)
         reason = self.gateway.unavailable(codex=codex)

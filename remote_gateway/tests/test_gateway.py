@@ -24,9 +24,9 @@ OTHER = 'devexp-' + 'b' * 24
 CELL = 'c' * 64
 UI = Path(__file__).resolve().parents[2] / 'benchmarks/attention_harness/ui'
 PARCC = lambda: dict(credential='lab', provider='parcc', model='parcc/GLM')
-SELECTION = dict(request_key='client-key-1', tasks=['open_cabinet'], seeds=[102], policies=['autonomous'], mode='interactive', help_budget=2,
+SELECTION = dict(request_key='client-key-1', tasks=['open_cabinet'], seeds=[102], policies=['reactive_help'], mode='interactive', help_budget=2,
                  agent_provider=dict(roles=dict(dev=PARCC(), eval=PARCC(), advisor=PARCC())))
-OPTIONS = dict(dev_v2=dict(profiles=[dict(task_id='open_cabinet', enabled=True)], agent_policies=dict(policies=[dict(policy_id='autonomous')])), profiles=[dict(id='formal')])
+OPTIONS = dict(dev_v2=dict(profiles=[dict(task_id='open_cabinet', enabled=True)], agent_policies=dict(policies=[dict(policy_id='autonomous'), dict(policy_id='reactive_help')])), profiles=[dict(id='formal')])
 
 FRAME_HEADERS = {'X-Frame-Sequence': '7', 'X-Frame-Version': 'v1', 'X-Frame-Sha256': 'f' * 64, 'X-Frame-Age': '0.4', 'X-Episode-Id': 'ep', 'X-Preview-State': 'live'}
 

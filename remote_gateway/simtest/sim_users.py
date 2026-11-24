@@ -231,9 +231,9 @@ class Person:
             form = self.page.locator('dialog[open] form, form:has([data-start-yes])').first
             await form.locator('select[name=task_id]').wait_for(timeout=10000)
             await form.locator('select[name=seed]').select_option(str(self.settings.seed))
-            await form.locator('select[name=v2_mode]').select_option(mode)
+            if await form.locator('select[name=v2_mode]').is_visible():await form.locator('select[name=v2_mode]').select_option(mode)  # 11-24: admins only
             await form.locator(f'label:has([data-policy-card][value={policy}])').click()
-            await form.locator('[data-keys-source]').select_option(self.settings.model_source)
+            if await form.locator('[data-keys-source]').is_visible():await form.locator('[data-keys-source]').select_option(self.settings.model_source)  # 11-24: per agent on Remote
             async with self.page.expect_response(lambda r:urlsplit(r.url).path == '/api/dev-v2/experiments' and r.request.method == 'POST', timeout=30000) as made:
                 await form.locator('[data-start-yes]').click()
             response = await made.value
@@ -458,7 +458,7 @@ class Person:
         """This instance has no per-person limit, so a second run must be taken into the line; it leaves at once to keep the test short."""
         async with self.step('开第二个 run 再取消'):
             lab = dict(credential='lab', provider='parcc', model='parcc/GLM')
-            answer = await self.call('POST', '/api/dev-v2/experiments', dict(selection=dict(request_key='second-run-attempt', tasks=[self.settings.task], seeds=[self.settings.seed], policies=['autonomous'], mode='interactive',
+            answer = await self.call('POST', '/api/dev-v2/experiments', dict(selection=dict(request_key='second-run-attempt', tasks=[self.settings.task], seeds=[self.settings.seed], policies=['reactive_help'], mode='interactive',
                                      help_budget=1, agent_provider=dict(roles=dict(dev=lab, eval=lab, advisor=lab))), start=True))
             self.check('放开后第二个 run 被接受', answer['status'] == 200, answer)
             if answer['status'] != 200:return
@@ -517,7 +517,7 @@ async def returns_later(p):
     await p.new_run();await p.reopen();await p.wait_robot();await p.answer('reply');await p.finish()
 
 async def overstepper(p):
-    await p.overstep();await p.new_run(policy='autonomous');await p.second_run();await p.wait_robot();await p.finish()
+    await p.overstep();await p.new_run(policy='agent_initiated_help');await p.second_run();await p.wait_robot();await p.finish()
 
 # Time-share (TESTPLAN-remote-sim-timeshare-20261108, offline section): six people, three run slots, no more than N simultaneous Tries.
 async def plain(p):

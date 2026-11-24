@@ -14,7 +14,7 @@ PARCC = lambda model='parcc/GLM': dict(credential='lab', provider='parcc', model
 
 
 def body(**changes):
-    selection = dict(request_key='client-key-1', tasks=['open_cabinet'], seeds=[102], policies=['autonomous'], mode='interactive', help_budget=2,
+    selection = dict(request_key='client-key-1', tasks=['open_cabinet'], seeds=[102], policies=['reactive_help'], mode='interactive', help_budget=2,
                      agent_limits=dict(versions=2, wall_seconds=3600), agent_provider=dict(roles=dict(dev=PARCC(), eval=PARCC(), advisor=PARCC('parcc/Qwen'))))
     selection.update(changes)
     return dict(selection=selection, start=True)
@@ -171,14 +171,14 @@ def test_a_help_reply_is_rebuilt_from_named_fields():
 
 
 def test_only_an_interactive_run_waits_for_its_owner():
-    made = lambda mode: policy.rebuild(body(mode=mode), user='u-1', options=OPTIONS, limits=LIMITS, credentials=MINE)
+    made = lambda mode: policy.rebuild(body(mode=mode), user='u-1', options=OPTIONS, limits=LIMITS, credentials=MINE, manager=True)
     assert made('interactive')['human_reply_seconds'] == LIMITS.human_reply_seconds
     assert 'human_reply_seconds' not in made('experiment')
 
 
 def test_who_answers_help_is_a_choice():
     # 11-20 (user): AI only, you first (then AI after the wait), or only you.
-    made = lambda mode, **extra: policy.rebuild(body(mode=mode, **extra), user='u-1', options=OPTIONS, limits=LIMITS, credentials=MINE)
+    made = lambda mode, **extra: policy.rebuild(body(mode=mode, **extra), user='u-1', options=OPTIONS, limits=LIMITS, credentials=MINE, manager=True)
     first = made('interactive')
     assert first['help_mode'] == 'human_first' and first['human_reply_seconds'] == LIMITS.human_reply_seconds
     ai = made('interactive', help_mode='ai')
@@ -366,7 +366,7 @@ def test_arm_motion_long_passes_and_nothing_else_does():
 
 def test_extra_scene_confirmation_takes_only_two_extra_scenes():
     # 11-20 (user): on by default (the harness decides), and the only value a browser may send is {"extra": 2}.
-    made = lambda **extra: policy.rebuild(body(mode='experiment', **extra), user='u-1', options=OPTIONS, limits=LIMITS, credentials=MINE)
+    made = lambda **extra: policy.rebuild(body(mode='experiment', **extra), user='u-1', options=OPTIONS, limits=LIMITS, credentials=MINE, manager=True)
     assert 'cross_seed' not in made() and made(cross_seed={'extra': 2})['cross_seed'] == {'extra': 2}
     for bad in ({'extra': 3}, {'extra': 0}, None, True, {'extra': 2, 'pool': 'x'}, 2):
         with pytest.raises(policy.Refused):made(cross_seed=bad)
@@ -421,7 +421,7 @@ FRANKA = dict(tasks=[dict(id='close_fridge', env_name='CloseFridge', group='atom
 def franka_rebuilt(**changes):
     options = dict(OPTIONS, dev_v2=dict(OPTIONS['dev_v2'], franka=FRANKA))
     return policy.rebuild(body(embodiment='franka', tasks=['close_fridge'], seeds=[7], **changes),
-                          user='u-1', options=options, limits=LIMITS, credentials=MINE)
+                          user='u-1', options=options, limits=LIMITS, credentials=MINE, manager=True)
 
 
 def test_franka_options_and_valid_selection():
@@ -512,3 +512,13 @@ def test_franka_motion_uses_shared_selection_validation(motion):
     assert result['arm_motion'] == motion
     with pytest.raises(policy.Refused, match='Arm motion'):
         franka_rebuilt(arm_motion='fast')
+
+
+def test_visitors_start_only_runs_where_help_happens_and_a_person_answers():
+    # 11-24 (user): Remote is a playground; AI only, Zero shot, Demo first and frozen comparisons are the lab's (managers).
+    made = lambda manager=False, **extra: policy.rebuild(body(**extra), user='u-1', options=OPTIONS, limits=LIMITS, credentials=MINE, manager=manager)
+    assert made()['policies'] == ['reactive_help'] and made(help_mode='human_only')['help_mode'] == 'human_only'
+    for bad in (dict(policies=['autonomous']), dict(help_mode='ai'), dict(mode='experiment')):
+        with pytest.raises(policy.Refused) as refused:made(**bad)
+        assert refused.value.code == 'lab_only'
+        assert made(manager=True, **bad)

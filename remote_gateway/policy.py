@@ -228,7 +228,12 @@ def _roles(value, credentials, *, lab_codex=None):
 FRANKA_SEED_PLACEHOLDER = 0
 
 
-def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
+# 11-24 (user): Remote is a playground. Visitors start runs where help happens and a person answers it; the policies and
+# answer modes that need nobody (AI only, Zero shot, Demo first, the system-driven ones) are run by the lab, i.e. managers.
+VISITOR_POLICIES = ('retry_k_then_ask', 'reactive_help', 'agent_initiated_help')
+
+
+def rebuild(body, *, user, options, limits, credentials, lab_codex=None, manager=False):
     """The selection the harness receives: built from named fields, never copied, so nothing else a browser sends gets through."""
     selection = body.get('selection') if isinstance(body, dict) else None
     if not isinstance(selection, dict):raise Refused('invalid_body', 'A selection is required.', 400)
@@ -271,6 +276,8 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
     help_mode = selection.get('help_mode', 'human_first' if selection['mode'] == 'interactive' else 'ai')
     if help_mode not in ('ai', 'human_first', 'human_only'):raise Refused('invalid_body', 'Choose who answers help: AI, you first, or only you.', 400)
     if help_mode != 'ai' and selection['mode'] != 'interactive':raise Refused('invalid_body', 'Only an interactive run can wait for you.', 400)
+    if not manager and (policies[0] not in VISITOR_POLICIES or help_mode == 'ai'):
+        raise Refused('lab_only', 'That choice is run by the lab only. Pick a help policy where you answer help.', 403)
     if selection['mode'] == 'interactive':result.update(agent_policy_version='agent-policy-v2', help_mode=help_mode)
     if help_mode == 'human_first':result['human_reply_seconds'] = limits.human_reply_seconds
     if franka:

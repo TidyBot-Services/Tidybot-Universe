@@ -3338,7 +3338,7 @@ test('SIDEBAR-02: names remain stable across reorder and actual path expansion',
   assert.equal(await page.locator('[data-run-entry=old] [data-run-name]').innerText(),initial);
   assert.match(await page.locator('[data-run-path=old]').innerText(),/Autonomous.*Autonomous.*2 switches/);
   await page.locator('[data-run-path=old] summary').click();
-  assert.match(await page.locator('[data-run-path=old]').innerText(),/Help after failed Eval/);
+  assert.match(await page.locator('[data-run-path=old]').innerText(),/Help after every failed submission/);
 });
 
 async function switchViewingRun(page,id){

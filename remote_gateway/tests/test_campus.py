@@ -21,13 +21,13 @@ from remote_gateway.deploy import run_host_harness as launcher
 
 DEPLOY = Path(__file__).resolve().parents[1] / 'deploy/campus'
 CODEX = dict(model='gpt-6.1-sol', effort='high', runs_per_day=2, stop_percent=77)
-OPTIONS = dict(dev_v2=dict(profiles=[dict(task_id='task', enabled=True)], agent_policies=dict(policies=[dict(policy_id='autonomous')])))
+OPTIONS = dict(dev_v2=dict(profiles=[dict(task_id='task', enabled=True)], agent_policies=dict(policies=[dict(policy_id='autonomous'), dict(policy_id='reactive_help')])))
 LAB = dict(credential='lab', provider='parcc', model='parcc/GLM')
 LAB_CODEX = dict(credential='lab', provider='openai', model=CODEX['model'])
 
 
 def body(key='request-1', **changes):
-    return dict(selection=dict(request_key=key, tasks=['task'], seeds=[101], policies=['autonomous'], mode='interactive', help_budget=2,
+    return dict(selection=dict(request_key=key, tasks=['task'], seeds=[101], policies=['reactive_help'], mode='interactive', help_budget=2,
                                agent_provider=dict(roles={role: dict(LAB) for role in ('dev', 'eval', 'advisor')}), **changes), start=True)
 
 

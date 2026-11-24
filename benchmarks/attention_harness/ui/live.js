@@ -481,7 +481,7 @@
   // Colour of a status word, the same as the cover's task rail (shell.js outcome): ok, bad, run, or '' (amber).
   function outcomeKind(word){return String(word).startsWith('Solved')?'ok':String(word).startsWith('Not solved')||['Failed','System problem','Condition invalid'].includes(word)?'bad':['Running','Waiting'].includes(word)?'run':'';}
   // End task navigation projection.
-  function policyTitle(id){return ({agent_initiated_help:'Agent initiated help',demo_first:'Demo first',autonomous:'Zero shot',reactive_help:'Help after failed Eval',trace_aware_hint_only:'Trace aware Hint',full_trace_aware_attention_planner:'Full trace aware planner',retry_k_then_ask:'Retry K, then help'})[id]||label(id);}
+  function policyTitle(id){return ({agent_initiated_help:'Agent asks when stuck',demo_first:'Demo first',autonomous:'Zero shot',reactive_help:'Help after every failed submission',trace_aware_hint_only:'Trace aware Hint',full_trace_aware_attention_planner:'Full trace aware planner',retry_k_then_ask:'Help after 2 failed submissions'})[id]||label(id);}
   function devEndSummary(s){
     const reason=String(s.reason||'');
     if(reason==='eval_native_disagreement')return {title:'Ended · Eval passed twice but the task check did not confirm · Review required',short:'Eval disagreed',key:'eval_native_disagreement',review:true,
@@ -1667,8 +1667,8 @@
   }
 
   function label(value) {
-    const names = {autonomous:'Zero shot',demo_first:'Demo first',reactive_help:'Help after failed Eval',
-      retry_k_then_ask:'Retry K, then help',budget_matched_random_escalation:'Budget-matched random escalation',
+    const names = {autonomous:'Zero shot',demo_first:'Demo first',reactive_help:'Help after every failed submission',agent_initiated_help:'Agent asks when stuck',
+      retry_k_then_ask:'Help after 2 failed submissions',budget_matched_random_escalation:'Budget-matched random escalation',
       trace_aware_hint_only:'Trace-aware hints only',full_trace_aware_attention_planner:'Full trace-aware attention planner',
       live_human_first:'Human-first assistance',
       benchmark_proxy:'Automatic Advisor assistance',robosuite_sim:'Robosuite simulator',
@@ -2640,41 +2640,81 @@
   function devPolicyChoices(options) {
     return (options?.agent_policies?.policies||[]).map(p=>p.policy_id);
   }
-  // 11-24 (user): the help policy is one line, most autonomous on the left, most help on the right; Eval is the simulator run scored by the
-  // ground-truth checker, so "failed Eval" help comes after a real, scored failure. Policies off the line (the system ones) are
-  // offered only on local hubs, under it; Remote shows the line alone.
-  const POLICY_LADDER=['autonomous','demo_first','retry_k_then_ask','reactive_help','agent_initiated_help'];
-  const POLICY_HELP={
-    autonomous:'Dev works alone from the start. No example, no help.',
-    demo_first:'Dev gets one fixed worked example before its first version, then works alone.',
-    reactive_help:'After every failed Eval (the simulator run scored by the ground-truth checker), Dev must ask for help.',
-    retry_k_then_ask:'Like Help after failed Eval, but Dev first retries on its own: it asks after 2 failed Evals in a row.',
-    agent_initiated_help:'Dev decides. It may ask after any finished Try or Attempt, or never ask.',
+  // 11-24 (user): New run is a playground. Two sliders, most autonomous on the left: who answers help, and when help
+  // happens. Visitors see the help-based choices; admins (and local hubs) also see what only we run (AI only, Zero shot,
+  // Demo first). A stop whose backend is not built is shown greyed out as Under construction. The gateway enforces the split.
+  const POLICY_STOPS=[
+    ['autonomous','The agent works alone from the start: no example, no help.',{insider:true}],
+    ['demo_first','The agent gets one worked example before its first submission, then works alone.',{insider:true}],
+    ['retry_k_then_ask','Each submission is scored in the simulator by the ground-truth checker. After 2 failed submissions in a row, the agent must ask for help.'],
+    ['reactive_help','Each submission is scored in the simulator by the ground-truth checker. After every failed one, the agent must ask for help.'],
+    ['agent_initiated_help','The agent decides when it is stuck and asks, after any practice run or submission. It may also never ask.'],
+    ['shared_help','Like Claude Code: you can step in at any moment, and the agent can ask whenever it wants.',{title:'You or the agent, anytime',soon:true}]];
+  const POLICY_HELP=Object.fromEntries(POLICY_STOPS.map(([id,note])=>[id,note]));
+  Object.assign(POLICY_HELP,{
     budget_matched_random_escalation:'A hint arrives at a failure picked at random in advance. A control for testing whether timing matters.',
     trace_aware_hint_only:'The system reads the run and sends a hint when Dev is stuck or repeats a failure.',
-    full_trace_aware_attention_planner:'Like Trace aware Hint, but it checks saved Memory first, so a known problem may need no new hint.'};
-  // The select stays the form's value; the stops only show and set it.
-  function policyPicker(ids) {
-    const line=POLICY_LADDER.filter(id=>ids.includes(id)),other=root.dataset.remote==='1'?[]:ids.filter(id=>!POLICY_LADDER.includes(id));
-    const stop=id=>`<label class="ab-policy-stop"><input type="radio" name="v2_policy_card" value="${esc(id)}" data-policy-card><span class="ab-policy-dot" aria-hidden="true"></span><b>${esc(policyTitle(id))}</b></label>`;
-    return `<fieldset class="ab-launch-field wide ab-policy-field"><legend>Help policy</legend>
-      <select name="v2_policy" aria-label="Help policy" hidden>${ids.map(id=>`<option value="${esc(id)}">${esc(policyTitle(id))}</option>`).join('')}</select>
-      ${helpModePicker()}
-      <div class="ab-policy-ladder" role="radiogroup" aria-label="Help policy, most autonomous to most help" style="--stops:${line.length}">
-        <div class="ab-policy-ends" aria-hidden="true"><span>More autonomous</span><span>More help</span></div>
-        <div class="ab-policy-stops">${line.map(stop).join('')}</div>
-        <p class="ab-policy-explain" data-policy-explain></p>
-      </div>
-      ${other.length?`<div class="ab-policy-other"><small>Other (the system steps in)</small>${other.map(stop).join('')}</div>`:''}</fieldset>`;
-  }
-  // 11-20 (user): who answers a help request is a choice, not a sentence. The person-first modes need an interactive run.
+    full_trace_aware_attention_planner:'Like Trace aware Hint, but it checks saved Memory first, so a known problem may need no new hint.'});
   const HELP_MODES=[
-    ['ai','AI advisor only','The AI advisor answers every help request right away.'],
+    ['ai','AI only','The AI advisor answers every help request right away. Nobody needs to watch.',{insider:true}],
     ['human_first','You first, then AI','Help comes to you first. No reply within 2 minutes and the AI advisor answers.'],
     ['human_only','Only you','Help comes only to you. You get up to 10 minutes; no reply means no hint and the robot goes on alone.']];
-  function helpModePicker() {
-    // Same look as the policy cards below (11-20 user): a group heading, then radio cards.
-    return `<div class="ab-policy-columns ab-help-mode" role="radiogroup" aria-label="Who answers help" data-help-mode-picker>${HELP_MODES.map(([value,title,note],i)=>`<div class="ab-policy-group">${i===0?'<p><b>Who answers help</b><small>When the robot asks, who replies.</small></p>':'<p aria-hidden="true"><b>&nbsp;</b><small>&nbsp;</small></p>'}<label class="ab-policy-card"><input type="radio" name="help_mode" value="${value}"${i===1?' checked':''}><b>${title}</b><small>${note}</small></label></div>`).join('')}</div>`;
+  const insiderView=()=>root.dataset.remote!=='1'||!!window.Lobby?.manager?.();
+  // One slider: radios on a track (keyboard and forms as usual), a thumb that slides to the chosen stop. Drag snaps to the
+  // nearest open stop; a click slides there quickly. bindSliders() wires every [data-slider] in a form.
+  function stopSlider({label,ends,name,stops,attrs=''}){
+    return `<div class="ab-slider" data-slider style="--n:${stops.length}"><div class="ab-slider-head"><b>${esc(label)}</b><span aria-hidden="true">${esc(ends[0])}<i></i>${esc(ends[1])}</span></div>
+      <div class="ab-slider-track" data-slider-track role="radiogroup" aria-label="${esc(label)}"><span class="ab-slider-rail" aria-hidden="true"></span><span class="ab-slider-fill" aria-hidden="true"></span><span class="ab-slider-thumb" data-slider-thumb aria-hidden="true"></span>
+      ${stops.map((st,i)=>`<label class="ab-slider-stop${st.soon?' is-soon':''}" style="--i:${i}" data-note="${esc(st.note)}"><input type="radio" name="${esc(name)}" value="${esc(st.value)}"${st.soon?' disabled':''}${st.checked?' checked':''} ${attrs}><span class="ab-slider-dot" aria-hidden="true"></span><b>${esc(st.title)}</b>${st.soon?'<em>Under construction</em>':''}</label>`).join('')}</div>
+      <p class="ab-slider-explain" data-slider-explain aria-live="polite"></p></div>`;
+  }
+  function placeSliders(scope){
+    scope.querySelectorAll('[data-slider]').forEach(slider=>{
+      const radios=[...slider.querySelectorAll('input[type=radio]')],i=radios.findIndex(r=>r.checked);
+      slider.style.setProperty('--at',String(Math.max(i,0)));slider.classList.toggle('is-empty',i<0);
+      radios.forEach((r,k)=>r.closest('label').classList.toggle('is-passed',i>=0&&k<i));
+      slider.querySelector('[data-slider-explain]').textContent=i<0?'':radios[i].closest('label').dataset.note||'';
+    });
+  }
+  function bindSliders(form){
+    form.querySelectorAll('[data-slider]').forEach(slider=>{
+      const track=slider.querySelector('[data-slider-track]'),radios=()=>[...slider.querySelectorAll('input[type=radio]')];
+      let drag=null,suppress=false;
+      const nearest=x=>{const box=track.getBoundingClientRect(),n=radios().length,raw=Math.round((x-box.left)/box.width*n-.5);
+        const open=radios().map((r,k)=>r.disabled?null:k).filter(k=>k!==null);
+        return open.reduce((a,b)=>Math.abs(b-raw)<Math.abs(a-raw)?b:a,open[0]);};
+      const choose=k=>{const r=radios()[k];if(!r||r.disabled)return;if(!r.checked){r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));}placeSliders(slider.parentElement);};
+      track.addEventListener('pointerdown',event=>{if(event.button!==0)return;drag={x:event.clientX,moved:false};track.setPointerCapture(event.pointerId);});
+      track.addEventListener('pointermove',event=>{
+        if(!drag)return;if(Math.abs(event.clientX-drag.x)>4)drag.moved=true;if(!drag.moved)return;
+        const box=track.getBoundingClientRect(),n=radios().length,f=Math.min(Math.max((event.clientX-box.left)/box.width*n-.5,0),n-1);
+        slider.classList.add('is-dragging');slider.style.setProperty('--at',f.toFixed(3));
+        radios().forEach((r,k)=>r.closest('label').classList.toggle('is-near',k===nearest(event.clientX)));
+      });
+      const end=event=>{
+        if(!drag)return;const moved=drag.moved;drag=null;slider.classList.remove('is-dragging');
+        radios().forEach(r=>r.closest('label').classList.remove('is-near'));
+        if(moved){suppress=true;choose(nearest(event.clientX));}else placeSliders(slider.parentElement);
+      };
+      track.addEventListener('pointerup',end);track.addEventListener('pointercancel',end);
+      // A drag ends with a click on whatever label is under the pointer; the drag already chose, so that click is dropped.
+      track.addEventListener('click',event=>{if(suppress){suppress=false;event.preventDefault();event.stopPropagation();}},true);
+      slider.addEventListener('change',()=>placeSliders(slider.parentElement));
+    });
+    placeSliders(form);
+  }
+  // The select stays the form's value; the slider stops only show and set it.
+  function policyPicker(ids) {
+    const insider=insiderView();
+    const line=POLICY_STOPS.filter(([id,,o={}])=>(o.soon||ids.includes(id))&&(insider||!o.insider)).map(([id,note,o={}])=>({value:id,title:o.title||policyTitle(id),note:o.soon?`Under construction. ${note}`:note,soon:o.soon}));
+    const other=root.dataset.remote==='1'?[]:ids.filter(id=>!POLICY_STOPS.some(([k])=>k===id));
+    const offered=ids.filter(id=>line.some(st=>st.value===id)||other.includes(id));
+    const modes=HELP_MODES.filter(([,,,o={}])=>insider||!o.insider).map(([value,title,note])=>({value,title,note,checked:value==='human_first'}));
+    return `<fieldset class="ab-launch-field wide ab-policy-field"><legend class="op-sr-only">Help</legend>
+      <select name="v2_policy" aria-label="When help happens" hidden>${offered.map(id=>`<option value="${esc(id)}">${esc(policyTitle(id))}</option>`).join('')}</select>
+      ${stopSlider({label:'Who answers help',ends:['AI answers','You answer'],name:'help_mode',stops:modes})}
+      ${stopSlider({label:'When help happens',ends:['More autonomous','More help'],name:'v2_policy_card',stops:line,attrs:'data-policy-card'})}
+      ${other.length?`<div class="ab-policy-other"><small>Other (the system steps in)</small>${other.map(id=>`<label class="ab-policy-stop"><input type="radio" name="v2_policy_card" value="${esc(id)}" data-policy-card><span class="ab-policy-dot" aria-hidden="true"></span><b>${esc(policyTitle(id))}</b></label>`).join('')}</div>`:''}</fieldset>`;
   }
   function syncHelpMode(form,from) {
     const pick=form.querySelector('[name="help_mode"]:checked')?.value,mode=form.v2_mode;
@@ -2682,11 +2722,11 @@
     const canWait=[...mode.options].some(o=>o.value==='interactive');
     if(from==='help'&&pick!=='ai'&&canWait&&mode.value!=='interactive'){mode.value='interactive';mode.dispatchEvent(new Event('change',{bubbles:true}));}
     if(from!=='help'&&mode.value!=='interactive'&&pick!=='ai'){const ai=form.querySelector('[name="help_mode"][value="ai"]');if(ai)ai.checked=true;}
+    placeSliders(form);
   }
   function syncPolicyCards(form) {
     form.querySelectorAll('[data-policy-card]').forEach(input=>{input.checked=input.value===form.v2_policy.value;});
-    const explain=form.querySelector('[data-policy-explain]');
-    if(explain)explain.textContent=POLICY_HELP[form.v2_policy.value]||'';
+    placeSliders(form);
   }
   // The Agent envelope: versions 1-10 and 20 minutes to 6 hours. A run may lower both; the server refuses anything larger.
   const AGENT_DEFAULT_VERSIONS=10,AGENT_DEFAULT_WALL=21600,AGENT_MIN_WALL=1200;
@@ -3004,7 +3044,16 @@
     const field=name=>form.elements.namedItem(name)?.closest?.('label');
     const mode=field('v2_mode'),helpCount=field('help_count');if(mode&&helpCount)helpCount.before(mode);
     field('robot_model')?.classList.add('wz-hide');
-    const suffix=field('name_suffix'),limitsSection=body.querySelector('[data-run-config-section="limits"]');
+    // 11-24 (user): on Remote a run needs no name and keeps the task's official limits, so there is no Start step; the
+    // automatic reviewer is the Eval agent, described in its Models card. Session type follows who answers help, so only
+    // admins see it (visitors' runs are interactive: a person may answer).
+    if(root.dataset.remote==='1'){
+      steps=steps.filter(step=>step.key!=='start');
+      for(const name of ['limits','advanced','reviewer'])body.querySelectorAll(`[data-run-config-section="${name}"]`).forEach(el=>{el.hidden=true;el.classList.add('wz-hide');});
+      field('name_suffix')?.classList.add('wz-hide');field('name_suffix')&&(field('name_suffix').hidden=true);
+      if(!insiderView()&&mode){const select=form.v2_mode;if([...select.options].some(o=>o.value==='interactive')&&select.value!=='interactive'){select.value='interactive';select.dispatchEvent(new Event('change',{bubbles:true}));}mode.hidden=true;mode.classList.add('wz-hide');}
+    }
+    const suffix=root.dataset.remote==='1'?null:field('name_suffix'),limitsSection=body.querySelector('[data-run-config-section="limits"]');
     if(suffix&&limitsSection){const sec=document.createElement('section');sec.className='ab-launch-section';sec.dataset.runConfigSection='name';sec.innerHTML='<div class="ab-run-section-head"><h4>Run name</h4><small>How this run is listed. The task name comes first.</small></div><div class="ab-launch-grid"></div>';sec.querySelector('.ab-launch-grid').append(suffix);limitsSection.before(sec);}
     const stepOf=new Map();steps.forEach((step,i)=>step.sections.forEach(name=>stepOf.set(name,i)));
     // Every body child joins a step: a section by its name, anything else (notices, queue) the step before it.
@@ -3077,7 +3126,7 @@
   // limit; this page keeps only names and expiry times, never the key, and writes nothing to browser storage.
   const BYOK_ALL_ROLES = true; // Dev, Eval and Advisor can each use a saved key; the server preflights every role.
   const KEYS_API='/api/provider/credentials';
-  const KEY_ROLES=[['dev','Dev agent','Writes and revises the robot program'],['eval','Eval agent','Reviews each attempt'],['advisor','Advisor','Answers help requests']];
+  const KEY_ROLES=[['dev','Dev agent','Writes the robot program and practices it in the simulator, then submits it'],['eval','Eval agent','After each submission runs on its seeds, looks at the scene and gives a verdict, evidence and suggestions'],['advisor','Advisor','Answers help requests that the AI answers']];
   // What each lab source offers per role. PARCC runs Dev on GLM only; Eval may use Qwen, which reads images (11-11, user);
   // the Advisor may also use gpt-oss-120b, which reads text only and cannot call tools on PARCC.
   const LAB_MODELS={codex:{dev:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol','gpt-6.2-sol','gpt-6.2-astra'],eval:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol','gpt-6.2-sol','gpt-6.2-astra'],advisor:['gpt-6.1-sol','gpt-6-astra','gpt-6.2-sol','gpt-6.2-astra']},
@@ -3573,9 +3622,9 @@
             <label class="ab-launch-field">Robot <small class="ab-field-meta">· Set by task</small><output data-robot-summary>OpenArm365 · both arms</output><select name="robot_model" aria-label="Robot" required></select><select name="execution_arm" aria-label="Execution mode" required></select></label>
             <label class="ab-launch-field">Name suffix (optional)<input name="name_suffix" aria-label="Name suffix" maxlength="80" placeholder="e.g. lower-grasp-v2"><small data-launch-name-preview aria-live="polite"></small></label>
           </div></section>
-          <section class="ab-launch-section" data-run-config-section="help"><div class="ab-run-section-head"><h4><span class="op-number">02</span>Help and attention</h4><small>Each request uses one unit of human attention.</small></div><div class="ab-launch-grid">
+          <section class="ab-launch-section" data-run-config-section="help"><div class="ab-run-section-head"><h4><span class="op-number">02</span>Help</h4><small>How the robot gets help while it works.</small></div><div class="ab-launch-grid">
             ${policyPicker(devPolicyChoices(options?.dev_v2))}
-            <label class="ab-launch-field">Help requests per task<input name="help_count" type="number" min="1" max="${limits.maxHelp}" value="${limits.help}"></label>
+            <label class="ab-launch-field">Help requests per run<input name="help_count" type="number" min="1" max="${limits.maxHelp}" value="${limits.help}"></label>
           </div></section>
           ${keysSectionHtml()}
           <section class="ab-launch-section" data-run-config-section="reviewer"><div class="ab-run-section-head"><h4><span class="op-number">04</span>Automatic reviewer</h4><small>Check the outcome after every formal version.</small></div>
@@ -3610,6 +3659,19 @@
       if(labCodex&&Number.isFinite(labCodex.quota_stop_percent))form.quota_stop_percent.value=String(labCodex.quota_stop_percent);
       form.addEventListener('ab-keys-change',updateSummary);
       window.Lobby.shapeNewRun(form);
+      // 11-24 (user): on Remote each agent picks its own model; the shared source menu and the fold are not shown.
+      // The keys load after the form opens, so this is tried again on each change until per agent can be chosen.
+      if(root.dataset.remote==='1'){
+        const perAgent=()=>{
+          const per=form.querySelector('[data-keys-mode][value="different"]');
+          if(!per||per.disabled)return;
+          form.removeEventListener('ab-keys-change',perAgent);
+          form.classList.add('ab-per-agent');
+          if(!per.checked){per.checked=true;per.dispatchEvent(new Event('change',{bubbles:true}));}
+          const fold=form.querySelector('[data-keys-details]');if(fold)fold.open=true;
+        };
+        form.addEventListener('ab-keys-change',perAgent);perAgent();
+      }
       const quotaLine=form.querySelector('[data-codex-quota]');
       let dialogQuota=null;
       // 03's Model source is a view over two existing controls: the hidden model_source select (PARCC / Codex) and the
@@ -4002,6 +4064,7 @@
       form.task_id.addEventListener('change',syncTask);
       form.robot_model.addEventListener('change',syncArm);
       form.execution_arm.addEventListener('change',syncProfile);
+      bindSliders(form);
       syncPolicyCards(form);
       form.addEventListener('change',event=>{
         if(!event.target.matches('[data-policy-card]'))return;
