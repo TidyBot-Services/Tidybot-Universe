@@ -1,6 +1,6 @@
 // 11-24 (owner, devexp-916d864208853585e9cdd0bb): the run died right after its 2nd submit, so v0002 was never saved. Attempt 2 is
-// still finished and not solved (its Eval said passed:false) and must be drawn like Attempt 1: a solid red circle, white ✕. Only a
-// genuinely pending attempt (Eval still running, run not ended) is hollow/dashed; once the run has ended no attempt is pending.
+// still finished and not solved (its Eval said passed:false): drawn failed like Attempt 1, never as pending (orange dashed). Once the
+// run has ended no attempt is pending.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
@@ -28,7 +28,18 @@ test('run ended: an attempt with no verdict is not drawn pending; while running 
   assert.deepEqual(states(true,{ok:true}),['failed','failed']);
   assert.deepEqual(states(false,{ok:true}),['failed','running']);
 });
-test('a failed attempt is solid red with a white ✕ whether or not it is selected',()=>{
-  assert.match(html,/\.op-attn-attempt\.failed circle\{stroke:var\(--op-red,#a23f32\);fill:var\(--op-red,#a23f32\)\}\.op-attn-attempt\.failed text:not\(\[class\]\)\{fill:#ffffff\}/);
-  assert.match(html,/html\[data-theme="dark"\] \.op-attn-attempt\.failed circle\{[^}]*fill:var\(--op-red,#e08670\)\}/);
+// 11-24 (owner, correction): circles are hollow by default (outline + mark, light fill) and solid only while selected; the bug was
+// that Attempt 2 (no record, so no attempt id) never turned solid when clicked.
+test('a failed attempt is hollow by default and solid red with a white ✕ only when selected',()=>{
+  assert.match(html,/\.op-attn-attempt\.failed circle\{stroke:var\(--op-red,#a23f32\);fill:#a23f321c\}/);
+  assert.match(html,/\.op-attn-attempt\.selected\.failed circle\{fill:var\(--op-red,#a23f32\)\}/);
+  assert.match(html,/\.op-attn-attempt\.selected text:not\(\[class\]\)\{fill:#ffffff\}/);
+});
+test('an attempt with no record is selectable by its number on every click path (timeline circle, chat card)',()=>{
+  assert.match(source,/const selKey=a=>a\.id\|\|`n:\$\{a\.index\+1\}`;/);
+  assert.match(source,/stored\(`attention\.flow-attempt:\$\{runId\}`\)===selKey\(a\)/);
+  assert.match(source,/data-attn-sel="\$\{esc\(selKey\(a\)\)\}"/);
+  assert.match(source,/\.op-attn-attempt\[data-attn-sel="\$\{id\}"\]`\)\?\.classList\.add\('selected'\)/);
+  assert.match(source,/aid=attemptIdOf\(att\.dataset\.attnAttempt\)\|\|`n:\$\{att\.dataset\.attnAttempt\}`;if\(rid\)chatMarkAttempt\(aid\)/);
+  assert.match(source,/chatMarkAttempt\(attemptIdOf\(card\.dataset\.feedAttempt\)\|\|`n:\$\{card\.dataset\.feedAttempt\}`\)/);
 });
