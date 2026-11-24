@@ -292,7 +292,8 @@ def test_run_page_and_viewer_use_the_route():
     page = (ui/'free_view.html').read_text()
     assert "get('geom.bin.gz'" in page and "get('poses.bin.gz'" in page
     import re
-    allowed = re.compile(page.split('if (!/', 1)[1].split('/.test(base)', 1)[0].replace('\\/', '/'))
+    # The route check in load(): found by its own text, since other `if (!/…/` checks exist in the page (11-23).
+    allowed = re.compile(re.search(r"if \(!/(\^.*?)/\.test\(base\)\) throw", page).group(1).replace('\\/', '/'))
     cell = '/api/dev-v2/experiments/devexp-'+'a'*24+'/cells/'+'b'*64+'/agent/files/free-view/'
     for route in ('e000003', 'live', 'v0001/scene-2', 'v0001/scene-3'):assert allowed.fullmatch(cell+route)
     for route in ('v0001/scene-1', 'v0001/scene-02', 'v0001/scene-2/..', 'v001/scene-2', '../e000003'):assert not allowed.fullmatch(cell+route)

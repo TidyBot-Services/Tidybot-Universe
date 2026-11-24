@@ -611,7 +611,38 @@ LIVE_NOTES = dict(NOTES, fixtures="legacy initial observation / reset receipt, o
                   live="about one second behind the simulation; nothing on this page reaches the robot")
 
 
-def scene_json(m, exe, moving, xpos0, geom, info, live=False):
+def overview_pose(m, exe, xpos0, xquat0, centre, robot):
+    """11-23 (user): the 3D view opens where the Overview camera stands. Returns {eye, target} in world metres, or None.
+
+    The Overview camera is the model camera the Overview recording was made with (the recording context names it; otherwise
+    the embodiment's default). Its world pose is its parent body's pose at the first frame composed with its own offset.
+    The target is the point of its optical axis closest to the robot, so the robot stays where the video puts it."""
+    name = 'robot0_agentview_center' if robot == 'PandaOmron' else 'robot0_agentview_left'
+    try:
+        name = json.loads((Path(exe) / 'recording_context.json').read_text()).get('camera_name', name)
+    except (OSError, ValueError, AttributeError):
+        pass
+    cid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, str(name))
+    if cid < 0:
+        return None
+    body = int(m.cam_bodyid[cid])
+    body_pos = np.asarray(xpos0[body], dtype=np.float64)
+    body_quat = np.asarray(xquat0[body], dtype=np.float64) if xquat0 is not None else np.array([1., 0, 0, 0])
+    offset = np.zeros(3)
+    mujoco.mju_rotVecQuat(offset, np.asarray(m.cam_pos[cid], dtype=np.float64), body_quat)
+    eye = body_pos + offset
+    quat = np.zeros(4)
+    mujoco.mju_mulQuat(quat, body_quat, np.asarray(m.cam_quat[cid], dtype=np.float64))
+    forward = np.zeros(3)
+    mujoco.mju_rotVecQuat(forward, np.array([0., 0., -1.]), quat)   # a MuJoCo camera looks along its -Z axis
+    ahead = float(np.dot(np.asarray(centre, dtype=np.float64) - eye, forward))
+    target = eye + forward * ahead if ahead > 0.5 else np.asarray(centre, dtype=np.float64)
+    if not (np.all(np.isfinite(eye)) and np.all(np.isfinite(target))):
+        return None
+    return {"eye": [round(float(x), 3) for x in eye], "target": [round(float(x), 3) for x in target]}
+
+
+def scene_json(m, exe, moving, xpos0, geom, info, live=False, xquat0=None):
     vbytes, ibytes, ranges, vcount, icount, skipped = geom
     robot = [i for i, b in enumerate(moving) if m.body(int(b)).name.startswith(("robot0_", "mobilebase0_"))]
     centre = xpos0[moving[robot]].mean(axis=0) if robot else xpos0.mean(axis=0)
@@ -619,6 +650,7 @@ def scene_json(m, exe, moving, xpos0, geom, info, live=False):
     if info.get('robot') == 'PandaOmron':
         notes = dict(notes, fixtures='real: full scene qpos from scene-qpos.jsonl at/before each frame; model defaults before first row',
                      objects='real: full scene qpos from scene-qpos.jsonl at/before each frame; no hold/carry or planner-world reconstruction; model defaults before first row')
+    overview = overview_pose(m, exe, xpos0, xquat0, centre, info.get('robot'))
     return {
         "format": "attentionbench-free-view-demo-1",
         "display_only": True,
@@ -629,6 +661,7 @@ def scene_json(m, exe, moving, xpos0, geom, info, live=False):
         "ranges": ranges,
         "moving_bodies": [m.body(int(b)).name for b in moving],
         "focus": [round(float(x), 3) for x in centre],
+        **({"overview": overview} if overview else {}),
         "skipped_geoms": skipped,
         "source": {"execution": exe.name, "attempt": exe.parent.name, "task_id": info["task_id"], "seed": info["seed"]},
         "motion": info,
@@ -648,7 +681,7 @@ def export(exe: Path, out: Path):
     (out / "geom.bin").write_bytes(vbytes + ibytes)
     poses = np.concatenate([xpos[:, moving], xquat[:, moving]], axis=2).astype("<f4")
     (out / "poses.bin").write_bytes(poses.tobytes())
-    scene = scene_json(m, exe, moving, xpos[0], geom, info)
+    scene = scene_json(m, exe, moving, xpos[0], geom, info, xquat0=xquat[0])
     (out / "scene.json").write_text(json.dumps(scene, ensure_ascii=False))
     sizes = {p.name: p.stat().st_size for p in out.iterdir() if p.is_file()}
     print(json.dumps({"vertices": vcount, "triangles": icount // 3, "moving_bodies": len(moving), "frames": info["frames"],
@@ -716,7 +749,7 @@ def follow(exe: Path, out: Path, tick=0.5, clock=None, sleep=None):
         geom = geometry(m, xpos[0], xquat[0], moving)
         vbytes, ibytes = geom[0], geom[1]
         write_atomic(out / "geom.bin.gz", gzip.compress(vbytes + ibytes, 6))
-        write_atomic(out / "scene.json", json.dumps(scene_json(m, exe, moving, xpos[0], geom, info, live=True), ensure_ascii=False).encode())
+        write_atomic(out / "scene.json", json.dumps(scene_json(m, exe, moving, xpos[0], geom, info, live=True, xquat0=xquat[0]), ensure_ascii=False).encode())
         ended_at = None
         shown = -1
         while True:
