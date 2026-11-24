@@ -529,8 +529,8 @@ def release_checks(cfg, tree):
     abctl test, abctl deploy and autodeploy all call this, so they run the same checks.
     11-24 (plans/stage-one-database.md, "do not test the same code twice"): a pass is remembered by tree hash plus the live
     commit for 24 h, so `abctl test <branch>` before a --no-ff merge spares autodeploy the same checks."""
-    key = passed_key(cfg, tree);passes = read_passes(cfg)
-    at = passes.get(key) if key else None
+    key = passed_key(cfg, tree)
+    at = read_passes(cfg).get(key) if key else None  # no key (localctl, or live unreadable): nothing read or written
     if isinstance(at, (int, float)) and 0 <= time.time() - at < PASS_FOR_SECONDS:
         say(f'checks already passed for this code against the same live release {time.time()-at:.0f} s ago; not running them again')
         return None

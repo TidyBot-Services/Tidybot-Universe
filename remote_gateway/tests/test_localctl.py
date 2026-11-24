@@ -449,3 +449,14 @@ def test_missing_runs_root_blocks_switch_instead_of_declaring_idle(host):
     cfg['dev_v2_root'].rmdir()
     count, detail = ctl.busy(cfg)
     assert count and 'daily experiments root is missing' in detail
+
+
+def test_local_release_checks_never_remember_a_pass(host, monkeypatch):
+    """11-24: abctl remembers passes by tree + live commit; localctl's copy of release_checks turns that off."""
+    import types
+    checks = types.FunctionType(abctl.release_checks.__code__, dict(vars(abctl), passed_key=lambda cfg, tree: None))
+    ran = []
+    g = checks.__globals__
+    g.update(test_tree=lambda *a: ran.append(1), perf_tree=lambda *a: None, old_run_tree=lambda *a: None)
+    cfg = {}   # no 'state': nothing may be read or written
+    assert checks(cfg, '.') is None and checks(cfg, '.') is None and len(ran) == 2
