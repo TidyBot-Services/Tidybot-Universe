@@ -16,7 +16,7 @@ import re
 import threading
 import time
 from .dev_agent_workspace import read_beneath, atomic_write, encode, REQUEST_LIMIT, SOURCE_LIMIT
-from .dev_agent_diagnostics import screen_text, public_observation, project_planner_result
+from .dev_agent_diagnostics import screen_text, redact_text, public_observation, project_planner_result
 from .dev_agent_feedback import public_outcome
 from .dev_agent_eval import feedback, unavailable
 from .sim_timeshare import SimWaitCancelled
@@ -39,7 +39,7 @@ class BrokerInvariant(RuntimeError):
 
 
 def soft_error(exc):
-    return dict(error_class=type(exc).__name__, message=screen_text(str(exc))[:500])
+    return dict(error_class=type(exc).__name__, message=redact_text(str(exc))[:500])
 
 
 def canonical(value):
@@ -172,7 +172,7 @@ class Broker:
                 record=self.records.get(rid) if isinstance(rid,str) else None
                 if record is None or record['response']['status']!='accepted' or self.active==rid:raise
                 record['response'].update(status='rejected',error='request_failed',
-                    validation_error=screen_text(type(exc).__name__+': '+str(exc))[:500])
+                    validation_error=redact_text(type(exc).__name__+': '+str(exc))[:500])
                 return self._publish(record['response'])
 
     def _accept(self, request):
@@ -564,7 +564,7 @@ class Broker:
                     if self.owner_start_failures >= 2:
                         self.failure = dict(request_id=rid, op=op, error='probe_owner_unrecoverable', detail=detail)
                         raise BrokerInvariant('probe_owner_unrecoverable')
-                    value = dict(probe_error=dict(error_class=type(exc).__name__, message=screen_text(str(exc))[:500]),
+                    value = dict(probe_error=dict(error_class=type(exc).__name__, message=redact_text(str(exc))[:500]),
                                  owner_restarted=True, state_basis='reset_scene', physics_steps=0)
                     if images is not None:value.update(images)
                 if self.agent_policy_version=='agent-policy-v2':
