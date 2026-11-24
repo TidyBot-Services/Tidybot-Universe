@@ -6820,15 +6820,9 @@
     const recordingOfTry=n=>[...(currentSnapshot?.attempts||[]),...(currentSnapshot?.try_attempts||[])].find(a=>String(a.try_number)===String(n))?.attempt_id;
     const attemptIdOf=n=>(currentSnapshot?.attempts||[]).find(a=>!a.try_number&&a.index+1===Number(n))?.attempt_id;
     const playAttempt=id=>{if(!id)return false;const pill=[...view.querySelectorAll('.op-pill-attempt[data-history-select]')].find(b=>b.dataset.historySelect===id);if(!pill)return false;pill.click();chatPlaySoon();return true;};
-    // 11-24 (user: clicking Try 9 only flickered and kept playing Try 8): a try whose recording was never made (it stopped before the
-    // robot moved, or the recorder had no frames) has nothing to open, so the click says so next to its capsule instead of doing nothing.
-    const noReplayNote=n=>{
-      const chip=view.querySelector(`.c2-try[data-c2-try="${n}"]`);if(!chip)return;
-      view.querySelectorAll('.c2-noreplay').forEach(x=>x.remove());
-      const note=document.createElement('span');note.className='c2-noreplay';note.setAttribute('role','status');note.textContent=chip.dataset.c2Why||'No replay for this try';
-      (chip.closest('.c2-tryset')||chip).after(note);setTimeout(()=>note.remove(),6000);
-    };
-    const playTry=n=>{const id=recordingOfTry(n);if(!id){noReplayNote(n);showNoReplay(n);return false;}if(noReplayFor.shown){noReplayFor.shown=null;render(currentSnapshot);}if(!openTryRecording(id))return false;chatPlaySoon();return true;};
+    // 11-24 (owner: the chat block jumped around): a try with no recording is marked on its chip and its timeline dot (dashed grey
+    // circle, reason in the tooltip); clicking it shows the reason in the viewer. Nothing is ever inserted into a chip row.
+    const playTry=n=>{const id=recordingOfTry(n);if(!id){showNoReplay(n);return false;}if(noReplayFor.shown){noReplayFor.shown=null;render(currentSnapshot);}if(!openTryRecording(id))return false;chatPlaySoon();return true;};
     const hg=t.closest?.('[data-help-group]');
     if(hg){e.preventDefault();e.stopPropagation();openHelpGroup(hg);return;}
     const hrow=t.closest?.('.op-help-row[data-help-id]');
@@ -7770,6 +7764,9 @@
     const runSeed=snapshot.run?.seed??snapshot.rawCell?.seed,baseSeed=franka&&Number(runSeed)===0?null:runSeed;
     // 11-24 (owner: every Franka try said seed 0): 0 is the gateway's placeholder for the seed the server draws, never shown.
     const seedOf=k=>k===1||franka?baseSeed:extraSeeds[k-2];
+    // 11-24 (owner): a try with no recording looks the same here as its chat chip: a dashed grey hollow circle, the reason in its hover.
+    const recorded=new Set([...(snapshot.attempts||[]),...(snapshot.try_attempts||[])].filter(a=>a.try_number!=null).map(a=>String(a.try_number)));
+    const noReplayWhyOf=t=>String(t.no_video||'No replay for this try');
     const parts=capsules.map((c,ci)=>{
       at+=extraBefore(ci);
       const n=c.scenes.length,x0=at,ord=c.label;
@@ -7777,11 +7774,12 @@
       const marks=c.scenes.map((t,k)=>{
         const trial=known.get(t.execution_id),red=trial?trial.color==='red':!t.ok,cx=at+spacing/2,seed=seedOf(k+1),why=trial?.cause||t.why;
         at+=spacing;
-        const tip=`Try ${ord}${n>1?` · scene ${k+1}/${n}`:''}${seed==null?'':` · seed ${seed}`} · ${before} · ${red?'stopped by a safety limit':'ran through without a safety stop (not a task check)'}${red&&why?': '+why:''} · click for details`;
-        const glyph=r>=5?(red?`<path class="op-try-glyph" d="M ${cx-r*.45} ${cy-r*.45} L ${cx+r*.45} ${cy+r*.45} M ${cx+r*.45} ${cy-r*.45} L ${cx-r*.45} ${cy+r*.45}"/>`:`<circle class="op-try-dot" cx="${cx}" cy="${cy}" r="${(r*.32).toFixed(2)}"/>`):'';
+        const norec=Array.isArray(snapshot.try_attempts)&&!recorded.has(String(t.number));  // only when the page knows the recordings
+        const tip=`Try ${ord}${n>1?` · scene ${k+1}/${n}`:''}${seed==null?'':` · seed ${seed}`} · ${before} · ${red?'stopped by a safety limit':'ran through without a safety stop (not a task check)'}${red&&why?': '+why:''}${norec?` · ${noReplayWhyOf(t)}`:''} · click for details`;
+        const glyph=norec?'':r>=5?(red?`<path class="op-try-glyph" d="M ${cx-r*.45} ${cy-r*.45} L ${cx+r*.45} ${cy+r*.45} M ${cx+r*.45} ${cy-r*.45} L ${cx-r*.45} ${cy+r*.45}"/>`:`<circle class="op-try-dot" cx="${cx}" cy="${cy}" r="${(r*.32).toFixed(2)}"/>`):'';
         (model.tryX||(model.tryX=new Map())).set(t.number,cx);
         const picked=String(t.number)===stored(`attention.flow-try:${snapshot.run.run_id}`)||String(t.number)===stored(`attention.try:${snapshot.run.run_id}`);
-        return `<g class="op-try-mark ${red?'red':'ok'} op-try-link${picked?' selected':''}" data-try-number="${esc(t.number)}" role="button" tabindex="0" aria-label="${esc(tip)}"><title>${esc(tip)}</title><circle cx="${cx}" cy="${cy}" r="${r}"/>${glyph}</g>`;
+        return `<g class="op-try-mark ${red?'red':'ok'}${norec?' norec':''} op-try-link${picked?' selected':''}" data-try-number="${esc(t.number)}" role="button" tabindex="0" aria-label="${esc(tip)}"><title>${esc(tip)}</title><circle cx="${cx}" cy="${cy}" r="${r}"/>${glyph}</g>`;
       }).join('');
       let capsule='';
       if(n>1){at+=pad;capsule=`<rect class="op-try-capsule" x="${x0}" y="${cy-r-4}" width="${at-x0}" height="${2*r+8}" rx="${r+4}" aria-hidden="true"/>`;}

@@ -16,7 +16,7 @@ const tries=m=>[...m.attempts.flatMap(a=>a.practice),...m.current.tries];
 const fn=name=>{const i=live.indexOf(`  function ${name}(`);assert.ok(i>=0,name);return live.slice(i,live.indexOf('\n  }\n',i)+4);};
 
 test('a try with no replay opens the no-replay panel; any other replay ends it',()=>{
-  assert.match(live,/const playTry=n=>\{const id=recordingOfTry\(n\);if\(!id\)\{noReplayNote\(n\);showNoReplay\(n\);return false;\}if\(noReplayFor\.shown\)\{noReplayFor\.shown=null;render\(currentSnapshot\);\}/);
+  assert.match(live,/const playTry=n=>\{const id=recordingOfTry\(n\);if\(!id\)\{showNoReplay\(n\);return false;\}if\(noReplayFor\.shown\)\{noReplayFor\.shown=null;render\(currentSnapshot\);\}/);
   assert.match(fn('showNoReplay'),/closeInlineFreeView\(\);[\s\S]*pause\(\)[\s\S]*render\(currentSnapshot\)/,'the 3D view closes and the old video stops');
   assert.match(live,/if\(noReplayFor\.shown&&e\.target\.closest\?\.\('\[data-history-select\],\[data-attn-watch\],\[data-c2-attempt\],\[data-c2-scene\],\[data-operator-attempt\],\[data-try-watch\],\[data-feed-attempt\]'\)\)noReplayFor\.shown=null;/);
 });
@@ -65,4 +65,34 @@ test('Franka with a drawn seed shows it; OpenArm seed 0 is a real seed and stays
   assert.match(live,/franka:cfg\.embodiment==='franka'\|\|session\.execution_profile==='franka',run_id/,'run records know they are Franka');
   assert.match(live,/baseSeed=franka&&Number\(runSeed\)===0\?null:runSeed;/,'timeline hover');
   assert.match(live,/frankaRun&&Number\(snapshot\.run\.seed\)===0\?'not recorded'/,'flow start');
+});
+
+// ---- 11-24 (owner: the chat block jumped around, a "No replay: …" line was inserted inside a chip row): nothing is inserted into a
+// chip row; a no-replay try is marked on the chip itself and on its timeline dot with the same dashed grey hollow circle.
+const recordedOf=v=>new Map(v.agent.tries.filter(t=>t.video).map(t=>[t.number,'try:k:'+t.number]));
+test('the chip rows are identical across refreshes and selections, apart from the selected class',()=>{
+  const v=fixture.view,opts={tryRecordings:recordedOf(v)};
+  const rows=html=>[...html.matchAll(/<span class="c2-nums">.*?<\/span><\/li>/g)].map(m=>m[0]);
+  const first=rows(window.Chat02.feed(build(v),opts)),second=rows(window.Chat02.feed(build(JSON.parse(JSON.stringify(v))),opts));
+  assert.ok(first.length>0);
+  assert.deepEqual(second,first,'the same snapshot draws the same rows');
+  // A selection only adds "selected" to the chosen chip / dot (chatMarkTry); the click inserts no text anywhere.
+  const strip=s=>s.replace(/ selected/g,'');
+  assert.equal(strip(first.join('').replace('class="c2-try no','class="c2-try no selected')),strip(first.join('')));
+  assert.doesNotMatch(live,/noReplayNote|c2-noreplay|\.after\(note\)/);
+  assert.doesNotMatch(first.join(''),/No replay:[^"]*</,'the reason is only in the tooltip');
+  for(const n of [2,4,5]){
+    const chip=first.join('').match(new RegExp(`<button[^>]*data-c2-try="${n}"[^>]*>`))[0];
+    assert.match(chip,/c2-norec/);assert.match(chip,/title="[^"]*No replay: the code stopped before the robot moved/);
+  }
+  assert.doesNotMatch(first.join('').match(/<button[^>]*data-c2-try="1"[^>]*>/)[0],/c2-norec/);
+});
+test('a timeline dot of a no-replay try is the same dashed grey hollow circle, with the reason in its hover and no glyph',()=>{
+  const body=fn('agentCapsuleInterval');
+  assert.match(body,/const norec=Array\.isArray\(snapshot\.try_attempts\)&&!recorded\.has\(String\(t\.number\)\);/);
+  assert.match(body,/\$\{norec\?` · \$\{noReplayWhyOf\(t\)\}`:''\}/);
+  assert.match(body,/const glyph=norec\?'':/);
+  assert.match(body,/\$\{norec\?' norec':''\} op-try-link/);
+  assert.match(css,/\.c2 \.c2-try\.c2-norec\{border-style:dashed!important;border-color:var\(--sh-mut\)!important;background:transparent!important/);
+  assert.match(css,/\.op-try-mark\.norec circle,\.op-try-mark\.norec\.red circle\{fill:none;stroke:var\(--sh-mut\);stroke-dasharray/);
 });
