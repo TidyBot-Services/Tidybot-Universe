@@ -1330,3 +1330,71 @@ def test_staging_over_live_data_shows_live_runs_and_changes_nothing(tmp_path, tr
         assert (tmp_path / 'live/gateway.sqlite3').read_bytes() == before, 'the live database is untouched'
     finally:
         server.shutdown();server.server_close();harness.close();(tmp_path / 'live').chmod(0o700)
+
+
+# ---------- 11-24 (yishao): stage 2 = live runs read-only next to its own runs ----------
+def test_stage2_reads_live_writes_only_its_own(tmp_path, transport):
+    from remote_gateway.store import Store
+    clock = lambda: 1000000.0
+    live = Store(tmp_path / 'live/gateway.sqlite3', clock=clock)
+    _, code = live.create_invite();person = live.redeem(code);live.set_name(person, 'Ada')
+    _, unused = live.create_invite()
+    live.record_run(OWN, person, 'live');live.started(OWN)
+    before = (tmp_path / 'live/gateway.sqlite3').read_bytes()
+    (tmp_path / 'live/gateway.sqlite3').chmod(0o400);(tmp_path / 'live').chmod(0o500)  # like the read-only mount
+    live_harness, own_harness = Harness(), Harness()
+    live_harness.rows = [dict(experiment_id=OWN, state='running', key=CELL)]
+    config = Config(state_dir=tmp_path / 'state', upstream=own_harness.url, live_upstream=live_harness.url, ui_dir=UI, listen_port=0,
+                    live_view=tmp_path / 'live/gateway.sqlite3',
+                    limits=Limits(requests_per_second=1000, request_burst=1000, runs_per_day=2, active_runs=3))
+    config.state_dir.mkdir()
+    server = gateway_server.create_server(config, secret=SECRET, clock=clock)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        gateway = server.gateway
+        browser = Browser(server.server_address[1])
+        assert browser.login(unused)[1].getheader('Location') == '/login?failed=live_first', 'an unused live invite is used on live first'
+        assert browser.login(code)[0] == 303
+        assert browser.json('GET', '/api/session')[1]['user'] == person, 'the same person as on live'
+        assert browser.json('GET', '/api/session')[1]['runs_today'] == 1, 'live runs count toward the daily limit'
+        # A live run: its page is read from the read-only live harness, and nothing can change it.
+        assert browser.send('GET', f'/api/dev-v2/experiments/{OWN}')[0] == 200 and live_harness.paths()[-1] == f'/api/dev-v2/experiments/{OWN}'
+        for suffix in ('cancel', 'pause', 'run'):
+            status, value = browser.json('POST', f'/api/dev-v2/experiments/{OWN}/{suffix}', {})
+            assert (status, value['code']) == (403, 'live_read_only'), suffix
+        # A new run is made and started on stage 2's own harness and recorded only in stage 2's database.
+        status, made = browser.json('POST', '/api/dev-v2/experiments', dict(selection=SELECTION, start=True))
+        assert status == 200, made
+        mine = made['experiment_id']
+        assert ('POST', '/api/dev-v2/experiments') in [c[:2] for c in own_harness.calls] and ('POST', f'/api/dev-v2/experiments/{mine}/run') in [c[:2] for c in own_harness.calls]
+        assert [c for c in live_harness.calls if c[0] != 'GET'] == [], 'nothing but reads reaches the live harness'
+        assert gateway.store.owner(mine) == person and gateway.store.is_own(mine) and not gateway.store.is_own(OWN)
+        own_harness.rows = [dict(experiment_id=mine, state='running', key=CELL)];gateway.forget_listing()
+        rows = {row['experiment_id']: row for row in browser.json('GET', '/api/runs')[1]['dev_sessions']}
+        assert set(rows) == {OWN, mine} and rows[mine].get('stage2') and not rows[OWN].get('stage2')
+        lobby = browser.json('GET', '/api/lobby')[1]
+        cards = {c['experiment_id']: c for c in [*lobby['robot'].get('open', []), lobby['robot'].get('running')] if c}
+        assert cards[mine]['nickname'].endswith('· stage 2') and not cards[OWN]['nickname'].endswith('· stage 2')
+        # Its own run can be stopped; the limit counts live and stage 2 runs together (1 live + 1 here = 2 a day).
+        assert browser.json('POST', f'/api/dev-v2/experiments/{mine}/cancel', {})[0] == 200
+        status, value = browser.json('POST', '/api/dev-v2/experiments', dict(selection=SELECTION, start=False))
+        assert (status, value['code']) == (429, 'daily_limit')
+        assert (tmp_path / 'live/gateway.sqlite3').read_bytes() == before, 'the live database is untouched'
+    finally:
+        server.shutdown();server.server_close();live_harness.close();own_harness.close();(tmp_path / 'live').chmod(0o700)
+
+
+def test_stage2_session_ends_when_the_live_person_is_revoked(tmp_path):
+    from remote_gateway.store import LiveRuns, Stage2View, Store
+    live = Store(tmp_path / 'live.sqlite3');_, code = live.create_invite();person = live.redeem(code)
+    view = Stage2View(Store(tmp_path / 'own.sqlite3'), LiveRuns(tmp_path / 'live.sqlite3'))
+    token, _ = view.new_session(view.redeem(code), hours=1)
+    assert view.session(token)['user_id'] == person
+    live.revoke_user(person)
+    assert view.session(token) is None and view.redeem(code) is None
+    with pytest.raises(AttributeError):view.revoke_user(person)
+
+
+def test_stage2_needs_the_live_database():
+    with pytest.raises(ValueError, match='live_upstream needs live_view'):
+        Config(state_dir=Path('/tmp/x'), upstream='http://127.0.0.1:1', live_upstream='http://127.0.0.1:2', ui_dir=UI)

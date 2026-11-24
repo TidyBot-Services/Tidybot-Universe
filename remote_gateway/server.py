@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import attention_log, policy
 from .pages import AVAILABILITY_SCRIPT, LOGIN_PAGE, INVITE_FORM, ADMIN_FORM
-from .store import LiveRuns, LiveView, Store, admin_code_key, digest
+from .store import LiveRuns, LiveView, Stage2View, Store, admin_code_key, digest
 from .upstream import Upstream, UpstreamError
 
 COOKIE = 'ab_session'
@@ -84,8 +84,13 @@ class Gateway:
     def __init__(self, config, *, clock=time.time, secret=None):
         self.config, self.clock = config, clock
         self.store = Store(config.database, clock=clock)
-        if config.live_view is not None:self.store = LiveView(self.store, LiveRuns(config.live_view, clock=clock))
-        self.upstream = Upstream(config.upstream, secret if secret is not None else config.secret(), clock=clock)
+        secret = secret if secret is not None else config.secret()
+        # 11-24 (yishao): stage 2 = live runs read-only (live_upstream) next to its own (upstream); see Stage2View.
+        self.stage2 = config.live_upstream is not None
+        if self.stage2:self.store = Stage2View(self.store, LiveRuns(config.live_view, clock=clock))
+        elif config.live_view is not None:self.store = LiveView(self.store, LiveRuns(config.live_view, clock=clock))
+        self.upstream = Upstream(config.upstream, secret, clock=clock)
+        self.live_upstream = Upstream(config.live_upstream, secret, clock=clock) if self.stage2 else None
         self.rate = RateLimits(config.limits, clock)
         self.audit = Audit(config.audit_file, clock)
         self.attention_log = attention_log.AttentionLog(config.state_dir / 'attention-log', clock)
@@ -136,15 +141,41 @@ class Gateway:
             status, value = self.upstream.json(PUBLIC, 'GET', '/api/runs')
             if status != 200:raise UpstreamError('the run host did not list its runs')
             self.store.observe_finished(value, policy.ENDED_STATES)
+            if self.stage2:value = self.with_live_runs(value)
             # an answer that was already on its way when someone pressed Start / Pause may predate it: do not keep it
             if writes == self.listing_writes:self.listing_cache = (time.monotonic(), json.dumps(value))
             return value
+
+    def with_live_runs(self, own):
+        """Stage 2's listing: its own runs, then the live ones (read-only harness). Its own runs win on a clash; the simulator
+        state is stage 2's harness's, which shares the host's lock with live."""
+        status, live = self.live_upstream.json(PUBLIC, 'GET', '/api/runs')
+        if status != 200:raise UpstreamError('the live run host did not list its runs')
+        mine = {row.get('experiment_id') for row in own.get('dev_sessions', [])}
+        return dict(own, dev_sessions=[dict(row, stage2=True) for row in own.get('dev_sessions', [])]
+                    + [row for row in live.get('dev_sessions', []) if row.get('experiment_id') not in mine])
+
+    def own_listing(self, listing):
+        """The runs this gateway starts and counts slots for: on stage 2 only its own."""
+        if not self.stage2:return listing
+        return dict(listing, dev_sessions=[row for row in listing.get('dev_sessions', []) if row.get('stage2')])
+
+    def upstream_for(self, experiment_id):
+        """Stage 2: a live run is read from the read-only live harness, its own runs from its own."""
+        if self.stage2 and not self.store.is_own(experiment_id):return self.live_upstream
+        return self.upstream
 
     def board(self, viewer, listing=None, *, manager=False):
         listing = listing if listing is not None else self.listing()
         board = policy.board(listing, owners=self.store.owners(), nicknames=self.store.nicknames(), queue=self.store.queue(), viewer=viewer, limits=self.config.limits, now=self.clock(), start_errors=self.store.start_failures(), run_order=self.store.run_order(), manager=manager, managed=self.store.last_manager_actions())
         reason = self.unavailable(codex=self.config.lab_codex is not None or any(self.store.codex_run(row['experiment_id']) for row in board['queue']))
         board['availability'] = dict(code=reason.code, message=reason.message) if reason else None
+        if self.stage2:
+            own = self.store.own_runs()
+            robot = board.get('robot') or {}
+            for card in [*(robot.get('open') or []), robot.get('running'), *board.get('queue', []), *board.get('recent', [])]:
+                if isinstance(card, dict) and card.get('experiment_id') in own and not card.get('stage2'):
+                    card['stage2'] = True;card['nickname'] = f'{card.get("nickname") or "Someone"} · stage 2'
         return board
 
     def open_runs(self, listing):
@@ -156,7 +187,7 @@ class Gateway:
     def dispatch(self):
         """Start the next run in line if a run slot is free. Returns what the host said about that run, or None if nothing started.
         The robot itself is not held here: the harness takes it for one execution at a time."""
-        if self.config.live_view is not None:return None  # the live site starts its own line
+        if self.config.live_view is not None and not self.stage2:return None  # the live site starts its own line
         # A start can hold the host for 20 seconds or more. Whoever joins the line meanwhile keeps their place and is answered at once; the loop starts them.
         if not self.dispatching.acquire(blocking=False):return None
         try:return self.start_next()
@@ -164,7 +195,7 @@ class Gateway:
 
     def start_next(self):
         line = self.store.queue()
-        listing = self.listing(fresh=True)
+        listing = self.own_listing(self.listing(fresh=True))
         if not line:return None
         head = line[0]
         # A paused run still holds its own slot, so resuming it needs no free one.
@@ -306,7 +337,7 @@ class Handler(BaseHTTPRequestHandler):
         if session and self.command != 'GET' and not secrets.compare_digest(self.headers.get('X-Attention-Token', ''), session['csrf']):
             raise policy.Refused('csrf_token_required', 'Reload the page and try again.', 403)
         # 11-23 (yishao): staging over the live data only watches; signing in and out and the page's attention log still work.
-        if self.gateway.config.live_view is not None and self.command != 'GET' and path not in ('/api/session', '/api/attention-log'):
+        if self.gateway.config.live_view is not None and not self.gateway.stage2 and self.command != 'GET' and path not in ('/api/session', '/api/attention-log'):
             raise policy.Refused('live_read_only', 'This staging site shows the live runs read-only: starting, pausing, stopping and replying are off here.', 403)
         # 11-10 (user): the site opens on Home; its New run leads a visitor to the invite page.
         if path in ('/', '/ui'):return self.redirect('/ui/home.html', 302)
@@ -352,7 +383,8 @@ class Handler(BaseHTTPRequestHandler):
             form = ADMIN_FORM if query.get('mode', [''])[0] == 'admin' else INVITE_FORM
             message = {'1': 'That code is not valid.', 'admin': 'That administrator code is not valid.', 'email': 'Enter a valid email address.',
                        'name': 'Use up to 32 letters, numbers, spaces and . _ \' - for your name.',
-                       'name_taken': 'Someone else already uses that name. Pick another.'}.get(failed, '')
+                       'name_taken': 'Someone else already uses that name. Pick another.',
+                       'live_first': 'Stage 2 uses your live account. This invite has not been used yet: sign in with it on the live site once, then here.'}.get(failed, '')
             return self.send_bytes(LOGIN_PAGE.replace('__FORM__', form).replace('__MESSAGE__', message).encode(), 'text/html; charset=utf-8',
                                    headers={'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
         if self.command != 'POST':raise UNOWNED
@@ -377,6 +409,7 @@ class Handler(BaseHTTPRequestHandler):
             user = (self.gateway.store.manager_by_code(code) if admin else self.gateway.store.redeem(code)) if code else None
             if user is None:self.gateway.rate.login_failed(address, bucket)
         if user is None:
+            if not admin and code and self.gateway.stage2 and self.gateway.store.unbound_invite(code):return self.redirect('/login?failed=live_first')
             return self.redirect('/login?failed=admin&mode=admin' if admin else '/login?failed=1')
         if name and not self.gateway.store.set_name(user, name):return self.redirect('/login?failed=name_taken')
         if not admin:self.gateway.store.record_email(user, email)
@@ -512,9 +545,12 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def experiment(self, parts, experiment_id, suffix):
+        upstream = self.gateway.upstream_for(experiment_id)
         if self.command == 'GET':
             if not self.gateway.store.known(experiment_id) or not policy.readable(suffix) or not policy.QUERY.fullmatch(parts.query):raise UNOWNED
-            return self.relay(self.path, headers={'Range': self.headers['Range']} if 'Range' in self.headers else None)
+            return self.relay(self.path, headers={'Range': self.headers['Range']} if 'Range' in self.headers else None, upstream=upstream)
+        if upstream is not self.gateway.upstream:
+            raise policy.Refused('live_read_only', 'This is a live run: stage 2 shows it read-only. Runs started here can be paused, stopped and answered.', 403)
         owner = self.gateway.store.owner(experiment_id)
         manager = owner != self.user
         if manager:
@@ -540,9 +576,9 @@ class Handler(BaseHTTPRequestHandler):
         # 11-22: pause/cancel are signed as the run's owner, as the harness has always seen them; the manager_actions row says who acted.
         self.relay(self.path, b'{}', owner=owner)
 
-    def relay(self, target, body=b'', headers=None, owner=None):
+    def relay(self, target, body=b'', headers=None, owner=None, upstream=None):
         """One signed call. JSON is scrubbed on its way through; everything else (video, frames) streams untouched."""
-        connection, response = self.gateway.upstream.open(owner or self.user or PUBLIC, self.command, target, body, headers)
+        connection, response = (upstream or self.gateway.upstream).open(owner or self.user or PUBLIC, self.command, target, body, headers)
         try:
             kind = response.getheader('Content-Type', '')
             if kind.startswith('application/json'):

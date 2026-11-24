@@ -33,7 +33,7 @@ def host(tmp_path, monkeypatch):
     git('clone', '-q', '--bare', str(src), str(ws/'git/attentionbench.git'), cwd=tmp_path)
     git('--git-dir', str(ws/'git/attentionbench.git'), 'remote', 'remove', 'origin', cwd=tmp_path)  # tests that want one add it
     monkeypatch.setattr(abctl, 'HOME', tmp_path)
-    monkeypatch.setattr(abctl, 'DEFAULTS', dict(abctl.DEFAULTS, ws=str(ws), data=str(data), stage_data=str(tmp_path/'test')))
+    monkeypatch.setattr(abctl, 'DEFAULTS', dict(abctl.DEFAULTS, ws=str(ws), data=str(data), stage_data=str(tmp_path/'test'), stage2_data=str(tmp_path/'stage2')))
     monkeypatch.setattr(abctl, '_processes', lambda: iter(()))
     return abctl.config(), src
 
@@ -42,7 +42,8 @@ def test_templates_render_every_placeholder(host):
     cfg, _ = host
     units = abctl.render_units(cfg, ROOT)
     assert set(units) == {'ab-gateway-live.service', 'ab-harness-live.service', 'ab-harness-stage.service', 'ab-tunnel-live.service', 'tunnel-run.sh', 'abctl',
-                          'ab-autodeploy.service', 'ab-autodeploy.timer', 'ab-gateway-stage.service', 'gateway.json'}
+                          'ab-autodeploy.service', 'ab-autodeploy.timer', 'ab-gateway-stage.service', 'gateway.json',
+                          'ab-harness-stage2.service', 'ab-harness-stage2-live.service', 'ab-gateway-stage2.service'}
     assert f'{cfg["ws"]}/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py' in units['ab-harness-stage.service'], 'staging runs its own link'
     assert f'--code {cfg["ws"]}/repos/attentionbench-stage' in units['ab-harness-stage.service']
     assert 'secrets/parcc.key' in units['ab-harness-stage.service'] and '--run-slots 5' in units['ab-harness-stage.service'], 'same key and slots as the public harness'
@@ -931,3 +932,66 @@ def test_staging_on_old_units_refuses_live_data(staging):
     with pytest.raises(SystemExit, match='abctl install'):abctl.cmd_stage(cfg, options(target='main', now=False))
     assert not abctl.stage_up(cfg), 'units from before 11-23 would show staging data as if it were live: nothing starts'
     assert abctl.cmd_stage(cfg, options(target='main', now=False, own_data=True)) == 0, 'its own data still works on old units'
+
+
+# ---------- 11-24 (yishao): stage 2, the live runs read-only next to its own ----------
+def test_stage2_units_mount_live_read_only_and_keep_their_own_data(host):
+    cfg, _ = host
+    units = abctl.render_units(cfg, ROOT)
+    data, mine = str(cfg['data']), str(cfg['stage2_data'])
+    for name in ('ab-harness-stage2.service', 'ab-harness-stage2-live.service', 'ab-gateway-stage2.service'):
+        assert f'--ro-bind {data} {data}' in units[name], name
+        assert 'attentionbench-stage2' in units[name] and 'attentionbench-stage/' not in units[name], 'stage 2 runs its own link, not staging'
+    own, live = units['ab-harness-stage2.service'], units['ab-harness-stage2-live.service']
+    assert f' {mine} 8866 ' in own and '--read-only' not in own and 'parcc.key' in own
+    assert f' {data}/harness 8868 --read-only --scratch {mine}/live-view' in live and '--key-source none' in live and 'parcc.key' not in live.split('ExecStart')[1]
+    assert f'ATTENTIONBENCH_DATA_ROOT_ALIAS={cfg["old_data"]}/harness={data}/harness' in live
+    assert f'--config {mine}/gateway.json serve' in units['ab-gateway-stage2.service']
+
+
+def test_stage2_config_is_the_public_one_with_two_harnesses(staging):
+    cfg, _, _ = staging
+    abctl.point_stage2(cfg, abctl.release_for(cfg, 'main')[1])
+    abctl.write_stage2_config(cfg)
+    conf = json.loads(cfg['stage2_gateway_json'].read_text())
+    assert conf['listen_port'] == 8863 and conf['upstream'] == 'http://127.0.0.1:8866' and conf['live_upstream'] == 'http://127.0.0.1:8868'
+    assert conf['live_view'] == PUBLIC_GATEWAY['state_dir'] + '/gateway.sqlite3' and conf['host_id'] == 'stage2' and conf['cookie_secure'] is False
+    assert conf['limits'] == PUBLIC_GATEWAY['limits'] and conf['lab_codex'] == PUBLIC_GATEWAY['lab_codex']
+    assert conf['state_dir'] == str(cfg['stage2_data']/'gateway-state') and conf['ui_dir'].startswith(str(cfg['stage2']))
+    assert (cfg['stage2_data']/'attention.sqlite3').exists() and (cfg['stage2_data']/'runs').is_dir() and (cfg['stage2_data']/'artifacts').is_dir()
+    secret = cfg['stage2_data']/'gateway-state/gateway.secret'
+    assert len(secret.read_bytes()) >= 32 and (secret.stat().st_mode & 0o077) == 0
+    from remote_gateway import config as gateway_config
+    assert gateway_config.load(cfg['stage2_gateway_json']).live_upstream == 'http://127.0.0.1:8868'
+
+
+def test_stage2_starts_on_a_branch_and_goes_down_without_touching_staging(staging):
+    cfg, src, calls = staging
+    assert abctl.stage2_line(cfg).startswith('down')
+    git('checkout', '-qb', 'feature', cwd=src);add_commit(src, 'feature');publish(src, cfg['bare'], 'feature')
+    assert abctl.cmd_stage2(cfg, options(target='feature', now=False)) == 0
+    assert cfg['stage2'].resolve().name == rev(cfg['bare'], 'feature')[:12]
+    assert started(calls) == ['ab-harness-stage2-live', 'ab-harness-stage2', 'ab-gateway-stage2'], 'only stage 2 units'
+    assert 'feature' in abctl.stage2_line(cfg) and not abctl.stage_up(cfg)
+    assert abctl.cmd_stage2(cfg, options(target='down', now=False)) == 0
+    assert not abctl.stage2_state(cfg) and [a[1] for a in calls if a[0] == 'stop'] == ['ab-gateway-stage2', 'ab-harness-stage2', 'ab-harness-stage2-live']
+
+
+def test_stage2_runs_never_hold_a_deploy_and_stage2_wont_stop_its_runs(staging, monkeypatch, capsys):
+    cfg, _, calls = staging
+    (cfg['stage2_data']/'runs/devexp-s2').mkdir(parents=True)
+    monkeypatch.setattr(abctl, 'workers', lambda:(1, ['devexp-s2']))
+    assert abctl.busy(cfg)[0] == 0, 'a stage 2 run does not hold a deploy'
+    assert abctl.cmd_stage2(cfg, options(target='down', now=False)) == 1 and not calls
+    assert 'stage 2 runs executing' in capsys.readouterr().out
+
+
+def test_install_leaves_stage2_off_at_boot(host, monkeypatch):
+    cfg, _ = host
+    abctl.point_live(cfg, abctl.release_for(cfg, 'main')[1])
+    calls = []
+    monkeypatch.setattr(abctl, 'systemctl', lambda *a, check=True:calls.append(a) or 'enabled')
+    monkeypatch.setattr(abctl, 'cmd_doctor', lambda cfg, args:0)
+    cfg['key_file'].parent.mkdir(parents=True);cfg['key_file'].write_text('k\n')
+    assert abctl.cmd_install(cfg, abctl.argparse.Namespace(dry_run=False)) == 0
+    for unit in cfg['stage2_units']:assert ('disable', unit) in calls and ('enable', unit) not in calls

@@ -351,3 +351,77 @@ class LiveView:
         if name in self.OWN:return getattr(self.own, name)
         if name in self.LIVE:return getattr(self.live, name)
         raise AttributeError(f'{name}: staging over the live data does not change the live site')
+
+
+class Stage2View:
+    """11-24 (yishao): stage 2 shows the live runs and its own, and writes only its own.
+
+    Accounts are the live site's, read through the read-only live database: sign in with a live invite or administrator code
+    and be the same person here. An invite never used on live would have to write the live accounts to bind, so it is refused
+    here (use it on live once). Sessions, emails and administrator actions taken here are stage 2's own rows.
+    Runs: stage 2 records, queues and starts only its own; owners, names and daily counts read both, so a person's limits
+    count their live and stage 2 runs together. The live data is also mounted read-only under every stage 2 process."""
+    OWN = frozenset({'new_session', 'end_session', 'record_email', 'record_run', 'started', 'enqueue', 'dequeue', 'queue',
+                     'start_failed', 'start_retried', 'start_failures', 'observe_finished', 'finished_before', 'forget_run',
+                     'record_manager_action', 'manager_actions', 'emails', 'create_invite', 'invites'})
+    LIVE = frozenset({'is_manager', 'manager_by_code', 'managers', 'resolve_user'})
+
+    def __init__(self, own, live):self.own, self.live = own, live
+
+    def __getattr__(self, name):
+        if name in self.OWN:return getattr(self.own, name)
+        if name in self.LIVE:return getattr(self.live, name)
+        raise AttributeError(f'{name}: not available on stage 2')
+
+    def redeem(self, code):
+        """A live invite that is already bound to a live person, read only. Unbound, expired or revoked: None."""
+        with self.live.tx() as db:
+            row = db.execute('SELECT i.user_id FROM invites i JOIN users u ON u.id=i.user_id WHERE i.code_hash=? AND i.revoked_at IS NULL '
+                             'AND i.expires_at>? AND u.revoked_at IS NULL', (digest(code), self.live.clock())).fetchone()
+        return row['user_id'] if row else None
+
+    def unbound_invite(self, code):
+        """True for a valid live invite nobody has used yet: the login page then says to use it on live first."""
+        with self.live.tx() as db:
+            return db.execute('SELECT 1 FROM invites WHERE code_hash=? AND user_id IS NULL AND revoked_at IS NULL AND expires_at>?',
+                              (digest(code), self.live.clock())).fetchone() is not None
+
+    def session(self, token):
+        """A stage 2 session, as long as its person is still allowed on live."""
+        found = self.own.session(token)
+        if found is None:return None
+        with self.live.tx() as db:
+            user = db.execute('SELECT revoked_at FROM users WHERE id=?', (found['user_id'],)).fetchone()
+        return found if user is not None and user['revoked_at'] is None else None
+
+    def set_name(self, user_id, name):return True  # names are the live site's; a new one is set on live
+
+    def nicknames(self):return self.live.nicknames()
+
+    def owners(self):return {**self.live.owners(), **self.own.owners()}
+
+    def owner(self, experiment_id):return self.own.owner(experiment_id) or self.live.owner(experiment_id)
+
+    def owns(self, user_id, experiment_id):return self.own.owns(user_id, experiment_id) or self.live.owns(user_id, experiment_id)
+
+    def known(self, experiment_id):return self.own.known(experiment_id) or self.live.known(experiment_id)
+
+    def is_own(self, experiment_id):return self.own.known(experiment_id)
+
+    def own_runs(self):return set(self.own.owners())
+
+    def runs_of(self, user_id):return self.live.runs_of(user_id) | self.own.runs_of(user_id)
+
+    def run_order(self):
+        live = self.live.run_order();return live + [eid for eid in self.own.run_order() if eid not in set(live)]
+
+    def was_started(self, experiment_id):return self.own.was_started(experiment_id) or self.live.was_started(experiment_id)
+
+    def codex_run(self, experiment_id):return self.own.codex_run(experiment_id) if self.own.known(experiment_id) else self.live.codex_run(experiment_id)
+
+    def last_manager_actions(self):return {**self.live.last_manager_actions(), **self.own.last_manager_actions()}
+
+    # 11-24 (user): limits count live and stage 2 runs together (same machine, simulator and Codex quota).
+    def runs_today(self, user_id):return self.live.runs_today(user_id) + self.own.runs_today(user_id)
+
+    def codex_today(self):return self.live.codex_today() + self.own.codex_today()

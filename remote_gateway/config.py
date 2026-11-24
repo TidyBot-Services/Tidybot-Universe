@@ -76,12 +76,16 @@ class Config:
     # 11-23 (yishao): staging over the live data (abctl stage, its default): the live gateway's database, read for runs,
     # owners and names and never written. Logins stay in state_dir. Nothing can start, pause or stop.
     live_view: Path | None = None
+    # 11-24 (yishao): stage 2. With live_view, a second harness that serves the live data read-only (its own --read-only
+    # process under a read-only mount). The gateway shows its runs next to upstream's, which is stage 2's own writable harness.
+    live_upstream: str | None = None
     limits: Limits = field(default_factory=Limits)
 
     def __post_init__(self):
         # A tunnel or reverse proxy faces the network; the gateway itself never does.
         if self.listen_host not in LOOPBACK:raise ValueError('the gateway listens on loopback only')
         if type(self.trusted_proxy) is not bool:raise ValueError('trusted_proxy must be a boolean')
+        if self.live_upstream is not None and self.live_view is None:raise ValueError('live_upstream needs live_view (the live gateway database)')
         if type(self.min_free_gb) not in (int, float) or not math.isfinite(self.min_free_gb) or self.min_free_gb < 0:raise ValueError('min_free_gb must be finite and nonnegative')
         if type(self.retention_days) is not int or self.retention_days < 1:raise ValueError('retention_days must be a positive integer')
         if self.lab_codex is not None:

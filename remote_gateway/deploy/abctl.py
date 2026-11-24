@@ -42,9 +42,11 @@ DEFAULTS = dict(
     old_data=str(HOME/'ab-campus-data'),           # the live data dir's name before 11-22, now a symlink: old runs record it
     stage_data=str(HOME/'ab-stage-data'),          # staging (8860/8862) store; holds the shared sim.lock (was ab-remote-data)
     keep_releases=3,
-    ports=dict(live=8871, live_harness=8870, stage=8862, stage_harness=8860),
+    ports=dict(live=8871, live_harness=8870, stage=8862, stage_harness=8860, stage2=8863, stage2_harness=8866, stage2_live_harness=8868),
+    stage2_data=str(HOME/'ab-stage2-data'),        # stage 2 (11-24): its own runs and logins; reads the live ones read-only
     units=['ab-harness-live', 'ab-gateway-live'],  # the public site: restarted by deploy, in this order
     stage_units=['ab-harness-stage', 'ab-gateway-stage'],  # staging: started by abctl stage, stopped by abctl stage down; never at boot
+    stage2_units=['ab-harness-stage2-live', 'ab-harness-stage2', 'ab-gateway-stage2'],  # stage 2: abctl stage2 <branch> / down; never at boot
     tunnel_unit='ab-tunnel-live',
     public_host='hail-bench.com',                 # fixed public address (11-22) once DATA/secrets/cloudflare-tunnel.json exists
     tunnel_name='hail-live',                      # the named Cloudflare tunnel behind it; without its credentials: a quick tunnel
@@ -66,7 +68,9 @@ def config():
                url_file=data/'public-url.txt', key_file=data/'secrets/parcc.key', secret=data/'gateway-state/gateway.secret',
                gateway_db=data/'gateway-state/gateway.sqlite3', autodeploy_off=ws/'abctl/autodeploy-off',
                autodeploy_state=ws/'abctl/autodeploy.json', stage=ws/'repos/attentionbench-stage', stage_state=ws/'abctl/stage.json',
-               stage_gateway_json=Path(cfg['stage_data'])/'gateway.json')
+               stage_gateway_json=Path(cfg['stage_data'])/'gateway.json',
+               stage2_data=Path(cfg['stage2_data']), stage2=ws/'repos/attentionbench-stage2', stage2_state=ws/'abctl/stage2.json',
+               stage2_gateway_json=Path(cfg['stage2_data'])/'gateway.json')
     return cfg
 
 
@@ -137,7 +141,7 @@ def cleanup_workers(cfg):
         if not _is_cleanup_process(args): continue
         run_ids = {match[0] for arg in args for match in re.finditer(r'devexp-[A-Za-z0-9_-]+', arg)}
         ids.update(run_ids or {'pid:'+proc.name})
-    roots = cfg.get('runs_roots', [cfg['data']/'harness/runs', cfg['stage_data']/'runs'])
+    roots = cfg.get('runs_roots', [cfg['data']/'harness/runs', cfg['stage_data']/'runs', *([cfg['stage2_data']/'runs'] if cfg.get('stage2_data') else [])])
     budget = 100000
     def entries(path):
         nonlocal budget
@@ -287,7 +291,7 @@ def cmd_status(cfg, args):
     commit = live_commit(cfg)
     if commit:say(f'commit    {out(["git", "log", "-1", "--format=%h %s (%an, %ar)"], cwd=cfg["live"].resolve())}')
     say(f'url       {public_url(cfg) or "(none yet)"}')
-    for unit in [*cfg['units'], cfg['tunnel_unit'], *cfg['stage_units']]:
+    for unit in [*cfg['units'], cfg['tunnel_unit'], *cfg['stage_units'], *cfg['stage2_units']]:
         say(f'{unit:20s} {systemctl("is-active", unit, check=False)}')
     for name, port in cfg['ports'].items():say(f'port {port} ({name}) {"listening" if listening(port) else "DOWN"}')
     say(f'PARCC key in live harness: {"yes" if key_loaded(cfg) else "NO"}')
@@ -298,6 +302,7 @@ def cmd_status(cfg, args):
     say(f'new runs  {"PAUSED (" + str(cfg["stop_file"]) + ")" if cfg["stop_file"].exists() else "open"}')
     say(f'autodeploy {autodeploy_line(cfg)}')
     say(f'staging   {stage_line(cfg)}')
+    say(f'stage 2   {stage2_line(cfg)}')
     free = shutil.disk_usage(cfg['data']).free / 1e9
     say(f'disk free {free:.0f} GB (gateway refuses new runs under {json.loads(cfg["gateway_json"].read_text()).get("min_free_gb")} GB)')
     path = cfg['state']/'deploy.log'
@@ -325,6 +330,7 @@ def cmd_doctor(cfg, args):
     linger = run(['loginctl', 'show-user', getpass.getuser(), '-p', 'Linger'], capture_output=True).stdout.strip()
     check(linger == 'Linger=yes', 'systemd linger on (services survive logout)')
     for unit in cfg['stage_units']:check(systemctl('is-enabled', unit, check=False) != 'enabled', f'unit {unit} not started at boot (abctl stage starts it)')
+    for unit in cfg['stage2_units']:check(systemctl('is-enabled', unit, check=False) != 'enabled', f'unit {unit} not started at boot (abctl stage2 starts it)')
     for unit in [*cfg['units'], cfg['tunnel_unit'], *cfg['timers']]:check(systemctl('is-enabled', unit, check=False) == 'enabled', f'unit {unit} enabled')
     check(has_remote(cfg), f'central repo has the remote {cfg["remote"]} (backups; merges from GitHub)')
     check(shutil.which('node') is not None, 'node (UI tests)')
@@ -542,7 +548,7 @@ class Lock:
 
 def busy(cfg):
     count, ids = workers()
-    staged = set(stage_busy(cfg))  # deploys never touch staging, so its runs do not hold a deploy up
+    staged = set(stage_busy(cfg)) | set(stage2_busy(cfg))  # deploys never touch staging or stage 2, so their runs do not hold a deploy up
     if staged:ids = [i for i in ids if i not in staged];count = max(0, count - len(staged))
     cleaning, runs = cleanup_workers(cfg)
     return count + cleaning, f'{count} run worker(s) executing ({" ".join(ids)}); cleaning frames {cleaning} ({" ".join(runs)})'
@@ -643,7 +649,7 @@ def releases_in_use(cfg):
     A run whose state cannot be read counts as unfinished: keeping a release is cheap, losing one strands a run."""
     import sqlite3
     used = set()
-    for runs in (cfg['data']/'harness/runs', cfg['stage_data']/'harness/runs'):
+    for runs in (cfg['data']/'harness/runs', cfg['stage_data']/'harness/runs', cfg['stage2_data']/'runs'):
         if not runs.is_dir():continue
         for run_dir in runs.glob('devexp-*'):
             for lock in run_dir.glob('artifacts/devexp-*/identity-lock.json'):
@@ -667,7 +673,7 @@ def prune(cfg):
     history = cfg['state']/'history.json'
     rows = json.loads(history.read_text()) if history.exists() else []
     keep = {live, *(Path(rows[-1]['previous']).resolve() for _ in [0] if rows), *releases_in_use(cfg),
-            *([cfg['stage'].resolve()] if stage_up(cfg) else [])}
+            *([cfg['stage'].resolve()] if stage_up(cfg) else []), *([cfg['stage2'].resolve()] if stage2_state(cfg) and cfg['stage2'].is_symlink() else [])}
     trees = sorted((p for p in cfg['releases'].iterdir() if p.is_dir() and p.resolve() not in keep), key=lambda p:p.stat().st_mtime)
     for old in trees[:max(0, len(trees) - max(0, cfg['keep_releases'] - len(keep)))]:
         if (old/'.git').is_file():git(cfg, 'worktree', 'remove', '--force', str(old))
@@ -956,8 +962,100 @@ def cmd_stage(cfg, args):
     return 0
 
 
+# ---------- stage 2 (11-24) ----------
+# A second hand-testing site: the live runs read-only next to its own runs, which it starts and keeps in its own database
+# (~/ab-stage2-data). Two harnesses: its own (writable) and a --read-only one over the live data; the gateway shows both and
+# sends each run to the one that has it. All three processes see the live data through a read-only mount (bwrap), so the branch
+# under test cannot change live whatever its code does. Sign in with a live account; limits count live and stage 2 runs together.
+def stage2_state(cfg):
+    try:return json.loads(cfg['stage2_state'].read_text())
+    except (OSError, ValueError):return {}
+
+
+def point_stage2(cfg, tree):
+    link = cfg['stage2'].with_name('.attentionbench-stage2.next')
+    link.unlink(missing_ok=True);link.symlink_to(tree);os.replace(link, cfg['stage2'])
+
+
+def write_stage2_config(cfg):
+    """The public gateway's settings, with stage 2's own port, data, UI, and the two harnesses."""
+    public = json.loads(cfg['gateway_json'].read_text())
+    value = {k: v for k, v in public.items() if k not in STAGE_OWN}
+    data, state = cfg['stage2_data'], cfg['stage2_data']/'gateway-state'
+    value.update(state_dir=str(state), upstream=f'http://127.0.0.1:{cfg["ports"]["stage2_harness"]}',
+                 live_upstream=f'http://127.0.0.1:{cfg["ports"]["stage2_live_harness"]}', live_view=str(Path(public['state_dir'])/'gateway.sqlite3'),
+                 ui_dir=str(cfg['stage2']/'benchmarks/attention_harness/ui'), host_id='stage2', listen_port=cfg['ports']['stage2'],
+                 cookie_secure=False,  # reached over plain http://127.0.0.1 through ssh -L, never through a tunnel
+                 stop_files=[str(data/'stop-new-runs')])
+    for folder in (data, data/'runs', data/'artifacts', data/'live-view'):folder.mkdir(parents=True, exist_ok=True)
+    (data/'attention.sqlite3').touch()  # the harness needs the file and makes the tables
+    cfg['stage2_gateway_json'].write_text(json.dumps(value, indent=1) + '\n')
+    if not (state/'gateway.secret').exists():
+        state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(state/'gateway.secret', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as f:f.write(os.urandom(32).hex().encode())
+
+
+def start_stage2(cfg):
+    write_stage2_config(cfg)
+    for unit in cfg['stage2_units']:systemctl('restart', unit)
+    ports = [cfg['ports'][k] for k in ('stage2_live_harness', 'stage2_harness', 'stage2')]
+    deadline, missing = time.time() + 120, ['no health check ran']
+    while time.time() < deadline:
+        time.sleep(3)
+        missing = [f'port {p}' for p in ports if not listening(p)]
+        if not missing and not http_ok(f'http://127.0.0.1:{cfg["ports"]["stage2"]}/ui/'):missing = ['/ui/ on the stage 2 gateway']
+        if not missing:return None
+    return 'not healthy after 120 s: ' + ', '.join(missing)
+
+
+def stop_stage2(cfg):
+    for unit in reversed(cfg['stage2_units']):systemctl('stop', unit, check=False)
+
+
+def stage2_busy(cfg):
+    """Run workers executing on stage 2's own harness."""
+    _, ids = workers()
+    root = cfg['stage2_data']/'runs'
+    mine = {p.name for p in root.iterdir()} if root.is_dir() else set()
+    return [i for i in ids if i in mine]
+
+
+def stage2_line(cfg):
+    state = stage2_state(cfg)
+    if not state:return 'down (abctl stage2 <branch> starts it)'
+    port = cfg['ports']['stage2']
+    return (f'{state["ref"]} ({state.get("commit", "")[:12]}) by {state.get("by")} since {state.get("at")}: '
+            f'http://127.0.0.1:{port}/ through ssh -L {port}:127.0.0.1:{port} · live runs read-only + its own')
+
+
+def cmd_stage2(cfg, args):
+    """Stage 2: start it on a branch, stop it, or show it. Never touches the public site or staging."""
+    if args.target is None:say(f'stage 2 {stage2_line(cfg)}');return 0
+    with Lock(cfg, args, 'stage2'):
+        busy = stage2_busy(cfg)
+        if busy and not (args.now and confirm(f'stage 2 runs executing ({" ".join(busy)}); this stops them.')):
+            say(f'stage 2 runs executing ({" ".join(busy)}); nothing changed (wait, or --now)');return 1
+        if args.target == 'down':
+            stop_stage2(cfg);cfg['stage2_state'].unlink(missing_ok=True)
+            log(cfg, action='stage2', ref='down', result='ok', **who(args));say('stage 2 down');return 0
+        before = stage2_state(cfg)
+        commit, tree = release_for(cfg, args.target)
+        previous = cfg['stage2'].resolve() if before and cfg['stage2'].is_symlink() else None
+        point_stage2(cfg, tree);say(f'stage 2 -> {tree}')
+        problem = start_stage2(cfg)
+        if problem:
+            if previous:say(f'!! {problem}; stage 2 back on {before["ref"]}');point_stage2(cfg, previous);start_stage2(cfg)
+            else:say(f'!! {problem}; stage 2 stays down');stop_stage2(cfg)
+            log(cfg, action='stage2', ref=args.target, commit=commit, result='failed', error=problem, **who(args));return 1
+        cfg['stage2_state'].write_text(json.dumps(dict(ref=args.target, commit=commit, at=now(), **who(args))))
+        log(cfg, action='stage2', ref=args.target, commit=commit, result='ok', **who(args))
+        say(f'stage 2 {stage2_line(cfg)}')
+    return 0
+
+
 def render_units(cfg, source):
-    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), OLD_DATA=str(cfg['old_data']), STAGE_DATA=str(cfg['stage_data']),
+    values = dict(WS=str(cfg['ws']), DATA=str(cfg['data']), OLD_DATA=str(cfg['old_data']), STAGE_DATA=str(cfg['stage_data']), STAGE2_DATA=str(cfg['stage2_data']),
                   PUBLIC_HOST=cfg.get('public_host', DEFAULTS['public_host']), TUNNEL_NAME=cfg.get('tunnel_name', DEFAULTS['tunnel_name']),
                   **{f'PORT_{k.upper()}': str(v) for k, v in cfg['ports'].items()})
     units = {}
@@ -991,7 +1089,7 @@ def cmd_install(cfg, args):
         if name.endswith('.sh') or name == 'abctl':targets[name].chmod(0o755)
     systemctl('daemon-reload')
     for unit in [*cfg['units'], cfg['tunnel_unit']]:systemctl('enable', unit)
-    for unit in cfg['stage_units']:systemctl('disable', unit, check=False)  # staging runs only while someone tests
+    for unit in [*cfg['stage_units'], *cfg['stage2_units']]:systemctl('disable', unit, check=False)  # staging and stage 2 run only while someone tests
     for timer in cfg['timers']:systemctl('enable', '--now', timer)
     say('units installed and enabled; timers started. Start the services with: abctl restart-all (or systemctl --user start <unit>)')
     return cmd_doctor(cfg, args)
@@ -1000,7 +1098,7 @@ def cmd_install(cfg, args):
 def cmd_restart_all(cfg, args):
     with Lock(cfg, args, 'restart'):
         wait_idle(cfg, args)
-        for unit in [*(cfg['stage_units'] if stage_up(cfg) else []), *cfg['units'], cfg['tunnel_unit']]:systemctl('restart', unit)
+        for unit in [*(cfg['stage_units'] if stage_up(cfg) else []), *(cfg['stage2_units'] if stage2_state(cfg) else []), *cfg['units'], cfg['tunnel_unit']]:systemctl('restart', unit)
         say('restarted; the tunnel restart gives a NEW public URL in a few seconds (abctl url)')
     return 0
 
@@ -1036,6 +1134,9 @@ def main(argv=None):
     stage.add_argument('--days', type=int, default=7, help='with invite: days the code works')
     stage.add_argument('--now', action='store_true', help='switch or stop although staging runs are executing (asks you to type yes)')
     stage.add_argument('--own-data', action='store_true', help="run on staging's own data, where test runs can start (default: the live site's runs, read-only)")
+    stage2 = sub.add_parser('stage2', help='stage 2: the live runs read-only next to its own: abctl stage2 <branch> | down')
+    stage2.add_argument('target', nargs='?', help="a branch or commit to start stage 2 on, or 'down'; nothing shows stage 2")
+    stage2.add_argument('--now', action='store_true', help='switch or stop although stage 2 runs are executing (asks you to type yes)')
     workspace = sub.add_parser('workspace');workspace.add_argument('name');workspace.add_argument('--base', default='main')
     sub.add_parser('install').add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)

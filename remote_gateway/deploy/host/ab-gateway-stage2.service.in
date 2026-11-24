@@ -1,0 +1,12 @@
+[Unit]
+Description=AttentionBench stage 2 gateway @PORT_STAGE2@ (qifei, loopback only; reach it with ssh -L @PORT_STAGE2@:127.0.0.1:@PORT_STAGE2@)
+After=ab-harness-stage2.service ab-harness-stage2-live.service
+[Service]
+WorkingDirectory=@WS@/repos/attentionbench-stage2
+Environment=PYTHONDONTWRITEBYTECODE=1
+# 11-24: reads the live gateway database read-only (live accounts, owners, counts); writes only @STAGE2_DATA@.
+ExecStart=/bin/bash -c 'exec /usr/bin/bwrap --dev-bind / / --ro-bind @DATA@ @DATA@ --unshare-pid --die-with-parent /usr/bin/python3 -B -u -m remote_gateway --config @STAGE2_DATA@/gateway.json serve'
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=default.target
