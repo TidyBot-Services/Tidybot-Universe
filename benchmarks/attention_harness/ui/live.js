@@ -1513,6 +1513,7 @@
     const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${{
       play:'<path d="m8 5 11 7-11 7Z" fill="currentColor" stroke="none"/>',
       pause:'<path d="M8 5v14M16 5v14" stroke-width="4"/>',
+      replay:'<path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/>',
       volume:'<path d="m11 5-6 4H2v6h3l6 4ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/>',
       muted:'<path d="m11 5-6 4H2v6h3l6 4ZM17 9l5 6M22 9l-5 6"/>',
       fullscreen:'<path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/>',
@@ -1569,12 +1570,15 @@
         const trimmed = video.trimInfo;
         bar.querySelector('[data-replay-duration]').textContent = clock(duration) + (trimmed ? ` (real ${clock(trimmed.original_duration_seconds)})` : '');
         bar.querySelector('.ab-replay-bubble').textContent = clock(position) + (trimmed ? ` · real ${clock(video.trimReal(position))}` : '');
-        const playing = !video.paused;
-        if (play.dataset.playing !== String(playing)) {
+        // 11-23 (user): a replay that reaches its end stays on its last frame and the play button becomes a replay button.
+        const playing = !video.paused, finished = video.ended && !playing;
+        const state = playing ? 'pause' : finished ? 'replay' : 'play';
+        if (play.dataset.state !== state) {
+          play.dataset.state = state;
           play.dataset.playing = String(playing);
-          play.innerHTML = icon(playing ? 'pause' : 'play');
+          play.innerHTML = icon(state);
         }
-        play.setAttribute('aria-label', video.paused ? 'Play replay' : 'Pause replay');
+        play.setAttribute('aria-label', playing ? 'Pause replay' : finished ? 'Replay from the start' : 'Play replay');
         rate.textContent = `${video.playbackRate}×`;
         rate.setAttribute('aria-label', `Playback speed: ${video.playbackRate}×`);
         if (mute.dataset.muted !== String(video.muted)) {
@@ -1587,7 +1591,10 @@
       };
       play.addEventListener('click', () => {
         if (!video.paused) video.pause();
-        else video.play().catch(() => { play.setAttribute('aria-label','Play replay'); });
+        else {
+          if (video.ended) { try { video.currentTime = 0; } catch (_) {} }
+          video.play().catch(() => { play.setAttribute('aria-label','Play replay'); });
+        }
       }, options);
       range.addEventListener('input', () => {
         if (Number.isFinite(video.duration) && video.duration > 0) {
@@ -5459,7 +5466,7 @@
     const views=viewOptions?`<div class="ab-camera-views" role="group" aria-label="Camera view">${Object.entries(viewOptions).map(([key,row])=>`<button type="button" data-camera-view="${esc(key)}" aria-pressed="${key===chosenView}">${esc(row.name)}</button>`).join('')}${attempt&&!currentReplay?freeViewButton(trace):!attempt?liveFreeViewButton(snapshot):''}</div>`:'';
     // 11-18 (user: no way back to live): the b1 page hides the Live pill row, so a recording of a run still going carries its own way back
     const backLive=attempt&&!isTerminal(snapshot)?`<button type="button" class="op-back-live" data-history-select="live"><i class="op-live-dot on" aria-hidden="true"></i>Back to live</button>`:'';
-    const videoHTML=videos.map((e,index)=>`<figure class="op-video" data-op-stage="replay" data-state="loading">${index===0?backLive:''}${failed?`<span class="op-failure-tag">${attemptName(attempt)} · failed${failureTime==null?'':` at ${operatorTime(failureTime)}`}</span>`:''}${loadingOverlay('replay')}<video data-history-replay ${index===0?'id="ab-history-replay"':''} data-replay-key="${esc(JSON.stringify([run.run_id,attempt.attempt_id,trace?.trace_id,...(recordingViews?["synchronized_views"]:[e.evidence_id||null,e.sha256||null,e.media_url]),...(trimmedShown?['trim']:[])]))}" ${trimmedShown?'data-trim-active':''} controls loop playsinline preload="metadata" src="${esc(e.media_url)}" aria-label="${attemptName(attempt)} execution replay" ${failed&&failureTime!=null?`data-operator-failure-seconds="${failureTime}"`:failed?'data-operator-failure-end':''}></video></figure>`).join('');
+    const videoHTML=videos.map((e,index)=>`<figure class="op-video" data-op-stage="replay" data-state="loading">${index===0?backLive:''}${failed?`<span class="op-failure-tag">${attemptName(attempt)} · failed${failureTime==null?'':` at ${operatorTime(failureTime)}`}</span>`:''}${loadingOverlay('replay')}<video data-history-replay ${index===0?'id="ab-history-replay"':''} data-replay-key="${esc(JSON.stringify([run.run_id,attempt.attempt_id,trace?.trace_id,...(recordingViews?["synchronized_views"]:[e.evidence_id||null,e.sha256||null,e.media_url]),...(trimmedShown?['trim']:[])]))}" ${trimmedShown?'data-trim-active':''} controls playsinline preload="metadata" src="${esc(e.media_url)}" aria-label="${attemptName(attempt)} execution replay" ${failed&&failureTime!=null?`data-operator-failure-seconds="${failureTime}"`:failed?'data-operator-failure-end':''}></video></figure>`).join('');
     const recordedStill=isFrankaSession(snapshot.dev_session)&&images.find(e=>e.mime_type?.startsWith('image/'));
     const stillHTML=recordedStill?`<figure class="op-video" data-recorded-camera><img src="${esc(recordedStill.media_url)}" alt="Franka recorded camera frame"></figure>`:'';
     // Saved still frames are not shown under the replay (user 11-08): the video already shows the attempt.

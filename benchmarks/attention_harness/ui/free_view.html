@@ -444,8 +444,8 @@ function draw(now) {
     time = Math.min(frames - 1, Math.max(time + step / dt, frames - 1 - 1.5 / dt)); $('seek').value = time;
   } else if (playing) {
     time += step * speed / dt;
-    // 11-20 (user): a replay keeps playing from the start; only a live view waits at its newest frame.
-    if (time >= frames - 1) { if (live && !liveEnded) { time = frames - 1; setLiveFollow(true); } else if (!live) time = 0; else { time = frames - 1; setPlaying(false); } }
+    // 11-23 (user): a replay stops on its last frame (play turns into "play again"); only a running live view waits at its newest frame.
+    if (time >= frames - 1) { if (live && !liveEnded) { time = frames - 1; setLiveFollow(true); } else { time = frames - 1; setPlaying(false); } }
     $('seek').value = time;
   }
   const dpr = Math.min(2, window.devicePixelRatio || 1);
