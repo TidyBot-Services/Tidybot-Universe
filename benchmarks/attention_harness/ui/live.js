@@ -2658,7 +2658,7 @@
   const HELP_MODES=[
     ['ai','AI only','The AI advisor answers every help request right away. Nobody needs to watch.',{insider:true}],
     ['human_first','You first, then AI','Help comes to you first. No reply within 2 minutes and the AI advisor answers.'],
-    ['human_only','Only you','Help comes only to you. You get up to 10 minutes; no reply means no hint and the robot goes on alone.']];
+    ['human_only','Only you','Help comes only to you, and the robot waits for your reply, however long it takes, like Claude Code waits for you. Skip to let it go on without a hint.']];
   const insiderView=()=>root.dataset.remote!=='1'||!!window.Lobby?.manager?.();
   // One slider: radios on a track (keyboard and forms as usual), a thumb that slides to the chosen stop. Drag snaps to the
   // nearest open stop; a click slides there quickly. bindSliders() wires every [data-slider] in a form.
@@ -6804,7 +6804,7 @@
     return true;
   }
   // Sample countdown (the real one is ticked by the reply form's own [data-agent-reply-countdown] code).
-  setInterval(()=>{view.querySelectorAll('[data-c2-deadline]').forEach(el=>{const left=Math.max(0,Math.round(Number(el.dataset.c2Deadline)-Date.now()/1000));const only=currentSnapshot?.agent?.help_mode==='human_only';el.textContent=left?(only?`${left} s left · no AI fallback`:`${left} s left, then the AI advisor answers`):(only?'No reply · the robot goes on without a hint':'The AI advisor is answering');});},1000);
+  setInterval(()=>{view.querySelectorAll('[data-c2-deadline]').forEach(el=>{const left=Math.max(0,Math.round(Number(el.dataset.c2Deadline)-Date.now()/1000));const only=currentSnapshot?.agent?.help_mode==='human_only';el.textContent=only?'Waiting for your reply · no AI fallback':left?(only?`${left} s left · no AI fallback`:`${left} s left, then the AI advisor answers`):(only?'No reply · the robot goes on without a hint':'The AI advisor is answering');});},1000);
   // Reverse link: what is at the top of the open conversation lights up on the chart.
   let chatFocusFrame=0;
   function chatFocus(){
@@ -7444,6 +7444,13 @@
     // 11-12: since the run page has three parts (11-10) a waiting reply's countdown sits in the 02 heading, outside
     // .op-reply-live; reading .style of null threw during every refresh, and the page showed "could not load run data".
     const left=Math.max(0,Number(clock.dataset.deadline)-Date.now()/1000),whole=Math.ceil(left),panel=clock.closest('.op-reply-live')||view.querySelector('.op-reply-live');
+    // 11-24 (user): Only you waits until a reply (the harness sets a wait of days), so it counts up, not down.
+    if(Number(clock.dataset.seconds)>86400){
+      const waited=Math.max(0,Math.floor(Number(clock.dataset.seconds)-left)),h=Math.floor(waited/3600),m=Math.floor(waited%3600/60),s=waited%60;
+      clock.textContent=`waiting ${h?`${h}:${String(m).padStart(2,'0')}`:m}:${String(s).padStart(2,'0')}`;
+      if(panel){panel.style.setProperty('--reply-left','1');panel.dataset.urgent='false';}
+      return;
+    }
     clock.textContent=`${Math.floor(whole/60)}:${String(whole%60).padStart(2,'0')}`;
     if(!panel)return;
     panel.style.setProperty('--reply-left',Math.min(1,left/Number(clock.dataset.seconds)).toFixed(3));

@@ -903,7 +903,7 @@ def test_human_only_reply_is_delivered(tmp_path):
 @pytest.mark.parametrize('help_mode,mode,extra,wait,ok', [
     ('ai','interactive',{},None,True), ('ai','experiment',{},None,True), ('ai','interactive',{'human_reply_seconds':120},None,False),
     ('human_first','interactive',{},120,True), ('human_first','interactive',{'human_reply_seconds':60},60,True), ('human_first','experiment',{},None,False),
-    ('human_only','interactive',{},600,True), ('human_only','interactive',{'human_reply_seconds':600},600,True),
+    ('human_only','interactive',{},2592000,True), ('human_only','interactive',{'human_reply_seconds':600},600,True),  # 600: runs from before 11-24
     ('human_only','interactive',{'human_reply_seconds':120},None,False), ('human_only','experiment',{},None,False), ('nobody','interactive',{},None,False)])
 def test_help_mode_selection(help_mode, mode, extra, wait, ok):
     from benchmarks.attention_harness.dev_agent_config import normalize
@@ -914,6 +914,17 @@ def test_help_mode_selection(help_mode, mode, extra, wait, ok):
     result=normalize(selection)
     assert result['help_mode']==help_mode and result.get('human_reply_seconds')==wait
     assert normalize({**selection,**result}).get('human_reply_seconds')==wait  # stored selection re-normalizes the same
+
+
+def test_a_stopped_run_ends_a_persons_wait_at_once(tmp_path):
+    # 11-24 (user): Only you waits until a reply; closing the run must still end the wait (not after days).
+    from benchmarks.attention_harness import dev_agent_human_reply as human
+    import threading
+    stop=threading.Event();got=[]
+    t=threading.Thread(target=lambda:got.append(human.answer(tmp_path,'e000001',question='q',seconds=human.UNTIL_REPLY_SECONDS,poll=.02,cancelled=stop.is_set)))
+    t.start();time.sleep(.1);stop.set();t.join(2)
+    assert not t.is_alive() and got==[None]
+    assert json.loads((tmp_path/'help'/'e000001'/human.OUTCOME).read_text())['kind']=='stopped'
 
 
 def test_human_only_reaches_the_help_policy_from_the_run_selection():

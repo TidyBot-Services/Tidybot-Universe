@@ -12,6 +12,9 @@ from .core.dev_store import DevConflict
 from .dev_help import public_screen
 
 MIN_SECONDS, MAX_SECONDS, DEFAULT_SECONDS, MAX_REPLY = 30, 600, 120, 2000
+# 11-24 (user): 'Only you' waits like Claude Code waits for its user: until a reply, a skip or the run ends. The wait
+# is a deadline far away rather than none, so every reader of WAIT keeps working.
+UNTIL_REPLY_SECONDS = 30 * 86400
 EXECUTION = re.compile(r'e\d{6}')
 WAIT, OUTCOME = 'human-wait.json', 'human-outcome.json'
 
@@ -39,12 +42,17 @@ def _settle(folder, outcome):
         os.unlink(name)
 
 
-def answer(private, execution_id, *, question, seconds, poll=.5, clock=time.time, sleep=time.sleep):
-    """Wait up to seconds for a person. Returns their words, or None when the Advisor should answer."""
+def answer(private, execution_id, *, question, seconds, poll=.5, clock=time.time, sleep=time.sleep, cancelled=None):
+    """Wait up to seconds for a person. Returns their words, or None when the Advisor should answer.
+
+    cancelled (the broker's closing flag) ends the wait at once: a stopped run must not sit in a long Only-you wait."""
     folder = _folder(private, execution_id);folder.mkdir(parents=True, exist_ok=True)
     started = clock();deadline = started+seconds
     (folder/WAIT).write_text(json.dumps(dict(execution_id=execution_id, question=question, started_at=started, deadline_at=deadline, seconds=seconds)), encoding='utf-8')
-    while clock() < deadline and not (folder/OUTCOME).exists():sleep(poll)
+    while clock() < deadline and not (folder/OUTCOME).exists():
+        if cancelled is not None and cancelled():
+            _settle(folder, dict(kind='stopped', at=clock()));break
+        sleep(poll)
     outcome = _settle(folder, dict(kind='timed_out', at=clock()))
     return outcome.get('content') if outcome.get('kind') == 'reply' else None
 

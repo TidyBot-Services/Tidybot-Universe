@@ -183,19 +183,21 @@ def normalize(selection, *, validation_origin=None):
         limits=agent_limits(selection['agent_limits'])
         if limits:result['agent_limits']=limits
     # 11-20 (user): who answers a help request is a per-run choice. 'ai' = the Advisor answers at once; 'human_first' =
-    # the person gets human_reply_seconds (default 120), then the Advisor answers; 'human_only' = the person gets up to
-    # the longest wait (600 s) and the Advisor never answers — no reply means the help is not delivered.
+    # the person gets human_reply_seconds (default 120), then the Advisor answers; 'human_only' = the robot waits for the
+    # person until they reply or skip (11-24 user: like Claude Code) and the Advisor never answers.
     help_mode=selection.get('help_mode')
     if help_mode is not None:
-        from .dev_agent_human_reply import MAX_SECONDS
+        from .dev_agent_human_reply import UNTIL_REPLY_SECONDS,MAX_SECONDS
         if help_mode not in ('ai','human_first','human_only'):raise ValueError('invalid_help_mode')
         if help_mode!='ai' and (selection.get('mode','experiment')!='interactive' or version!='agent-policy-v2'):raise ValueError('human_reply_needs_interactive_policy_v2')
         if help_mode=='ai' and 'human_reply_seconds' in selection:raise ValueError('ai_help_mode_has_no_human_wait')
         if help_mode=='human_only':
-            if selection.get('human_reply_seconds',MAX_SECONDS)!=MAX_SECONDS:raise ValueError('human_only_waits_the_longest')
-            selection={**selection,'human_reply_seconds':MAX_SECONDS}
+            # Runs made before 11-24 stored the old 600 s wait; they keep it when their selection is read again.
+            seconds=selection.get('human_reply_seconds',UNTIL_REPLY_SECONDS)
+            if seconds not in (UNTIL_REPLY_SECONDS,MAX_SECONDS) or type(seconds) is not int:raise ValueError('human_only_waits_until_reply')
+            result['human_reply_seconds']=seconds
         result['help_mode']=help_mode
-    if help_mode=='ai':pass
+    if help_mode in ('ai','human_only'):pass
     elif 'human_reply_seconds' in selection:
         from .dev_agent_human_reply import MIN_SECONDS,MAX_SECONDS
         seconds=selection['human_reply_seconds']

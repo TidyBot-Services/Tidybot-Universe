@@ -414,7 +414,7 @@ def test_real_daily_server_worker_pipe_and_three_role_chats(tmp_path,monkeypatch
 
 
 @pytest.mark.parametrize('policy,help_mode,seconds',[('autonomous','human_first',None),('agent_initiated_help','human_first',120),
-                                                ('agent_initiated_help','human_only',600),('agent_initiated_help','ai',None)])
+                                                ('agent_initiated_help','human_only',30*86400),('agent_initiated_help','ai',None)])
 def test_new_run_default_help_mode_is_created_as_policy_v2(tmp_path,materialize,policy,help_mode,seconds):
     # 11-22 smoke: New run sends no agent_policy_version; its default ('You first, then AI' + Autonomous) was refused
     # with human_reply_needs_interactive_policy_v2 by the pre-check, which read a missing version as v1.
