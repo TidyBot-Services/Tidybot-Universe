@@ -531,9 +531,10 @@ Responses use accepted/running/completed/rejected/needs_review; artifact links a
 '''
 
 DEV_VISION_RULE = '''
-Vision: after a practice try (run --no-eval), especially a failed one, you may use
-view_image on your own key frames: start, just before/after grasp, failure moment,
-and final. At most 5 images per try. Frames: executions/eNNNNNN/frames/.
+Vision: after each practice try (run --no-eval), and always after one that failed or did
+not do what you expected, look at your own key frames with view_image before changing
+the code: start, just before/after grasp, failure moment, and final.
+At most 5 images per try. Frames: executions/eNNNNNN/frames/ (e.g. frames/overview-000040-sim-2.000000s.jpg).
 Read trace.json / summary.json first (SDK call indexes/steps and first failure),
 then map those moments through frames.json: filename, view (camera), index,
 sim_seconds, physical_sequence (control step), trace_seconds (may be null), sha256.
