@@ -221,6 +221,12 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                                     run.update(eval_reason='The run was stopped before this scene finished recording.',eval_advice='None: the run was stopped.')
                                 workspace.publish(base+'eval.json',unavailable(scene_vid,run['eval_reason']))
                                 continue
+                            from .dev_agent_eval import try_ran, not_evaluated
+                            if not try_ran(workspace,base):
+                                verdict=not_evaluated(scene_vid)  # 11-24: never Eval a scene try that did not run
+                                run.update(eval='not_evaluated',eval_reason=verdict['reason'],eval_advice=verdict['advice'],eval_rule='none')
+                                workspace.publish(base+'eval.json',verdict)
+                                continue
                             if scene_evaluator_factory is None:
                                 run.update(eval='unavailable',eval_reason='Scene Evaluator is unavailable.',eval_advice='Inspect the scene files.',eval_rule='none')
                                 workspace.publish(base+'eval.json',unavailable(scene_vid,run['eval_reason']))
