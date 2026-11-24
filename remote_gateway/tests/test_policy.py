@@ -198,7 +198,7 @@ def test_new_run_says_there_is_no_time_limit_whatever_an_old_config_says():
     assert policy.rebuild(body(agent_limits=dict(versions=2, wall_seconds=1200)), user='u-1', options=OPTIONS, limits=Limits(wall_seconds=1200), credentials=MINE)['agent_limits']['wall_seconds'] == 21600
 
 
-@pytest.mark.parametrize('slots', [0, 17, True])
+@pytest.mark.parametrize('slots', [0, 33, True])
 def test_run_slots_are_a_small_positive_number(slots):
     with pytest.raises(ValueError):Limits(run_slots=slots)
 
