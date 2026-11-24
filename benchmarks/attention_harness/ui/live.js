@@ -2681,7 +2681,7 @@
   // The Agent envelope: versions 1-10 and 20 minutes to 6 hours. A run may lower both; the server refuses anything larger.
   const AGENT_DEFAULT_VERSIONS=10,AGENT_DEFAULT_WALL=21600,AGENT_MIN_WALL=1200;
   // What New run shows and checks. Remote replaces it with the shared host's limits (Lobby.newRunLimits).
-  const AGENT_LIMITS={versions:AGENT_DEFAULT_VERSIONS,wall:AGENT_DEFAULT_WALL,help:5,maxHelp:10,versionsRange:'1–10 · default 10',wallRange:'20 minutes–6 hours · default 6',
+  const AGENT_LIMITS={versions:AGENT_DEFAULT_VERSIONS,wall:AGENT_DEFAULT_WALL,help:5,maxHelp:20,versionsRange:'1–10 · default 10',wallRange:'20 minutes–6 hours · default 6',
     note:'Official Agent budget: 10 versions · 6 hours. Lower either one to test cheaply; the run is then marked as a reduced budget.'};
   const hoursText=seconds=>{if(seconds<3600)return `${Math.round(seconds/60)} minutes`;const hours=seconds/3600;return `${hours} hour${hours===1?'':'s'}`;};
   // The line under the 03 heading. It describes whoever pays: the lab quota only exists for Lab models, and the limits it

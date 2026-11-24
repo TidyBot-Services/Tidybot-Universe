@@ -24,7 +24,7 @@ def validate_selection_fields(selection):
     if isinstance(selection,dict) and 'test_fixture' in selection:raise ValueError('product run creation rejects test_fixture')
     if not isinstance(selection,dict) or set(selection)-ALLOWED_SELECTION_FIELDS:raise ValueError('bounded explicit experiment selection required')
 def validate_help_budget(help_budget):
-    if type(help_budget) is not int or not 0<=help_budget<=10:raise ValueError('help budget must be 0–10')
+    if type(help_budget) is not int or not 0<=help_budget<=20:raise ValueError('help budget must be 0–20')
     return help_budget
 def task_cell_budget(budget_tier='dev'):
     limits=task_limits(budget_tier)
@@ -960,7 +960,7 @@ def options():
     from .dev_agent_policies import policy_options
     from .dev_fixture_tasks import options as fixture_options
     from .franka365.registry import options as franka_options
-    return {**task_options(),'franka':franka_options(),'fixture_tasks':fixture_options(),'agent_policies':policy_options(),'policies':list(POLICY_IDS),'cell_budget':task_cell_budget(),'model':MODEL,'configuration':normalize_configuration({}), 'help_budget_range':[0,10],
+    return {**task_options(),'franka':franka_options(),'fixture_tasks':fixture_options(),'agent_policies':policy_options(),'policies':list(POLICY_IDS),'cell_budget':task_cell_budget(),'model':MODEL,'configuration':normalize_configuration({}), 'help_budget_range':[0,20],
         'source_canary':{'benchmarks':benchmarks.__file__,'openarm365_dev_v2':openarm365_dev_v2.__file__,'source_root':str(ROOT)}}
 
 def main():

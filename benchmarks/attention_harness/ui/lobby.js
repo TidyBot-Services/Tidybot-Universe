@@ -328,7 +328,7 @@
 
   // Remote's New run is main's form. Four things differ: no Codex (live.js), the shared host's limits, a goal ID the host
   // sets, and, until real runs are connected, a join that replays a recording instead of Start run.
-  const NEW_RUN_LIMITS = {versions: 3, wall: 3600, help: 5, maxHelp: 5, versionsRange: '1–3 · Remote limit', wallRange: '1 hour · Remote limit',
+  const NEW_RUN_LIMITS = {versions: 3, wall: 3600, help: 5, maxHelp: 20, versionsRange: '1–3 · Remote limit', wallRange: '1 hour · Remote limit',
     note: 'Remote limit: 3 versions · 1 hour · 5 help requests, because everyone shares the host’s simulators. Results are not comparable with the official 10-version runs.'};
   const newRunLimits = () => state.enabled ? NEW_RUN_LIMITS : null;
   function newRunNotice() {

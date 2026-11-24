@@ -80,7 +80,7 @@ def test_help_budget_accepts_visible_range(count):
     assert validate_help_budget(count) == count
 
 
-@pytest.mark.parametrize('count', [-1, 11, 1.5, True])
+@pytest.mark.parametrize('count', [-1, 21, 1.5, True])
 def test_help_budget_preserves_bounded_integer_validation(count):
-    with pytest.raises(ValueError, match='help budget must be 0–10'):
+    with pytest.raises(ValueError, match='help budget must be 0–20'):
         validate_help_budget(count)

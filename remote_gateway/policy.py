@@ -261,7 +261,7 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None):
     roles = _roles(selection.get('agent_provider'), credentials, **settings)
     tag = hashlib.sha256(f'{user}\n{client_key}'.encode()).hexdigest()[:32]
     result = dict(request_key=f'gw-{user}-{tag}', goal_key=f'gw-{user}-{tag}', tasks=[tasks[0]], seeds=[seeds[0] if franka else _integer(seeds[0], 1, 99999, 'seed')], policies=[policies[0]],
-                  mode=selection['mode'], help_budget=_integer(selection.get('help_budget'), 1, limits.help_requests, 'help_requests'),
+                  mode=selection['mode'], help_budget=_integer(selection.get('help_budget'), 1, limits.max_help_requests, 'help_requests'),
                   dev_mode='agent', model_source='codex', budget_tier='dev', quota_stop_percent=90, wall_limit=NOMINAL_WALL_SECONDS,
                   dev_model=roles['dev']['model'], eval_model=roles['eval']['model'], advisor_model=roles['advisor']['model'],
                   agent_provider=dict(roles=roles),
