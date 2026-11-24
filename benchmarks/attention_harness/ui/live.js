@@ -3299,12 +3299,25 @@
     }
     // What the model picker offers: the provider's own list for a saved key, else the preset's suggestions.
     const modelChoices=(id,provider)=>(state.models[id]?.length?state.models[id]:preset(provider)?.suggested_models)||[];
+    // 11-24 (user): OpenRouter lists hundreds of models, so the field is also a search box: what is typed filters the list
+    // (every word must appear, any order, any case). A chosen model shows the whole list again; at most 60 rows are drawn.
+    const MODEL_ROWS=60;
+    function modelMatches(choices,text){
+      const query=String(text||'').trim().toLowerCase();
+      if(!query||choices.includes(text))return choices;
+      const words=query.split(/[\s/]+/).filter(Boolean);
+      return choices.filter(m=>{const name=m.toLowerCase();return words.every(w=>name.includes(w));});
+    }
     function drawCombo(id,choices,current) {
       const button=box.querySelector(`[data-model-menu="${id}"]`),list=box.querySelector(`[data-model-list="${id}"]`);
-      const open=state.menu===id&&choices.length>0;
+      const shown=modelMatches(choices,current),open=state.menu===id&&choices.length>0;
       button.hidden=!choices.length;button.setAttribute?.('aria-expanded',String(open));
       list.hidden=!open;
-      list.innerHTML=open?choices.map(m=>`<li role="option" data-model-option="${esc(m)}" aria-selected="${m===current}">${esc(m)}</li>`).join(''):'';
+      list.innerHTML=!open?'':shown.length?shown.slice(0,MODEL_ROWS).map(m=>`<li role="option" data-model-option="${esc(m)}" aria-selected="${m===current}">${esc(m)}</li>`).join('')
+        +(shown.length>MODEL_ROWS?`<li class="ab-keys-combo-more" aria-disabled="true">${shown.length-MODEL_ROWS} more · keep typing to narrow</li>`:'')
+        :'<li class="ab-keys-combo-more" aria-disabled="true">No model matches · the name is used as typed</li>';
+      const input=list.parentElement?.querySelector('input');
+      if(input&&choices.length>20&&!input.disabled&&!input.readOnly)input.placeholder=`Type to search ${choices.length} models`;
     }
     function drawAddCombo() {
       const saved=state.mode==='all'?cred(state.shared.credential):null;
@@ -3560,8 +3573,9 @@
     });
     box.addEventListener('input',event=>{
       const model=event.target.closest('[data-role-model]');
-      if(model){state.model[model.dataset.roleModel]=model.value;state.test[model.dataset.roleModel]=null;drawRoles();}
-      if(event.target===modelInput)drawAddCombo();
+      // Typing opens the list, filtered to what is typed.
+      if(model){state.model[model.dataset.roleModel]=model.value;state.test[model.dataset.roleModel]=null;state.menu=model.dataset.roleModel;drawRoles();}
+      if(event.target===modelInput){state.menu='add';drawAddCombo();}
       if(event.target===modelInput&&state.mode==='all'&&state.shared.credential){
         // Editing the model of the saved shared key does not require re-entering its secret.
         state.shared.model=modelInput.value;state.keyModel[state.shared.credential]=modelInput.value;drawRoles();
@@ -3602,6 +3616,9 @@
     // Enter anywhere in this block must never implicitly submit the enclosing run form.
     box.addEventListener('keydown',event=>{
       if(event.key==='Escape'&&state.menu){event.preventDefault?.();state.menu='';drawRoles();return;}
+      // Enter in a model search box takes the top match.
+      const top=state.menu&&event.key==='Enter'&&event.target.closest?.('.ab-keys-combo')&&box.querySelector(`[data-model-list="${state.menu}"] [data-model-option]`);
+      if(top){event.preventDefault?.();chooseModel(state.menu,top.dataset.modelOption);return;}
       if(event.key==='Enter'){
         if(event.target.closest('button,summary'))return; // Native controls retain their explicit action.
         event.preventDefault();

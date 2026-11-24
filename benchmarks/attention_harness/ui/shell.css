@@ -1342,3 +1342,6 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
 #attentionbench-clear .ab-openrouter .ab-openrouter-status:empty{display:none}
 #attentionbench-clear .ab-openrouter .ab-openrouter-status.is-bad{color:var(--red,#c0392b)}
 @media(max-width:560px){#attentionbench-clear .ab-openrouter{grid-template-columns:1fr}}
+/* 11-24 (user): the model search list: a hint row at the end, never pickable. */
+#attentionbench-clear .ab-keys-combo-list{max-height:320px;overflow-y:auto}
+#attentionbench-clear .ab-keys-combo-list .ab-keys-combo-more{cursor:default;color:var(--muted);font-size:11px;pointer-events:none}
