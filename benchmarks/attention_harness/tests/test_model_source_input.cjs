@@ -339,11 +339,11 @@ test('MODEL-SOURCE-CODEX-SUBMIT: a Codex run sends no provider routing', async t
   assert.equal(sent.dev_model, 'gpt-6.1-sol');
 });
 
-test('NEW-RUN-POLICY: one line from least to most autonomous, and a stop sets the value the run is created with', async t => {
+test('NEW-RUN-POLICY: one line from most autonomous to most help, and a stop sets the value the run is created with', async t => {
   const {form} = await dialog(t);
   const select = form.locator('select[name="v2_policy"]');
   const line = await form.locator('.ab-policy-stops [data-policy-card]').evaluateAll(els => els.map(el => el.value));
-  const order = ['reactive_help', 'retry_k_then_ask', 'agent_initiated_help', 'demo_first', 'autonomous'];
+  const order = ['autonomous', 'demo_first', 'retry_k_then_ask', 'reactive_help', 'agent_initiated_help'];
   assert.deepEqual(line, order.filter(id => line.includes(id)));
   assert.equal(await select.isVisible(), false);
   assert.equal(await form.locator('[data-policy-card]:checked').getAttribute('value'), await select.inputValue());

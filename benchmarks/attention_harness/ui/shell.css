@@ -1296,7 +1296,7 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
 #attentionbench-clear .op-noreplay .op-noreplay-box b{font-size:17px;font-weight:600;color:#fff}
 #attentionbench-clear .op-noreplay .op-noreplay-box span{color:#c9cbc6}
 
-/* 11-24 (user): the help policy is one line of stops, least to most autonomous; the chosen one is explained under it. */
+/* 11-24 (user): the help policy is one line of stops, most autonomous (left) to most help (right); the chosen one is explained under it. */
 #attentionbench-clear .ab-policy-ladder{display:grid;gap:8px;text-transform:none;letter-spacing:normal;font-family:var(--body,inherit)}
 #attentionbench-clear .ab-policy-ends{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
 #attentionbench-clear .ab-policy-stops{position:relative;display:grid;grid-template-columns:repeat(var(--stops,5),minmax(0,1fr))}

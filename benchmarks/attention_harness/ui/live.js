@@ -2640,10 +2640,10 @@
   function devPolicyChoices(options) {
     return (options?.agent_policies?.policies||[]).map(p=>p.policy_id);
   }
-  // 11-24 (user): the help policy is one line from least to most autonomous; Eval is the simulator run scored by the
+  // 11-24 (user): the help policy is one line, most autonomous on the left, most help on the right; Eval is the simulator run scored by the
   // ground-truth checker, so "failed Eval" help comes after a real, scored failure. Policies off the line (the system ones) are
   // offered only on local hubs, under it; Remote shows the line alone.
-  const POLICY_LADDER=['reactive_help','retry_k_then_ask','agent_initiated_help','demo_first','autonomous'];
+  const POLICY_LADDER=['autonomous','demo_first','retry_k_then_ask','reactive_help','agent_initiated_help'];
   const POLICY_HELP={
     autonomous:'Dev works alone from the start. No example, no help.',
     demo_first:'Dev gets one fixed worked example before its first version, then works alone.',
@@ -2660,8 +2660,8 @@
     return `<fieldset class="ab-launch-field wide ab-policy-field"><legend>Help policy</legend>
       <select name="v2_policy" aria-label="Help policy" hidden>${ids.map(id=>`<option value="${esc(id)}">${esc(policyTitle(id))}</option>`).join('')}</select>
       ${helpModePicker()}
-      <div class="ab-policy-ladder" role="radiogroup" aria-label="Help policy, least to most autonomous" style="--stops:${line.length}">
-        <div class="ab-policy-ends" aria-hidden="true"><span>More help</span><span>More autonomous</span></div>
+      <div class="ab-policy-ladder" role="radiogroup" aria-label="Help policy, most autonomous to most help" style="--stops:${line.length}">
+        <div class="ab-policy-ends" aria-hidden="true"><span>More autonomous</span><span>More help</span></div>
         <div class="ab-policy-stops">${line.map(stop).join('')}</div>
         <p class="ab-policy-explain" data-policy-explain></p>
       </div>
