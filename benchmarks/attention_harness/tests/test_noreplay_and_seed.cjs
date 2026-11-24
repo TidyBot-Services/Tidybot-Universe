@@ -41,7 +41,7 @@ test('the panel\'s line under the title is the reason only',()=>{
     view:{querySelector:()=>({dataset:{c2Why:'No replay was saved for this try'}})},currentSnapshot:{}});
   assert.equal(generic(9),'','the generic sentence repeats the title, so no line');
 });
-test('Franka: the placeholder seed 0 is never shown; the chips have no number, the details say it was not recorded',()=>{
+test('Franka: the placeholder seed 0 is never shown; no empty circle: a one-scene try is its "T<n>" chip, scenes show their number',()=>{
   assert.equal(fixture.view.seed,0);
   const m=build(fixture.view);
   assert.ok(tries(m).length>=12);
@@ -50,8 +50,11 @@ test('Franka: the placeholder seed 0 is never shown; the chips have no number, t
   const html=window.Chat02.feed(m,{});
   const chips=[...html.matchAll(/class="c2-try[^"]*" data-c2-try="(\d+)"[^>]*>([^<]*)</g)];
   assert.ok(chips.length>=12);
-  assert.ok(chips.every(c=>c[2]===''),'no number in any circle');
-  assert.doesNotMatch(html,/seed 0|s0<|scene seed|circles show/);
+  // 11-24 (owner): never an empty circle.
+  assert.ok(chips.every(c=>c[2]!==''),'no empty circle');
+  for(const c of chips)assert.match(c[2],/^(T\d+|[123])$/,`chip ${c[1]}: "T<n>" for a one-scene try, else the scene number`);
+  assert.ok(chips.filter(c=>/^[123]$/.test(c[2])).every(c=>/seed not recorded/.test(c[0])),'a scene number says the seed was not recorded');
+  assert.doesNotMatch(html,/seed 0|s0<|scene seed/);
   assert.ok(m.setup.some(([k,v])=>k==='Scene'&&v==='seed not recorded'));
 });
 test('Franka with a drawn seed shows it; OpenArm seed 0 is a real seed and stays',()=>{

@@ -121,3 +121,11 @@ test('a chip of a try without a video carries the reason, and the click shows it
   assert.doesNotMatch(html,/data-c2-try="2"[^>]*data-c2-why/);
   assert.match(fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8'),/const why=chip\?\.dataset\.c2Why\|\|/);
 });
+test('11-24 (owner): never an empty circle: Franka seed 0 (not shown) → scenes keep their number and say the seed was not recorded; a one-scene Try is its "T<n>" chip',()=>{
+  const m=LiteModel.build({view:{...view(),seed:0},exp:{selection:{embodiment:'franka'}},now:2000});
+  const html=window.Chat02.feed(m,{});
+  assert.deepEqual(groupsOf(html),[['1',[['1','1'],['2','2'],['3','3']]],['2',[['4','1'],['5','2'],['6','3']]]]);
+  assert.match(html,/title="Try 1 · scene 2\/3 · seed not recorded/);
+  assert.match(html,/<span class="c2-tryset"><button type="button" class="c2-try no c2-norec c2-tryname-chip" data-c2-try="7"[^>]*>T3<\/button><\/span>/);
+  assert.doesNotMatch(html,/data-c2-try="\d+"[^>]*><\/button>/,'no empty circle');
+});
