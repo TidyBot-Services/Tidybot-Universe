@@ -2880,7 +2880,7 @@
   function taskCardHtml(card,{selected=false,seed=null,picturesOnly=false}={}) {
     const franka=card.embodiment==='franka';
     const shown=card.pictures.get(seed)||(franka?card.pictures.get(7):null)||null;
-    const caption=franka&&shown?`Example scene (seed 7). Your run draws its 3 scenes from seed ${seed}.`:'';
+    // 11-23 (user): no "Example scene…" / "Example goal state…" lines on Franka cards; they stay as the pictures' alt text.
     const crop=shown?taskCrop(shown.marks):null;
     const zoom=crop?` style="transform:scale(${(960/crop.w).toFixed(4)}) translate(${(-crop.x/9.6).toFixed(3)}%,${(-crop.y/5.4).toFixed(3)}%)"`:'';
     const pic=(file,alt,tag,marks)=>`<span class="tp-pic"><span class="tp-zoom"${marks?zoom:''}><img src="./tasks/${esc(file)}" alt="${esc(alt)}"${tag==='START'&&file?.startsWith('franka/')?` title="${esc(alt)}"`:''} width="640" height="360" decoding="sync" data-tp-img>${marks||''}</span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
@@ -2890,11 +2890,11 @@
     const uid=`${card.value}-${seed}`.replace(/[^A-Za-z0-9_-]/g,'_');
     const pics=shown?`${pic(shown.start,shown.alt_start||`Start of ${card.title}, seed ${seed}`,'START',taskMarksSvg(shown.marks,uid))}<span class="tp-between" aria-hidden="true">→</span>${shown.done?pic(shown.done,shown.alt_done||`Done: ${card.title}, seed ${seed}`,'DONE',''):none('DONE')}`
       :`${none('START')}<span class="tp-between" aria-hidden="true">→</span>${none('DONE')}`;
-    if(picturesOnly)return `<span class="tp-pics">${pics}</span>${caption?`<p class="tp-sentence">${esc(caption)}</p>`:''}${franka&&shown?.done?`<p class="tp-sentence">${esc(shown.alt_done||'Example goal state (not this scene).')}</p>`:''}`;
+    if(picturesOnly)return `<span class="tp-pics">${pics}</span>`;
     return `<button type="button" class="tp-card${selected?' is-selected':''}${card.defect?' has-defect':''}" role="radio" aria-checked="${selected}" data-task-card="${esc(card.value)}">
       <span class="tp-pics">${pics}</span>
       <span class="tp-body"><span class="tp-title-row"><b class="tp-title">${esc(card.title)}</b>${card.badges.map(b=>`<span class="tp-badge">${esc(b)}</span>`).join('')}${selected?'<span class="tp-selected">Selected</span>':''}</span>
-      ${caption?`<span class="tp-sentence">${esc(caption)}</span>`:''}${franka&&shown?.done?`<span class="tp-sentence">${esc(shown.alt_done||'Example goal state (not this scene).')}</span>`:''}<span class="tp-sentence">${taskSentenceHtml(steps?(shown?.sentence||card.sentence).map(x=>({...x,text:x.text.replace(/[①-⑨]\s*/g,'')})):(shown?.sentence||card.sentence))}</span>
+      <span class="tp-sentence">${taskSentenceHtml(steps?(shown?.sentence||card.sentence).map(x=>({...x,text:x.text.replace(/[①-⑨]\s*/g,'')})):(shown?.sentence||card.sentence))}</span>
       ${steps?`<span class="tp-steps">${steps.map((t,i)=>`<span class="tp-step" data-tp-step="${i+1}"><span class="tp-step-n">${i+1}</span>${esc(t)}</span>`).join('')}</span>`:''}</span>
     </button>`;
   }

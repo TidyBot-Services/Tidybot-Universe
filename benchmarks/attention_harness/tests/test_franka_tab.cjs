@@ -194,7 +194,8 @@ for(const gateway of [false,true])browserTest(`Franka tab selected, 50 cards, 3 
   assert.equal(await page.locator('[name="seed"]').getAttribute('type'),'number');
   await page.locator('[name="seed"]').fill('19');
   await page.locator('[name="seed"]').dispatchEvent('input');
-  await page.locator('[data-task-preview]').getByText('Example scene (seed 7). Your run draws its 3 scenes from seed 19.').waitFor();
+  await page.locator('[data-task-preview] img').first().waitFor();
+  assert.equal(await page.locator('[data-task-preview]').getByText(/Example scene|Example goal state/).count(),0);
   await page.locator('[data-random-scene-seed]').click();
   const random=Number(await page.locator('[name="seed"]').inputValue());
   assert.ok(random>=1&&random<=9999);
