@@ -991,6 +991,9 @@ def create_server(
                 if sim_lock is not None:
                     from .sim_timeshare import in_use as sim_in_use
                     listing['sim']=dict(slots=sim_slots,per_run=sim_per_run,in_use=sim_in_use(sim_lock))
+                    from .planner_slots import status as planner_status, queue_path as planner_queue
+                    planners=planner_status(planner_queue(sim_lock))
+                    if planners is not None:listing['planners']={k:planners[k] for k in ('max_planners','in_use','waiting')}
                 if lobby is not None:listing['dev_sessions'] += lobby.sessions(lobby_http.viewer_of(self,lobby))
                 self._json(listing)
             elif path == "/api/run-options" and store is not None:
