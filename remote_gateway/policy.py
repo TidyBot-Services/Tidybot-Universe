@@ -4,6 +4,7 @@ import re
 from urllib.parse import parse_qs, unquote
 
 from .config import NOMINAL_WALL_SECONDS
+UNLIMITED_HELP = 1000  # = benchmarks/attention_harness/dev_agent_ledger.UNLIMITED_HELP (the gateway does not import the harness)
 
 EXPERIMENT = re.compile(r'/api/dev-v2/experiments/(devexp-[a-f0-9]{24})(?:/(.+))?')
 READABLE = re.compile(r'report|export\.json|cells/[a-f0-9]{64}/(?:view|agent/view|live|live/frame|agent/files/.+)')
@@ -266,7 +267,8 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None, manager
     roles = _roles(selection.get('agent_provider'), credentials, **settings)
     tag = hashlib.sha256(f'{user}\n{client_key}'.encode()).hexdigest()[:32]
     result = dict(request_key=f'gw-{user}-{tag}', goal_key=f'gw-{user}-{tag}', tasks=[tasks[0]], seeds=[seeds[0] if franka else _integer(seeds[0], 1, 99999, 'seed')], policies=[policies[0]],
-                  mode=selection['mode'], help_budget=_integer(selection.get('help_budget'), 1, limits.max_help_requests, 'help_requests'),
+                  # 11-24 (user): no help cap on Remote; whatever the page sends, the run gets the harness's unlimited budget.
+                  mode=selection['mode'], help_budget=UNLIMITED_HELP,
                   dev_mode='agent', model_source='codex', budget_tier='dev', quota_stop_percent=90, wall_limit=NOMINAL_WALL_SECONDS,
                   dev_model=roles['dev']['model'], eval_model=roles['eval']['model'], advisor_model=roles['advisor']['model'],
                   agent_provider=dict(roles=roles),

@@ -67,7 +67,7 @@ def test_limits_default_to_the_default_and_cannot_pass_the_maximum():
     assert rebuilt(body(agent_limits=dict(versions=2, wall_seconds=7200)))['agent_limits'] == dict(versions=2, wall_seconds=21600)
     assert rebuilt(body(agent_limits=dict(versions=4, wall_seconds=3600)))['agent_limits'] == dict(versions=4, wall_seconds=21600)   # above the default, up to the maximum
     for change, code in ((dict(agent_limits=dict(versions=21, wall_seconds=3600)), 'invalid_versions'),
-                         (dict(agent_limits=dict(versions=True, wall_seconds=3600)), 'invalid_versions'), (dict(help_budget=21), 'invalid_help_requests'), (dict(seeds=['1']), 'invalid_seed')):
+                         (dict(agent_limits=dict(versions=True, wall_seconds=3600)), 'invalid_versions'), (dict(seeds=['1']), 'invalid_seed')):
         with pytest.raises(policy.Refused) as refused:rebuilt(body(**change))
         assert refused.value.code == code
 
@@ -522,3 +522,8 @@ def test_visitors_start_only_runs_where_help_happens_and_a_person_answers():
         with pytest.raises(policy.Refused) as refused:made(**bad)
         assert refused.value.code == 'lab_only'
         assert made(manager=True, **bad)
+
+
+def test_remote_runs_have_no_help_cap():
+    # 11-24 (user): whatever the page sends, the harness gets its unlimited help budget.
+    for sent in (2, 21, None, 'x'):assert rebuilt(body(help_budget=sent))['help_budget'] == policy.UNLIMITED_HELP == 1000

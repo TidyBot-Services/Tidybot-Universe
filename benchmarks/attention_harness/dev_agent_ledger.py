@@ -18,11 +18,14 @@ UNLIMITED_REMAINING = 10 * 365 * 86400
 # Remote time-share: active seconds (waits for the robot and operator pauses excluded) with no new execution,
 # version or help request before the run stops with reason no_progress.
 NO_PROGRESS_SECONDS = 7200
+# 11-24 (user): Remote runs have no help cap. Like UNLIMITED_REMAINING, a count far out of reach keeps every reader of
+# the help budget working; pages show it as 'no limit'.
+UNLIMITED_HELP = 1000
 
 
 class AgentLedger:
     def __init__(self, path, cell, *, help_limit=1, clock=time.time, validation=False, budget=None, run_budget=None, wall_unlimited=False):
-        if type(help_limit) is not int or not 0 <= help_limit <= 20:
+        if type(help_limit) is not int or not (0 <= help_limit <= 20 or help_limit == UNLIMITED_HELP):
             raise ValueError('invalid_help_budget')
         self.path, self.cell, self.clock = Path(path), cell, clock
         # Parallel side scenes share one clock interval until the last scene leaves.

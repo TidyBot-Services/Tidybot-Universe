@@ -24,7 +24,8 @@ def validate_selection_fields(selection):
     if isinstance(selection,dict) and 'test_fixture' in selection:raise ValueError('product run creation rejects test_fixture')
     if not isinstance(selection,dict) or set(selection)-ALLOWED_SELECTION_FIELDS:raise ValueError('bounded explicit experiment selection required')
 def validate_help_budget(help_budget):
-    if type(help_budget) is not int or not 0<=help_budget<=20:raise ValueError('help budget must be 0–20')
+    from .dev_agent_ledger import UNLIMITED_HELP
+    if type(help_budget) is not int or not (0<=help_budget<=20 or help_budget==UNLIMITED_HELP):raise ValueError('help budget must be 0–20 (or unlimited)')
     return help_budget
 def task_cell_budget(budget_tier='dev'):
     limits=task_limits(budget_tier)

@@ -2659,6 +2659,7 @@
     ['ai','AI only','The AI advisor answers every help request right away. Nobody needs to watch.',{insider:true}],
     ['human_first','You first, then AI','Help comes to you first. No reply within 2 minutes and the AI advisor answers.'],
     ['human_only','Only you','Help comes only to you, and the robot waits for your reply, however long it takes, like Claude Code waits for you. Skip to let it go on without a hint.']];
+  const UNLIMITED_HELP=1000;  // = dev_agent_ledger.UNLIMITED_HELP
   const insiderView=()=>root.dataset.remote!=='1'||!!window.Lobby?.manager?.();
   // One slider: radios on a track (keyboard and forms as usual), a thumb that slides to the chosen stop. Drag snaps to the
   // nearest open stop; a click slides there quickly. bindSliders() wires every [data-slider] in a form.
@@ -3052,6 +3053,8 @@
       steps=steps.filter(step=>step.key!=='start');
       for(const name of ['limits','advanced','reviewer'])body.querySelectorAll(`[data-run-config-section="${name}"]`).forEach(el=>{el.hidden=true;el.classList.add('wz-hide');});
       field('name_suffix')?.classList.add('wz-hide');field('name_suffix')&&(field('name_suffix').hidden=true);
+      // 11-24 (user): no help cap on Remote (the gateway sets it), so no field for it.
+      if(helpCount){helpCount.hidden=true;helpCount.classList.add('wz-hide');}
     }
     // 11-24 (user): Session type is not shown; syncHelpMode sets it from who answers help.
     if(mode){mode.hidden=true;mode.classList.add('wz-hide');}
@@ -4956,7 +4959,9 @@
   function resourceRows(snapshot) {
     const resources=snapshot.resources,s=snapshot.dev_session;
     if(snapshot.agent){
-      const a=snapshot.agent,resource=key=>({used:a.counts[key]??0,limit:a.limits[key],unlimited:['moving_executions','read_only_probes'].includes(key)&&a.limits[key]===null});
+      // 11-24 (user): Remote help has no cap; the harness's stand-in budget (UNLIMITED_HELP) shows as "no limit".
+      const unlimitedHelp=key=>key==='help'&&Number(a.limits[key])>=UNLIMITED_HELP;
+      const a=snapshot.agent,resource=key=>({used:a.counts[key]??0,limit:unlimitedHelp(key)?null:a.limits[key],unlimited:(['moving_executions','read_only_probes'].includes(key)&&a.limits[key]===null)||unlimitedHelp(key)});
       return [['formal_versions','Versions',resource('formal_versions')],['executions','Tries',resource('moving_executions')],['probes','Probes',resource('read_only_probes')],['help_count','Help',resource('help')],['eval_calls','Eval',{used:a.counts.eval_runs??0,limit:a.limits.formal_versions}],['wall_seconds','Total time',resources.wall_seconds,true]];
     }
     const attempts=s?resources.executions:{used:snapshot.attempts.length,limit:snapshot.task_plan?.max_attempts ?? launches.find(l=>l.run_id===snapshot.run.run_id)?.locked?.max_attempts};

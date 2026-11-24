@@ -310,7 +310,7 @@
     const setup = [
       ['Mode', clean(view.mode || sel.mode || 'unknown').replace(/^./, c => c.toUpperCase())],
       ['Asks for help', (POLICY_TEXT[view.policy_id] || clean(view.policy_id)).replace(/\.$/, '').replace(/^Asks you /, '').replace(/^./, c => c.toLowerCase())],
-      ['Limits', `${limit} attempts · ${num(sel.help_budget) || num(a.limits && a.limits.help) || '?'} asks · ${Math.round((num(a.wall_limit) || num(sel.wall_limit) || 0) / 3600 * 10) / 10} h`],
+      ['Limits', `${limit} attempts · ${(num(sel.help_budget) || num(a.limits && a.limits.help)) >= 1000 ? 'unlimited' : num(sel.help_budget) || num(a.limits && a.limits.help) || '?'} asks · ${Math.round((num(a.wall_limit) || num(sel.wall_limit) || 0) / 3600 * 10) / 10} h`],
       ...[['Tries', 'moving_executions'], ['Probes', 'read_only_probes']].filter(([, key]) => a.limits && key in a.limits)
         .map(([label, key]) => [label, a.limits[key] === null ? `${a.counts?.[key] ?? 0} · no limit` : `${a.counts?.[key] ?? 0} / ${a.limits[key]}`]),
       ['Who answers help', sel.help_mode === 'human_only' ? (sel.human_reply_seconds > 86400 ? 'only you · waits until you reply, no AI fallback' : `only you · up to ${num(sel.human_reply_seconds) || 600} s, no AI fallback`) : sel.help_mode === 'ai' ? 'the AI advisor, right away' : num(sel.human_reply_seconds) ? `you first · ${sel.human_reply_seconds} s, then the AI advisor` : 'the AI advisor'],
@@ -325,7 +325,7 @@
       strategy: POLICY_TEXT[view.policy_id] || clean(view.policy_id), status, reason, reasonText: (REASONS[reason] || [reason || ''])[0],
       limit, used, cells: Math.min(10, Math.max(0, Math.round(used / limit * 10))), wallSeconds: num(a.wall_seconds),
       attempts, current: {tries: current, start: currentStart, running: Boolean(a.executing)}, executing: a.executing || null,
-      waitSeconds: num(sel.human_reply_seconds), helpBudget: num(sel.help_budget) || num(a.limits && a.limits.help) || null,
+      waitSeconds: num(sel.human_reply_seconds), helpBudget: (num(sel.help_budget) || num(a.limits && a.limits.help)) >= 1000 ? null : num(sel.help_budget) || num(a.limits && a.limits.help) || null,
       helps, humanHints, advisorHelps: helps.filter(h => !h.human && !h.refused), wait,
       problems, runProblems, tryProblems, minor, stuck, setup, error,
       humanSeconds: num(att.actual_human_seconds) || 0, estimatedHumanSeconds: num(att.hint_human_seconds) || 0,
