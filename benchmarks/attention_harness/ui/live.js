@@ -2659,7 +2659,6 @@
     ['ai','AI only','The AI advisor answers every help request right away. Nobody needs to watch.',{insider:true}],
     ['human_first','You first, then AI','Help comes to you first. No reply within 2 minutes and the AI advisor answers.'],
     ['human_only','Only you','Help comes only to you, and the robot waits for your reply, however long it takes, like Claude Code waits for you. Skip to let it go on without a hint.']];
-  const UNLIMITED_HELP=1000;  // = dev_agent_ledger.UNLIMITED_HELP
   const insiderView=()=>root.dataset.remote!=='1'||!!window.Lobby?.manager?.();
   // One slider: radios on a track (keyboard and forms as usual), a thumb that slides to the chosen stop. Drag snaps to the
   // nearest open stop; a click slides there quickly. bindSliders() wires every [data-slider] in a form.
@@ -2704,6 +2703,42 @@
       slider.addEventListener('change',()=>placeSliders(slider.parentElement));
     });
     placeSliders(form);
+  }
+  // 11-24 (user): Sign in with OpenRouter on the Models step. A pop-up goes to OpenRouter (OAuth PKCE); its callback page
+  // on this site hands the code back over a BroadcastChannel; the gateway trades code + verifier for the person's key
+  // and saves it as their key "openrouter". The verifier stays in this page's memory; the key never comes to the page.
+  function bindOpenRouter(form,keys){
+    const roles=form.querySelector('[data-keys-roles]');if(!roles||form.querySelector('[data-openrouter]'))return;
+    roles.insertAdjacentHTML('beforebegin',`<div class="ab-openrouter" data-openrouter><div><b>Use your own OpenRouter account</b><small>Claude, GPT, Gemini and many more with one sign-in. Your runs are billed to your OpenRouter credits; the key is kept for 24 hours.</small></div><button type="button" class="ab-button-quiet" data-openrouter-signin>Sign in with OpenRouter</button><small class="ab-openrouter-status" data-openrouter-status role="status" aria-live="polite"></small></div>`);
+    const box=form.querySelector('[data-openrouter]'),button=box.querySelector('button'),say=(text,bad)=>{const el=box.querySelector('[data-openrouter-status]');el.textContent=text;el.classList.toggle('is-bad',!!bad);};
+    const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    let pending=null;
+    button.addEventListener('click',async()=>{
+      // Open the window inside the click so pop-up blockers allow it; its address is set once the challenge is ready.
+      const popup=window.open('about:blank','hail-openrouter','width=520,height=720');
+      if(!popup){say('Allow pop-ups for this site, then try again.',true);return;}
+      try{
+        const verifier=b64(crypto.getRandomValues(new Uint8Array(48)));
+        const challenge=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
+        pending?.channel.close();
+        const channel=new BroadcastChannel('hail-openrouter');pending={verifier,channel};
+        channel.onmessage=async event=>{
+          const code=event.data?.code;if(typeof code!=='string'||!pending||pending.channel!==channel)return;
+          channel.close();const {verifier:v}=pending;pending=null;
+          say('Saving your OpenRouter key…');button.disabled=true;
+          try{
+            const answer=await window.Lobby.send('/api/provider/openrouter',{code,code_verifier:v});
+            if(!answer.ok)throw new Error(answer.value?.error?.message||'OpenRouter sign-in failed. Try again.');
+            say('Signed in. Choose “openrouter” as the Source for any agent below.');
+            button.textContent='Sign in again';
+            await keys.refresh?.();
+          }catch(error){say(error.message,true);}
+          finally{button.disabled=false;}
+        };
+        popup.location.href=`https://openrouter.ai/auth?callback_url=${encodeURIComponent(location.origin+'/ui/openrouter-done')}&code_challenge=${challenge}&code_challenge_method=S256`;
+        say('Finish signing in in the OpenRouter window.');
+      }catch(error){popup.close();say('This browser cannot sign in here (it needs a secure page).',true);}
+    });
   }
   // The select stays the form's value; the slider stops only show and set it.
   function policyPicker(ids) {
@@ -3585,6 +3620,8 @@
     launchDialog.addEventListener('close',()=>{valueInput.value='';clearInterval(clock);},{once:true});
     drawMode();load();
     return {
+      // 11-24: Sign in with OpenRouter saves a key on the server; the list then shows it.
+      refresh() { return refreshList(); },
       // The public part of the choice, or null when everything runs on the lab's defaults.
       selection() { return keysSelection({...state,labModel:Object.fromEntries(KEY_ROLES.map(([role])=>[role,form[`${role}_model`]?.value]))}); },
       // Which lab source the Model source row chose; a repeated run names the models it used.
@@ -3678,6 +3715,7 @@
           const fold=form.querySelector('[data-keys-details]');if(fold)fold.open=true;
         };
         form.addEventListener('ab-keys-change',perAgent);perAgent();
+        bindOpenRouter(form,keys);
       }
       const quotaLine=form.querySelector('[data-codex-quota]');
       let dialogQuota=null;
@@ -4960,7 +4998,7 @@
     const resources=snapshot.resources,s=snapshot.dev_session;
     if(snapshot.agent){
       // 11-24 (user): Remote help has no cap; the harness's stand-in budget (UNLIMITED_HELP) shows as "no limit".
-      const unlimitedHelp=key=>key==='help'&&Number(a.limits[key])>=UNLIMITED_HELP;
+      const unlimitedHelp=key=>key==='help'&&Number(a.limits[key])>=1000;  // dev_agent_ledger.UNLIMITED_HELP
       const a=snapshot.agent,resource=key=>({used:a.counts[key]??0,limit:unlimitedHelp(key)?null:a.limits[key],unlimited:(['moving_executions','read_only_probes'].includes(key)&&a.limits[key]===null)||unlimitedHelp(key)});
       return [['formal_versions','Versions',resource('formal_versions')],['executions','Tries',resource('moving_executions')],['probes','Probes',resource('read_only_probes')],['help_count','Help',resource('help')],['eval_calls','Eval',{used:a.counts.eval_runs??0,limit:a.limits.formal_versions}],['wall_seconds','Total time',resources.wall_seconds,true]];
     }

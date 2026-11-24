@@ -1334,3 +1334,11 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
 #attentionbench-clear form.ab-per-agent .ab-model-source,#attentionbench-clear form.ab-per-agent [data-keys-details]>summary{display:none}
 #attentionbench-clear form.ab-per-agent [data-keys-roles]{counter-reset:agent}
 #attentionbench-clear form.ab-per-agent [data-key-role] .ab-keys-role-name b::before{counter-increment:agent;content:counter(agent) " · ";color:var(--orange)}
+/* 11-24 (user): Sign in with OpenRouter, above the per-agent rows. */
+#attentionbench-clear .ab-openrouter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;margin:4px 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;text-transform:none;letter-spacing:normal;font-family:var(--body,inherit)}
+#attentionbench-clear .ab-openrouter b{display:block;font-size:13px;font-weight:600;color:var(--text)}
+#attentionbench-clear .ab-openrouter small{display:block;font-size:12px;line-height:1.4;color:var(--muted)}
+#attentionbench-clear .ab-openrouter .ab-openrouter-status{grid-column:1/-1}
+#attentionbench-clear .ab-openrouter .ab-openrouter-status:empty{display:none}
+#attentionbench-clear .ab-openrouter .ab-openrouter-status.is-bad{color:var(--red,#c0392b)}
+@media(max-width:560px){#attentionbench-clear .ab-openrouter{grid-template-columns:1fr}}

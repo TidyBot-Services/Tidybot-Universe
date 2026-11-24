@@ -59,6 +59,10 @@ def presets():
                                  extra_body={'thinking': {'type': 'disabled'}},
                                  # Real check (2026-11-04): deepseek-v4-pro accepts an image part and ignores it; only deepseek-flash reads it.
                                  vision_model='deepseek-flash'),
+        # 11-24 (user): a person's own OpenRouter account (Sign in with OpenRouter on Remote, or a pasted key). Many models
+        # behind one key, so the answer format goes in the instructions as on PARCC, which every model can follow.
+        'openrouter': ProviderSpec('openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1/chat/completions',
+                                   'https://openrouter.ai/api/v1/models', response_format='prompt'),
         'openai-compatible': ProviderSpec('openai-compatible', 'OpenAI compatible', '', None),
     }
 

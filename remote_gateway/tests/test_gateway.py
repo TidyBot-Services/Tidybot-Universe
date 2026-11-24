@@ -1418,3 +1418,24 @@ def test_batch_runs_go_through_new_run_checks_and_join_the_line(world):
     made = world.gateway.gateway.new_run(user, dict(selection=SELECTION))
     assert world.gateway.gateway.store.owner(made) == user and [r['experiment_id'] for r in world.gateway.gateway.store.queue()] == [made]
     with pytest.raises(gateway_server.policy.Refused):world.gateway.gateway.new_run(user, dict(selection=SELECTION))  # one run a person here
+
+
+def test_sign_in_with_openrouter_saves_the_key_and_never_returns_it(world):
+    # 11-24 (user): the page sends OpenRouter's code and its PKCE verifier; the gateway trades them and saves the key.
+    traded = [];canary = 'sk-or-v1-' + 'c' * 40
+    world.gateway.gateway.openrouter_exchange = lambda code, verifier: traded.append((code, verifier)) or canary
+    browser = world.person();verifier = 'v' * 64
+    status, value = browser.json('POST', '/api/provider/openrouter', dict(code='abc', code_verifier=verifier))
+    assert status == 200 and value['credential_id'] == 'openrouter' and canary not in json.dumps(value)
+    assert traded == [('abc', verifier)]
+    assert [(call[1], json.loads(call[3])) for call in world.harness.calls if call[0] == 'PUT'] == [('/api/provider/credentials/openrouter', dict(provider='openrouter', key=canary))]
+    for path in world.config.state_dir.iterdir():assert canary.encode() not in path.read_bytes(), path
+    for bad in (dict(code='abc', code_verifier='short'), dict(code='', code_verifier=verifier), dict(code='abc')):
+        assert browser.send('POST', '/api/provider/openrouter', bad)[0] == 400
+    assert Browser(world.port).send('POST', '/api/provider/openrouter', dict(code='abc', code_verifier=verifier))[0] in (401, 403)
+
+
+def test_openrouter_callback_page_hands_the_code_over_and_allows_only_its_own_script(world):
+    status, body, response = Browser(world.port).send('GET', '/ui/openrouter-done?code=x');csp = response.getheader('Content-Security-Policy')
+    assert status == 200 and b'BroadcastChannel("hail-openrouter")' in body
+    assert "script-src 'sha256-" in csp and 'connect-src' not in csp
