@@ -66,15 +66,22 @@
         const tryNo = items[0].tryNo || items[0].number, of = items[0].of || items.length;
         const seeds = items.map(t => t.seed);
         const bySeed = seeds.every(v => Number.isFinite(v)) && (items.length === 1 || new Set(seeds).size === seeds.length);
-        const chips = items.map(t => {
-          // A one-scene try with no known seed (a Franka run whose seed was not recorded) gets an empty circle: no number at all.
-          // 11-24 (owner: a bare "7" means nothing to other people): a seed reads "s7", explained once in the header ("s = scene seed").
-          const multi = (t.of || of) > 1, label = bySeed ? `s${t.seed}` : multi ? (t.scene || 1) : '';
-          if (bySeed) anySeed = true; else if (multi) anyScene = true;
-          const where = `Try ${tryNo}${(t.of || of) > 1 ? ` · scene ${t.scene || 1}/${t.of || of}` : ''}${Number.isFinite(t.seed) ? ` · scene seed ${t.seed}` : ''}`;
+        // 11-24 (owner: an empty white circle means nothing): never draw an empty circle. A known seed reads "s7" (explained once in the
+        // header, "s = scene seed"); an unknown seed on a multi-scene try shows the scene number ("scene 1 of 3 · seed not recorded"); a
+        // one-scene try with no known seed has no circle at all and its "T25" label is the clickable chip.
+        const solo = items.length === 1 && !bySeed && !((items[0].of || of) > 1);
+        const chip = (t, label, cls = '') => {
+          const multi = (t.of || of) > 1;
+          const where = `Try ${tryNo}${multi ? ` · scene ${t.scene || 1}/${t.of || of}` : ''}${Number.isFinite(t.seed) ? ` · scene seed ${t.seed}` : multi ? ' · seed not recorded' : ''}`;
           const rec = recordings.has(t.number);
           const why = t.noVideo || 'No replay for this try';
-          return `<button type="button" class="c2-try ${t.ok ? 'ok' : 'no'}${rec ? '' : ' c2-norec'}" data-c2-try="${t.number}"${rec ? '' : ` data-c2-why="${esc(why)}"`} title="${esc(where + (rec ? ' · click to watch' : ' · ' + why))}">${esc(label)}</button>`;
+          return `<button type="button" class="c2-try ${t.ok ? 'ok' : 'no'}${rec ? '' : ' c2-norec'}${cls}" data-c2-try="${t.number}"${rec ? '' : ` data-c2-why="${esc(why)}"`} title="${esc(where + (rec ? ' · click to watch' : ' · ' + why))}">${esc(label)}</button>`;
+        };
+        if (solo) return `<span class="c2-tryset">${chip(items[0], `T${tryNo}`, ' c2-tryname-chip')}</span>`;
+        const chips = items.map(t => {
+          const label = bySeed ? `s${t.seed}` : (t.scene || 1);
+          if (bySeed) anySeed = true; else anyScene = true;
+          return chip(t, label);
         }).join('');
         return `<span class="c2-tryset"><b class="c2-tryname">T${esc(tryNo)}</b>${chips}</span>`;
       }).join('');
