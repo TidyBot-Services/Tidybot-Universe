@@ -6043,7 +6043,11 @@
       const solved=first||(!!attempt&&!!ledger.passedIds?.has(attempt.attempt_id));
       // No snapshot attempt yet (Eval still going, or the submit failed and no version was recorded): the flow's submitted try says how it went.
       const submitted=!attempt&&flowAttempts.find(f=>f.index===index)?.submit;
-      return {index,id:attempt?.attempt_id||null,first,state:!attempt?(submitted?(submitted.ok?'running':'failed'):'future'):solved?'solved':attempt.status==='running'?'running':'failed'};
+      // 11-24 (owner): a submitted try whose Eval said not passed is failed even with no version saved (the run died before writing it),
+      // and once the run has ended nothing is still pending: an attempt left "running" is drawn failed.
+      const pending=s=>s==='running'&&ledger.terminal?'failed':s;
+      const fromTry=t=>t.passed===true?'solved':t.passed===false||!t.ok?'failed':'running';
+      return {index,id:attempt?.attempt_id||null,first,state:pending(!attempt?(submitted?fromTry(submitted):'future'):solved?'solved':attempt.status==='running'?'running':'failed')};
     });
     const grouped=new Map();
     let requests=ledger.rows.map((row,index)=>{
