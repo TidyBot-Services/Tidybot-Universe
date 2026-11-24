@@ -27,6 +27,7 @@ def kettle_boiling(env):
     loc, p = other_burner(env, avoid=['stove_distr'])
     put_on(env, 'obj', [p[0], p[1], p[2]], dz=0.02)
     env.stove.set_knob_state(env, np.random.default_rng(0), loc, mode='on')
+    env._goal_info = dict(getattr(env, '_goal_info', {}), burner=loc)
 
 
 @goal('searing_meat')

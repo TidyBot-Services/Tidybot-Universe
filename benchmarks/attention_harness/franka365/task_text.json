@@ -365,17 +365,31 @@
     "title": "Toast and serve the bread",
     "sentence": [
       {
-        "text": "Start the toaster, wait for the lever to pop up, then put the "
+        "text": "① Put the "
       },
       {
         "text": "bread",
         "mark": "o"
       },
       {
-        "text": " on the "
+        "text": " in the "
       },
       {
-        "text": "plate on the dining counter",
+        "text": "toaster",
+        "mark": "b"
+      },
+      {
+        "text": ", ② push the toaster "
+      },
+      {
+        "text": "lever",
+        "mark": "o"
+      },
+      {
+        "text": " down, ③ put the toast on the "
+      },
+      {
+        "text": "plate",
         "mark": "b"
       },
       {
@@ -387,21 +401,28 @@
     "title": "Heat the kettle on the stove",
     "sentence": [
       {
-        "text": "Move the "
+        "text": "① Put the "
       },
       {
         "text": "kettle",
         "mark": "o"
       },
       {
-        "text": " from the counter onto a "
+        "text": " on a free "
       },
       {
-        "text": "stove burner",
+        "text": "burner",
         "mark": "b"
       },
       {
-        "text": " and turn that burner on."
+        "text": ", ② turn that burner’s "
+      },
+      {
+        "text": "knob",
+        "mark": "o"
+      },
+      {
+        "text": " on."
       }
     ]
   },
@@ -409,21 +430,42 @@
     "title": "Load and close the dishwasher",
     "sentence": [
       {
-        "text": "Put the "
+        "text": "① Put the first "
       },
       {
-        "text": "cup and bowl",
+        "text": "dish",
         "mark": "o"
       },
       {
-        "text": " from the counter on the "
+        "text": " in the "
       },
       {
-        "text": "dishwasher's top rack",
+        "text": "dishwasher",
         "mark": "b"
       },
       {
-        "text": ", then close the dishwasher fully."
+        "text": ", ② put the second "
+      },
+      {
+        "text": "dish",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "dishwasher",
+        "mark": "b"
+      },
+      {
+        "text": ", ③ close the "
+      },
+      {
+        "text": "dishwasher",
+        "mark": "o"
+      },
+      {
+        "text": "."
       }
     ]
   },
@@ -431,17 +473,59 @@
     "title": "Pack two matching lunches",
     "sentence": [
       {
-        "text": "Take the "
+        "text": "① Put a "
       },
       {
-        "text": "meat and vegetables",
+        "text": "vegetable",
         "mark": "o"
       },
       {
-        "text": " from the fridge and put one of each in each of the "
+        "text": " in the first "
       },
       {
-        "text": "two lunch containers",
+        "text": "container",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put a "
+      },
+      {
+        "text": "meat",
+        "mark": "o"
+      },
+      {
+        "text": " in the same "
+      },
+      {
+        "text": "container",
+        "mark": "b"
+      },
+      {
+        "text": ", ③ put a "
+      },
+      {
+        "text": "vegetable",
+        "mark": "o"
+      },
+      {
+        "text": " in the second "
+      },
+      {
+        "text": "container",
+        "mark": "b"
+      },
+      {
+        "text": ", ④ put a "
+      },
+      {
+        "text": "meat",
+        "mark": "o"
+      },
+      {
+        "text": " in the same "
+      },
+      {
+        "text": "container",
         "mark": "b"
       },
       {
@@ -453,10 +537,10 @@
     "title": "Soak the pan and sponge",
     "sentence": [
       {
-        "text": "Put the "
+        "text": "① Put the "
       },
       {
-        "text": "pan and sponge",
+        "text": "pan",
         "mark": "o"
       },
       {
@@ -467,7 +551,28 @@
         "mark": "b"
       },
       {
-        "text": " and turn on the water."
+        "text": ", ② put the "
+      },
+      {
+        "text": "sponge",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "sink",
+        "mark": "b"
+      },
+      {
+        "text": ", ③ turn on the "
+      },
+      {
+        "text": "faucet",
+        "mark": "o"
+      },
+      {
+        "text": "."
       }
     ]
   },
@@ -475,21 +580,28 @@
     "title": "Make a cup of coffee",
     "sentence": [
       {
-        "text": "Take the "
+        "text": "① Put the "
       },
       {
         "text": "mug",
         "mark": "o"
       },
       {
-        "text": " from the cabinet, put it under the "
+        "text": " under the "
       },
       {
-        "text": "coffee machine dispenser",
+        "text": "coffee outlet",
         "mark": "b"
       },
       {
-        "text": ", and press start."
+        "text": ", ② press the "
+      },
+      {
+        "text": "start button",
+        "mark": "o"
+      },
+      {
+        "text": "."
       }
     ]
   },
@@ -497,21 +609,21 @@
     "title": "Rinse the sink",
     "sentence": [
       {
-        "text": "Turn on the water and move the "
+        "text": "① Turn on the "
       },
       {
-        "text": "faucet spout",
+        "text": "faucet",
         "mark": "o"
       },
       {
-        "text": " left and right to rinse the "
+        "text": ", ② swing the "
       },
       {
-        "text": "whole sink basin",
-        "mark": "b"
+        "text": "spout",
+        "mark": "o"
       },
       {
-        "text": "."
+        "text": " left, centre and right."
       }
     ]
   },
@@ -519,21 +631,28 @@
     "title": "Clean the cutting board",
     "sentence": [
       {
-        "text": "Use the "
+        "text": "① Put the "
       },
       {
         "text": "sponge",
         "mark": "o"
       },
       {
-        "text": " from the counter to scrub or press on the "
+        "text": " on the "
       },
       {
         "text": "cutting board",
         "mark": "b"
       },
       {
-        "text": ", then let go of the sponge."
+        "text": ", ② scrub the "
+      },
+      {
+        "text": "board",
+        "mark": "o"
+      },
+      {
+        "text": ", then let go."
       }
     ]
   },
@@ -541,21 +660,35 @@
     "title": "Cook the meat in the pan",
     "sentence": [
       {
-        "text": "Take the "
+        "text": "① Put the "
       },
       {
         "text": "pan",
         "mark": "o"
       },
       {
-        "text": " from the cabinet, put it on the "
+        "text": " on the "
       },
       {
-        "text": "specified stove burner",
+        "text": "burner",
         "mark": "b"
       },
       {
-        "text": ", add the meat, and turn that burner on."
+        "text": ", ② put the "
+      },
+      {
+        "text": "meat",
+        "mark": "o"
+      },
+      {
+        "text": " in the pan, ③ turn the "
+      },
+      {
+        "text": "knob",
+        "mark": "o"
+      },
+      {
+        "text": " on."
       }
     ]
   },
@@ -563,14 +696,28 @@
     "title": "Set up the cutting board",
     "sentence": [
       {
-        "text": "Move the "
+        "text": "① Put the "
+      },
+      {
+        "text": "meat",
+        "mark": "o"
+      },
+      {
+        "text": " on the "
+      },
+      {
+        "text": "cutting board",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put the "
       },
       {
         "text": "knife",
         "mark": "o"
       },
       {
-        "text": " from the drawer and the meat from its plate onto the "
+        "text": " on the "
       },
       {
         "text": "cutting board",
@@ -585,21 +732,35 @@
     "title": "Stack the bowls in the cabinet",
     "sentence": [
       {
-        "text": "Move the "
+        "text": "① Open the "
       },
       {
-        "text": "bowls",
+        "text": "cabinet",
         "mark": "o"
       },
       {
-        "text": " from the counter into the "
+        "text": ", ② put the first "
       },
       {
-        "text": "open cabinet",
+        "text": "bowl",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "cabinet",
         "mark": "b"
       },
       {
-        "text": ", stacking the smaller bowl on the larger one."
+        "text": ", ③ stack the second "
+      },
+      {
+        "text": "bowl",
+        "mark": "o"
+      },
+      {
+        "text": " inside it."
       }
     ]
   },
@@ -607,21 +768,49 @@
     "title": "Steam the vegetable",
     "sentence": [
       {
-        "text": "Put the "
+        "text": "① Put the "
       },
       {
         "text": "vegetable",
         "mark": "o"
       },
       {
-        "text": " from the sink in the bowl, put the bowl in the "
+        "text": " in the "
+      },
+      {
+        "text": "bowl",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put the "
+      },
+      {
+        "text": "bowl",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
       },
       {
         "text": "microwave",
         "mark": "b"
       },
       {
-        "text": ", close the door, and press start."
+        "text": ", ③ close the "
+      },
+      {
+        "text": "door",
+        "mark": "o"
+      },
+      {
+        "text": ", ④ press the "
+      },
+      {
+        "text": "start button",
+        "mark": "o"
+      },
+      {
+        "text": "."
       }
     ]
   },
@@ -629,7 +818,7 @@
     "title": "Stir the vegetables",
     "sentence": [
       {
-        "text": "Put the "
+        "text": "① Put the "
       },
       {
         "text": "vegetables",
@@ -643,7 +832,14 @@
         "mark": "b"
       },
       {
-        "text": " and use the spatula to stir them lightly."
+        "text": ", ② stir them lightly with the "
+      },
+      {
+        "text": "spatula",
+        "mark": "o"
+      },
+      {
+        "text": "."
       }
     ]
   },
@@ -651,17 +847,52 @@
     "title": "Store the leftovers in the fridge",
     "sentence": [
       {
-        "text": "Move the "
+        "text": "① Put the "
       },
       {
-        "text": "meat and vegetable",
+        "text": "chicken",
         "mark": "o"
       },
       {
-        "text": " from their plates into the bowl, then put the bowl in the "
+        "text": " in the "
+      },
+      {
+        "text": "bowl",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put the "
+      },
+      {
+        "text": "vegetable",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "bowl",
+        "mark": "b"
+      },
+      {
+        "text": ", ③ open the "
       },
       {
         "text": "fridge",
+        "mark": "o"
+      },
+      {
+        "text": ", ④ put the "
+      },
+      {
+        "text": "bowl",
+        "mark": "o"
+      },
+      {
+        "text": " on a "
+      },
+      {
+        "text": "fridge shelf",
         "mark": "b"
       },
       {
@@ -673,21 +904,21 @@
     "title": "Wash the lettuce",
     "sentence": [
       {
-        "text": "Hold the "
+        "text": "① Turn on the "
+      },
+      {
+        "text": "faucet",
+        "mark": "o"
+      },
+      {
+        "text": ", ② hold the "
       },
       {
         "text": "lettuce",
         "mark": "o"
       },
       {
-        "text": " under running water in the "
-      },
-      {
-        "text": "sink",
-        "mark": "b"
-      },
-      {
-        "text": " to wash it."
+        "text": " under the running water."
       }
     ]
   },
@@ -695,14 +926,28 @@
     "title": "Bring the bread basket to the table",
     "sentence": [
       {
-        "text": "Take the "
+        "text": "① Put the "
       },
       {
         "text": "bread",
         "mark": "o"
       },
       {
-        "text": " from the cabinet, put it in the basket, and move the basket to the "
+        "text": " in the "
+      },
+      {
+        "text": "basket",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put the "
+      },
+      {
+        "text": "basket",
+        "mark": "o"
+      },
+      {
+        "text": " on the "
       },
       {
         "text": "dining counter",
@@ -717,10 +962,10 @@
     "title": "Set out the kettle and mug",
     "sentence": [
       {
-        "text": "Put the "
+        "text": "① Put the "
       },
       {
-        "text": "kettle and mug",
+        "text": "kettle",
         "mark": "o"
       },
       {
@@ -731,7 +976,28 @@
         "mark": "b"
       },
       {
-        "text": ", taking the mug from the cabinet, then close the cabinet doors."
+        "text": ", ② put the "
+      },
+      {
+        "text": "mug",
+        "mark": "o"
+      },
+      {
+        "text": " on the "
+      },
+      {
+        "text": "tray",
+        "mark": "b"
+      },
+      {
+        "text": ", ③ close the "
+      },
+      {
+        "text": "cabinet doors",
+        "mark": "o"
+      },
+      {
+        "text": "."
       }
     ]
   },
@@ -739,14 +1005,28 @@
     "title": "Set out a croissant and jam",
     "sentence": [
       {
-        "text": "Put the "
+        "text": "① Put the "
       },
       {
         "text": "croissant",
         "mark": "o"
       },
       {
-        "text": " from the counter and the jar of jam from the cabinet on the "
+        "text": " on the "
+      },
+      {
+        "text": "cutting board",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put the "
+      },
+      {
+        "text": "jam",
+        "mark": "o"
+      },
+      {
+        "text": " on the "
       },
       {
         "text": "cutting board",
@@ -761,17 +1041,31 @@
     "title": "Sort the condiments",
     "sentence": [
       {
-        "text": "Move the "
+        "text": "① Put the "
       },
       {
-        "text": "shaker and condiment bottle",
+        "text": "bottle",
         "mark": "o"
       },
       {
-        "text": " from the counter next to their "
+        "text": " next to its "
       },
       {
-        "text": "matching containers in the cabinet",
+        "text": "matching container",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put the "
+      },
+      {
+        "text": "shaker",
+        "mark": "o"
+      },
+      {
+        "text": " next to its "
+      },
+      {
+        "text": "matching container",
         "mark": "b"
       },
       {
@@ -849,10 +1143,10 @@
     "title": "Heat the kebab sandwich",
     "sentence": [
       {
-        "text": "Put the "
+        "text": "① Put the "
       },
       {
-        "text": "kebab skewer and bread",
+        "text": "bread",
         "mark": "o"
       },
       {
@@ -863,7 +1157,35 @@
         "mark": "b"
       },
       {
-        "text": ", close the door, and start the timer."
+        "text": ", ② put the "
+      },
+      {
+        "text": "kebab",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "toaster oven",
+        "mark": "b"
+      },
+      {
+        "text": ", ③ close the "
+      },
+      {
+        "text": "door",
+        "mark": "o"
+      },
+      {
+        "text": ", ④ start the "
+      },
+      {
+        "text": "timer",
+        "mark": "o"
+      },
+      {
+        "text": "."
       }
     ]
   },
@@ -871,17 +1193,31 @@
     "title": "Add lemon and ice to the lemonade",
     "sentence": [
       {
-        "text": "Take a "
+        "text": "① Put the "
       },
       {
         "text": "lemon wedge",
         "mark": "o"
       },
       {
-        "text": " from the fridge and an ice cube from the ice bowl and put both in the "
+        "text": " in the "
       },
       {
-        "text": "glass of lemonade",
+        "text": "glass",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put an "
+      },
+      {
+        "text": "ice cube",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "glass",
         "mark": "b"
       },
       {
@@ -893,21 +1229,35 @@
     "title": "Serve the vegetables from the pan",
     "sentence": [
       {
-        "text": "Tip the "
+        "text": "① Tip the "
       },
       {
         "text": "vegetables",
         "mark": "o"
       },
       {
-        "text": " from the pan onto the "
+        "text": " onto the "
       },
       {
         "text": "plate",
         "mark": "b"
       },
       {
-        "text": ", then return the pan to the stove."
+        "text": ", ② put the "
+      },
+      {
+        "text": "pan",
+        "mark": "o"
+      },
+      {
+        "text": " back on the "
+      },
+      {
+        "text": "stove",
+        "mark": "b"
+      },
+      {
+        "text": "."
       }
     ]
   },
@@ -915,17 +1265,59 @@
     "title": "Divide the hot dogs between two plates",
     "sentence": [
       {
-        "text": "Take the "
+        "text": "① Put a "
       },
       {
-        "text": "buns and sausages",
+        "text": "bun",
         "mark": "o"
       },
       {
-        "text": " from the bowl and put exactly one of each on each of the "
+        "text": " on the first "
       },
       {
-        "text": "two plates",
+        "text": "plate",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put a "
+      },
+      {
+        "text": "sausage",
+        "mark": "o"
+      },
+      {
+        "text": " on the same "
+      },
+      {
+        "text": "plate",
+        "mark": "b"
+      },
+      {
+        "text": ", ③ put a "
+      },
+      {
+        "text": "bun",
+        "mark": "o"
+      },
+      {
+        "text": " on the second "
+      },
+      {
+        "text": "plate",
+        "mark": "b"
+      },
+      {
+        "text": ", ④ put a "
+      },
+      {
+        "text": "sausage",
+        "mark": "o"
+      },
+      {
+        "text": " on the same "
+      },
+      {
+        "text": "plate",
         "mark": "b"
       },
       {
@@ -937,17 +1329,31 @@
     "title": "Sort the bottles for recycling",
     "sentence": [
       {
-        "text": "Move the "
+        "text": "① Move the middle "
       },
       {
-        "text": "bottles in the middle",
+        "text": "plastic bottle",
         "mark": "o"
       },
       {
-        "text": " into their matching "
+        "text": " next to the plastic "
       },
       {
-        "text": "plastic and glass groups",
+        "text": "group",
+        "mark": "b"
+      },
+      {
+        "text": ", ② move the middle "
+      },
+      {
+        "text": "glass bottle",
+        "mark": "o"
+      },
+      {
+        "text": " next to the glass "
+      },
+      {
+        "text": "group",
         "mark": "b"
       },
       {
@@ -959,17 +1365,45 @@
     "title": "Sort the freezer containers",
     "sentence": [
       {
-        "text": "Put the "
+        "text": "① Put the "
       },
       {
-        "text": "meat container",
+        "text": "meat",
         "mark": "o"
       },
       {
-        "text": " on the second highest freezer rack and the vegetable container on the "
+        "text": " in its "
       },
       {
-        "text": "highest rack",
+        "text": "container",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put the "
+      },
+      {
+        "text": "vegetables",
+        "mark": "o"
+      },
+      {
+        "text": " in the other "
+      },
+      {
+        "text": "container",
+        "mark": "b"
+      },
+      {
+        "text": ", ③ put the vegetable container on the "
+      },
+      {
+        "text": "top rack",
+        "mark": "b"
+      },
+      {
+        "text": ", ④ put the meat container on the "
+      },
+      {
+        "text": "second rack",
         "mark": "b"
       },
       {
@@ -981,10 +1415,24 @@
     "title": "Reheat the waffle",
     "sentence": [
       {
-        "text": "Put the "
+        "text": "① Put the "
       },
       {
-        "text": "bowl with the waffle",
+        "text": "waffle",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "bowl",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put the "
+      },
+      {
+        "text": "bowl",
         "mark": "o"
       },
       {
@@ -995,7 +1443,14 @@
         "mark": "b"
       },
       {
-        "text": ", close the door, and turn it on."
+        "text": ", ③ close the door and press "
+      },
+      {
+        "text": "start",
+        "mark": "o"
+      },
+      {
+        "text": "."
       }
     ]
   },
@@ -1003,21 +1458,42 @@
     "title": "Wash the fruit in a colander",
     "sentence": [
       {
-        "text": "Put the "
+        "text": "① Put the "
       },
       {
         "text": "fruit",
         "mark": "o"
       },
       {
-        "text": " in the colander in the "
+        "text": " in the "
       },
       {
-        "text": "sink",
+        "text": "colander",
         "mark": "b"
       },
       {
-        "text": " and run water over it."
+        "text": ", ② put the "
+      },
+      {
+        "text": "colander",
+        "mark": "o"
+      },
+      {
+        "text": " under the "
+      },
+      {
+        "text": "tap",
+        "mark": "b"
+      },
+      {
+        "text": ", ③ turn on the "
+      },
+      {
+        "text": "faucet",
+        "mark": "o"
+      },
+      {
+        "text": "."
       }
     ]
   },
@@ -1025,21 +1501,28 @@
     "title": "Weigh the ingredient",
     "sentence": [
       {
-        "text": "Put the "
+        "text": "① Put the "
       },
       {
-        "text": "ingredient container",
+        "text": "container",
         "mark": "o"
       },
       {
         "text": " on the "
       },
       {
-        "text": "digital scale",
+        "text": "scale",
         "mark": "b"
       },
       {
-        "text": " and close the cabinet."
+        "text": ", ② close the "
+      },
+      {
+        "text": "cabinet",
+        "mark": "o"
+      },
+      {
+        "text": "."
       }
     ]
   }

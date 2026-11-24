@@ -10,6 +10,28 @@ from benchmarks.attention_harness.franka365.registry import TASKS
 from scripts.attentionbench import franka_goals, franka_task_pictures as pictures
 
 
+def assert_marks(task_id, seed):
+    """Marks are projected from the scene (franka_goals.marks); numbered iff the task has several steps."""
+    marks = seed['marks']
+    steps = franka_goals.STEPS.get(task_id)
+    if not steps or not marks:
+        assert marks == [] and 'step_texts' not in seed, task_id
+        return
+    assert len(marks) == len(steps), task_id
+    for index, mark in enumerate(marks, 1):
+        assert mark['kind'] in ('move', 'press', 'part')
+        assert mark.get('n') == (index if len(marks) > 1 else None)
+        if 'circle' in mark:  # a step behind the Overview camera keeps its number but is not drawn
+            assert mark['circle']['r'] > 0
+            assert -300 < mark['circle']['cx'] < 1260 and -300 < mark['circle']['cy'] < 840, task_id
+    if len(marks) > 1:
+        assert len(seed['step_texts']) == len(marks)
+        text = ''.join(s['text'] for s in seed['sentence'])
+        assert all(symbol in text for symbol in '①②'[:len(marks)]), task_id
+    else:
+        assert 'step_texts' not in seed
+
+
 def test_all_fifty_handwritten_cards_and_checked_in_manifest():
     copy = json.loads(pictures.TEXT_PATH.read_text())
     assert set(copy) == {t.id for t in TASKS}
@@ -25,7 +47,7 @@ def test_all_fifty_handwritten_cards_and_checked_in_manifest():
         seed = row['seeds'][0]
         assert seed['sentence'] == text['sentence'] and seed['rule'] == row['rule']
         assert seed['start'] == f"franka/{row['task_id']}-start.jpg"
-        assert seed['marks'] == []  # No invented image coordinates.
+        assert_marks(row['task_id'], seed)
         assert 'Example scene (seed 7)' in seed['alt_start']
         if seed['done']:
             assert seed['goal_source']['kind'] in ('official_demonstration', 'goal_teleport')

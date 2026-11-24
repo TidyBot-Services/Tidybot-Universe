@@ -234,6 +234,10 @@ test('all 50 Franka cards use curated text and honest seed-7 examples, including
       assert.equal((html.match(/<img /g)||[]).length,1);
     }
     assert.ok(html.includes(`./tasks/franka/${card.task_id}-start.jpg`));
+    const seedRow=manifest.tasks.find(t=>t.task_id===card.task_id).seeds[0];
+    // Franka ids overlap OpenArm's step table; a Franka card lists only the steps its own manifest row carries.
+    assert.equal((html.match(/data-tp-step=/g)||[]).length,seedRow.step_texts?seedRow.step_texts.length:0);
+    assert.equal((html.match(/data-tp-mark=/g)||[]).length,seedRow.marks.length);
     assert.deepEqual(plain(card.sentence),copy[card.task_id].sentence);
   }
   const card=cards[0],shown=card.pictures.get(7);

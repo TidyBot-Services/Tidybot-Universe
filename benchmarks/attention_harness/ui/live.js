@@ -2816,7 +2816,9 @@
     weigh_ingredients:['Put the {o0} on the {b0}','Close the left door','Close the right door'],
     arrange_tea:['Put the {o0} on the {b0}','Put the {o1} on the {b0}','Close the left door','Close the right door'],
   };
-  function taskSteps(taskId,sentence,marks) {
+  // `own`: a Franka card's step list from its manifest row (Franka ids overlap OpenArm's, so the table is not used).
+  function taskSteps(taskId,sentence,marks,own=null,franka=false) {
+    if(franka)return Array.isArray(own)&&marks&&marks.length>1&&own.length===marks.length?own.map(String):null;
     const t=TASK_STEPS[taskId];if(!t||!marks||marks.length<2||t.length!==marks.length)return null;
     const words=k=>(sentence||[]).filter(x=>x.mark===k).map(x=>x.text);const o=words('o'),b=words('b');
     return t.map(step=>step.replace(/\{([ob])(\d)\}/g,(_,k,i)=>(k==='o'?o:b)[Number(i)]||''));
@@ -2882,7 +2884,7 @@
     const crop=shown?taskCrop(shown.marks):null;
     const zoom=crop?` style="transform:scale(${(960/crop.w).toFixed(4)}) translate(${(-crop.x/9.6).toFixed(3)}%,${(-crop.y/5.4).toFixed(3)}%)"`:'';
     const pic=(file,alt,tag,marks)=>`<span class="tp-pic"><span class="tp-zoom"${marks?zoom:''}><img src="./tasks/${esc(file)}" alt="${esc(alt)}"${tag==='START'&&file?.startsWith('franka/')?` title="${esc(alt)}"`:''} width="640" height="360" decoding="sync" data-tp-img>${marks||''}</span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
-    const steps=shown?taskSteps(card.task_id,shown.sentence||card.sentence,shown.marks):null;
+    const steps=shown?taskSteps(card.task_id,shown.sentence||card.sentence,shown.marks,shown.step_texts,franka):null;
     const why=card.missing.has(seed)?card.missing.get(seed):'';
     const none=tag=>`<span class="tp-pic tp-nopic"><span>${tag==='START'?`No picture${seed!=null?` for seed ${esc(seed)}`:''}${why?`: ${esc(why)}`:''}`:'Goal picture not available'}</span><span class="tp-tag${tag==='DONE'?' tp-tag-done':''}">${tag}</span></span>`;
     const uid=`${card.value}-${seed}`.replace(/[^A-Za-z0-9_-]/g,'_');

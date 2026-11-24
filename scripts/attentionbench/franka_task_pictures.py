@@ -127,20 +127,39 @@ def render_goal(task, out, write):
 
 
 def teleport_goal(task, env):
-    """Teleport the already photographed scene into its goal state; a picture only if native success holds."""
+    """Teleport the already photographed scene into its goal state; a picture only if native success holds.
+
+    The numbered marks are projected from the start state (before) and the goal box (after), so both happen here."""
+    result = {}
     try:
         sys.path.insert(0, str(ROOT)) if str(ROOT) not in sys.path else None
         from scripts.attentionbench import franka_goals
+        from scripts.attentionbench.franka_goals import marks
+        try:
+            plan = marks.prepare(env, task.id)
+        except Exception:
+            traceback.print_exc(file=sys.stderr)
+            plan = None
         ok, info = franka_goals.run_goal(env, task.id)
+        if plan:
+            try:
+                result['marks'] = marks.finish(env, plan, ok)
+                result['step_texts'], result['sentence'] = marks.texts(task.id)
+            except Exception:
+                traceback.print_exc(file=sys.stderr)
         if not ok:
-            return dict(reason=info.get('reason', 'The goal state did not pass native success.'))
+            result['reason'] = info.get('reason', 'The goal state did not pass native success.')
+            return result
         jpeg = overview_jpeg(env)
         if not env._check_success():
-            return dict(reason='The goal state did not stay successful while rendering.')
-        return dict(jpeg=jpeg)
+            result['reason'] = 'The goal state did not stay successful while rendering.'
+            return result
+        result['jpeg'] = jpeg
+        return result
     except Exception:
         traceback.print_exc(file=sys.stderr)
-        return dict(reason='The goal-state teleport failed.')
+        result.setdefault('reason', 'The goal-state teleport failed.')
+        return result
 
 
 def overview_jpeg(env):
@@ -190,6 +209,12 @@ def render_task(task, out, write, keep_start=False):
             if not (keep_start and (out / f'{task.id}-start.jpg').is_file()):
                 (out / f'{task.id}-start.jpg').write_bytes(jpeg)
         entry = task_entry(task, instruction)
+        if goal.get('marks'):
+            entry['seeds'][0]['marks'] = goal['marks']
+            if len(goal['marks']) > 1 and goal.get('sentence'):
+                # Same wording as the marks' numbers: "① ..., ② ..." and the step list under the description.
+                entry['sentence'] = entry['seeds'][0]['sentence'] = goal['sentence']
+                entry['seeds'][0]['step_texts'] = goal['step_texts']
         # Goal failure must not discard a valid start picture.
         if goal.get('jpeg'):
             if write:
