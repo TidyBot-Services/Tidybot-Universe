@@ -481,7 +481,7 @@
   // Colour of a status word, the same as the cover's task rail (shell.js outcome): ok, bad, run, or '' (amber).
   function outcomeKind(word){return String(word).startsWith('Solved')?'ok':String(word).startsWith('Not solved')||['Failed','System problem','Condition invalid'].includes(word)?'bad':['Running','Waiting'].includes(word)?'run':'';}
   // End task navigation projection.
-  function policyTitle(id){return ({agent_initiated_help:'Agent initiated help',demo_first:'Demonstration first',autonomous:'Autonomous',reactive_help:'Reactive help',trace_aware_hint_only:'Trace aware Hint',full_trace_aware_attention_planner:'Full trace aware planner',retry_k_then_ask:'Retry K then ask'})[id]||label(id);}
+  function policyTitle(id){return ({agent_initiated_help:'Agent initiated help',demo_first:'Demo first',autonomous:'Zero shot',reactive_help:'Help after failed Eval',trace_aware_hint_only:'Trace aware Hint',full_trace_aware_attention_planner:'Full trace aware planner',retry_k_then_ask:'Retry K, then help'})[id]||label(id);}
   function devEndSummary(s){
     const reason=String(s.reason||'');
     if(reason==='eval_native_disagreement')return {title:'Ended · Eval passed twice but the task check did not confirm · Review required',short:'Eval disagreed',key:'eval_native_disagreement',review:true,
@@ -1667,8 +1667,8 @@
   }
 
   function label(value) {
-    const names = {autonomous:'Autonomous',demo_first:'Demonstration first',reactive_help:'Reactive help',
-      retry_k_then_ask:'Retry k times, then ask',budget_matched_random_escalation:'Budget-matched random escalation',
+    const names = {autonomous:'Zero shot',demo_first:'Demo first',reactive_help:'Help after failed Eval',
+      retry_k_then_ask:'Retry K, then help',budget_matched_random_escalation:'Budget-matched random escalation',
       trace_aware_hint_only:'Trace-aware hints only',full_trace_aware_attention_planner:'Full trace-aware attention planner',
       live_human_first:'Human-first assistance',
       benchmark_proxy:'Automatic Advisor assistance',robosuite_sim:'Robosuite simulator',
@@ -2640,28 +2640,32 @@
   function devPolicyChoices(options) {
     return (options?.agent_policies?.policies||[]).map(p=>p.policy_id);
   }
-  // What each policy does, in the words a person choosing one needs. Groups answer "who starts help".
-  const POLICY_GROUPS=[
-    {key:'none',title:'No help during the run',note:'Dev gets nothing once the run starts.'},
-    {key:'dev',title:'Dev asks',note:'Help happens when Dev asks for it.'},
-    {key:'system',title:'System steps in',note:'Dev cannot ask. The system decides when to send a hint.'}];
+  // 11-24 (user): the help policy is one line from least to most autonomous; Eval is the simulator run scored by the
+  // ground-truth checker, so "failed Eval" help comes after a real, scored failure. Policies off the line (the system ones) are
+  // offered only on local hubs, under it; Remote shows the line alone.
+  const POLICY_LADDER=['reactive_help','retry_k_then_ask','agent_initiated_help','demo_first','autonomous'];
   const POLICY_HELP={
-    autonomous:['none','Dev works alone. No help of any kind during the run.'],
-    demo_first:['none','Dev gets one fixed demonstration before its first version, then works alone.'],
-    reactive_help:['dev','Dev must ask for help after every failed Eval.'],
-    retry_k_then_ask:['dev','Dev retries on its own, then must ask after 2 failed Evals in a row.'],
-    agent_initiated_help:['dev','Dev decides. It may ask after any finished Try or Attempt, or never ask.'],
-    budget_matched_random_escalation:['system','A hint arrives at a failure picked at random in advance. A control for testing whether timing matters.'],
-    trace_aware_hint_only:['system','The system reads the run and sends a hint when Dev is stuck or repeats a failure.'],
-    full_trace_aware_attention_planner:['system','Like Trace aware Hint, but it checks saved Memory first, so a known problem may need no new hint.']};
-  // The select stays the form's value; these cards only show and set it, so a policy the server adds later is still offered.
+    autonomous:'Dev works alone from the start. No example, no help.',
+    demo_first:'Dev gets one fixed worked example before its first version, then works alone.',
+    reactive_help:'After every failed Eval (the simulator run scored by the ground-truth checker), Dev must ask for help.',
+    retry_k_then_ask:'Like Help after failed Eval, but Dev first retries on its own: it asks after 2 failed Evals in a row.',
+    agent_initiated_help:'Dev decides. It may ask after any finished Try or Attempt, or never ask.',
+    budget_matched_random_escalation:'A hint arrives at a failure picked at random in advance. A control for testing whether timing matters.',
+    trace_aware_hint_only:'The system reads the run and sends a hint when Dev is stuck or repeats a failure.',
+    full_trace_aware_attention_planner:'Like Trace aware Hint, but it checks saved Memory first, so a known problem may need no new hint.'};
+  // The select stays the form's value; the stops only show and set it.
   function policyPicker(ids) {
-    const card=id=>`<label class="ab-policy-card"><input type="radio" name="v2_policy_card" value="${esc(id)}" data-policy-card><b>${esc(policyTitle(id))}</b>${POLICY_HELP[id]?`<small>${esc(POLICY_HELP[id][1])}</small>`:''}</label>`;
-    const groups=[...POLICY_GROUPS,{key:'other',title:'Other',note:''}].map(group=>({...group,ids:ids.filter(id=>(POLICY_HELP[id]?.[0]||'other')===group.key)})).filter(group=>group.ids.length);
-    return `<fieldset class="ab-launch-field wide ab-policy-field"><legend>Attention policy</legend>
-      <select name="v2_policy" aria-label="Attention policy" hidden>${ids.map(id=>`<option value="${esc(id)}">${esc(policyTitle(id))}</option>`).join('')}</select>
+    const line=POLICY_LADDER.filter(id=>ids.includes(id)),other=root.dataset.remote==='1'?[]:ids.filter(id=>!POLICY_LADDER.includes(id));
+    const stop=id=>`<label class="ab-policy-stop"><input type="radio" name="v2_policy_card" value="${esc(id)}" data-policy-card><span class="ab-policy-dot" aria-hidden="true"></span><b>${esc(policyTitle(id))}</b></label>`;
+    return `<fieldset class="ab-launch-field wide ab-policy-field"><legend>Help policy</legend>
+      <select name="v2_policy" aria-label="Help policy" hidden>${ids.map(id=>`<option value="${esc(id)}">${esc(policyTitle(id))}</option>`).join('')}</select>
       ${helpModePicker()}
-      <div class="ab-policy-columns">${groups.map(group=>`<div class="ab-policy-group" data-policy-group="${group.key}"><p><b>${esc(group.title)}</b>${group.note?`<small>${esc(group.note)}</small>`:''}</p>${group.ids.map(card).join('')}</div>`).join('')}</div></fieldset>`;
+      <div class="ab-policy-ladder" role="radiogroup" aria-label="Help policy, least to most autonomous" style="--stops:${line.length}">
+        <div class="ab-policy-ends" aria-hidden="true"><span>More help</span><span>More autonomous</span></div>
+        <div class="ab-policy-stops">${line.map(stop).join('')}</div>
+        <p class="ab-policy-explain" data-policy-explain></p>
+      </div>
+      ${other.length?`<div class="ab-policy-other"><small>Other (the system steps in)</small>${other.map(stop).join('')}</div>`:''}</fieldset>`;
   }
   // 11-20 (user): who answers a help request is a choice, not a sentence. The person-first modes need an interactive run.
   const HELP_MODES=[
@@ -2681,6 +2685,8 @@
   }
   function syncPolicyCards(form) {
     form.querySelectorAll('[data-policy-card]').forEach(input=>{input.checked=input.value===form.v2_policy.value;});
+    const explain=form.querySelector('[data-policy-explain]');
+    if(explain)explain.textContent=POLICY_HELP[form.v2_policy.value]||'';
   }
   // The Agent envelope: versions 1-10 and 20 minutes to 6 hours. A run may lower both; the server refuses anything larger.
   const AGENT_DEFAULT_VERSIONS=10,AGENT_DEFAULT_WALL=21600,AGENT_MIN_WALL=1200;
@@ -3056,7 +3062,8 @@
     note.hidden=!parts.length;
   }
   function launchSourceNotice(source,profile,reason) {
-    return source?`<p class="ab-launch-note ab-launch-source" data-launch-source><span>COPIED FROM</span><strong>${esc(displayRun(source).replace(/\s--\s/g,' · '))}</strong>${profile?'':`<small>The current configuration is unavailable for a new run: ${esc(reason)} Choose a supported configuration below.</small>`}</p>`:'';
+    // 11-24 (user): no "Copied from" line; the note stays only when the source's configuration cannot be reused.
+    return source&&!profile?`<p class="ab-launch-note ab-launch-source" data-launch-source><span>COPIED FROM</span><strong>${esc(displayRun(source).replace(/\s--\s/g,' · '))}</strong>${profile?'':`<small>The current configuration is unavailable for a new run: ${esc(reason)} Choose a supported configuration below.</small>`}</p>`:'';
   }
 
   // The cover's New run links here with #new-run. Startup may rewrite the address to the newest
@@ -3556,7 +3563,7 @@
         <header class="ab-launch-header"><div><span class="kicker">NEW RUN / SIMULATION</span><h3>Run configuration</h3></div><button class="ab-button-quiet" type="button" data-close-launch aria-label="Close configuration">Close</button></header>
         <form id="ab-launch-form"><div class="ab-launch-body">
           ${window.Lobby.newRunNotice()}${forkStart?'':launchSourceNotice(source,sourceProfile,sourceUnavailable)}
-          ${forkStart?'<section class="ab-launch-section ab-fork" data-fork-panel></section>':''}<section class="ab-launch-section" data-run-config-section="what"><div class="ab-run-section-head"><h4><span class="op-number">01</span>What to run</h4><small>${frankaMode?'Choose an official Franka task. Each submission runs 3 scenes from the pretrain kitchens.':forkStart?'Task and scene are fixed to the source run.':'Choose the task and its starting scene. Left: how it starts. Right: what done looks like.'}</small></div>
+          ${forkStart?'<section class="ab-launch-section ab-fork" data-fork-panel></section>':''}<section class="ab-launch-section" data-run-config-section="what"><div class="ab-run-section-head"><h4><span class="op-number">01</span>What to run</h4><small>${frankaMode?'Choose an official Franka task. Each submission is tested on 3 random seeds of that task.':forkStart?'Task and scene are fixed to the source run.':'Choose the task and its starting scene. Left: how it starts. Right: what done looks like.'}</small></div>
           <div class="tp" data-task-picker><div class="tp-toolbar" data-task-toolbar></div><p class="tp-error" data-task-picker-error role="alert" hidden></p><div class="tp-grid" data-task-cards></div><div data-task-seeds></div></div>
           <div class="ab-launch-grid">
             <label class="ab-launch-field">Benchmark<select name="benchmark" aria-label="Benchmark" required></select></label>
@@ -3762,6 +3769,9 @@
       function updateSummary() {
         const profile=selectedProfile(),preview=form.querySelector('[data-launch-preview]');
         if(!profile){preview.textContent='';return;}
+        // 11-24 (user): the Franka form says it all above; no summary line at the bottom (a reduced budget is noted next to it).
+        if(frankaMode){preview.textContent='';preview.hidden=true;return;}
+        preview.hidden=false;
         const mine=keys.summary();
         const label=(role,lab)=>mine[role]?`${mine[role].model} (your key ${mine[role].keyName}${mine[role].thinking?` · thinking ${mine[role].thinking}`:''}${mine[role].textOnly?' · no images':''})`:labCodex&&labCodex.models.includes(lab)?`${lab} (Lab Codex · reasoning ${labCodex.reasoning_effort||'high'})`:lab;
         const base=frankaMode?`PandaOmron · one arm + mobile base · 3 random scenes per submission · up to ${form.max_attempts.value} versions · ${form.help_count.value} help requests`:runConfigSummary({robot:profile.robot,arm:'both arms',seed:form.seed.value,layout:profile.layout_id??11,
@@ -3996,6 +4006,7 @@
       form.addEventListener('change',event=>{
         if(!event.target.matches('[data-policy-card]'))return;
         form.v2_policy.value=event.target.value;
+        syncPolicyCards(form);
         form.v2_policy.dispatchEvent(new Event('change',{bubbles:true}));
       });
       form.querySelector('[data-random-scene-seed]')?.addEventListener('click',()=>{

@@ -98,9 +98,8 @@ test('Dev v2 source matching accepts supported seeds and explains unsupported co
   assert.equal(match(sourceRun,profiles,options,true).profile,profiles[0]);
   assert.equal(match(sourceRun,profiles,options,true).reason,'');
   const supported=notice(sourceRun,match(sourceRun,profiles,options,true).profile,'');
-  assert.match(supported,/data-launch-source/);
-  assert.doesNotMatch(supported,/unavailable|Choose a supported configuration/);
-  assert.match(supported,/&lt;Current run&gt;/);
+  assert.equal(supported,'','11-24 (user): a copy that can be reused says nothing');
+  assert.match(notice(sourceRun,null,'x'),/&lt;Current run&gt;/);
   assert.match(match({...sourceRun,seed:999},profiles,options,true).reason,/Scene seed 999/);
   assert.match(notice(sourceRun,null,'Scene seed 999 is unavailable.'),/unavailable for a new run: Scene seed 999 is unavailable/);
   assert.match(match({...sourceRun,robot:{model:'Other',execution_arm:'both'}},profiles,options,true).reason,/robot and arm/);

@@ -339,16 +339,17 @@ test('MODEL-SOURCE-CODEX-SUBMIT: a Codex run sends no provider routing', async t
   assert.equal(sent.dev_model, 'gpt-6.1-sol');
 });
 
-test('NEW-RUN-POLICY: three groups say who starts help, and a card sets the value the run is created with', async t => {
+test('NEW-RUN-POLICY: one line from least to most autonomous, and a stop sets the value the run is created with', async t => {
   const {form} = await dialog(t);
   const select = form.locator('select[name="v2_policy"]');
-  assert.deepEqual(await form.locator('[data-policy-group] > p b').allInnerTexts(), ['No help during the run', 'Dev asks', 'System steps in']);
+  const line = await form.locator('.ab-policy-stops [data-policy-card]').evaluateAll(els => els.map(el => el.value));
+  const order = ['reactive_help', 'retry_k_then_ask', 'agent_initiated_help', 'demo_first', 'autonomous'];
+  assert.deepEqual(line, order.filter(id => line.includes(id)));
   assert.equal(await select.isVisible(), false);
   assert.equal(await form.locator('[data-policy-card]:checked').getAttribute('value'), await select.inputValue());
-  const card = form.locator('.ab-policy-card', {hasText: 'Reactive help'});
-  assert.match(await card.innerText(), /must ask for help after every failed Eval/);
-  await card.click();
+  await form.locator('.ab-policy-stop', {hasText: 'Help after failed Eval'}).click();
   assert.equal(await select.inputValue(), 'reactive_help');
+  assert.match(await form.locator('[data-policy-explain]').innerText(), /ground-truth checker/);
   assert.equal(await form.locator('[data-policy-card]:checked').count(), 1);
 });
 
