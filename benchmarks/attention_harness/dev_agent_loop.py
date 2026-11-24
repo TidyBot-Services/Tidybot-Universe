@@ -533,6 +533,10 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         result=dict(state='completed' if stop=='native_success' else 'planned' if stop=='operator_paused' else 'cancelled' if stop=='operator_cancel' else 'needs_review' if stop in ('fatal_error','quota_unavailable','quota_unreadable_after_probe') else 'failed',
                     reason=stop,resources=ledger.snapshot(),**extra_fields)
         if stop=='no_progress':result['stop_detail']=NO_PROGRESS_MESSAGE
+        if stop=='repeated_rejection' and broker.repeated_rejection:
+            r=broker.repeated_rejection
+            result['stop_detail']=('Stopped automatically: the same rejection came back on %d consecutive requests (%s%s).'
+                %(r['count'],r['error'],': '+str(r['validation_error'])[:200] if r['validation_error'] else ''))
         if export_errors:result['export_errors']=export_errors
         if memory_errors:result['memory_errors']=memory_errors
         if stop=='fatal_error':
@@ -616,6 +620,30 @@ def providers_for_run(manifest, **options):
     return {role:provider_for_run(manifest,role=role,**options) for role in ('dev','eval','advisor')}
 
 
+
+def workspace_config_for(manifest,cell,config):
+    """The config Workspace.prepare/bind_config receive; one builder for a fresh start and a resume."""
+    from .dev_agent_config import dev_vision_enabled
+    workspace_config=dict(config,dev_vision_enabled=dev_vision_enabled(manifest))
+    if config.get('embodiment')=='franka':
+        workspace_config=dict(workspace_config,help_budget=manifest['selection']['help_budget'],
+            help_mode=manifest['selection'].get('help_mode','ai'),
+            agent_policy_parameters=manifest['policies'][cell['policy_id']])
+    return dict(workspace_config,agent_policy_id=cell['policy_id']) if config.get('agent_policy_version')=='agent-policy-v2' else workspace_config
+
+def open_workspace(workspace,manifest,cell,config,*,success_condition,run_budget,wall_unlimited,scenes):
+    """One path for a fresh start and a resume. A resume (task.json present, e.g. after a pause) skips prepare,
+    but the embodiment/fixture config is bound exactly as on a fresh start; without it a resumed Franka run fell
+    back to the OpenArm validator and every run/submit was invalid_policy (devexp-8414588d…, 11-24)."""
+    workspace_config=workspace_config_for(manifest,cell,config)
+    if (workspace.canonical/'task.json').exists():
+        workspace.bind_config(workspace_config);return workspace
+    workspace.prepare(dict(task_id=cell['task_id'],task_prompt=config['task_prompt']),
+        workspace_config,success_condition=success_condition,
+        budget=manifest.get('agent_limits'),run_budget=run_budget,wall_unlimited=wall_unlimited,scenes=scenes)
+    atomic_write(workspace.ws,'work/main.py',manifest['initial_sources'][cell['task_id']]['source'].encode())
+    return workspace
+
 def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, *, client=None, runner_factory=None, outer_deadline_epoch=None, validation=None, allow_private_hosts=(), public_gateway_mode=False, sim_lock=None,sim_slots=5,sim_per_run=2):
     """sim_lock is Remote time-share only: the host's lock file. The run then has no time limit, stops after
     NO_PROGRESS_SECONDS without progress, and each execution waits its turn for the robot. None keeps the local behaviour."""
@@ -648,16 +676,8 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         # Dev also reads the public rule (10-29 step 6); earlier manifests kept it Eval-only.
         dev_condition=condition if manifest.get('success_condition_dev_visible') else None
         from .dev_agent_config import dev_vision_enabled
-        if not (workspace.canonical/'task.json').exists():
-            workspace_config=dict(config,dev_vision_enabled=dev_vision_enabled(manifest))
-            if config.get('embodiment')=='franka':
-                workspace_config=dict(workspace_config,help_budget=manifest['selection']['help_budget'],
-                    help_mode=manifest['selection'].get('help_mode','ai'),
-                    agent_policy_parameters=manifest['policies'][cell['policy_id']])
-            workspace.prepare(dict(task_id=cell['task_id'],task_prompt=config['task_prompt']),
-                dict(workspace_config,agent_policy_id=cell['policy_id']) if config.get('agent_policy_version')=='agent-policy-v2' else workspace_config,success_condition=dev_condition,
-                budget=manifest.get('agent_limits'),run_budget=ledger.limits,wall_unlimited=sim_lock is not None,scenes=scenes_for(manifest,validation))
-            atomic_write(workspace.ws,'work/main.py',manifest['initial_sources'][cell['task_id']]['source'].encode())
+        open_workspace(workspace,manifest,cell,config,success_condition=dev_condition,run_budget=ledger.limits,
+            wall_unlimited=sim_lock is not None,scenes=scenes_for(manifest,validation))
         if manifest.get('fork'):
             from .dev_fork import publish_history
             publish_history(workspace,manifest)

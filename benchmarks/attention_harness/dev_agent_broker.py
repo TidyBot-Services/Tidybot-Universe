@@ -29,6 +29,11 @@ TIMEOUTS = dict(validation=5., observe=10., segment_camera_3d=10., ik_check=240.
                 # A cold probe owner builds the simulator scene first (~55 s measured).
                 probe_startup=300.)
 HELP_TIMEOUT_MARGIN = 10.  # Public-view preparation and durable receipt writes.
+# 11-24: the same rejection (error + message) on this many consecutive requests stops the run instead of letting
+# Dev spin and burn quota (devexp-8414588d…: 360 identical invalid_policy rejections). status reads and transient
+# waits neither count nor reset the streak; any other non-rejected request resets it.
+REPEATED_REJECTION_LIMIT = 8
+REPEATED_REJECTION_IGNORED = {'busy'}
 
 
 UNCHANGED_HINT = ('This bundle is byte-identical to your previous formal version, so it was not accepted and no '
@@ -121,6 +126,7 @@ class Broker:
         self.timeouts.setdefault('find_fixtures',self.timeouts['segment_camera_3d'])
         self.lock = threading.RLock(); self.closing = threading.Event()
         self.records = {}; self.active = None; self.quarantined = False; self.failure = None; self.owner_start_failures = 0; self.step_errors = []
+        self.rejection_streak = None; self.repeated_rejection = None
         self.histories = {k: [] for k in ('versions', 'executions', 'probes')}
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix='agent-broker')
         self.lease = (workspace.private / 'broker.lock').open('a')
@@ -164,7 +170,7 @@ class Broker:
         # private copies. Background tools cannot change code between the bundle
         # and pre-submit snapshot. Reentrant quiesce also covers snapshot hooks.
         with self.quiesce():
-            try:return self._accept(request)
+            try:return self._watch_rejections(self._accept(request))
             except Exception as exc:
                 # Request boundary: a failure while accepting a well-formed request
                 # becomes that request's rejection; malformed envelopes still raise.
@@ -174,6 +180,23 @@ class Broker:
                 record['response'].update(status='rejected',error='request_failed',
                     validation_error=redact_text(type(exc).__name__+': '+str(exc))[:500])
                 return self._publish(record['response'])
+
+    def _watch_rejections(self, response):
+        # Only fresh requests count; a replayed request id returns its old receipt.
+        seq=response.get('sequence')
+        if response.get('op')=='status' or seq is None or (self.rejection_streak and seq<=self.rejection_streak['last']):return response
+        if response.get('status')!='rejected':
+            if response.get('status')=='completed':self.rejection_streak=None
+            return response
+        if response.get('error') in REPEATED_REJECTION_IGNORED or self.stop_reason:return response
+        key=(response.get('error'),response.get('validation_error'))
+        streak=self.rejection_streak
+        if streak and streak['key']==key:streak.update(count=streak['count']+1,last=seq)
+        else:streak=self.rejection_streak=dict(key=key,count=1,last=seq)
+        if streak['count']>=REPEATED_REJECTION_LIMIT:
+            self.repeated_rejection=dict(error=key[0],validation_error=key[1],count=streak['count'],op=response.get('op'))
+            self.stop_reason='repeated_rejection'
+        return response
 
     def _accept(self, request):
         started = time.monotonic()
