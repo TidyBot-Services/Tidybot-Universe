@@ -2728,7 +2728,7 @@
           say('Saving your OpenRouter key…');button.disabled=true;
           try{
             const answer=await window.Lobby.send('/api/provider/openrouter',{code,code_verifier:v});
-            if(!answer.ok)throw new Error(answer.value?.error?.message||'OpenRouter sign-in failed. Try again.');
+            if(!answer.ok)throw new Error((typeof answer.value?.error==='string'?answer.value.error:answer.value?.error?.message)||'OpenRouter sign-in failed. Try again.');
             say('Signed in. Choose “openrouter” as the Source for any agent below.');
             button.textContent='Sign in again';
             await keys.refresh?.();
