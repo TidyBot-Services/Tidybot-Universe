@@ -160,9 +160,30 @@ def look_target(env):
     return target
 
 
+def save_overview_pose(env, evidence, camera_name):
+    """11-24: where the Overview camera really stands when the recording starts, for the 3D replay's first view.
+
+    The camera is not where the saved scene.xml has it: OpenArm aims it at the task's fixture when the episode is set up
+    (configure_display_camera) and Franka adds it to the robot after the model is written. So its world pose is read from the
+    running simulator once, display only; any fault is contained and the 3D view then frames the robot instead."""
+    try:
+        import numpy as np
+        sim = env.sim
+        cid = sim.model.camera_name2id(camera_name)
+        eye = np.array(sim.data.cam_xpos[cid], dtype=float)
+        forward = -np.array(sim.data.cam_xmat[cid], dtype=float).reshape(3, 3)[:, 2]   # a MuJoCo camera looks along its -Z
+        _json(Path(evidence) / 'overview_camera.json', dict(
+            schema='attentionbench.overview-camera.v1', camera=camera_name, frame='world', at='recording start',
+            eye=[round(float(v), 4) for v in eye], forward=[round(float(v), 4) for v in forward],
+            fovy=round(float(sim.model.cam_fovy[cid]), 3)))
+    except Exception:
+        pass
+
+
 class ExtraViews:
     def __init__(self, env, evidence, context, episode, lookat, *, views=VIEWS, external=EXTERNAL):
         self.sim = env.sim
+        save_overview_pose(env, evidence, (context or {}).get('camera_name') or external['name'])
         self.directory = Path(evidence) / 'recording_views'
         self.live = Path(evidence) / 'live' / 'views'
         self.context = context
