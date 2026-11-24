@@ -524,8 +524,11 @@ html body #attentionbench-clear .c2 .c2-watch:hover{background:var(--sh-chip)!im
 .c2-composer label{display:block;margin-bottom:6px;font:600 12px "DM Sans",system-ui,sans-serif;color:var(--sh-ink)}
 .c2-composer.off label,.c2-composer.off small,.c2-composer.off span{color:var(--sh-mut);font:500 12px "DM Sans",system-ui,sans-serif}
 .c2-tryset{display:inline-flex;flex-wrap:nowrap;align-items:center;gap:3px;padding:2px 5px 2px 7px;border-radius:999px;background:color-mix(in srgb,var(--sh-mut) 14%,transparent);white-space:nowrap}   /* a Try: its scenes never wrap apart */
-.c2-noreplay{font:500 11px/1.2 'DM Sans',system-ui,sans-serif;color:var(--sh-mut);font-style:italic;margin-left:2px}
-html body #attentionbench-clear .c2 .c2-try.c2-norec{opacity:.6}   /* a try with no replay still opens its card, and says so */
+/* 11-24 (owner): a try with no replay is one marker in the chat and on the timeline: a dashed grey hollow circle, the reason in its
+   hover; the viewer explains it when clicked. */
+html body #attentionbench-clear .c2 .c2-try.c2-norec{border-style:dashed!important;border-color:var(--sh-mut)!important;background:transparent!important;color:var(--sh-mut)!important}
+.op-try-mark.norec circle,.op-try-mark.norec.red circle{fill:none;stroke:var(--sh-mut);stroke-dasharray:2.2 1.8}
+html body #attentionbench-clear .op-attn-scroll .op-try-mark.norec.op-try-link:hover circle{stroke:var(--sh-acc)}
 .c2-tryname{font:600 10px/1 'DM Sans',system-ui,sans-serif;color:var(--sh-mut);margin-right:2px}
 .c2-row-in{display:flex;gap:8px}
 .c2-row-in input{flex:1;min-width:0;height:38px;padding:0 14px;border:1px solid var(--sh-line);border-radius:999px;background:var(--sh-panel);color:var(--sh-ink);font:400 14px "DM Sans",system-ui,sans-serif}
@@ -1285,3 +1288,9 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
 .ab-shell-logo.hail-logo::after,html #attentionbench-clear[data-operator-view="true"] header.top.ab-shell-top .brand b.ab-shell-logo.hail-logo::after{display:none!important}
 @media (max-width:860px){.ab-shell-logo.hail-logo,html #attentionbench-clear[data-operator-view="true"] header.top.ab-shell-top .brand b.ab-shell-logo.hail-logo{font-size:22px}}
 .op-run-loading{margin:12px 2px 0;color:var(--sh-mut)}   /* 11-24: a page waiting for its first snapshot says so instead of showing only an empty grid */
+
+/* 11-24: a try with no replay — the viewer shows a black stage of the video's size with the reason, never another try's replay. */
+#attentionbench-clear .ab-viewer-media>figure.op-video.op-noreplay{position:relative;background:#000;aspect-ratio:16/9;width:100%;min-height:220px;margin:0;border-radius:0}
+#attentionbench-clear .op-noreplay .op-noreplay-box{margin:auto;padding:24px;max-width:36em;text-align:center;color:#f2f2ef;display:flex;flex-direction:column;gap:8px;font:500 14px/1.45 "DM Sans",system-ui,sans-serif}
+#attentionbench-clear .op-noreplay .op-noreplay-box b{font-size:17px;font-weight:600;color:#fff}
+#attentionbench-clear .op-noreplay .op-noreplay-box span{color:#c9cbc6}

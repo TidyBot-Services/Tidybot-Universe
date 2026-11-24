@@ -216,7 +216,11 @@
     const sceneSeeds = a.scene_seeds || {};
     // Franka draws all three scenes from the run's one base seed (what a version reports for scenes 2 and 3 there is the scene index,
     // 1 and 2, not a seed), so every Franka scene carries that base seed.
-    const seedOf = scene => Number.isFinite(sceneSeeds[scene]) ? sceneSeeds[scene] : scene === 1 || sel.embodiment === 'franka' ? num(view.seed) : null;
+    // 11-24 (owner: every Franka chip said seed 0): the gateway sends 0 for every Franka run as a placeholder for the seed the server
+    // draws. A Franka seed of 0 is that placeholder, never a drawn seed, so it is not shown (no number rather than a wrong one).
+    const franka = sel.embodiment === 'franka';
+    const runSeed = franka && num(view.seed) === 0 ? null : num(view.seed);
+    const seedOf = scene => Number.isFinite(sceneSeeds[scene]) ? sceneSeeds[scene] : scene === 1 || franka ? runSeed : null;
     const triesInfo = t => { const i = flow.info.get(t.execution_id) || {}; return {tryNo: i.tryNo || t.number, scene: i.scene || 1, of: i.of || 1, request: i.request || t.execution_id, seed: seedOf(i.scene || 1)}; };
     const attempts = [];
     let prevEnd = firstAt;
@@ -312,12 +316,12 @@
       ['Who answers help', sel.help_mode === 'human_only' ? `only you · up to ${num(sel.human_reply_seconds) || 600} s, no AI fallback` : sel.help_mode === 'ai' ? 'the AI advisor, right away' : num(sel.human_reply_seconds) ? `you first · ${sel.human_reply_seconds} s, then the AI advisor` : 'the AI advisor'],
       ['Robot model', clean(a.dev_model || sel.dev_model || 'unknown')],
       ['Checker / advisor', [a.eval_model, a.advisor_model].filter(Boolean).filter((m, i, l) => l.indexOf(m) === i).join(' / ') || 'unknown'],
-      ['Scene', 'seed ' + view.seed],
+      ['Scene', runSeed == null ? 'seed not recorded' : 'seed ' + runSeed],
       ['Lessons', (a.memory_use || []).length || sel.run_notes ? `on · ${(a.memory_use || []).reduce((n, m) => n + (m.notes || []).length, 0)} read` : 'off']
     ];
 
     return {
-      id: view.experiment_id, key: view.key, files: base, task: {id: view.task_id, title: taskTitle(view.task_id), prompt: task.task_prompt || '', seed: view.seed},
+      id: view.experiment_id, key: view.key, files: base, task: {id: view.task_id, title: taskTitle(view.task_id), prompt: task.task_prompt || '', seed: runSeed}, franka, runSeed,
       strategy: POLICY_TEXT[view.policy_id] || clean(view.policy_id), status, reason, reasonText: (REASONS[reason] || [reason || ''])[0],
       limit, used, cells: Math.min(10, Math.max(0, Math.round(used / limit * 10))), wallSeconds: num(a.wall_seconds),
       attempts, current: {tries: current, start: currentStart, running: Boolean(a.executing)}, executing: a.executing || null,
