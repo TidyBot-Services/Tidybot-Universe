@@ -31,26 +31,28 @@
     const first = g => Math.min(...g.items.map(t => Number(t.number) || Infinity));
     const rows = [...groups.values()].sort((a, b) => first(a) - first(b));
     const stopped = tries.filter(t => !t.ok).length;
+    let anySeed = false, anyScene = false;
     const body = rows.map(r => {
-      // 11-24 (user): the chips of a reason are grouped by Try ("Try 1 [seed 4] [seed 7] [seed 9]"), numbered like the timeline's
-      // capsules (LiteModel.agentFlow). A chip shows its scene's real seed when the scenes of its Try have distinct known seeds,
-      // otherwise the scene ("scene 2"); clicking it opens that scene's try and replay.
+      // 11-24 (owner: "能再丑一点吗"): the same capsules as the timeline: a light capsule per Try with a tiny "T1" label and a small
+      // circle per scene holding its seed (the scene number where the seeds are not distinct and known), sorted by Try number, one
+      // left-aligned line that wraps only between capsules. The hover says everything: "Try 1 · scene 2/3 · seed 1".
       const byTry = new Map();
-      r.items.forEach(t => { const k = t.request || t.number; if (!byTry.has(k)) byTry.set(k, []); byTry.get(k).push(t); });
-      const nums = [...byTry.values()].map(items => {
+      [...r.items].sort((x, y) => (Number(x.number) || 0) - (Number(y.number) || 0)).forEach(t => { const k = t.request || t.number; if (!byTry.has(k)) byTry.set(k, []); byTry.get(k).push(t); });
+      const nums = [...byTry.values()].sort((x, y) => (Number(x[0].number) || 0) - (Number(y[0].number) || 0)).map(items => {
         const tryNo = items[0].tryNo || items[0].number, of = items[0].of || items.length;
         const seeds = items.map(t => t.seed);
-        const bySeed = items.length >= 1 && seeds.every(v => Number.isFinite(v)) && new Set(seeds).size === seeds.length;
+        const bySeed = seeds.every(v => Number.isFinite(v)) && (items.length === 1 || new Set(seeds).size === seeds.length);
         const chips = items.map(t => {
-          const label = bySeed ? `seed ${t.seed}` : (t.of || of) > 1 ? `scene ${t.scene || 1}` : Number.isFinite(t.seed) ? `seed ${t.seed}` : `scene ${t.scene || 1}`;
+          const label = bySeed ? t.seed : (t.scene || 1);
+          if (bySeed) anySeed = true; else anyScene = true;
           const where = `Try ${tryNo}${(t.of || of) > 1 ? ` · scene ${t.scene || 1}/${t.of || of}` : ''}${Number.isFinite(t.seed) ? ` · seed ${t.seed}` : ''}`;
           return `<button type="button" class="c2-try ${t.ok ? 'ok' : 'no'}" data-c2-try="${t.number}" title="${esc(where + (recordings.has(t.number) ? ' · click to watch' : ''))}">${esc(label)}</button>`;
         }).join('');
-        return `<span class="c2-tryset"><b class="c2-tryname">Try ${tryNo}</b>${chips}</span>`;
+        return `<span class="c2-tryset"><b class="c2-tryname">T${esc(tryNo)}</b>${chips}</span>`;
       }).join('');
       return `<li class="c2-row ${r.ok ? 'ok' : 'no'}" ${r.items.map(t => `data-feed-try-${t.number}`).join(' ')}>${MARK[r.ok ? 'ok' : 'no']}<span class="c2-why">${esc(r.ok ? 'Ran through (not a task check)' : r.why)}${r.items.length > 1 ? ` <small>×${r.items.length}</small>` : ''}</span><span class="c2-nums">${nums}</span></li>`;
     }).join('');
-    return `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim c2-trylog"><div class="c2-meta">${esc(label)} · <b>${tries.length} ${tries.length === 1 ? 'try' : 'tries'}</b>${stopped ? ` · ${stopped} stopped` : ''}</div><ul class="c2-rows">${body}</ul></div></div>`;
+    return `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim c2-trylog"><div class="c2-meta">${esc(label)} · <b>${tries.length} ${tries.length === 1 ? 'try' : 'tries'}</b>${stopped ? ` · ${stopped} stopped` : ''}${anySeed || anyScene ? ` · circles show ${anySeed && !anyScene ? 'seeds' : anyScene && !anySeed ? 'scenes' : 'seeds or scenes'}` : ''}</div><ul class="c2-rows">${body}</ul></div></div>`;
   }
 
   function exchange(m, h, n) {
