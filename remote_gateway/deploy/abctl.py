@@ -507,10 +507,39 @@ def old_run_tree(cfg, tree):
     return None
 
 
+PASS_FOR_SECONDS = 24*3600
+
+
+def passed_key(cfg, tree):
+    """What a pass is about: the code (git tree hash, so a --no-ff merge onto an unmoved main has the tested branch's tree)
+    and the live release it was compared against (the UI baseline and the old-run gate both use it). None: cannot tell."""
+    try:code, live = out(['git', 'rev-parse', 'HEAD^{tree}'], cwd=tree), live_commit(cfg)
+    except (SystemExit, OSError):return None
+    return f'{code}:{live}' if live else None
+
+
+def read_passes(cfg):
+    try:value = json.loads((cfg['state']/'passed.json').read_text())
+    except (OSError, ValueError):return {}
+    return value if isinstance(value, dict) else {}
+
+
 def release_checks(cfg, tree):
     """Everything a release must pass before it may go live: the test gate, the page performance gate, the old-run gate.
-    abctl test, abctl deploy and autodeploy all call this, so they run the same checks."""
-    return test_tree(cfg, tree) or perf_tree(cfg, tree) or old_run_tree(cfg, tree)
+    abctl test, abctl deploy and autodeploy all call this, so they run the same checks.
+    11-24 (plans/stage-one-database.md, "do not test the same code twice"): a pass is remembered by tree hash plus the live
+    commit for 24 h, so `abctl test <branch>` before a --no-ff merge spares autodeploy the same checks."""
+    key = passed_key(cfg, tree);passes = read_passes(cfg)
+    at = passes.get(key) if key else None
+    if isinstance(at, (int, float)) and 0 <= time.time() - at < PASS_FOR_SECONDS:
+        say(f'checks already passed for this code against the same live release {time.time()-at:.0f} s ago; not running them again')
+        return None
+    problem = test_tree(cfg, tree) or perf_tree(cfg, tree) or old_run_tree(cfg, tree)
+    if problem is None and key:
+        passes = {k: v for k, v in read_passes(cfg).items() if isinstance(v, (int, float)) and time.time() - v < PASS_FOR_SECONDS}
+        passes[key] = time.time();cfg['state'].mkdir(parents=True, exist_ok=True)
+        temp = cfg['state']/'passed.json.tmp';temp.write_text(json.dumps(passes));temp.replace(cfg['state']/'passed.json')
+    return problem
 
 
 def release_for(cfg, ref):
