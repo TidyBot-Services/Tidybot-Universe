@@ -83,6 +83,21 @@ def project_planner_result(result):
     return public
 
 
+PATH=re.compile(r'/(?:[\w.-]+/)+[\w.-]*|(?<!\w)/[\w.-]+|\.\./|\\\\')
+ENVIRONMENT_HINTS=(('resource source drift','the run environment changed under this run; this is not your code, so do not rewrite it for this'),
+                   ('Service Unavailable','the simulator service was briefly unavailable; this is not your code, try again'))
+
+
+def redact_text(text):
+    """11-24 (user): an error message keeps its type and meaning; only reserved words and paths are replaced. Before, the
+    whole message became "[artifact withheld …]" and the Dev, seeing no cause, kept rewriting working code."""
+    text=str(text)
+    hint=next((h for key,h in ENVIRONMENT_HINTS if key in text),None)
+    text=FORBIDDEN.sub('[reserved word]',PATH.sub('<path>',text))
+    if hint:text=f'{text} ({hint})'
+    return text if safe_text(text) else '[artifact withheld by public screening]\n'
+
+
 def screen_text(text):
     """Withhold the entire authored artifact rather than silently truncate it."""
     return text if safe_text(text) else '[artifact withheld by public screening]\n'

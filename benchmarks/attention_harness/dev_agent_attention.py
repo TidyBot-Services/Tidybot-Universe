@@ -4,7 +4,7 @@ import json
 import time
 from pathlib import Path
 from . import dev_advisor_proxy as advisor
-from .dev_help import decide, policy_parameters, public_screen
+from .dev_help import decide, policy_parameters, public_screen, withhold_words
 from .dev_agent_workspace import atomic_write, encode
 from .dev_agent_eval import feedback as public_feedback
 
@@ -24,7 +24,7 @@ def request_view(episode, config, decision, *, exec_version, policy, recording,
     evidence=build_eval_evidence(episode,config)
     episode_root=Path(episode)
     if hypothesis:
-        public_screen(hypothesis);evidence['agent_hypothesis']=hypothesis[:1500]
+        hypothesis=withhold_words(hypothesis);public_screen(hypothesis);evidence['agent_hypothesis']=hypothesis[:1500]
     trace=evidence.get('public_feedback',{}).get('action_trace',[])
     event_ids=decision.get('event_ids',[])
     if policy=='full_trace_aware_attention_planner' and event_ids:

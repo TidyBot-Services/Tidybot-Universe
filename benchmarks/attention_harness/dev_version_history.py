@@ -3,7 +3,7 @@ import hashlib
 import json
 from collections import Counter
 
-from .dev_help import public_screen
+from .dev_help import public_screen, withhold_words
 
 MAX_ENTRIES = 12
 MAX_BYTES = 16000
@@ -23,6 +23,8 @@ def bounded(entries, omitted=0):
     while len(result['entries']) > MAX_ENTRIES or len(encoded(result)) > MAX_BYTES:
         result['entries'].pop(0)
         result['omitted'] += 1
+    # 11-24: Eval's advice said "native evaluator" and the whole run ended (devexp-916d…); reserved words are replaced instead.
+    result = withhold_words(result)
     public_screen(result)
     return result
 
@@ -55,6 +57,7 @@ def summarize(version, source, feedback, review=None, help_content=None):
         'source_sha256': hashlib.sha256(source).hexdigest(),
         'source_bytes': len(source),
     }
+    entry = withhold_words(entry)
     public_screen(entry)
     return entry
 

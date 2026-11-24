@@ -12,6 +12,19 @@ FORBIDDEN=re.compile(r'reward|evaluator|native_success|_check_success|private|hi
 DEFAULT_PARAMETERS={'retry_k_then_ask':{'k':2},'budget_matched_random_escalation':{'target_request_count':1,'total_failure_slots':2,'seed':101}}
 HELP_PRICING={k:{'credits':1,'count':1} for k in ['advisor','demo','human','cache']}
 EMPTY_MEMORY={'schema':'attentionbench.dev-memory.v1','entries':[],'visibility':'same task/robot/SDK, public-only','promotion':False}
+RESERVED='[reserved word]'
+
+
+def withhold_words(value):
+    """11-24 (user, same rule as 11-12 9421c79): text an agent wrote (Eval's advice, Dev's notes) that only uses a reserved
+    word is not a leak; the word is replaced and the run goes on. Keys are not rewritten, so a private field still raises."""
+    from .dev_loop import FORBIDDEN as LOOP
+    if isinstance(value,str):return LOOP.sub(RESERVED,FORBIDDEN.sub(RESERVED,value))
+    if isinstance(value,dict):return {k:withhold_words(v) for k,v in value.items()}
+    if isinstance(value,(list,tuple)):return [withhold_words(v) for v in value]
+    return value
+
+
 def public_screen(value):
     screen(value)
     if isinstance(value,dict):

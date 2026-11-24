@@ -3,7 +3,7 @@ from benchmarks.attention_harness.workspace_paths import get
 import difflib,json,math,os,re,threading,time,inspect,subprocess,sys,signal
 from pathlib import Path
 from .dev_loop import immutable as write_immutable,sha,numbers,process_identity,validation_diagnostic
-from .dev_help import public_screen,decide,AdvisorProvider,DemoProvider,HumanProvider,policy_parameters,HELP_PRICING
+from .dev_help import public_screen,withhold_words,decide,AdvisorProvider,DemoProvider,HumanProvider,policy_parameters,HELP_PRICING
 from .dev_tasks import get_task
 from .core.dev_store import DevConflict,DevBudgetExhausted
 from .parcc_client import ParccClient,ParccResponse,ParccError
@@ -672,7 +672,7 @@ def advisor_answer(store,key,exec_version,job_version,config,proxy,owner,artifac
     bundle=json.loads(checked(execution['receipt']['bundle']).read_bytes());evidence=build_eval_evidence(bundle['artifact_dir'],config)
     episode_root=Path(bundle['artifact_dir'])
     if hypothesis:
-        public_screen(hypothesis);evidence['agent_hypothesis']=hypothesis[:1500]
+        hypothesis=withhold_words(hypothesis);public_screen(hypothesis);evidence['agent_hypothesis']=hypothesis[:1500]
     trace=evidence.get('public_feedback',{}).get('action_trace',[])
     event_ids=decision.get('event_ids',[])
     if cell['policy_id']=='full_trace_aware_attention_planner' and event_ids:
