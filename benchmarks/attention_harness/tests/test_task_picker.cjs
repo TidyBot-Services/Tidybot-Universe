@@ -223,7 +223,11 @@ test('all 50 Franka cards use curated text and honest seed-7 examples, including
   for(const card of cards){
     assert.equal(card.title,copy[card.task_id].title);
     const html=api.taskCardHtml(card,{seed:19});
-    assert.match(html,/Example scene \(seed 7\). Your run draws its 3 scenes from seed 19\./);
+    // 11-23 (user): the two "Example …" lines are gone from the card and its preview (visible text; the pictures keep them as alt text).
+    const visible=h=>h.replace(/<[^>]*>/g,' ');
+    assert.doesNotMatch(visible(html),/Example scene|Example goal state|draws its 3 scenes/);
+    assert.doesNotMatch(visible(api.taskCardHtml(card,{seed:19,picturesOnly:true})),/Example scene|Example goal state|draws its 3 scenes/);
+    assert.match(html,/class="tp-sentence"/);
     const done=manifest.tasks.find(t=>t.task_id===card.task_id).seeds[0].done;
     if(done){
       assert.ok(html.includes(`./tasks/${done}`));
