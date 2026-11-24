@@ -611,30 +611,66 @@ LIVE_NOTES = dict(NOTES, fixtures="legacy initial observation / reset receipt, o
                   live="about one second behind the simulation; nothing on this page reaches the robot")
 
 
+# Franka cameras robocasa adds to the robot after the scene is written: (parent body, position in it, quaternion wxyz).
+FRANKA_CAMERA_MOUNTS = {
+    "robot0_agentview_center": ("mobilebase0_support", (-0.6, 0.0, 1.15), (0.636945903301239, 0.3325185477733612, -0.3199238181114197, -0.6175596117973328)),
+    "robot0_agentview_left": ("mobilebase0_support", (-0.5, 0.35, 1.05), (0.55623853, 0.29935253, -0.37678665, -0.6775092)),
+    "robot0_agentview_right": ("mobilebase0_support", (-0.5, -0.35, 1.05), (0.6775091886520386, 0.3767866790294647, -0.2993525564670563, -0.55623859167099)),
+}
+
+
+def _camera_world(body_pos, body_quat, pos, quat):
+    offset = np.zeros(3)
+    mujoco.mju_rotVecQuat(offset, np.asarray(pos, dtype=np.float64), np.asarray(body_quat, dtype=np.float64))
+    world = np.zeros(4)
+    mujoco.mju_mulQuat(world, np.asarray(body_quat, dtype=np.float64), np.asarray(quat, dtype=np.float64))
+    forward = np.zeros(3)
+    mujoco.mju_rotVecQuat(forward, np.array([0., 0., -1.]), world)   # a MuJoCo camera looks along its -Z axis
+    return np.asarray(body_pos, dtype=np.float64) + offset, forward
+
+
+def _mounted_camera(m, name, xpos0, xquat0):
+    """(eye, forward) of a camera that is in the model, or of a known Franka mount whose parent body is; else (None, None)."""
+    quat0 = (lambda b: np.asarray(xquat0[b], dtype=np.float64)) if xquat0 is not None else (lambda b: np.array([1., 0, 0, 0]))
+    cid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, name)
+    if cid >= 0:
+        body = int(m.cam_bodyid[cid])
+        return _camera_world(xpos0[body], quat0(body), m.cam_pos[cid], m.cam_quat[cid])
+    mount = FRANKA_CAMERA_MOUNTS.get(name)
+    body = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, mount[0]) if mount else -1
+    if body < 0:
+        return None, None
+    return _camera_world(xpos0[body], quat0(body), mount[1], mount[2])
+
+
 def overview_pose(m, exe, xpos0, xquat0, centre, robot):
     """11-23 (user): the 3D view opens where the Overview camera stands. Returns {eye, target} in world metres, or None.
 
     The Overview camera is the model camera the Overview recording was made with (the recording context names it; otherwise
     the embodiment's default). Its world pose is its parent body's pose at the first frame composed with its own offset.
     The target is the point of its optical axis closest to the robot, so the robot stays where the video puts it."""
-    name = 'robot0_agentview_center' if robot == 'PandaOmron' else 'robot0_agentview_left'
+    # 1) The pose the recording saved from the running simulator (the only source for OpenArm, whose camera is aimed when the
+    #    episode is set up, and the exact one for Franka).
+    eye = forward = None
     try:
-        name = json.loads((Path(exe) / 'recording_context.json').read_text()).get('camera_name', name)
-    except (OSError, ValueError, AttributeError):
-        pass
-    cid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, str(name))
-    if cid < 0:
+        saved = json.loads((Path(exe) / 'overview_camera.json').read_text())
+        eye, forward = np.array(saved['eye'], dtype=np.float64), np.array(saved['forward'], dtype=np.float64)
+        if eye.shape != (3,) or forward.shape != (3,) or not np.linalg.norm(forward) > 0.5:
+            eye = forward = None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        eye = forward = None
+    if eye is None and robot == 'PandaOmron':
+        # 2) A Franka try recorded before the pose was saved: the camera is robocasa's, mounted on the base support at a fixed
+        #    offset (robocasa/utils/camera_utils.py CAM_CONFIGS DEFAULT); the saved scene.xml does not contain it.
+        name = 'robot0_agentview_center'
+        try:
+            name = json.loads((Path(exe) / 'recording_context.json').read_text()).get('camera_name', name)
+        except (OSError, ValueError, AttributeError):
+            pass
+        eye, forward = _mounted_camera(m, str(name), xpos0, xquat0)
+    if eye is None:
         return None
-    body = int(m.cam_bodyid[cid])
-    body_pos = np.asarray(xpos0[body], dtype=np.float64)
-    body_quat = np.asarray(xquat0[body], dtype=np.float64) if xquat0 is not None else np.array([1., 0, 0, 0])
-    offset = np.zeros(3)
-    mujoco.mju_rotVecQuat(offset, np.asarray(m.cam_pos[cid], dtype=np.float64), body_quat)
-    eye = body_pos + offset
-    quat = np.zeros(4)
-    mujoco.mju_mulQuat(quat, body_quat, np.asarray(m.cam_quat[cid], dtype=np.float64))
-    forward = np.zeros(3)
-    mujoco.mju_rotVecQuat(forward, np.array([0., 0., -1.]), quat)   # a MuJoCo camera looks along its -Z axis
+    forward = forward / np.linalg.norm(forward)
     ahead = float(np.dot(np.asarray(centre, dtype=np.float64) - eye, forward))
     target = eye + forward * ahead if ahead > 0.5 else np.asarray(centre, dtype=np.float64)
     if not (np.all(np.isfinite(eye)) and np.all(np.isfinite(target))):
