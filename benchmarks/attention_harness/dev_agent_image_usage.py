@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import math
+import re
 from pathlib import Path
 from PIL import Image
 from .dev_agent_workspace import atomic_write, encode
@@ -90,6 +91,13 @@ def refresh_dev_usage(private, workspace, thread_id):
                     if type(reported) is int and reported>=0:saved['reported']=saved.get('reported',0)+reported
                 item=event.get('payload') if event.get('type')=='response_item' else event.get('item',event)
                 if not isinstance(item,dict):continue
+                # Codex 0.165 Dev calls view_image from its JS exec tool: tools.view_image({path:"..."}) inside one call.
+                source=item.get('input') if item.get('type')=='custom_tool_call' else None
+                if isinstance(source,str) and 'view_image' in source:
+                    for n,name in enumerate(re.findall(r'view_image\(\s*\{\s*["\']?path["\']?\s*:\s*["\']([^"\']+)["\']',source)):
+                        cost,missing=estimate_image(workspace/name)
+                        saved['views'][f"{item.get('call_id') or item.get('id') or offset}:{n}"]=dict(tokens=cost,unknown=missing)
+                    continue
                 if (str(item.get('name','')).split('.')[-1]!='view_image'
                         and item.get('type') not in ('image_view','view_image')):continue
                 if event.get('type')=='item.started':continue

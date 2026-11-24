@@ -263,3 +263,14 @@ def test_three_scene_citations_and_resume_message(tmp_path):
         scene=json.loads((ws.ws/f'versions/v0001/scenes/scene-{row["scene"]}/eval.json').read_text())
         assert scene['evidence_frames']==[row]
     assert any('versions/v0001/scenes/scene-2/frames/' in msg for msg in session.messages[1:])
+
+
+def test_usage_counts_view_image_inside_codex_exec_tool(tmp_path,monkeypatch):
+    # Codex 0.165 Dev (real run 11-23): view_image is called from the JS exec custom tool.
+    monkeypatch.setenv('CODEX_HOME',str(tmp_path/'codex'))
+    private=tmp_path/'private';events=private/'turns/t000001/events.jsonl';events.parent.mkdir(parents=True)
+    image=tmp_path/'probes/p000001/images/robot0_eye_in_hand.jpg';image.parent.mkdir(parents=True);Image.new('RGB',(640,480)).save(image)
+    source='image((await tools.view_image({path:"%s"})).image_url); image((await tools.view_image({path:"%s"})).image_url)'%(image,image)
+    events.write_text(json.dumps(dict(type='response_item',payload=dict(type='custom_tool_call',name='exec',call_id='c1',input=source)))+'\n')
+    usage=refresh_dev_usage(private,tmp_path,None)
+    assert usage['dev_images_viewed']==2 and usage['dev_image_tokens']==850
