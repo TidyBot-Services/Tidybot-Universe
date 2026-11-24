@@ -168,3 +168,39 @@ def test_second_prober_on_same_dir_takes_next_owner_dir(tmp_path):
                         deadline=time.monotonic()+5)['owner']=='probe-owner-0002'
     second.close()
     assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith('probe-owner'))==['probe-owner-0001','probe-owner-0002']
+
+
+def _oom_prober(tmp_path, failures, free):
+    """A real Prober whose owner warmup fails with the qifei CUDA OOM/503 the first `failures` times."""
+    starts=[]
+    class Owner:
+        def __init__(self,**kw):self.evidence=kw['evidence'];self.deadline=None
+        def start(self):
+            starts.append((self.evidence.name,free[0]))
+            if len(starts)<=failures:raise RuntimeError('Native startup failed: HTTPError: HTTP Error 503: Service Unavailable')
+            return {}
+        def rpc(self,*a,**kw):return dict(ok=True)
+        def stop(self):pass
+    p=Prober(dict(budget_tier='dev',runner_boundary='dev_loop'),sim_python='python',private_dir=tmp_path,owner_factory=Owner)
+    p.vram_reader=lambda:free[0];p.oom_retry_pause=0.
+    return p,starts
+
+
+def test_cold_owner_waits_for_vram_floor_and_retries_warmup_oom(tmp_path,monkeypatch):
+    from benchmarks.attention_harness import sim_timeshare
+    monkeypatch.setenv(sim_timeshare.VRAM_FLOOR_ENV,'4096');monkeypatch.setattr(sim_timeshare,'VRAM_POLL_SECONDS',.01)
+    free=[1000]
+    threading.Timer(.2,lambda:free.__setitem__(0,9000)).start()
+    p,starts=_oom_prober(tmp_path,1,free)
+    assert p.probe('observe',{},deadline=time.monotonic()+30)==dict(ok=True)
+    # Nothing started below the floor; the 503 warmup was retried in a fresh owner directory instead of failing.
+    assert [s[1] for s in starts]==[9000,9000] and starts[0][0]!=starts[1][0] and not p.start_failed
+
+
+def test_vram_never_frees_starts_nothing_and_is_not_a_start_failure(tmp_path,monkeypatch):
+    from benchmarks.attention_harness import sim_timeshare
+    monkeypatch.setenv(sim_timeshare.VRAM_FLOOR_ENV,'4096');monkeypatch.setattr(sim_timeshare,'VRAM_POLL_SECONDS',.01)
+    p,starts=_oom_prober(tmp_path,0,[1000]);p.vram_wait_seconds=.1
+    try:p.probe('observe',{},deadline=time.monotonic()+30);raise AssertionError('started below the floor')
+    except sim_timeshare.GpuMemoryUnavailable as exc:assert 'gpu_memory_low' in str(exc)
+    assert starts==[] and not p.start_failed

@@ -564,7 +564,10 @@ class Broker:
                 selected_prober=self._scene_prober(number)
                 probe_payload={k:v for k,v in payload.items() if k!='scene'}
                 cold = getattr(selected_prober, 'cold', False)
-                timeout = self.timeouts[op] + (self.timeouts['probe_startup'] if cold else 0)
+                # A cold owner may first wait for the GPU-memory floor and retry a warmup OOM (sim_timeshare, 11-24).
+                timeout = self.timeouts[op] + ((self.timeouts['probe_startup']*(1+getattr(selected_prober,'start_retries',0))
+                                                + getattr(selected_prober,'vram_wait_seconds',0)
+                                                + getattr(selected_prober,'start_retries',0)*getattr(selected_prober,'oom_retry_pause',0)) if cold else 0)
                 images=None
                 try:
                     value = self._bounded(selected_prober, selected_prober.probe, op, probe_payload, timeout=timeout, quarantine=False)

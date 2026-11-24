@@ -16,7 +16,7 @@ import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
-from . import attention_log, policy
+from . import attention_log, gpu, policy
 from .pages import AVAILABILITY_SCRIPT, LOGIN_PAGE, INVITE_FORM, ADMIN_FORM
 from .store import LiveRuns, LiveView, Stage2View, Store, admin_code_key, digest
 from .upstream import Upstream, UpstreamError
@@ -97,6 +97,7 @@ class Gateway:
 
         # Runs started in the last 30 seconds, which the host may not list as running yet: they hold their slot meanwhile.
         self.dispatching = threading.Lock();self.settling_until = 0.0;self.starting = {}
+        self.free_vram_mb = gpu.free_vram_mb  # tests replace the reader
         # 11-11: every page refresh, lobby poll and notice check asked the host for its whole run list (2-4 s of host CPU
         # each); with a few pages open the harness ran at 100% and pages took 30-50 s. One shared answer serves all
         # readers for LISTING_TTL seconds, and only one request to the host is in flight at a time. Decisions (starting,
@@ -228,6 +229,9 @@ class Gateway:
         if len(self.open_runs(listing) - {head['experiment_id']}) >= self.config.limits.run_slots:return None
         reason = self.unavailable(codex=self.store.codex_run(head['experiment_id']))
         if reason:return None
+        # GPU-memory floor (11-24): several runs starting together ran the cuRobo warmup out of memory. The run keeps
+        # its place in line and a later pass starts it once free GPU memory is back above the floor.
+        if gpu.below_floor(self.free_vram_mb()):return None
         status, value = self.upstream.json(head['user_id'], 'POST', f'/api/dev-v2/experiments/{head["experiment_id"]}/run', {})
         if status != 200:print('dispatch refused:', status, str(value.get('error') if isinstance(value, dict) else value)[:200], file=sys.stderr, flush=True)
         # A stopped run is listed as ended before its processes are gone, so for a while a refusal keeps this one's place and the next pass retries.

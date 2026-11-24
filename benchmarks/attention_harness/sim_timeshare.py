@@ -41,6 +41,48 @@ def free_vram_mb():
         return value
 
 
+# 11-24 owner rule: a GPU-memory floor. Below it no new run, simulator or planner starts; it waits instead
+# (devexp-162a8b33…: several runs starting together -> cuRobo warmup "Warp CUDA error 2: out of memory" -> 503 ->
+# probe_owner_unrecoverable). qifei (32 GB): 5 runs steady 10-13 GB, startup peak 25.6 GB, other users ~4 GB.
+VRAM_FLOOR_ENV = 'ATTENTIONBENCH_VRAM_FLOOR_MB'
+DEFAULT_VRAM_FLOOR_MB = 4096
+VRAM_WAIT_SECONDS = 600
+VRAM_POLL_SECONDS = 5.
+GPU_OOM = ('out of memory', 'HTTP Error 503', 'CUDA error 2')
+
+
+def vram_floor_mb():
+    try:value = int(os.environ.get(VRAM_FLOOR_ENV, DEFAULT_VRAM_FLOOR_MB))
+    except ValueError:value = DEFAULT_VRAM_FLOOR_MB
+    return max(0, value)
+
+
+def vram_below_floor(reader=None, floor_mb=None):
+    """True only when telemetry reads below the floor; unreadable telemetry never blocks work."""
+    value = (reader or free_vram_mb)()
+    return value is not None and value < (vram_floor_mb() if floor_mb is None else floor_mb)
+
+
+def wait_for_vram(*, timeout=VRAM_WAIT_SECONDS, cancelled=lambda: False, reader=None, floor_mb=None,
+                  sleep=time.sleep, clock=time.monotonic, poll=VRAM_POLL_SECONDS):
+    """Wait (bounded) until free GPU memory reaches the floor. True when it does (or telemetry is unavailable),
+    False on timeout or cancel; the caller then must not start a simulator/planner."""
+    until = clock() + max(0., timeout)
+    while vram_below_floor(reader, floor_mb):
+        if cancelled() or clock() >= until:return False
+        sleep(min(poll, max(0., until - clock())))
+    return True
+
+
+def gpu_oom(exc):
+    text = str(exc)
+    return any(marker in text for marker in GPU_OOM)
+
+
+class GpuMemoryUnavailable(RuntimeError):
+    """Free GPU memory stayed below the floor for the whole bounded wait; nothing was started."""
+
+
 class SimWaitCancelled(Exception):
     """The run stopped while waiting for a simulator; nothing was executed."""
 

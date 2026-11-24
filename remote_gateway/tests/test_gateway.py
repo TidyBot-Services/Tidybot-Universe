@@ -153,6 +153,7 @@ def world(tmp_path, transport):
     config.state_dir.mkdir()
     now = [1000000.0]
     gateway = gateway_server.create_server(config, secret=SECRET, clock=lambda: now[0])
+    gateway.gateway.free_vram_mb = lambda: None  # host-independent: no GPU telemetry never blocks a start
     thread = threading.Thread(target=gateway.serve_forever, daemon=True);thread.start()
     port = gateway.server_address[1]
 
@@ -682,6 +683,18 @@ def test_a_slow_start_does_not_hold_up_whoever_joins_the_line(world):
     assert status == 200 and [row['experiment_id'] for row in gateway.store.queue()] == [made['experiment_id']]
     assert not any(p.endswith('/run') for p in world.harness.paths())
     assert gateway.dispatch()[:2] == (made['experiment_id'], 200) and gateway.store.queue() == []
+
+def test_a_queued_run_waits_while_free_gpu_memory_is_below_the_floor(world, monkeypatch):
+    # 11-24: several runs starting together ran the cuRobo warmup out of GPU memory (probe_owner_unrecoverable).
+    monkeypatch.setenv('ATTENTIONBENCH_VRAM_FLOOR_MB', '4096')
+    gateway = world.gateway.gateway;free = [2000]
+    gateway.free_vram_mb = lambda: free[0]
+    status, made = start(world.person(), 'client-key-a')
+    assert status == 200 and [row['experiment_id'] for row in gateway.store.queue()] == [made['experiment_id']]
+    assert gateway.dispatch() is None and not any(p.endswith('/run') for p in world.harness.paths())
+    free[0] = 9000
+    assert gateway.dispatch()[:2] == (made['experiment_id'], 200) and gateway.store.queue() == []
+
 
 def test_the_second_person_waits_in_line_and_starts_when_the_robot_is_free(world):
     world.gateway.gateway.listing_ttl = 0  # the test changes the fake host behind the gateway's back, so the shared run list must not be reused
