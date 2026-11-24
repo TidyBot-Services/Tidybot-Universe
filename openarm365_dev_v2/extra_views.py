@@ -45,20 +45,29 @@ def live_version(context):
 
 
 def publish_recorded_frame(recorder, evidence, context, episode, sequence, *, keep=None):
-    """Publish the just-encoded Overview, without another render or JPEG encode.
-
-    Defaults preserve the OpenArm worker's publication bytes and retention. Other
-    embodiments may bound the disposable live copies independently of evidence.
-    """
+    """Publish a smaller, disposable Overview from the recorder JPEG. Never modify evidence."""
     if not recorder.count or recorder.last_sequence != sequence:
         return False
     live = Path(evidence) / 'live'
     live.mkdir(exist_ok=True)
     image = live / f'frame-{sequence:06d}.jpg'
-    shutil.copyfile(recorder.directory / f'{recorder.count-1:06d}.jpg', image)
+    source = recorder.directory / f'{recorder.count-1:06d}.jpg'
+    temporary = image.with_suffix('.jpg.tmp')
+    width, height = 1920, 1080  # Recorder contract, also usable when a corrupt JPEG has no readable header.
+    try:
+        from PIL import Image
+        with Image.open(source) as original:
+            width, height = original.size
+            original.resize((1280, 720), Image.Resampling.BILINEAR).save(
+                temporary, format='JPEG', quality=65, optimize=True, progressive=False, subsampling=2)
+        width, height = 1280, 720
+    except Exception:
+        shutil.copyfile(source, temporary)  # Best effort: retain the original display if resizing fails.
+    temporary.replace(image)
     row = {'episode_id': episode, 'version': live_version(context), 'sequence': sequence,
            'control_step': sequence, 'monotonic': time.monotonic(), 'wall_time': time.time(),
-           'file': image.name, 'sha256': hashlib.sha256(image.read_bytes()).hexdigest()}
+           'file': image.name, 'sha256': hashlib.sha256(image.read_bytes()).hexdigest(),
+           'source_width': width, 'source_height': height}
     tmp = live / 'latest.tmp'
     tmp.write_text(json.dumps(row)); tmp.replace(live / 'latest.json')
     if keep is not None:

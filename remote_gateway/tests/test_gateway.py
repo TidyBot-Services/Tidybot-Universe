@@ -9,7 +9,7 @@ import re
 import stat
 import threading
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote, unquote
 
 import pytest
 
@@ -60,7 +60,10 @@ class Harness:
                     outer.made += 1
                     return self.answer(dict(experiment_id=OWN[:-1] + str(outer.made), cells=[dict(key=CELL, artifact_dir='/home/someone/run')], owner='operator'))
                 if path.endswith('/run'):return self.answer(dict(error=outer.start_error) if outer.start_status != 200 else dict(worker_started=True), outer.start_status)
-                if path.split('?')[0].endswith('/live/frame'):return self.answer(b'jpeg', 200, 'image/jpeg', FRAME_HEADERS)
+                if path.split('?')[0].endswith('/live/frame'):
+                    headers=dict(FRAME_HEADERS)
+                    if 'combined=1' in path:headers['X-Live-State']=quote(json.dumps(dict(state='live',sequence=7),separators=(',',':')),safe='')
+                    return self.answer(b'jpeg', 200, 'image/jpeg', headers)
                 if path.endswith('/video.mp4'):
                     if self.headers.get('Range') == 'bytes=2-5':return self.answer(b'2345', 206, 'video/mp4', {'Content-Range': 'bytes 2-5/10', 'Accept-Ranges': 'bytes'})
                     return self.answer(b'0123456789', 200, 'video/mp4')
@@ -560,8 +563,22 @@ def test_a_camera_frame_keeps_the_identity_the_page_checks(world):
 
 
 def test_every_header_the_page_reads_gets_through():
-    read = set(re.findall(r"'(X-(?:Frame|Episode|Preview)[A-Za-z0-9-]*)'", (UI / 'live.js').read_text()))
+    read = set(re.findall(r"'(X-(?:Frame|Episode|Preview|Live)[A-Za-z0-9-]*)'", (UI / 'live.js').read_text()))
     assert {'X-Frame-Sequence', 'X-Frame-Sha256', 'X-Episode-Id'} <= read <= set(gateway_server.PASSED_HEADERS)
+
+
+def test_combined_live_query_is_forwarded_verbatim_and_state_header_reaches_browser(world):
+    browser=world.person();owned(world,browser)
+    path=f'/api/dev-v2/experiments/{OWN}/cells/{CELL}/live/frame?view=side&combined=1&after=12'
+    status,content,response=browser.send('GET',path)
+    assert (status,content)==(200,b'jpeg') and world.harness.paths()[-1]==path
+    assert json.loads(unquote(response.getheader('X-Live-State')))==dict(state='live',sequence=7)
+    assert {name:response.getheader(name) for name in FRAME_HEADERS}==FRAME_HEADERS
+    # The existing query gate validates characters/length, not parameter values.
+    # No new parameter allow-list is needed; unsafe characters still never reach upstream.
+    before=len(world.harness.paths())
+    assert browser.send('GET',path.replace('after=12','after=12%0a'))[0]==404
+    assert len(world.harness.paths())==before
 
 
 def test_a_live_picture_has_its_own_allowance():

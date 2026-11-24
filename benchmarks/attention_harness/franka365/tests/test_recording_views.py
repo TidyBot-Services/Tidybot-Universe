@@ -92,7 +92,7 @@ def test_display_and_scene_state_failures_do_not_fail_run(tmp_path, monkeypatch,
     assert (tmp_path/'recording_frames/000000.jpg').is_file()
 
 
-def test_worker_publishes_existing_hd_jpeg_on_capture_cadence_and_monitor_serves_it(tmp_path):
+def test_worker_publishes_live_jpeg_on_capture_cadence_and_monitor_serves_it(tmp_path):
     import hashlib
     from benchmarks.attention_harness.dev_live_monitor import live, agent_response
     env, calls = fake_env()
@@ -112,10 +112,13 @@ def test_worker_publishes_existing_hd_jpeg_on_capture_cadence_and_monitor_serves
     meta = json.loads((evidence/'live/latest.json').read_text())
     assert (meta['sequence'], meta['control_step'], meta['version'], meta['episode_id']) == (13, 13, 2, episode)
     image = evidence/'live'/meta['file']
-    assert image.read_bytes() == (evidence/'recording_frames/000004.jpg').read_bytes()
+    from PIL import Image
+    assert Image.open(image).size == (1280, 720)
+    assert Image.open(evidence/'recording_frames/000004.jpg').size == (1920, 1080)
+    assert image.read_bytes() != (evidence/'recording_frames/000004.jpg').read_bytes()
     assert meta['sha256'] == hashlib.sha256(image.read_bytes()).hexdigest()
     assert len(list((evidence/'live').glob('frame-*.jpg'))) == 3
-    assert len([c for c in calls if c[0] == 1920]) == 5  # no extra live render/encode
+    assert len([c for c in calls if c[0] == 1920]) == 5  # no extra live render
     cell = dict(experiment_id='exp', key='key', state='running', artifact_dir=str(root),
                 active_episode=str(evidence), active_version=2)
     store = NS(cell=lambda key: cell)
@@ -142,7 +145,7 @@ def test_live_publication_fault_does_not_disable_recording_or_wrist(tmp_path):
     assert (tmp_path/'live/views/left_wrist/latest.json').is_file()
 
 
-def test_overview_publisher_keeps_openarm_default_metadata_bytes(tmp_path, monkeypatch):
+def test_overview_publisher_fallback_keeps_identity_and_adds_source_size(tmp_path, monkeypatch):
     from openarm365_dev_v2 import extra_views as shared
     import hashlib
     directory = tmp_path/'recording_frames'; directory.mkdir()
@@ -153,6 +156,7 @@ def test_overview_publisher_keeps_openarm_default_metadata_bytes(tmp_path, monke
     assert shared.publish_recorded_frame(recorder, tmp_path, {'dev_version':'2'}, 'e'*32, 4)
     expected = {'episode_id':'e'*32, 'version':2, 'sequence':4, 'control_step':4,
                 'monotonic':12., 'wall_time':34., 'file':'frame-000004.jpg',
-                'sha256':hashlib.sha256(b'already encoded JPEG').hexdigest()}
+                'sha256':hashlib.sha256(b'already encoded JPEG').hexdigest(),
+                'source_width':1920, 'source_height':1080}
     assert (tmp_path/'live/latest.json').read_text() == json.dumps(expected)
     assert not shared.publish_recorded_frame(recorder, tmp_path, {}, 'e'*32, 5)

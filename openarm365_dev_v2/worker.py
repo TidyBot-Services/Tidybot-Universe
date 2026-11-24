@@ -171,8 +171,10 @@ def main():
         def capture(sequence,boundary=False):
             if not boundary and sequence%stride:return
             capture_human_view(recorder,env,episode,sequence)
-            # Copy the actual just-captured RGB, atomic metadata publication.
-            if publish_recorded_frame(recorder,args.evidence,context,episode,sequence):
+            # Live publication is disposable; its faults must never reach execution or extra views.
+            if recorder.count and recorder.last_sequence==sequence:
+                try:publish_recorded_frame(recorder,args.evidence,context,episode,sequence)
+                except Exception:pass
                 if extra is not None:
                     try:extra.capture(sequence)
                     except Exception:pass

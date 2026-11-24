@@ -29,6 +29,7 @@ for(const franka of [false,true])test(`${franka?'Franka':'OpenArm'} running try 
   await ctx.agentWorkspaceSnapshot(s,cell,{});
   const station=snap.station;
   assert.equal(station.camera_monitor_v2,true);
+  assert.equal(station.camera_combined,true);
   assert.equal(station.camera_monitor_terminal,false);
   assert.equal(station.camera_state_url,base+'/live');
   assert.equal(station.camera_url,base+'/live/frame');
@@ -43,6 +44,7 @@ for(const franka of [false,true])test(`${franka?'Franka':'OpenArm'} running try 
   cell.agent.executing=null;
   await ctx.agentWorkspaceSnapshot(s,cell,{});
   assert.equal(station.camera_monitor_v2,false);
+  assert.equal(station.camera_combined,false);
   assert.equal(station.camera_views,null);
 });
 
