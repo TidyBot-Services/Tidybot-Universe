@@ -744,10 +744,13 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
                 eval_model=evaluator.model,agent_policy_version=agent_policy_version))
         from .dev_agent_prespawn import prespawn_allowed
         prespawn=prespawn_allowed(sim_lock=sim_lock,public_gateway_mode=public_gateway_mode,validation=validation)
-        sim_token=None
+        sim_token=None;planners=None
         if sim_lock is not None:
             from .sim_timeshare import SimToken
-            sim_token=SimToken(sim_lock,label=exp['experiment_id'],slots=sim_slots,per_run=sim_per_run)
+            from .planner_slots import PlannerSlots, queue_path
+            # 11-24: one host-wide cap on cuRobo planners (probe owners and executions), next to the simulator lock.
+            planners=PlannerSlots(queue_path(sim_lock),label=exp['experiment_id'])
+            sim_token=SimToken(sim_lock,label=exp['experiment_id'],slots=sim_slots,per_run=sim_per_run,planners=planners)
         cross_seed=None
         scene_evaluator_factory=None
         if manifest.get('cross_seed') and not validation:
@@ -767,11 +770,11 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
                         +(manifest.get('eval_native_criteria_rule','') if scene_criteria else ''))
                 return scene_eval,'container' if scene_condition else 'none'
         scene_prober_factory=(lambda seed:Prober(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
-            private_dir=workspace.private/'scenes'/str(seed),vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds)) if cross_seed and cross_seed.v3 else None
+            private_dir=workspace.private/'scenes'/str(seed),vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners,planner_state_dir=workspace.private)) if cross_seed and cross_seed.v3 else None
         scene_executor_factory=(lambda seed:Executor(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
             runner_factory=runner_factory)) if cross_seed and cross_seed.v3 else None
         result=drive(workspace,session,ledger,executor=Executor(config,sim_python=SIM_PYTHON,runner_factory=runner_factory,**execution_options),
-            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,policy=cell['policy_id'],
+            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,policy=cell['policy_id'],
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,

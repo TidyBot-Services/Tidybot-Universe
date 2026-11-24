@@ -25,7 +25,10 @@
     "runs_per_day": 1000,
     "help_requests": 5,
     "wall_seconds": 21600,
-    "run_slots": 20,
+    "run_slots": 12,
+    "start_spacing_seconds": 60,
+    "start_reserve_mb": 1536,
+    "start_reserve_seconds": 180,
     "logins_per_hour": 10,
     "active_runs": 30
   }

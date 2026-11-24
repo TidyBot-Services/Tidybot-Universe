@@ -235,7 +235,7 @@ class Executor:
 
 
 class Prober:
-    def __init__(self, config, *, sim_python, private_dir, owner_factory=None, run_seconds=21600, vision=None):
+    def __init__(self, config, *, sim_python, private_dir, owner_factory=None, run_seconds=21600, vision=None, planner_slots=None, planner_state_dir=None):
         from .dev_agent_config import dev_vision_enabled
         self.vision=dev_vision_enabled(config) if vision is None else vision
         if owner_factory is None:
@@ -258,6 +258,15 @@ class Prober:
         from .sim_timeshare import VRAM_WAIT_SECONDS, free_vram_mb
         # The broker widens a cold probe's timeout by these, so a VRAM wait is not read as a startup timeout.
         self.vram_wait_seconds=VRAM_WAIT_SECONDS;self.start_retries=2;self.oom_retry_pause=30.;self.vram_reader=free_vram_mb
+        # Remote only (planner_slots.PlannerSlots, 11-24): the warm owner's simulator + cuRobo planner holds one host-wide
+        # planner ticket from its start until close().
+        self.planner_slots=planner_slots;self.planner_ticket=None;self.planner_state_dir=planner_state_dir
+
+    @property
+    def planner_wait_seconds(self):
+        if self.planner_slots is None:return 0.
+        from .planner_slots import settings
+        return settings(self.planner_slots.path)[1]
 
     def validate(self,op,payload):
         if self.config.get('embodiment')=='franka':
@@ -281,6 +290,9 @@ class Prober:
             # out-of-memory / 503 wait and retry instead of counting it towards probe_owner_unrecoverable.
             vram_until=time.monotonic()+self.vram_wait_seconds  # one wait budget shared by all attempts
             for attempt in range(self.start_retries+1):
+                if self.planner_slots is not None and self.planner_ticket is None:
+                    # Raises PlannerSlotsBusy after the wait: a probe that did not start, not an owner failure.
+                    self.planner_ticket=self._planner_ticket()
                 if not wait_for_vram(timeout=vram_until-time.monotonic(),cancelled=self.cancelled.is_set,reader=self.vram_reader):
                     raise GpuMemoryUnavailable('gpu_memory_low: free GPU memory stayed below the floor; no simulator was started')
                 if attempt:
@@ -309,12 +321,29 @@ class Prober:
         return self.owner.rpc('owner','agent_probe',kwargs=dict(op=op,payload=payload,
             **({'vision':True} if self.vision and op=='observe' else {})))
 
+    def _planner_ticket(self):
+        # The lobby reads this run's wait from the same file as a simulator wait (sim_timeshare.read_state).
+        from .sim_timeshare import write_state
+        from .dev_loop import process_identity
+        state=self.planner_state_dir or self.private;owner=process_identity()
+        def waiting(ahead,limit):
+            try:write_state(state,dict(state='waiting',reason='planner_slots',ahead=ahead,slots=limit,since=time.time(),owner=owner))
+            except OSError:pass
+        try:return self.planner_slots.acquire('probe',cancelled=self.cancelled.is_set,on_wait=waiting)
+        finally:
+            try:
+                from .sim_timeshare import read_state
+                if (read_state(state) or {}).get('reason')=='planner_slots':write_state(state,None)
+            except OSError:pass
+
     @property
     def cold(self):return self.owner is None
     def cancel(self):self.cancelled.set();self.close()
     def close(self):
         if self.owner:
             self.owner.stop();self.owner=None
+        ticket,self.planner_ticket=getattr(self,'planner_ticket',None),None
+        if ticket is not None:self.planner_slots.release(ticket)
 
 
 class FakeProber:

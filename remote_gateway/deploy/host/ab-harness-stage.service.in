@@ -16,7 +16,7 @@ Environment=STAGE_WRAP=
 Environment=STAGE_SOURCE=@STAGE_DATA@
 Environment=STAGE_HARNESS_ARGS=
 EnvironmentFile=-@STAGE_DATA@/stage.env
-ExecStart=/bin/bash -c 'exec ${STAGE_WRAP} /usr/bin/python3 @WS@/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py @WS@ ${STAGE_SOURCE} @PORT_STAGE_HARNESS@ ${STAGE_HARNESS_ARGS} --code @WS@/repos/attentionbench-stage --secret @STAGE_DATA@/gateway-state/gateway.secret --key-source stdin --sim-lock @STAGE_DATA@/sim.lock --sim-slots 5 --run-slots 5 < @DATA@/secrets/parcc.key'
+ExecStart=/bin/bash -c 'exec ${STAGE_WRAP} /usr/bin/python3 @WS@/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py @WS@ ${STAGE_SOURCE} @PORT_STAGE_HARNESS@ ${STAGE_HARNESS_ARGS} --code @WS@/repos/attentionbench-stage --secret @STAGE_DATA@/gateway-state/gateway.secret --key-source stdin --sim-lock @STAGE_DATA@/sim.lock --sim-slots 7 --run-slots 20 < @DATA@/secrets/parcc.key'
 Restart=always
 RestartSec=10
 [Install]

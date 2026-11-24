@@ -84,6 +84,20 @@ test('a run in line waits for a slot, with no time estimate',async()=>{
   assert.match(Lobby.newRunHtml(),/You already have a run open or in line; finish or cancel it first\./);assert.doesNotMatch(Lobby.newRunHtml(),/does not count toward/);
 });
 
+// 11-24: a queued run says why it has not started; a running run says when it waits for a planner slot.
+test('a queued run shows why it waits, and a planner wait is named',async()=>{
+  const why={...five,queue:[card('d',{state:'queued',queue_position:1,robot:null,wait_reason:'gpu_memory'}),card('h',{state:'queued',queue_position:2,robot:null,wait_reason:'gpu_memory'})],
+    robot:{...five.robot,open:[...five.robot.open,card('p',{robot:{state:'waiting',ahead:2,reason:'planner_slots'}})]}};
+  const Lobby=await loadLobby(why,{},{'attention.lobby.mode':'queue'});
+  assert.match(Lobby.outcomeHtml({lobby:Lobby.card('d')}),/#1 in line · waiting for GPU memory\./);
+  assert.match(Lobby.pinnedHtml(),/<span class="lb-sub">#2 · waiting for GPU memory<\/span>/);
+  assert.match(Lobby.pinnedHtml(),/Waiting for a planner slot<\/span><b>Fox-p/);
+  for(const [code,word] of [['spacing','starting soon \\(spacing\\)'],['run_slot','waiting for a run slot']]){
+    const L=await loadLobby({...why,queue:[card('d',{state:'queued',queue_position:1,robot:null,wait_reason:code})]});
+    assert.match(L.outcomeHtml({lobby:L.card('d')}),new RegExp(`#1 in line · ${word}\\.`));
+  }
+});
+
 test('a lobby without open runs renders as before',async()=>{
   const Lobby=await loadLobby(old);
   const html=Lobby.pinnedHtml();

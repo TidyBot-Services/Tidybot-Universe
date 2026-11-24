@@ -103,7 +103,10 @@
   // Remote time-share: several runs are open at once and share the host's simulators (up to sim_slots execute at once).
   // Each says where it stands; a waiting run also says why (11-23 sim-tokens).
   const shared = () => Array.isArray(state.snap?.robot?.open);
-  const WAIT_WORD = {gpu_memory: 'Waiting for GPU memory', run_cap: 'Waiting · its other scenes are executing', host_lock: 'Waiting · host busy'};
+  const WAIT_WORD = {gpu_memory: 'Waiting for GPU memory', planner_slots: 'Waiting for a planner slot', run_cap: 'Waiting · its other scenes are executing', host_lock: 'Waiting · host busy'};
+  // 11-24: why a queued run has not started yet (the gateway's last start decision).
+  const QUEUE_WORD = {gpu_memory: 'waiting for GPU memory', run_slot: 'waiting for a run slot', spacing: 'starting soon (spacing)'};
+  const queueWord = c => QUEUE_WORD[c?.wait_reason] || '';
   const robotWord = c => c.state === 'waiting_human' ? (c.mine ? 'Needs you' : 'Needs a person') : c.robot?.state === 'executing' ? 'Executing'
     : c.robot?.state === 'waiting' ? (WAIT_WORD[c.robot.reason] || (c.robot.ahead > 0 ? `Waiting for a simulator · ${c.robot.ahead} ahead` : 'Waiting for a simulator')) : 'Writing code';
   // "2/4 simulators" (in use / host total); an older host that does not say how many it has keeps the one-robot wording.
@@ -114,7 +117,7 @@
     const snap = state.snap, opened = snap.robot.open, queue = snap.queue || [];
     const sims = simCount(snap.robot);
     const head = opened.length ? opened.map(openLine).join('') : `<p class="lb-idle">No run is open. ${sims ? 'All simulators are free.' : 'The robot is free.'}</p>`;
-    return `<section class="lb-pin" data-lobby-pin data-lobby-shared aria-label="The simulators and the queue"><h3>${sims ? `${esc(sims)} · ${opened.length}/${esc(snap.robot.slots)} runs open` : `One robot · ${opened.length} of ${esc(snap.robot.slots)} runs open`}</h3>${head}${queue.slice(0, 4).map(c => row(c, 'in line')).join('')}${queue.length > 4 ? `<p class="lb-more">+ ${queue.length - 4} more waiting</p>` : ''}</section>`;
+    return `<section class="lb-pin" data-lobby-pin data-lobby-shared aria-label="The simulators and the queue"><h3>${sims ? `${esc(sims)} · ${opened.length}/${esc(snap.robot.slots)} runs open` : `One robot · ${opened.length} of ${esc(snap.robot.slots)} runs open`}</h3>${head}${queue.slice(0, 4).map(c => row(c, esc(queueWord(c) || 'in line'))).join('')}${queue.length > 4 ? `<p class="lb-more">+ ${queue.length - 4} more waiting</p>` : ''}</section>`;
   }
   // 11-23 (user): a fixed panel above the task list, set apart from the task cards by a green left bar, its purpose
   // behind an (i) instead of a footnote sentence, and one dot per simulator (the host's count): lit with the run's
@@ -157,7 +160,7 @@
       const snap = state.snap, opened = snap.robot.open, queue = snap.queue || [], recent = snap.recent || [];
       const sims = snap.robot.sim_slots;
       return `<section class="lb-queue" data-lobby-queue data-lobby-shared aria-label="Queue"><h3>Open · ${opened.length} of ${esc(snap.robot.slots)} · ${sims ? `up to ${esc(sims)} execute at once` : 'they take turns on the robot'}</h3>${opened.map(openLine).join('') || `<p class="lb-idle">Nobody. ${sims ? 'All simulators are free.' : 'The robot is free.'}</p>`}
-      <h3>Waiting for a slot · first come, first served</h3>${queue.map(c => row(c, `#${c.queue_position}`)).join('') || '<p class="lb-idle">Nobody is waiting.</p>'}
+      <h3>Waiting for a slot · first come, first served</h3>${queue.map(c => row(c, `#${c.queue_position}${queueWord(c) ? ` · ${esc(queueWord(c))}` : ''}`)).join('') || '<p class="lb-idle">Nobody is waiting.</p>'}
       <h3>Just finished</h3>${recent.slice(0, 8).map(c => row(c, `${RESULT[c.result] || 'Finished'} · ${c.attempt.current} / ${c.attempt.limit}`)).join('')}</section>`;
     }
     const snap = state.snap, running = snap.robot?.running, queue = snap.queue || [], recent = snap.recent || [];
@@ -199,7 +202,7 @@
     const k = c.attempt.current, n = c.attempt.limit, owner = c.mine ? 'You are' : `${esc(c.nickname)} is`;
     if (c.state === 'queued' && shared()) {
       const ahead = (state.snap.queue || []).filter(q => q.queue_position < c.queue_position).length, slots = state.snap.robot.slots;
-      return `<div class="op-outcome queued" data-operator-outcome="queued" role="status"><strong>▣ QUEUED</strong><div><p>${owner} #${c.queue_position} in line for a run slot.</p><p>Up to ${esc(slots)} runs are open at once${state.snap.robot.sim_slots ? `; up to ${esc(state.snap.robot.sim_slots)} of them execute at the same time.` : ' and take turns on the robot.'}${c.mine ? ' Your place is saved; you can close this page.' : ''}</p></div></div>${tiles([[`#${c.queue_position}`, 'Place in line'], [`${state.snap.robot.open.length} / ${slots}`, 'Runs open'], [String(ahead), 'Ahead of you']])}`;
+      return `<div class="op-outcome queued" data-operator-outcome="queued" role="status"><strong>▣ QUEUED</strong><div><p>${owner} #${c.queue_position} in line${queueWord(c) ? ` · ${esc(queueWord(c))}` : ' for a run slot'}.</p><p>Up to ${esc(slots)} runs are open at once${state.snap.robot.sim_slots ? `; up to ${esc(state.snap.robot.sim_slots)} of them execute at the same time.` : ' and take turns on the robot.'}${c.mine ? ' Your place is saved; you can close this page.' : ''}</p></div></div>${tiles([[`#${c.queue_position}`, 'Place in line'], [`${state.snap.robot.open.length} / ${slots}`, 'Runs open'], [String(ahead), 'Ahead of you']])}`;
     }
     if (c.state === 'queued') {
       const ahead = (state.snap.queue || []).filter(q => q.queue_position < c.queue_position).length + (state.snap.robot?.running ? 1 : 0);
@@ -382,7 +385,7 @@
     // 11-24 (user): admins see the choices only we run (AI only, Zero shot, Demo first) on New run.
     manager: () => !!state.snap?.me?.manager,
     newRunHtml, newRunNotice, newRunLimits, shapeNewRun, syncJoin, devSource, simAgo, open: experimentId => state.hooks.open?.(experimentId), setupForOthers, beforeRender, controlsHtml, pinnedHtml, simPanelHtml, bindSidebar, outcomeHtml, helpHtml, sharingHtml, resourcesHtml, bindHelp, markView, banner, bindBanner, send, errorText,
-    fingerprintOf: experimentId => JSON.stringify(card(experimentId) ? [card(experimentId).state, card(experimentId).queue_position, card(experimentId).attempt, card(experimentId).share_replies, !!card(experimentId).waiting, card(experimentId).start_error] : null),
+    fingerprintOf: experimentId => JSON.stringify(card(experimentId) ? [card(experimentId).state, card(experimentId).queue_position, card(experimentId).attempt, card(experimentId).share_replies, !!card(experimentId).waiting, card(experimentId).start_error, card(experimentId).wait_reason] : null),
     start(hooks) { state.hooks = hooks || {}; if (!state.started) { state.started = true; next(); } },
     // A run made a moment ago has no card until the next poll (1.5 s, 5 s in a background tab); without it 02 greys out Stop.
     refresh,

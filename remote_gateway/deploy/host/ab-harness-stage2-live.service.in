@@ -12,7 +12,7 @@ Environment=ATTENTION_PREFLIGHT_HIDDEN_PATHS=@STAGE2_DATA@/gateway-state:@STAGE2
 # Runs before 11-22 record @OLD_DATA@/...; declared so their pages open (see ab-harness-live.service.in).
 Environment=ATTENTIONBENCH_DATA_ROOT_ALIAS=@OLD_DATA@/harness=@DATA@/harness
 # 11-24: the live runs through a read-only mount and --read-only; scratch in stage 2's folder; no model key (it runs nothing).
-ExecStart=/bin/bash -c 'exec /usr/bin/bwrap --dev-bind / / --ro-bind @DATA@ @DATA@ --proc /proc --unshare-pid --die-with-parent /usr/bin/python3 @WS@/repos/attentionbench-stage2/remote_gateway/deploy/run_host_harness.py @WS@ @DATA@/harness @PORT_STAGE2_LIVE_HARNESS@ --read-only --scratch @STAGE2_DATA@/live-view --code @WS@/repos/attentionbench-stage2 --secret @STAGE2_DATA@/gateway-state/gateway.secret --key-source none --sim-lock @STAGE_DATA@/sim.lock --sim-slots 5 --run-slots 5'
+ExecStart=/bin/bash -c 'exec /usr/bin/bwrap --dev-bind / / --ro-bind @DATA@ @DATA@ --proc /proc --unshare-pid --die-with-parent /usr/bin/python3 @WS@/repos/attentionbench-stage2/remote_gateway/deploy/run_host_harness.py @WS@ @DATA@/harness @PORT_STAGE2_LIVE_HARNESS@ --read-only --scratch @STAGE2_DATA@/live-view --code @WS@/repos/attentionbench-stage2 --secret @STAGE2_DATA@/gateway-state/gateway.secret --key-source none --sim-lock @STAGE_DATA@/sim.lock --sim-slots 7 --run-slots 5'
 Restart=always
 RestartSec=10
 [Install]

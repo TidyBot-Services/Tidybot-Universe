@@ -95,12 +95,14 @@ class Grant:
 
 class SimToken:
     def __init__(self, lock_path, *, label, slots=4, per_run=2, clock=time.time, poll=POLL_SECONDS, identity=None,
-                 free_vram_mb=free_vram_mb, min_free_mb=MIN_FREE_MB):
+                 free_vram_mb=free_vram_mb, min_free_mb=MIN_FREE_MB, planners=None):
         if type(slots) is not int or type(per_run) is not int or not 1 <= per_run <= slots <= 16:
             raise ValueError('invalid_sim_slots')
         self.lock_path = Path(lock_path);self.label, self.clock, self.poll = label, clock, poll
         self.slots, self.per_run = slots, per_run
         self.free_vram_mb, self.min_free_mb = free_vram_mb, min_free_mb
+        # planner_slots.PlannerSlots (11-24): each execution's cuRobo planner also needs a host-wide planner ticket.
+        self.planners = planners
         self._local = threading.local()
         self.queue_path = self.lock_path.with_name(self.lock_path.name + '.queue.sqlite3')
         self.identity = identity or process_identity()
@@ -157,7 +159,7 @@ class SimToken:
         with self.tx() as db:
             seq = db.execute("INSERT INTO tickets (label, owner, requested_at, mode) VALUES (?,?,?,'shared')",
                              (self.label, json.dumps(self.identity, sort_keys=True), requested)).lastrowid
-        handles = None;grant = Grant();self._local.slot = None
+        handles = None;grant = Grant();self._local.slot = None;planner = None
         try:
             last = None
             while True:
@@ -189,13 +191,20 @@ class SimToken:
                 if (ahead, reason) != last:
                     on_wait(ahead);last = (ahead, reason)
                 time.sleep(self.poll)
+            if self.planners is not None:
+                def planner_wait(ahead, limit):
+                    self._local.wait_reason = 'planner_slots';on_wait(ahead)
+                # Raises planner_slots.PlannerSlotsBusy after the wait; the simulator slot is handed back below.
+                planner = self.planners.acquire('execution', cancelled=cancelled, on_wait=planner_wait)
             self._local.wait_reason = None
             on_granted(self.clock() - requested)
             yield grant
         finally:
+            self._local.wait_reason = None
             if handles is not None and grant.kept:
                 KEPT.extend(handles[:2])  # Keep the ticket too: this simulator still consumes capacity.
             else:
+                if planner is not None:self.planners.release(planner)
                 if handles is not None:
                     for handle in reversed(handles[:2]):fcntl.flock(handle, fcntl.LOCK_UN);handle.close()
                 with self.tx() as db:db.execute('DELETE FROM tickets WHERE seq=?', (seq,))

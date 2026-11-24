@@ -20,6 +20,7 @@ from .dev_agent_diagnostics import screen_text, redact_text, public_observation,
 from .dev_agent_feedback import public_outcome
 from .dev_agent_eval import feedback, unavailable
 from .sim_timeshare import SimWaitCancelled
+from .planner_slots import PlannerSlotsBusy
 
 SCHEMA = 'attentionbench.dev-agent-request.v1'
 OPS = {'submit', 'run', 'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run', 'ask_help', 'status'}
@@ -588,6 +589,7 @@ class Broker:
                 # A cold owner may first wait for the GPU-memory floor and retry a warmup OOM (sim_timeshare, 11-24).
                 timeout = self.timeouts[op] + ((self.timeouts['probe_startup']*(1+getattr(selected_prober,'start_retries',0))
                                                 + getattr(selected_prober,'vram_wait_seconds',0)
+                                                + getattr(selected_prober,'planner_wait_seconds',0)
                                                 + getattr(selected_prober,'start_retries',0)*getattr(selected_prober,'oom_retry_pause',0)) if cold else 0)
                 images=None
                 try:
@@ -673,6 +675,11 @@ class Broker:
                         not_dispatched=True;response['execution_dispatched']=False
                         result=dict(status='not_executed',error='stopped_waiting_for_robot',trace=[],stdout='',
                                     stderr='The run was stopped while it waited for the robot; this code was not executed.\n')
+                    except PlannerSlotsBusy as exc:
+                        # 11-24: every planner slot on the host stayed busy; nothing ran and the run goes on.
+                        not_dispatched=True;response['execution_dispatched']=False
+                        result=dict(status='not_executed',error='planner_slots_busy',trace=[],stdout='',
+                                    stderr=str(exc)+'\nThis code was not executed; submit it again.\n')
                     except MemoryRevoked:
                         memory_revoked=True;not_dispatched=True
                         response['execution_dispatched']=False

@@ -10,7 +10,7 @@ const options=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/run_optio
 const official=JSON.parse(fs.readFileSync(path.join(__dirname,'../franka365/tasks.json'),'utf8'));
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const pure=live.slice(live.indexOf('  // Values shared by the visible limits'),live.indexOf('  function bindLaunch()'));
-const api=vm.runInNewContext(pure+'\n({frankaProfiles,newRunProfiles,fixtureTaskOptions,taskPickerCards,taskPickerFamilies,taskPickerMatches,isFrankaSession,agentLaunchSelection,randomSceneSeed,launchSourceProfile})',{esc,taskName:v=>v,root:{dataset:{}}});
+const api=vm.runInNewContext(pure+'\n({frankaProfiles,newRunProfiles,fixtureTaskOptions,taskPickerCards,taskPickerFamilies,taskPickerMatches,isFrankaSession,agentLaunchSelection,randomSceneSeed,launchSourceProfile})',{esc,taskName:v=>v,taskWords:vm.runInNewContext(live.match(/function taskWords\(value\)\{[\s\S]*?\n  \}/)[0]+';taskWords'),root:{dataset:{}}});
 const plain=v=>JSON.parse(JSON.stringify(v));
 
 test('Franka catalog: the exact official 50 tasks in 18 / 16 / 16 groups, independent of OpenArm pictures',()=>{

@@ -148,7 +148,7 @@ def board(listing, *, owners, nicknames, queue, viewer, limits, busy_seconds=0, 
     line = [make(rows[eid], i + 1, None) for i, eid in enumerate(waiting)]
     done = sorted((row for eid, row in rows.items() if not running(row) and eid not in waiting), key=lambda r:r.get('created_at') or 0, reverse=True)
     recent = [make(row) for row in done[:40]]
-    return dict(demo=False, robot=dict(running=live, executing=executing, sim_slots=sim.get('slots'), sim_per_run=sim.get('per_run'), sim_in_use=sim['in_use'] if type(sim.get('in_use')) is int else len(executing), open=opened, slots=limits.run_slots, waiting=sum(c['robot']['state'] == 'waiting' for c in opened)), queue=line, recent=recent,
+    return dict(demo=False, robot=dict(running=live, executing=executing, sim_slots=sim.get('slots'), sim_per_run=sim.get('per_run'), sim_in_use=sim['in_use'] if type(sim.get('in_use')) is int else len(executing), planners=listing.get('planners') if isinstance(listing.get('planners'), dict) else None, open=opened, slots=limits.run_slots, waiting=sum(c['robot']['state'] == 'waiting' for c in opened)), queue=line, recent=recent,
                 me=dict(nickname=nicknames.get(viewer), manager=manager) if viewer else None, clock=dict(speed=1), events=[],
                 counts=dict(needs_you=sum(c['mine'] and c['state'] == 'waiting_human' for c in opened), queued=len(line), running=len(opened)), limits=dict(help_wait_seconds=limits.human_reply_seconds, active_runs=limits.active_runs))
 

@@ -11,7 +11,7 @@ Environment=ATTENTIONBENCH_RUN_COMPACT=1
 Environment=ATTENTION_PREFLIGHT_HIDDEN_PATHS=@STAGE2_DATA@/gateway-state:@STAGE2_DATA@/gateway-state/gateway.secret:@DATA@/gateway-state:@DATA@/gateway-state/gateway.secret:@DATA@/secrets:@DATA@/secrets/parcc.key
 # 11-24: stage 2's own runs and store, in @STAGE2_DATA@. The live data is mounted read-only (bwrap), so the branch under test
 # cannot write it. Same model key, simulator lock and slots as the public harness.
-ExecStart=/bin/bash -c 'exec /usr/bin/bwrap --dev-bind / / --ro-bind @DATA@ @DATA@ --proc /proc --unshare-pid --die-with-parent /usr/bin/python3 @WS@/repos/attentionbench-stage2/remote_gateway/deploy/run_host_harness.py @WS@ @STAGE2_DATA@ @PORT_STAGE2_HARNESS@ --code @WS@/repos/attentionbench-stage2 --secret @STAGE2_DATA@/gateway-state/gateway.secret --key-source stdin --sim-lock @STAGE_DATA@/sim.lock --sim-slots 5 --run-slots 5 < @DATA@/secrets/parcc.key'
+ExecStart=/bin/bash -c 'exec /usr/bin/bwrap --dev-bind / / --ro-bind @DATA@ @DATA@ --proc /proc --unshare-pid --die-with-parent /usr/bin/python3 @WS@/repos/attentionbench-stage2/remote_gateway/deploy/run_host_harness.py @WS@ @STAGE2_DATA@ @PORT_STAGE2_HARNESS@ --code @WS@/repos/attentionbench-stage2 --secret @STAGE2_DATA@/gateway-state/gateway.secret --key-source stdin --sim-lock @STAGE_DATA@/sim.lock --sim-slots 7 --run-slots 20 < @DATA@/secrets/parcc.key'
 Restart=always
 RestartSec=10
 [Install]

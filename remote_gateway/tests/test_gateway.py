@@ -696,6 +696,32 @@ def test_a_queued_run_waits_while_free_gpu_memory_is_below_the_floor(world, monk
     assert gateway.dispatch()[:2] == (made['experiment_id'], 200) and gateway.store.queue() == []
 
 
+def test_gpu_admission_caps_slots_spaces_starts_reserves_memory_and_says_why(world, monkeypatch):
+    # 11-24 (owner): A run cap (env over gateway.json), B one start per spacing window and a memory reservation for
+    # runs started moments ago, D the lobby says why the line waits.
+    for name, value in dict(RUN_SLOTS='2', START_SPACING_SECONDS='60', START_RESERVE_MB='1536', START_RESERVE_SECONDS='180', VRAM_FLOOR_MB='4096').items():
+        monkeypatch.setenv('ATTENTIONBENCH_' + name, value)
+    gateway = world.gateway.gateway;gateway.listing_ttl = 0;free = [9000]
+    gateway.free_vram_mb = lambda: free[0]
+    runs = lambda: [p.split('/')[-2] for p in world.harness.paths() if p.endswith('/run')]
+    first, second, third = world.person(), world.person(), world.person()
+    a = start(first, 'client-key-a')[1]['experiment_id'];gateway.dispatch()
+    world.harness.rows = [row(a, 'running')]
+    assert runs() == [a]
+    b = start(second, 'client-key-b')[1]['experiment_id'];world.harness.rows.append(row(b, 'planned'))
+    assert gateway.dispatch() is None and runs() == [a]
+    assert [c.get('wait_reason') for c in second.json('GET', '/api/lobby')[1]['queue']] == ['spacing']
+    world.now[0] += 61;free[0] = 5000  # a's planners may not have allocated yet: 5000 - 1536 is below the floor
+    assert gateway.dispatch() is None and second.json('GET', '/api/lobby')[1]['queue'][0]['wait_reason'] == 'gpu_memory'
+    world.now[0] += 120  # a's reservation has expired
+    assert gateway.dispatch()[:2] == (b, 200) and runs() == [a, b]
+    world.harness.rows = [row(a, 'running'), row(b, 'running')]
+    c = start(third, 'client-key-c')[1]['experiment_id'];world.harness.rows.append(row(c, 'planned'))
+    world.now[0] += 600;free[0] = 20000
+    assert gateway.dispatch() is None and runs() == [a, b]
+    assert third.json('GET', '/api/lobby')[1]['queue'][0]['wait_reason'] == 'run_slot'
+
+
 def test_the_second_person_waits_in_line_and_starts_when_the_robot_is_free(world):
     world.gateway.gateway.listing_ttl = 0  # the test changes the fake host behind the gateway's back, so the shared run list must not be reused
     first, second = world.person(), world.person()
