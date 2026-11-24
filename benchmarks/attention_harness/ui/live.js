@@ -5952,6 +5952,10 @@
     const attempts=[...snapshot.attempts].sort((a,b)=>a.index-b.index);
     const succeeded=a=>{const v=snapshot.agent&&snapshot.dev_session?.versions?.find(v=>v.version===a.index+1);if(v?.scenes_total===3)return v.scenes_passed===3;const n=snapshot.eval?.native_outcomes?.[a.attempt_id];return n?.evaluated===true?n.native_success===true:a.status==='succeeded';};
     const solved=attempts.find(succeeded)||null;
+    // 11-23 (user: Attempt 1 drawn dashed although its result is shown): a submit that has run but has no recorded version yet
+    // (Eval still going, or the submit itself failed) is not in snapshot.attempts; the submitted try still says which attempt it is.
+    const known=new Set(attempts.map(a=>a.index)),submittedOnly=new Map();
+    if(snapshot.agent)for(const t of snapshot.agent.tries||[])if(t.submitted&&Number.isInteger(t.attempt)&&!known.has(t.attempt-1))submittedOnly.set(t.attempt-1,t);
     const rows=[], control=snapshot.attention_control, dev=snapshot.dev_session;
     if (snapshot.agent) {
       for(const request of snapshot.requests){
@@ -5987,7 +5991,7 @@
     const credits=snapshot.resources?.help_count||snapshot.resources?.assistance||null;
     const judged=rows.filter(r=>r.effect==='fixed'||r.effect==='still_failed');
     const maximum=snapshot.agent?.limits?.formal_versions??snapshot.dev_session?.budget?.executions??snapshot.task_plan?.max_attempts??attempts.length;
-    return {rows,attempts,solved,passedIds:new Set(attempts.filter(succeeded).map(a=>a.attempt_id)),attemptsRun:attempts.length,maximum,humanSeconds,humanRows,assistedRows:rows.filter(r=>r.responder==='human_assisted'&&r.state==='answered').length,requests:rows.length,
+    return {rows,attempts,submittedOnly,solved,passedIds:new Set(attempts.filter(succeeded).map(a=>a.attempt_id)),attemptsRun:attempts.length,maximum,humanSeconds,humanRows,assistedRows:rows.filter(r=>r.responder==='human_assisted'&&r.state==='answered').length,requests:rows.length,
       credits:credits&&credits.used!=null?credits:{used:rows.length,limit:null},hits:rows.filter(r=>r.effect==='fixed').length,judged:judged.length,
       anyHuman:rows.some(r=>r.responder==='human'),terminal:isTerminal(snapshot)||(dev&&['stopped','budget_exhausted','failed','needs_review','completed','cancelled'].includes(dev.state))};
   }
@@ -5999,7 +6003,7 @@
     const ended=!!ledger.terminal&&ledger.attempts.length>0;
     // 11-10 (user): the strip grows with the run. Only attempts that happened are drawn, plus one circle for the next
     // attempt while none is running; the rest of the limit stays hidden (it is named in the summary instead).
-    const reached=ledger.attempts.length,running=ledger.attempts.some(a=>a.status==='running');
+    const reached=Math.max(ledger.attempts.length,...[...(ledger.submittedOnly?.keys()||[])].map(i=>i+1)),running=ledger.attempts.some(a=>a.status==='running')||[...(ledger.submittedOnly?.values()||[])].some(t=>t.ok);
     const upcoming=Math.max(reached+(running?0:1),ledger.rows.length?1:0);
     const count=ended?reached:Math.max(reached,ledger.maximum?Math.min(ledger.maximum,upcoming):upcoming);
     const attempts=Array.from({length:count},(_,index)=>{
@@ -6007,7 +6011,8 @@
       const first=!!attempt&&ledger.solved?.attempt_id===attempt.attempt_id;
       // 11-22 (user): every attempt that passed its own scene counts, not only the run's first success.
       const solved=first||(!!attempt&&!!ledger.passedIds?.has(attempt.attempt_id));
-      return {index,id:attempt?.attempt_id||null,first,state:!attempt?'future':solved?'solved':attempt.status==='running'?'running':'failed'};
+      const submitted=!attempt&&ledger.submittedOnly?.get(index);
+      return {index,id:attempt?.attempt_id||null,first,state:!attempt?(submitted?(submitted.ok?'running':'failed'):'future'):solved?'solved':attempt.status==='running'?'running':'failed'};
     });
     const grouped=new Map();
     let requests=ledger.rows.map((row,index)=>{
@@ -6269,17 +6274,17 @@
     let loose=looseTries(snapshot).length;
     // Multi-scene Tries draw one dot per scene plus a capsule per request: the gap must be wide enough for them.
     const scenesNeed=new Map();
-    {const {requests,multiScene}=tryRequests(snapshot);
-     if(multiScene){let dots=0,caps=0;
-       for(const t of (snapshot.agent?.tries||[]).slice().sort((a,b)=>a.number-b.number)){
-         if(t.submitted){scenesNeed.set(t.attempt-1,dots+Math.ceil(caps*1.2));dots=0;caps=0;continue;}
-         const request=requests.get(t.execution_id);if(request){dots+=request.scenes.length;caps++;}
-       }
-       scenesNeed.set('loose',dots+Math.ceil(caps*1.2));}}
+    {const {requests}=tryRequests(snapshot);
+     let dots=0,caps=0;
+     for(const t of (snapshot.agent?.tries||[]).slice().sort((a,b)=>a.number-b.number)){
+       if(t.submitted){scenesNeed.set(t.attempt-1,dots+Math.ceil(caps*1.2));dots=0;caps=0;continue;}
+       const request=requests.get(t.execution_id);if(request){dots+=request.scenes.length;if(request.scenes.length>1)caps++;}
+     }
+     scenesNeed.set('loose',dots+Math.ceil(caps*1.2));}
     for(let i=0;i<=n;i++){
       const v=i<n?snapshot.dev_session.versions.find(v=>v.version===i+1):null;
       let t=0;if(v)t=(v.before_attempt?.trials||[]).length;else if(i<n&&loose){t=loose;loose=0;}
-      t=Math.max(t,(v?scenesNeed.get(i):i<n&&t?scenesNeed.get('loose'):0)||0);
+      t=Math.max(t,(scenesNeed.get(i)||(!v&&i<n&&t?scenesNeed.get('loose'):0))||0);
       gaps.push({tries:t,width:Math.max(i===0?100:110,64+t*20,(helps.get(i)||0)*92+48)});  // 11-23 (user): keep full-size circles side by side for every try
     }
     // 11-22 (user): captions under the circles must not overlap ("Attempt 10 · solved here · 1/3" ran into Attempt 11).
@@ -7735,8 +7740,10 @@
     const inOrder=ordered.length===versionTrials+loose.length;
     return model.attempts.map((a,index)=>{
       const version=snapshot.dev_session.versions.find(v=>v.version===a.index+1);
-      const isLoose=!version&&!placed;
-      let activity=version?.before_attempt||(isLoose&&(placed=true)?{trials:loose}:{});
+      const own=byAttempt.get(a.index)||[];
+      const isLoose=!version&&!own.length&&!placed;
+      // No version yet (see attentionLedger): the submitted try names the attempt, so the tries before it are drawn from it.
+      let activity=version?.before_attempt||(own.length?{trials:own.map(t=>({execution_id:t.execution_id,color:t.ok?'grey':'red',cause:tryLabel(t)}))}:isLoose&&(placed=true)?{trials:loose}:{});
       // 11-23: while a submit is still being evaluated its version exists but has no interval yet (no formal_version record),
       // so its tries sit in no interval. The submitted try already names its attempt: draw the tries before it from that.
       if(version&&!activity.version_id&&!(activity.trials||[]).length){const own=byAttempt.get(a.index);if(own?.length)activity={...activity,trials:own.map(t=>({color:t.ok?'grey':'red',cause:tryLabel(t)}))};}

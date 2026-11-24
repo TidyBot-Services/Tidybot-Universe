@@ -54,3 +54,36 @@ test('a run without multi-scene Tries looks as before: no capsules, no scene cou
   assert.doesNotMatch(html,/op-try-capsule| scenes</);
   assert.match(html,/>Tries 1–7<\/text>/);
 });
+
+// ---- devexp-8414…, screenshot of 11-23 23:41: the chat said "Before Attempt 1 · 10 tries · 10 stopped" and "ATTEMPT 1 · not solved ·
+// The try failed", but the timeline showed only Start and a dashed Attempt 1 with no dots: the submit had run (a submitted try),
+// but no version was recorded for it, so snapshot.attempts and the version list were empty.
+const ledgerSource=source.slice(source.indexOf('  function attentionLedger('),source.indexOf('  function attentionTime('));
+const stripSource=source.slice(source.indexOf('  function attentionStripModel('),source.indexOf('  function attentionStripModel(')+source.slice(source.indexOf('  function attentionStripModel(')).indexOf('\n  }\n')+4);
+function noVersionRun() {
+  const ids=[1,2,3,4,5,6,7,8,9,10,11];
+  const tries=ids.map(n=>({execution_id:id(n),number:n,submitted:n===11,...(n===11?{attempt:1}:{}),ok:false,why:'The try failed'}));
+  const timeline=[1,4,7,10].map(n=>({id:'r'+n,kind:'no_eval_execution',op:'run',execution_id:id(n)}));
+  return {run:{run_id:'run',seed:77},agent:{tries,timeline,limits:{formal_versions:10}},attempts:[],requests:[],responses:{},dev_session:{versions:[]},eval:{},traces:{}};
+}
+test('no version recorded for a submitted try: the timeline keeps the tries before it as dots in capsules',()=>{
+  const s=noVersionRun(),{html,model}=draw(s);
+  const gap=html.split('<g data-agent-interval="1">')[1].split('<g data-agent-interval=')[0];
+  assert.equal(marks(gap).length,10,'one dot per scene of the 10 tries');
+  assert.match(gap,/>Tries 1–4 · 10 scenes<\/text>/);
+  assert.equal((gap.match(/class="op-try-capsule"/g)||[]).length,3);
+  assert.ok(model.gaps[0].width>=64+10*20,'the gap is wide enough for them');
+});
+test('no version recorded for a submitted try: its circle is the attempt it is, not a dashed future one',()=>{
+  const ctx=vm.createContext({isTerminal:()=>false,Date,Map,Set});
+  vm.runInContext(ledgerSource+stripSource+'\nthis.api={attentionLedger,attentionStripModel};',ctx);
+  const ledger=ctx.api.attentionLedger(noVersionRun());
+  assert.deepEqual([...ledger.submittedOnly.keys()],[0]);
+  const failed=ctx.api.attentionStripModel(ledger).attempts;
+  assert.equal(failed.length,2,'Attempt 1 and the circle for the next attempt');
+  assert.equal(failed[0].state,'failed','the submit failed, so the attempt is shown as not solved');assert.equal(failed[1].state,'future');
+  const running=noVersionRun();running.agent.tries.find(t=>t.submitted).ok=true;   // the submit ran and Eval is still going
+  assert.equal(ctx.api.attentionStripModel(ctx.api.attentionLedger(running)).attempts[0].state,'running');
+  const none=noVersionRun();none.agent.tries=none.agent.tries.filter(t=>!t.submitted);   // nothing submitted: the next attempt stays a future circle
+  assert.equal(ctx.api.attentionStripModel(ctx.api.attentionLedger(none)).attempts.at(-1)?.state??'future','future');
+});
