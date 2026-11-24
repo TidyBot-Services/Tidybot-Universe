@@ -5952,6 +5952,10 @@
     const attempts=[...snapshot.attempts].sort((a,b)=>a.index-b.index);
     const succeeded=a=>{const v=snapshot.agent&&snapshot.dev_session?.versions?.find(v=>v.version===a.index+1);if(v?.scenes_total===3)return v.scenes_passed===3;const n=snapshot.eval?.native_outcomes?.[a.attempt_id];return n?.evaluated===true?n.native_success===true:a.status==='succeeded';};
     const solved=attempts.find(succeeded)||null;
+    // 11-23 (user: Attempt 1 drawn dashed although its result is shown): a submit that has run but has no recorded version yet
+    // (Eval still going, or the submit itself failed) is not in snapshot.attempts; the submitted try still says which attempt it is.
+    const known=new Set(attempts.map(a=>a.index)),submittedOnly=new Map();
+    if(snapshot.agent)for(const t of snapshot.agent.tries||[])if(t.submitted&&Number.isInteger(t.attempt)&&!known.has(t.attempt-1))submittedOnly.set(t.attempt-1,t);
     const rows=[], control=snapshot.attention_control, dev=snapshot.dev_session;
     if (snapshot.agent) {
       for(const request of snapshot.requests){
@@ -5987,7 +5991,7 @@
     const credits=snapshot.resources?.help_count||snapshot.resources?.assistance||null;
     const judged=rows.filter(r=>r.effect==='fixed'||r.effect==='still_failed');
     const maximum=snapshot.agent?.limits?.formal_versions??snapshot.dev_session?.budget?.executions??snapshot.task_plan?.max_attempts??attempts.length;
-    return {rows,attempts,solved,passedIds:new Set(attempts.filter(succeeded).map(a=>a.attempt_id)),attemptsRun:attempts.length,maximum,humanSeconds,humanRows,assistedRows:rows.filter(r=>r.responder==='human_assisted'&&r.state==='answered').length,requests:rows.length,
+    return {rows,attempts,submittedOnly,solved,passedIds:new Set(attempts.filter(succeeded).map(a=>a.attempt_id)),attemptsRun:attempts.length,maximum,humanSeconds,humanRows,assistedRows:rows.filter(r=>r.responder==='human_assisted'&&r.state==='answered').length,requests:rows.length,
       credits:credits&&credits.used!=null?credits:{used:rows.length,limit:null},hits:rows.filter(r=>r.effect==='fixed').length,judged:judged.length,
       anyHuman:rows.some(r=>r.responder==='human'),terminal:isTerminal(snapshot)||(dev&&['stopped','budget_exhausted','failed','needs_review','completed','cancelled'].includes(dev.state))};
   }
@@ -5999,7 +6003,7 @@
     const ended=!!ledger.terminal&&ledger.attempts.length>0;
     // 11-10 (user): the strip grows with the run. Only attempts that happened are drawn, plus one circle for the next
     // attempt while none is running; the rest of the limit stays hidden (it is named in the summary instead).
-    const reached=ledger.attempts.length,running=ledger.attempts.some(a=>a.status==='running');
+    const reached=Math.max(ledger.attempts.length,...[...(ledger.submittedOnly?.keys()||[])].map(i=>i+1)),running=ledger.attempts.some(a=>a.status==='running')||[...(ledger.submittedOnly?.values()||[])].some(t=>t.ok);
     const upcoming=Math.max(reached+(running?0:1),ledger.rows.length?1:0);
     const count=ended?reached:Math.max(reached,ledger.maximum?Math.min(ledger.maximum,upcoming):upcoming);
     const attempts=Array.from({length:count},(_,index)=>{
@@ -6007,7 +6011,8 @@
       const first=!!attempt&&ledger.solved?.attempt_id===attempt.attempt_id;
       // 11-22 (user): every attempt that passed its own scene counts, not only the run's first success.
       const solved=first||(!!attempt&&!!ledger.passedIds?.has(attempt.attempt_id));
-      return {index,id:attempt?.attempt_id||null,first,state:!attempt?'future':solved?'solved':attempt.status==='running'?'running':'failed'};
+      const submitted=!attempt&&ledger.submittedOnly?.get(index);
+      return {index,id:attempt?.attempt_id||null,first,state:!attempt?(submitted?(submitted.ok?'running':'failed'):'future'):solved?'solved':attempt.status==='running'?'running':'failed'};
     });
     const grouped=new Map();
     let requests=ledger.rows.map((row,index)=>{
@@ -6267,9 +6272,19 @@
     const n=model.attempts.length,margin=48,helps=new Map(),gaps=[];
     model.requests.forEach(r=>helps.set(r.after+1,(helps.get(r.after+1)||0)+1));
     let loose=looseTries(snapshot).length;
+    // Multi-scene Tries draw one dot per scene plus a capsule per request: the gap must be wide enough for them.
+    const scenesNeed=new Map();
+    {const {requests}=tryRequests(snapshot);
+     let dots=0,caps=0;
+     for(const t of (snapshot.agent?.tries||[]).slice().sort((a,b)=>a.number-b.number)){
+       if(t.submitted){scenesNeed.set(t.attempt-1,dots+Math.ceil(caps*1.2));dots=0;caps=0;continue;}
+       const request=requests.get(t.execution_id);if(request){dots+=request.scenes.length;if(request.scenes.length>1)caps++;}
+     }
+     scenesNeed.set('loose',dots+Math.ceil(caps*1.2));}
     for(let i=0;i<=n;i++){
       const v=i<n?snapshot.dev_session.versions.find(v=>v.version===i+1):null;
       let t=0;if(v)t=(v.before_attempt?.trials||[]).length;else if(i<n&&loose){t=loose;loose=0;}
+      t=Math.max(t,(scenesNeed.get(i)||(!v&&i<n&&t?scenesNeed.get('loose'):0))||0);
       gaps.push({tries:t,width:Math.max(i===0?100:110,64+t*20,(helps.get(i)||0)*92+48)});  // 11-23 (user): keep full-size circles side by side for every try
     }
     // 11-22 (user): captions under the circles must not overlap ("Attempt 10 · solved here · 1/3" ran into Attempt 11).
@@ -6399,14 +6414,17 @@
       if(video.readyState>=1)start();else video.addEventListener('loadedmetadata',start,{once:true});};
     setTimeout(go,120);
   }
-  function pickTry(mark){
-    const runId=currentSnapshot?.run?.run_id;if(!runId||!mark?.dataset.tryNumber)return;
-    const same=stored(`attention.try:${runId}`)===mark.dataset.tryNumber;
-    stored(`attention.flow-attempt:${runId}`,null);stored(`attention.flow-try:${runId}`,same?null:mark.dataset.tryNumber);
-    stored(`attention.try:${runId}`,same?null:mark.dataset.tryNumber);
+  // Selects a try: its dot on the timeline is marked and its card opens (a try with no recording still shows its card).
+  // toggle: a second click on the same try closes it (the timeline dot); a chip in the conversation only ever selects.
+  function pickTryNumber(number,{toggle=true}={}){
+    const runId=currentSnapshot?.run?.run_id,n=String(number??'');if(!runId||!n)return;
+    const same=toggle&&stored(`attention.try:${runId}`)===n;
+    stored(`attention.flow-attempt:${runId}`,null);stored(`attention.flow-try:${runId}`,same?null:n);
+    stored(`attention.try:${runId}`,same?null:n);
     stored(`attention.efficiency.help:${runId}`,null);
     render(currentSnapshot);
   }
+  function pickTry(mark){pickTryNumber(mark?.dataset.tryNumber);}
   view.addEventListener('click',e=>{
     const watch=e.target.closest?.('[data-try-watch]');if(watch){e.preventDefault();openTryRecording(watch.dataset.tryWatch);return;}
     const close=e.target.closest?.('[data-try-close]');if(close){stored(`attention.try:${currentSnapshot?.run?.run_id}`,null);render(currentSnapshot);return;}
@@ -6778,9 +6796,11 @@
     if(sceneButton){e.preventDefault();e.stopPropagation();const id=sceneButton.dataset.c2Scene,base=sceneButton.dataset.of;chatMarkAttempt(base);playAttempt(base);
       let left=40;const go=()=>{const b=id===base?null:[...view.querySelectorAll('.op-scene[data-history-select]')].find(x=>x.dataset.historySelect===id);if(b){b.click();return;}if(id!==base&&left-->0)setTimeout(go,50);};go();return;}
     const tryButton=t.closest?.('[data-c2-try]');
-    if(tryButton){e.preventDefault();chatMarkTry(tryButton.dataset.c2Try);playTry(tryButton.dataset.c2Try);return;}
+    // 11-23 (user: chips 1 2 3 did nothing): a chip is the same as the try's dot, so it selects the try and opens its card
+    // even when the try has no recording (those tries ended before the robot moved); the replay opens too when there is one.
+    if(tryButton){e.preventDefault();pickTryNumber(tryButton.dataset.c2Try,{toggle:false});chatMarkTry(tryButton.dataset.c2Try);playTry(tryButton.dataset.c2Try);return;}
     const row=t.closest?.('.c2-row');
-    if(row){const first=row.querySelector('[data-c2-try]');if(first){chatMarkTry(first.dataset.c2Try);playTry(first.dataset.c2Try);}return;}
+    if(row){const first=row.querySelector('[data-c2-try]');if(first){pickTryNumber(first.dataset.c2Try,{toggle:false});chatMarkTry(first.dataset.c2Try);playTry(first.dataset.c2Try);}return;}
     const card=t.closest?.('[data-feed-attempt]');
     if(card&&!t.closest('a,summary,details')){const watch=card.querySelector('[data-c2-attempt]');if(watch){e.preventDefault();chatMarkAttempt(watch.dataset.c2Attempt);playAttempt(watch.dataset.c2Attempt);}return;}
     if(t.closest?.('[data-c2-demo-send]')){const err=view.querySelector('[data-c2-demo-err]');if(err)err.textContent='This is a sample request, so nothing was sent.';}
@@ -7657,6 +7677,51 @@
     const tries=agentTimelineTries(snapshot),last=tries.findLastIndex(t=>t.submitted);
     return tries.slice(last+1).map(t=>({color:t.ok?'grey':'red',cause:tryLabel(t)}));
   }
+  // 11-23 (user: "Tries 1–7" drew 3 dots): one run request is one Try and can run up to 3 scenes (3 executions). The timeline names
+  // each request's first execution; the executions after it, up to the next request, are its other scenes.
+  function tryRequests(snapshot) {
+    const primaries=new Set(agentTimelineTries(snapshot).filter(t=>!t.submitted).map(t=>t.execution_id)),requests=new Map(),ordinal=new Map();let open=null,count=0;
+    // A Try is numbered by its request (the submitted try counts as one too), so a run without extra scenes keeps the
+    // execution numbers it has always had and extra scenes do not leave gaps in the numbering.
+    for(const t of (snapshot.agent?.tries||[]).slice().sort((a,b)=>a.number-b.number)){
+      if(t.submitted){open=null;ordinal.set(t.execution_id,++count);continue;}
+      if(primaries.has(t.execution_id)||!open){open={primary:t,scenes:[t]};requests.set(t.execution_id,open);ordinal.set(t.execution_id,++count);}else open.scenes.push(t);
+    }
+    return {requests,ordinal,multiScene:[...requests.values()].some(r=>r.scenes.length>1)};
+  }
+  // One dot per scene; the dots of one Try sit in one light capsule, with a clear gap between capsules. Tries are numbered by
+  // request ("Tries 1–3 · 7 scenes"); a dot's hover names its scene and seed, and its click opens that scene's replay.
+  function agentCapsuleInterval(snapshot,model,x) {
+    const {a,capsules,activity,ordinal,playable,before,gapA,gapB}=x;
+    const dots=capsules.reduce((n,c)=>n+c.scenes.length,0),cy=model.baseline,pad=5,between=12;
+    const spacing=Math.min(18,Math.max(4,((gapB-gapA)-60-capsules.length*(2*pad+between))/Math.max(1,dots)));
+    const r=Math.max(3,Math.min(7,spacing/2-1));
+    let at=(gapA+gapB)/2-capsules.reduce((n,c,i)=>n+c.scenes.length*spacing+(c.scenes.length>1?2*pad:0)+(i?between:0),0)/2;
+    const known=new Map((activity.trials||[]).filter(t=>t.execution_id).map(t=>[t.execution_id,t]));
+    // Scene 1 runs the run's own seed; the other scenes use the run's frozen extra seeds (shown once a version has reported them).
+    const extraSeeds=(Object.values(snapshot.agent?.scenes||{}).find(list=>Array.isArray(list)&&list.length)||[]).map(s=>s.seed);
+    const seedOf=k=>k===1?(snapshot.run?.seed??snapshot.rawCell?.seed):extraSeeds[k-2];
+    const parts=capsules.map((c,ci)=>{
+      if(ci)at+=between;
+      const n=c.scenes.length,x0=at,ord=ordinal.get(c.primary.execution_id);
+      if(n>1)at+=pad;
+      const marks=c.scenes.map((t,k)=>{
+        const trial=known.get(t.execution_id),red=trial?trial.color==='red':!t.ok,cx=at+spacing/2,seed=seedOf(k+1),why=trial?.cause||t.why;
+        at+=spacing;
+        const tip=`Try ${ord}${n>1?` · scene ${k+1}/${n}`:''}${seed==null?'':` · seed ${seed}`} · ${before} · ${red?'stopped by a safety limit':'ran through without a safety stop (not a task check)'}${red&&why?': '+why:''} · click for details`;
+        const glyph=r>=5?(red?`<path class="op-try-glyph" d="M ${cx-r*.45} ${cy-r*.45} L ${cx+r*.45} ${cy+r*.45} M ${cx+r*.45} ${cy-r*.45} L ${cx-r*.45} ${cy+r*.45}"/>`:`<circle class="op-try-dot" cx="${cx}" cy="${cy}" r="${(r*.32).toFixed(2)}"/>`):'';
+        (model.tryX||(model.tryX=new Map())).set(t.number,cx);
+        const picked=String(t.number)===stored(`attention.flow-try:${snapshot.run.run_id}`)||String(t.number)===stored(`attention.try:${snapshot.run.run_id}`);
+        return `<g class="op-try-mark ${red?'red':'ok'} op-try-link${picked?' selected':''}" data-try-number="${esc(t.number)}" role="button" tabindex="0" aria-label="${esc(tip)}"><title>${esc(tip)}</title><circle cx="${cx}" cy="${cy}" r="${r}"/>${glyph}</g>`;
+      }).join('');
+      let capsule='';
+      if(n>1){at+=pad;capsule=`<rect class="op-try-capsule" x="${x0}" y="${cy-r-4}" width="${at-x0}" height="${2*r+8}" rx="${r+4}" aria-hidden="true"/>`;}
+      return capsule+marks;
+    }).join('');
+    const ords=capsules.map(c=>ordinal.get(c.primary.execution_id)),label=ords.length===1?`Try ${ords[0]}`:`Tries ${Math.min(...ords)}–${Math.max(...ords)}`;
+    const caption=dots>capsules.length?`${label} · ${dots} scenes`:label,extra=agentActivityCaption(activity);
+    return `<g data-agent-interval="${a.index+1}">${parts}<text class="op-agent-activity op-try-caption" x="${(gapA+gapB)/2}" y="${model.baseline+26}" text-anchor="middle">${extra?`<title>${esc(extra)}</title>`:''}${caption}</text></g>`;
+  }
   function agentActivityMarks(snapshot,model) {
     // 11-18 (user, ui改动 02): each try is a small Attempt-style circle (dot = ran through / ✕ = stopped by a safety limit; no ✓,
     // a try that ran is not a solved task),
@@ -7667,6 +7732,7 @@
     for(const t of allTries){if(t.submitted){if(!byAttempt.has(t.attempt-1))byAttempt.set(t.attempt-1,pending);pending=[];continue;}pending.push(t);}
     const playable=new Map([...(snapshot.attempts||[]),...(snapshot.try_attempts||[])].filter(a=>a.try_number).map(a=>[a.try_number,a]));
     const byExecution=new Map(allTries.map(t=>[t.execution_id,t]));
+    const {requests,ordinal,multiScene}=tryRequests(snapshot);
     // 11-20 (user: clicking a try did nothing): an attempt Eval never ran has no submitted try, so grouping by submission
     // shifts every later group and no count matched. When the totals agree, hand the tries out in order instead.
     const ordered=allTries.filter(t=>!t.submitted);let cursor=0;
@@ -7674,8 +7740,10 @@
     const inOrder=ordered.length===versionTrials+loose.length;
     return model.attempts.map((a,index)=>{
       const version=snapshot.dev_session.versions.find(v=>v.version===a.index+1);
-      const isLoose=!version&&!placed;
-      let activity=version?.before_attempt||(isLoose&&(placed=true)?{trials:loose}:{});
+      const own=byAttempt.get(a.index)||[];
+      const isLoose=!version&&!own.length&&!placed;
+      // No version yet (see attentionLedger): the submitted try names the attempt, so the tries before it are drawn from it.
+      let activity=version?.before_attempt||(own.length?{trials:own.map(t=>({execution_id:t.execution_id,color:t.ok?'grey':'red',cause:tryLabel(t)}))}:isLoose&&(placed=true)?{trials:loose}:{});
       // 11-23: while a submit is still being evaluated its version exists but has no interval yet (no formal_version record),
       // so its tries sit in no interval. The submitted try already names its attempt: draw the tries before it from that.
       if(version&&!activity.version_id&&!(activity.trials||[]).length){const own=byAttempt.get(a.index);if(own?.length)activity={...activity,trials:own.map(t=>({color:t.ok?'grey':'red',cause:tryLabel(t)}))};}
@@ -7684,6 +7752,9 @@
       const spacing=Math.min(18,Math.max(4,((gapB-gapA)-60)/Math.max(1,trials.length)));
       const r=Math.max(3,Math.min(7,spacing/2-1));
       const group=inOrder?ordered.slice(cursor,cursor+=(activity.trials||[]).length):isLoose?pending:byAttempt.get(a.index)||[];
+      // A run with multi-scene Tries draws one dot per scene, grouped per request (see agentCapsuleInterval).
+      const capsules=multiScene?group.map(t=>requests.get(t.execution_id)).filter(Boolean):[];
+      if(capsules.length)return agentCapsuleInterval(snapshot,model,{a,capsules,activity,ordinal,playable,before:isLoose?'before the next attempt':`before Attempt ${a.index+1}`,gapA,gapB});
       const numbered=trials.map((t,i)=>(t.execution_id&&byExecution.get(t.execution_id))||(group.length===trials.length?group[i]:null));
       // Keep established numbers even when incomplete evidence prevents a one-to-one match.
       const nums=(numbered.some(Boolean)?numbered:group).map(t=>t?.number).filter(Number.isFinite);
