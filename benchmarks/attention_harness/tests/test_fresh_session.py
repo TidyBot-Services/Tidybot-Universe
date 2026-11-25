@@ -117,3 +117,30 @@ def test_summary_is_screened_and_names_outcome_failure_eval_and_bundle(ws):
     assert '/home/qifei' not in text and 'reward' not in text  # redact_text and withhold_words
     full = fresh_prompt('BRIEF', ws, row, 1)
     assert full.startswith('BRIEF') and '(empty)' in full or 'notes.md' in full
+
+
+# Staging devexp-181758ccc33de15e5cf2a239 (11-25): Dev submitted v1, v2 and v3 inside ONE model turn, so the
+# between-turns boundary never ran and the run kept one thread. The turn now ends once an accepted submit is handled.
+# `time.sleep` stands in for the model's thinking between tool calls; the harness ends the turn during it.
+ONE_LONG_TURN = SUBMIT + "; time.sleep(5); Path('work/second-submit-started').write_text('1'); tool('submit')"
+
+
+def test_versions_submitted_inside_one_turn_still_start_a_new_thread_each(ws):
+    result, session, ledger, _ = run(ws, [ONE_LONG_TURN, ONE_LONG_TURN, OBSERVE])
+    assert thread(ws, 1) == 'thread-1' and thread(ws, 2) == 'thread-2' and thread(ws, 3) == 'thread-3'
+    assert 'Previous version v0001' in prompt(ws, 2) and 'Previous version v0002' in prompt(ws, 3)
+    assert not (ws.ws / 'work/second-submit-started').exists()  # turns 1 and 2 ended right after their first submit
+    used = ledger.snapshot()['used']
+    assert used['formal_versions'] == 2 and used['moving_executions'] == 2  # nothing double-counted
+    assert json.loads((ws.private / 'session.json').read_bytes())['previous_threads'] == ['thread-1', 'thread-2']
+    assert json.loads((ws.private / 'loop.json').read_bytes())['thread_versions'] == 2
+    assert result['reason'] != 'fatal_error'  # a harness-ended turn is not a session failure
+
+
+def test_without_the_switch_one_long_turn_stays_one_turn(tmp_path):
+    from benchmarks.attention_harness.tests.test_dev_agent_d2 import CONFIG, SOURCE
+    from benchmarks.attention_harness.dev_agent_workspace import Workspace
+    w = Workspace(tmp_path / 'agent').prepare({'task_prompt': 'Move safely.'}, CONFIG)
+    atomic_write(w.ws, 'work/main.py', SOURCE)
+    run(w, [SUBMIT + "; tool('submit')", OBSERVE], fresh=False)
+    assert thread(w, 1) == 'thread-1' and thread(w, 2) == 'thread-1'
