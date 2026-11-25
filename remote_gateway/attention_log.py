@@ -73,3 +73,71 @@ class AttentionLog:
                 stream.write(line)
             path.chmod(0o600)
         return dict(ok=True, seq=batch['seq'])
+
+
+# 11-25 (user): "a clock recording how long the user is spending helping their own runs ... if they are spending time on
+# their own run's page, the counter for that run should advance ... if you leave the page alone, it should not advance".
+# Each page sends a 'beat' every 15 s: [ms, 'beat', visibility, has_focus, ms_since_last_input]. A beat counts the time
+# since that page's previous beat (at most 15 s) for the run the page is on, when the tab is visible and focused, there
+# was input in the last minute, and the signed-in person owns that run. Per page the last batch number and beat time are
+# kept, so a batch sent twice counts once. Totals live in <state_dir>/active-time.json (written atomically).
+ACTIVE_BEAT_S = 15
+ACTIVE_IDLE_MS = 60_000
+PAGE_KEEP_S = 2 * 86400
+RUN_IN_URL = (re.compile(r'[#&]exp=(devexp-[a-f0-9]{8,64})'), re.compile(r'[?&]dev=([A-Za-z0-9_.:-]{1,200})'))
+
+
+def run_in_url(url):
+    """('exp', experiment id) or ('dev', session id) named in a run page URL, else None."""
+    url = str(url or '')
+    if (m := RUN_IN_URL[0].search(url)):return 'exp', m[1]
+    if (m := RUN_IN_URL[1].search(url)):return 'dev', m[1]
+    return None
+
+
+class ActiveClock:
+    def __init__(self, path, clock=time.time):
+        self.path, self.clock, self.lock = Path(path), clock, threading.Lock()
+        try:data = json.loads(self.path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):data = {}
+        runs, pages = data.get('runs'), data.get('pages')
+        self.runs = {k: float(v) for k, v in runs.items() if type(v) in (int, float)} if isinstance(runs, dict) else {}
+        self.pages = {k: v for k, v in pages.items() if isinstance(v, dict)} if isinstance(pages, dict) else {}
+
+    def seconds(self):
+        with self.lock:return dict(self.runs)
+
+    def observe(self, batch, *, user, resolve, owner_of, ended=lambda experiment: False):
+        """Count one accepted batch. resolve(('exp'|'dev', id)) -> experiment id or None; owner_of(experiment id) -> user id;
+        ended(experiment id) -> True once the run has ended (11-25, user: no time counts on a failed or stopped run)."""
+        if not user:return 0.0
+        now = self.clock();added = 0.0
+        with self.lock:
+            page = self.pages.get(batch['page']) or dict(seq=-1, beat=None, url=None)
+            if batch['seq'] <= page.get('seq', -1):return 0.0
+            url = page.get('url')
+            for event in batch['events']:
+                kind = event[1]
+                if kind == 'url' and len(event) > 2 and type(event[2]) is str:url = event[2];continue
+                if kind != 'beat':continue
+                at = event[0];last = page.get('beat')
+                if type(last) in (int, float) and at <= last:continue
+                gap = ACTIVE_BEAT_S if type(last) not in (int, float) else min(ACTIVE_BEAT_S, (at - last) / 1000)
+                page['beat'] = at
+                values = event[2:]
+                if not (len(values) >= 3 and values[0] == 'visible' and values[1] is True and type(values[2]) in (int, float) and values[2] < ACTIVE_IDLE_MS):continue
+                named = run_in_url(url if url is not None else batch['url'])
+                experiment = resolve(named) if named else None
+                if experiment and owner_of(experiment) == user and gap > 0 and not ended(experiment):
+                    self.runs[experiment] = round(self.runs.get(experiment, 0.0) + gap, 3);added += gap
+            page.update(seq=batch['seq'], url=url, at=now)
+            self.pages[batch['page']] = page
+            self.pages = {k: v for k, v in self.pages.items() if now - float(v.get('at') or 0) < PAGE_KEEP_S}
+            self._save()
+        return added
+
+    def _save(self):
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        tmp = self.path.with_suffix('.tmp')
+        tmp.write_text(json.dumps(dict(runs=self.runs, pages=self.pages), separators=(',', ':')), encoding='utf-8')
+        tmp.chmod(0o600);tmp.replace(self.path)

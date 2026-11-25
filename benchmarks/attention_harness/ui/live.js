@@ -188,7 +188,7 @@
       : state === 'paused_saved' ? 'Camera sampling paused · saved / non-live frame'
       : state === 'terminal_saved' ? frame.naturalWidth ? 'Last frame · saved / non-live' : 'Execution ended · no saved frame in this viewer; open historical recording'
       : ['waiting','waiting_first_frame','initializing','starting','connecting'].includes(state)
-        ? `Waiting for the first real camera frame · phase: ${phase}${waited}`
+        ? (DEBUG_VIEW ? `Waiting for the first real camera frame · phase: ${phase}${waited}` : `${phase==='Preparing'?'Starting the camera':phase}${waited.replace(' · waiting',' ·')}`)  // 11-25: no debug words on the public page
       : state === 'error' ? `Preview error · ${DEBUG_VIEW ? rendered?.error || meta.error || meta.code || 'unknown' : plainError(rendered?.error || meta.error || meta.code)}; retrying`
       : state === 'offline' ? 'Preview disconnected · retrying; last frame is non-live'
       : 'Live preview unavailable · frame freshness unconfirmed';
@@ -449,6 +449,8 @@
       policy_ids:session.policy_segments?.length?session.policy_segments:session.policy_id?[session.policy_id]:(session.attention_control?.segments||[]).map(s=>s.policy_id),
       attempts_used:agent?(()=>{const value=Number(counts?.formal_versions??versions.length)||0,high=Math.max(value,versionsSeen.get(session.session_id)||0);versionsSeen.set(session.session_id,high);return high;})():session.used?.executions,attempts_limit:agent?(session.agent?.limits?.formal_versions??session.agent_resources?.limits?.formal_versions??session.agent_versions_limit??10):session.budget?.executions,
       first_success:session.first_success||null,best_scene:session.best_scene||null,
+      // 11-25 (user): the money score the run list ranks by (tokens + the owner's time on the run's page, ÷ scenes solved)
+      cost:typeof LiteModel!=='undefined'&&LiteModel.runScore?LiteModel.runScore(session):null,
       scenes_v3:versions.some(v=>v.scenes_total===3),
       pending_seed_drawn:!!session.pending_seed_drawn,tiers_unknown:!!session.tiers_unknown,
       agent_solved:agent&&(versions.some(v=>v.scenes_total===3)?!!session.first_success:(versions.some(v=>v.native_success===true)||session.reason==='native_success')),
@@ -701,17 +703,42 @@
     const word=recordStatus(r);
     return `<span class="ab-tr-out" data-o="${tone==='failed'?'no':'idle'}">${esc(/^paused/i.test(word)?'Paused':tone==='failed'?'Not solved':tone==='waiting'?'Stopped':/^(planned|not_started|ready)$/i.test(word)?'Not started':word)}</span>`;
   }
-  function treeRow(r){
+  // inBundle (11-25, user): inside a bundle entry every run has the same person, help mode and model, so the row names only
+  // its task, when, money and result; no place within the task.
+  function treeRow(r,rank=null,inBundle=null){
     const viewing=r.development?r.session_id===selectedDev:!selectedDev&&r.run_id===selectedRun;
     const target=r.development?`data-dev-session="${esc(r.session_id)}"`:`data-view-run="${esc(r.run_id)}"`;
     const ids=runPolicy(r),last=ids.at(-1);
     const tag=last?`<span class="ab-tr-pol" data-pol="${esc(POLICY_TONE[last]||'other')}" title="${esc('Help policy: '+ids.map(policyTitle).join(' → '))}">${esc(ids.length>1?`${policyShort(ids[0],true)} → ${policyShort(last,true)}`:policyShort(last))}</span>`:'';
     // 11-25 (user: "53 min" read like the run's length): the card says when the run started, "53 min ago".
     const when=recordIsActive(r)?'now':relativeTime(r.created_at??r.started_at,shortRecordTime(r)).split(' · ')[0];
-    const meta=[runOwnName(r),modelShort(r.model),when].filter(Boolean).join(' · ');
-    return `<article class="ab-tr-run" data-run-entry="${esc(r.run_id)}" data-viewing="${viewing}" data-tone="${recordTone(r)}"><button type="button" class="ab-tr-main" ${target} aria-current="${viewing?'page':'false'}" title="${esc(`${displayRun(r)}\nStarted ${dateTime(r.created_at??r.started_at)}${r.seed!=null?` · seed ${r.seed}`:''}`)}">${tag}<span class="ab-tr-meta">${esc(meta)}</span>${treeOutcome(r)}</button></article>`;
+    const meta=inBundle?[inBundle.name,when].join(' · '):[String(r.session_id||'').startsWith('sample-')?'SAMPLE':'',runOwnName(r),modelShort(r.model),when].filter(Boolean).join(' · ');
+    return `<article class="ab-tr-run" data-run-entry="${esc(r.run_id)}" data-viewing="${viewing}" data-tone="${recordTone(r)}"><button type="button" class="ab-tr-main" ${target} aria-current="${viewing?'page':'false'}" title="${esc(`${displayRun(r)}\nStarted ${dateTime(r.created_at??r.started_at)}${r.seed!=null?` · seed ${r.seed}`:''}`)}">${rank&&!inBundle?treeRank(r,rank):''}${inBundle?'':tag}<span class="ab-tr-meta"${inBundle?.more?` title="${esc(`Best of ${inBundle.more+1} runs of this task with this setup`)}"`:''}>${esc(meta)}</span>${rank?treeScore(rank):''}${treeOutcome(r)}</button></article>`;
   }
-  function treeRuns(key,rows){
+  // 11-25 (user): "in each task, it should be ranked by who did the best ... put a user logo on left of every run ... a score
+  // (simply money ... lowest get ranked first)". The place, the owner's avatar and the money score (lite_model.js runScore).
+  function treeRank(r,rank){
+    const c=personOfRun(r);
+    return `<span class="ab-tr-rank" title="Place ${rank.place} in this task">${rank.place}</span>${c?window.Lobby.avatar(c,'sm'):''}`;
+  }
+  function treeScore(rank){
+    const L=LiteModel,mins=Math.round(rank.helpSeconds/60);
+    const why=rank.score==null?(rank.tokens===0?'This run has not used any tokens yet, so it has no score; it is listed after the scored runs.':'Token use not recorded for this run (or its model has no list price), so it has no score; it is listed after the scored runs.')
+      :`Tokens ${L.money(rank.tokens)} + time on its page ${mins} min (${L.money(rank.help)} at $${L.WAGE}/h) ÷ ${Math.max(1,rank.scenes)} scene${Math.max(1,rank.scenes)===1?'':'s'} solved${rank.scenes?'':' (none solved, divided by 1)'} = ${L.money(rank.score)}. Lower is better.`;
+    return `<span class="ab-tr-score" data-scored="${rank.score!=null}" title="${esc(why)}">${esc(L.money(rank.score))}</span>`;
+  }
+  // 11-25 (user): "a toggle to show just your run and your place for the task". Remembered in this browser.
+  let treeMine=(()=>{try{return localStorage.getItem('attention.runs.mine')==='1';}catch(_){return false;}})();
+  const treeCanMine=()=>Boolean(window.Lobby?.enabled)&&root.dataset.guest!=='1';
+  function treeWhoHtml(){
+    if(!treeCanMine())return '';
+    return `<div class="ab-tr-who" role="group" aria-label="Whose runs"><button type="button" data-tree-mine="0" aria-pressed="${!treeMine}">All runs</button><button type="button" data-tree-mine="1" aria-pressed="${treeMine}">Mine</button></div>`;
+  }
+  function treeRuns(key,rows,ranks=null){
+    if(ranks){
+      const all=expandedHistory.has(key)||Boolean(sidebarQuery),shown=all?rows:rows.slice(0,5);
+      return shown.map(r=>treeRow(r,ranks.get(r))).join('')+(rows.length>5&&!sidebarQuery?`<button type="button" class="ab-tr-more" data-history-more="${esc(key)}">${all?'Show fewer':`Show ${rows.length-5} more`}</button>`:'');
+    }
     const sorted=[...rows].sort((a,b)=>Number(recordIsActive(b))-Number(recordIsActive(a))||Number(b.created_at||b.started_at||0)-Number(a.created_at||a.started_at||0));
     const all=expandedHistory.has(key)||Boolean(sidebarQuery),shown=all?sorted:sorted.slice(0,5);
     return shown.map(treeRow).join('')+(sorted.length>5&&!sidebarQuery?`<button type="button" class="ab-tr-more" data-history-more="${esc(key)}">${all?'Show fewer':`Show ${sorted.length-5} more`}</button>`:'');
@@ -719,8 +746,77 @@
   // Preview only (?demo=people): fake owners on local runs so the Remote person layer can be seen off qifei.
   const DEMO_PEOPLE=new URLSearchParams(location.search).get('demo')==='people';
   const personOfRun=r=>r.lobby||(DEMO_PEOPLE?(()=>{const n=[...String(r.run_id)].reduce((h,ch)=>(h*31+ch.charCodeAt(0))%997,0)%3;return [{mine:true,nickname:'Zhuohan',person:'Zhuohan'},{mine:false,nickname:'yishao',person:'yishao'},{mine:false,nickname:'qifei',person:'qifei'}][n];})():null);
+  // 11-25 (user): "the all runs page basically is like a leaderboard, but now potentially 50 of them, too noisy. easy bundle,
+  // medium bundle and hard bundle to appear in order and first. then after those are the individual tasks. on those bundles,
+  // when you click on a place on the leaderboard it should open another list of the 5 tasks, so a live user can interact
+  // with each run." The 15 tasks are the notes' plans/task-bundle-15.md. An entry is one person's setup (person, help mode,
+  // model) and counts that setup's best run on each task: most scenes solved first (of 15), then least money.
+  // TASK_BUNDLES is with the task picker helpers (New run starts a bundle too).
+  function bundleTaskName(id,row){
+    if(row)return taskTitle(row);
+    const official=launchOptions?.dev_v2?.franka?.tasks?.find(t=>t.id===id);
+    return official?taskWords(official.env_name):String(id).replace(/_/g,' ');
+  }
+  // The person, not the run: a nickname reads "HAIL admin · run 37", one entry is all of HAIL admin's runs with that setup.
+  const bundlePerson=c=>String(c.person||String(c.nickname||'').split(' · ')[0]||'').trim();
+  function bundleEntries(bundle,rows){
+    const byKey=new Map();
+    for(const r of rows){
+      if(!bundle.tasks.includes(r.task_id))continue;
+      const c=personOfRun(r);if(!c)continue;
+      const policy=runPolicy(r).at(-1)||'',key=[bundlePerson(c),policy,r.model||''].join('|');
+      if(!byKey.has(key))byKey.set(key,{key,person:c,policy,model:r.model||'',all:[],best:new Map()});
+      byKey.get(key).all.push(r);
+    }
+    const entries=[...byKey.values()].map(e=>{
+      for(const t of bundle.tasks){const list=e.all.filter(r=>r.task_id===t);if(list.length)e.best.set(t,LiteModel.rankRuns(list)[0]);}
+      const best=[...e.best.values()],priced=best.filter(x=>x.score!=null);
+      return Object.assign(e,{scenes:best.reduce((a,x)=>a+(x.scenes||0),0),tasks:best.length,priced:priced.length,unpriced:best.length-priced.length,
+        money:priced.reduce((a,x)=>a+(x.tokens||0)+(x.help||0),0),mine:e.all.some(r=>window.Lobby?.isMine?.(r)),live:e.all.some(recordIsActive)});
+    });
+    // More scenes solved first; then more of the 5 tasks tried; then less money (an entry with no priced run last).
+    entries.sort((a,b)=>b.scenes-a.scenes||b.tasks-a.tasks||(a.priced?a.money:Infinity)-(b.priced?b.money:Infinity));
+    entries.forEach((e,i)=>{e.place=i+1;});
+    return entries;
+  }
+  // 11-25 (user: "top level should just say how many out of 5, fractional for scene"): tasks solved, each scene a third.
+  const bundleTasksSolved=scenes=>{const whole=Math.floor(scenes/3),rest=scenes%3;return rest?`${whole||''}${rest===1?'⅓':'⅔'}`:String(whole);};
+  function bundleEntryHtml(bundle,e,ranksByTask){
+    const key=`bundle:${bundle.id}:${e.key}`,open=treeOpen.has(key)?treeOpen.get(key):false,max=bundle.tasks.length*3;
+    const money=e.priced?LiteModel.money(e.money)+(e.unpriced?'*':''):'—';
+    const who=`${bundlePerson(e.person)}${e.mine?' (you)':''}`;
+    const sample=e.all.some(r=>String(r.session_id||'').startsWith('sample-'));
+    const label=[sample?'SAMPLE':'',who,e.policy?policyShort(e.policy):'',modelShort(e.model)].filter(Boolean).join(' · ');
+    const why=`${bundleTasksSolved(e.scenes)} of ${bundle.tasks.length} tasks solved (${e.scenes} of ${max} scenes; each scene is a third of a task), ${e.tasks} of ${bundle.tasks.length} tasks tried · ${money}: tokens + time on the page of each task's best run${e.unpriced?' (* some runs have no price)':''}`;
+    const tasks=bundle.tasks.map(t=>{
+      const x=e.best.get(t),name=bundleTaskName(t,x?.row);
+      if(!x)return `<div class="ab-tr-btask" data-bundle-task="${esc(t)}"><span>${esc(name)}</span><span class="ab-tr-out" data-o="idle">Not run yet</span></div>`;
+      const more=e.all.filter(r=>r.task_id===t).length-1;
+      return treeRow(x.row,x,{name,more});
+    }).join('');
+    return `<details class="ab-tr-entry" data-tree-node="${esc(key)}" data-live="${e.live}" ${open?'open':''}><summary title="${esc(why)}"><span class="ab-tr-rank" title="Place ${e.place} in the ${esc(bundle.name.toLowerCase())}">${e.place}</span>${window.Lobby?.avatar?window.Lobby.avatar(e.person,'sm'):''}<span class="ab-tr-elabel">${esc(label)}</span><span class="ab-tr-escore"><b>${bundleTasksSolved(e.scenes)}/${bundle.tasks.length}</b> ${esc(money)}</span></summary><div class="ab-tr-ebody">${tasks}</div></details>`;
+  }
+  function bundlesHtml(rows){
+    if(!frankaMode)return '';
+    const mineOnly=treeMine&&treeCanMine();
+    // Places inside each task, so a run in a bundle shows the same place as in its own task's list.
+    const ranksByTask=new Map();
+    for(const t of TASK_BUNDLES.flatMap(b=>b.tasks)){const list=rows.filter(r=>r.task_id===t);if(list.length)ranksByTask.set(t,new Map(LiteModel.rankRuns(list).map(x=>[x.row,x])));}
+    const html=TASK_BUNDLES.map(b=>{
+      const entries=bundleEntries(b,rows),key=`bundle:${b.id}`,open=sidebarQuery?true:treeOpen.has(key)?treeOpen.get(key):b.id==='easy';
+      const shown=entries.filter(e=>!mineOnly||e.mine),mine=mineOnly?entries.find(e=>e.mine):null;
+      const live=entries.filter(e=>e.live).length;
+      const place=mine?`<p class="ab-tr-place" data-tree-place>Your place: <b>#${mine.place}</b> of ${entries.length}</p>`:'';
+      const body=shown.length?shown.map(e=>bundleEntryHtml(b,e,ranksByTask)).join(''):`<p class="ab-sidebar-empty">${mineOnly?'You have no runs on these tasks yet.':'No runs on these tasks yet.'}</p>`;
+      return `<details class="ab-tr-task ab-tr-bundle" data-tree-node="${esc(key)}" data-bundle="${esc(b.id)}" ${open?'open':''}><summary><span class="ab-tr-chev" aria-hidden="true">›</span><b>${esc(b.name)}</b>${live?`<span class="ab-tr-flag" data-o="live">${live} running</span>`:''}<small>${entries.length}</small></summary><div class="ab-tr-body">${place}${body}</div></details>`;
+    }).join('');
+    return `<p class="ab-tr-section">Bundles · 5 tasks each</p>${html}<p class="ab-tr-section">Single tasks</p>`;
+  }
   function treeNavHtml(rows){
     if(!rows.length)return '';
+    return (sidebarQuery?'':bundlesHtml(rows))+treeTasksHtml(rows);
+  }
+  function treeTasksHtml(rows){
     const current=selectedDev||selectedRun,lobby=window.Lobby?.enabled||DEMO_PEOPLE;
     const tasks=new Map();for(const r of rows){const k=r.task_id||taskTitle(r);if(!tasks.has(k))tasks.set(k,[]);tasks.get(k).push(r);}
     return [...tasks].sort((a,b)=>recentOf(b[1])-recentOf(a[1])).map(([task,list])=>{
@@ -731,18 +827,14 @@
       const byPol=new Map();for(const r of list){const p=runPolicy(r).at(-1)||'';if(!byPol.has(p))byPol.set(p,{n:0,ok:0});const e=byPol.get(p);e.n++;if(recordTone(r)==='success')e.ok++;}
       let pick=treePolicy.get(task)||'';if(pick&&!byPol.has(pick)){pick='';treePolicy.delete(task);}
       const chips=byPol.size>1||pick?`<div class="ab-tr-pols" role="group" aria-label="Filter by help policy"><button type="button" data-tree-policy="" data-tree-task="${esc(task)}" aria-pressed="${!pick}">All</button>${[...byPol].filter(([p])=>p).sort((a,b)=>b[1].n-a[1].n).map(([p,e])=>`<button type="button" data-tree-policy="${esc(p)}" data-tree-task="${esc(task)}" data-pol="${esc(POLICY_TONE[p]||'other')}" aria-pressed="${pick===p}" title="${esc(`${policyTitle(p)}: ${e.ok} solved of ${e.n} runs`)}">${esc(policyShort(p))} <i>${e.ok}/${e.n}</i></button>`).join('')}</div>`:'';
-      const shown=pick?list.filter(r=>(runPolicy(r).at(-1)||'')===pick):list;
-      let body;
-      if(lobby){
-        const people=new Map();for(const r of shown){const c=personOfRun(r),k=c?(c.mine?'0me':`1${window.Lobby.personOf(c)}`):'0me';if(!people.has(k))people.set(k,[]);people.get(k).push(r);}
-        body=[...people].sort((a,b)=>a[0].startsWith('0')?-1:b[0].startsWith('0')?1:recentOf(b[1])-recentOf(a[1])).map(([pk,prs])=>{
-          const c=personOfRun(prs[0])||{mine:true,nickname:'You'},name=c.mine?`${window.Lobby.personOf(c)} (you)`:window.Lobby.personOf(c);
-          const key=`${tkey}|${pk}`,pHas=prs.some(r=>r.run_id===current||r.session_id===current);
-          const pOpen=sidebarQuery?true:treeOpen.has(key)?treeOpen.get(key):(pHas||c.mine||prs.some(recordIsActive));
-          const ok=prs.filter(r=>recordTone(r)==='success').length,pw=prs.filter(r=>recordTone(r)==='waiting'&&recordIsActive(r)).length;
-          return `<details class="ab-tr-person" data-tree-node="${esc(key)}" ${pOpen?'open':''}><summary>${window.Lobby.avatar(c,'sm')}<b>${esc(name)}</b>${pw?`<span class="ab-tr-flag" data-o="wait">${c.mine?'Needs you':'Needs a person'}</span>`:''}<small>${prs.length} · ${ok} solved</small></summary><div class="ab-tr-runs">${treeRuns(key,prs)}</div></details>`;
-        }).join('');
-      }else body=treeRuns(tkey,shown);
+      // 11-25 (user): one list per task, best first by the money score; no grouping by person. Places count every run of the task.
+      const ranked=LiteModel.rankRuns(list),ranks=new Map(ranked.map(x=>[x.row,x]));
+      const mineOnly=treeMine&&treeCanMine();
+      const shown=(pick?list.filter(r=>(runPolicy(r).at(-1)||'')===pick):list).filter(r=>!mineOnly||window.Lobby.isMine(r)).sort((a,b)=>ranks.get(a).place-ranks.get(b).place);
+      if(mineOnly&&!shown.length)return '';
+      const best=mineOnly?ranked.find(x=>window.Lobby.isMine(x.row)):null;
+      const place=best?`<p class="ab-tr-place" data-tree-place>Your place: <b>#${best.place}</b> of ${list.length}${best.score==null?' · your runs have no score yet':''}</p>`:'';
+      const body=place+treeRuns(tkey,shown,ranks);
       return `<details class="ab-tr-task" data-tree-node="${esc(tkey)}" data-viewing="${has}" ${open?'open':''}><summary><span class="ab-tr-chev" aria-hidden="true">›</span><b title="${esc(taskTitle(list[0]))}">${esc(taskTitle(list[0]))}</b>${flag}<small>${list.length}</small></summary>${chips}<div class="ab-tr-body">${body||'<p class="ab-sidebar-empty">No runs with this policy.</p>'}</div></details>`;
     }).join('');
   }
@@ -824,7 +916,7 @@
       ${DEBUG_VIEW||flatView?'':`${Lobby.controlsHtml()}${sidebarFilters(linked)}<div class="ab-chips" role="group" aria-label="List layout"><button type="button" class="ab-chip" data-sidebar-layout="flat" aria-pressed="false">Back to one list</button></div>`}</div>${DEBUG_VIEW||flatView?'':Lobby.pinnedHtml()}
       ${historyNotice?`<p class="ab-history-notice" data-history-notice role="status">${esc(historyNotice.message)}${historyNotice.kind?` <button type="button" data-history-undo>Undo</button>`:''}</p>`:''}
       ${DEBUG_VIEW ? `<details class="ab-record-jump"><summary>Jump to a record</summary><label class="live-run-picker">Viewing record<select id="ab-live-run" aria-label="Viewing record">${linked.map(r=>`<option value="${esc(r.run_id)}" ${r.run_id===(selectedDev||selectedRun)?'selected':''}>${esc(displayRun(r))}</option>`).join('')}</select></label></details>` : ''}
-      ${DEBUG_VIEW||sidebarQuery?`<div class="ab-task-library-label"><span>Task history</span><span>${sidebarQuery?`${candidates.length} matching records`:'Most recent first'}</span></div>`:''}${DEBUG_VIEW?'':window.Lobby?.simPanelHtml?.()||''}<nav aria-label="Tasks">${flatView?(treeNavHtml(candidates)||'<p class="ab-sidebar-empty">No matching runs.<small>Pick another task, person or search.</small></p>'):[...groups].sort((a,b)=>Lobby.grouped?String(a[0]).localeCompare(String(b[0])):0).map(([group,rows],i,list)=>`${window.Lobby.groupDivider(group,i,list)}<details data-task-group="${esc(group)}" data-viewing="${rows.some(r=>r.run_id===(selectedDev||selectedRun))}" ${(sidebarQuery||(taskGroupChoices.get(`${selectedDev||selectedRun}:${group}`)??rows.some(r=>r.run_id===(selectedDev||selectedRun))))?'open':''}>${sidebarTaskSummary(rows,run)}<div class="ab-task-runs">${compactHistory(group,rows)}</div></details>`).join('')||'<p class="ab-sidebar-empty">No matching records.<small>Pick another task, name or robot.</small></p>'}</nav>
+      ${DEBUG_VIEW||sidebarQuery?`<div class="ab-task-library-label"><span>Task history</span><span>${sidebarQuery?`${candidates.length} matching records`:'Most recent first'}</span></div>`:''}${DEBUG_VIEW?'':window.Lobby?.simPanelHtml?.()||''}${flatView&&!DEBUG_VIEW?treeWhoHtml():''}<nav aria-label="Tasks">${flatView?(treeNavHtml(candidates)||'<p class="ab-sidebar-empty">No matching runs.<small>Pick another task, person or search.</small></p>'):[...groups].sort((a,b)=>Lobby.grouped?String(a[0]).localeCompare(String(b[0])):0).map(([group,rows],i,list)=>`${window.Lobby.groupDivider(group,i,list)}<details data-task-group="${esc(group)}" data-viewing="${rows.some(r=>r.run_id===(selectedDev||selectedRun))}" ${(sidebarQuery||(taskGroupChoices.get(`${selectedDev||selectedRun}:${group}`)??rows.some(r=>r.run_id===(selectedDev||selectedRun))))?'open':''}>${sidebarTaskSummary(rows,run)}<div class="ab-task-runs">${compactHistory(group,rows)}</div></details>`).join('')||'<p class="ab-sidebar-empty">No matching records.<small>Pick another task, name or robot.</small></p>'}</nav>
       ${deleted.length?(flatView?`<details class="ab-deleted-history ab-tr-deleted" data-deleted-history><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><b>Deleted</b><small>${deleted.length}</small></summary><div class="ab-tr-body">${deleted.map(r=>`<div class="ab-tr-delrow"><span title="${esc(displayRun(r))}"><b>${esc(taskTitle(r))}</b><small>${esc(relativeTime(r.created_at??r.started_at,shortRecordTime(r)))}</small></span><button type="button" class="ab-record-restore" data-restore-record="${esc(r.run_id)}" data-record-kind="${r.development?'dev':'run'}">Restore</button></div>`).join('')}</div></details>`:`<details class="ab-deleted-history" data-deleted-history><summary>Deleted records · ${deleted.length}</summary><small>Restore a record to return it to task history.</small>${deleted.map(r=>sidebarRunCard(r)).join('')}</details>`):''}
       ${DEBUG_VIEW ? `<section class="ab-policy-controller" data-policy-controller aria-label="Policy controller"><header class="ab-control-header"><span class="ab-control-icon">${sidebarControlIcon('controller')}</span><div><h2>Policy controller</h2><h3>Choose how this run requests help</h3></div><span class="ab-control-mode" data-read-only="${Boolean(readOnly)}">${readOnly?sidebarControlIcon('lock'):''}${readOnly?'Read-only':'Live'}</span></header><div class="ab-policy-context" title="${esc(run?displayRun(run):'No run selected')}"><span class="ab-context-label">${selectedDev?(readOnly?'Viewing Dev history':'Controlling Dev session'):'Viewing run'}</span><div><strong>${esc(run?taskDisplayName(run):'No run selected')}</strong>${run?`<span>${esc(recordTime(run))}</span>`:''}</div></div>${DEBUG_VIEW ? `<small class="ab-policy-note">${esc(selectedDev?(c?.binding?c.reason||'':''):readOnly?'Read-only history or frozen binding.':'Changes apply after executor confirmation at a safe action boundary.')}</small>` : ''}
       ${DEBUG_VIEW && selectedDev?devPolicySummary(c,currentSnapshot?.dev_session,readOnly,history,pending)+devPolicyUnavailable(c,currentSnapshot?.dev_session):''}
@@ -842,6 +934,7 @@
     sidebar.querySelectorAll('[data-history-more]').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.historyMore;expandedHistory.has(key)?expandedHistory.delete(key):expandedHistory.add(key);renderSidebar();}));
     const search=sidebar.querySelector('[data-run-search]');search.addEventListener('input',()=>{sidebarQuery=search.value;renderSidebar();});
     sidebar.querySelectorAll('details[data-tree-node]').forEach(d=>d.addEventListener('toggle',()=>{if(sidebarQuery)return;treeOpen.set(d.dataset.treeNode,d.open);treeSave();}));
+    sidebar.querySelectorAll('[data-tree-mine]').forEach(b=>b.addEventListener('click',()=>{treeMine=b.dataset.treeMine==='1';try{localStorage.setItem('attention.runs.mine',treeMine?'1':'0');}catch(_){}renderSidebar();}));
     sidebar.querySelectorAll('[data-tree-policy]').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.treeTask;b.dataset.treePolicy?treePolicy.set(t,b.dataset.treePolicy):treePolicy.delete(t);renderSidebar();}));
     sidebar.querySelectorAll('[data-sidebar-task]').forEach(b=>b.addEventListener('click',()=>{sidebarTask=b.dataset.sidebarTask;preference('attention.sidebar-task',sidebarTask);renderSidebar();}));
     sidebar.querySelectorAll('[data-sidebar-layout]').forEach(b=>b.addEventListener('click',()=>{runListMode=b.dataset.sidebarLayout;preference('attention.sidebar-layout',runListMode);renderSidebar();}));
@@ -893,7 +986,32 @@
       view.querySelector('[data-open-launch]')?.click();
     }catch(e){sidebarMessage=e.message;renderSidebar();}
   }
+  // Sample runs for ?demo=ranking: copies of a real run's row with made-up owners, results, tokens and time on the page.
+  // They live only in this page (nothing is stored or sent) and open nothing.
+  function sampleRankingRuns(list){
+    const base=list.find(d=>d.lobby);if(!base)return [];
+    const people=['Alice','Bruno','Chen','Dana'],now=Date.now()/1000,out=[];
+    const setups=[['Alice','reactive_help'],['Bruno','autonomous'],['Chen','reactive_help'],['Dana','retry_k_then_ask']];
+    // per bundle tier, per setup: scenes solved on each of the 5 tasks (-1 = not run), and how heavy the run was
+    const plan={easy:[[3,3,3,2,3],[3,3,2,-1,3],[3,1,3,3,0],[2,2,-1,-1,3]],medium:[[3,1,2,0,1],[2,0,1,-1,0],[3,3,0,1,-1],[1,-1,-1,-1,0]],
+      hard:[[1,0,3,0,0],[0,0,0,-1,-1],[0,-1,0,0,0],[-1,-1,-1,-1,-1]]};
+    TASK_BUNDLES.forEach((bundle,bi)=>plan[bundle.id].forEach((row,si)=>row.forEach((k,ti)=>{
+      if(k<0)return;
+      const [who,policy]=setups[si],task=bundle.tasks[ti],id=`sample-${bundle.id}-${si}-${ti}`,exp=`devexp-sample-${bi}${si}${ti}`;
+      const solved=k===3,running=bundle.id==='hard'&&si===0&&ti===1,ended=!running,heavy=1+((si*7+ti*3+bi)%5);
+      const cfg={...(base.locked?.config||{}),task_id:task,task_name:bundleTaskName(task),policy_id:policy};
+      out.push({...base,session_id:id,experiment_id:exp,key:id,task_id:task,state:running?'running':solved?'completed':'failed',reason:running?null:solved?'native_success':'budget_exhausted',
+        created_at:now-3600*(2+si+ti+bi*5),updated_at:now-600,model:'parcc/GLM',policy_id:policy,policy_ids:[policy],policy_segments:[policy],
+        locked:{...(base.locked||{}),config:cfg},versions:[{version:1,scenes_total:3,scenes_passed:Math.max(0,k),native_success:solved}],jobs:[],history_deleted_at:null,
+        best_scene:{passed_of:k,total:3,version_id:'v0001'},first_success:solved?{version:1}:null,scenes_v3:true,
+        token_usage:{dev:{input:heavy*2.5e6,cached_input:heavy*1.5e6,output:heavy*40e3,unsplit:0},calls:0},owner_active_seconds:heavy*120,
+        lobby:{...base.lobby,run_id:exp,experiment_id:exp,nickname:`SAMPLE · ${who}`,person:who,task_key:task,task_title:task,state:ended?'finished':'running',
+          result:solved?'solved':ended?'unsolved':null,mine:who===people[2],real:false,manage:false,started_at:now-3600*(2+si+ti+bi*5),ended_at:ended?now-600:null,robot:null}});
+    })));
+    return out;
+  }
   function navigateRecord(id){
+    if(String(id).startsWith('sample-')){toast('This is a sample run (?demo=ranking): it has no page.');return;}
     if(!devSessions.some(d=>d.session_id===id)){navigateRun(id);return;}
     if(runSwitch?.id===id&&!runSwitch.hidden&&!runSwitch.failed)return;  // 11-11: a second press on the run that is already opening does nothing
     const switching=id!==selectedDev||!currentSnapshot;
@@ -2687,9 +2805,8 @@
   // Demo first). A stop whose backend is not built is shown greyed out as Under construction. The gateway enforces the split.
   const POLICY_STOPS=[
     ['autonomous','The agent works alone from the start: no example, no help.',{insider:true}],
-    // 11-25 (user): under construction until TruAres's demo-first-sample (the task's own RoboCasa demonstration) is on main;
-    // then drop soon:true here.
-    ['demo_first','The agent gets one worked example before its first submission, then works alone.',{insider:true,soon:true}],
+    // 11-25: open again now that TruAres's demo-first-sample (the task's own RoboCasa demonstration) is on main (638dc96).
+    ['demo_first','The agent gets one worked example before its first submission, then works alone.',{insider:true}],
     ['retry_k_then_ask','Each submission is scored in the simulator by the ground-truth checker. After 2 failed submissions in a row, the agent must ask for help.'],
     ['reactive_help','Each submission is scored in the simulator by the ground-truth checker. After every failed one, the agent must ask for help.'],
     ['agent_initiated_help','The agent decides when it is stuck and asks, after any practice or submission. It may also never ask.'],
@@ -2882,7 +2999,11 @@
   // A copied run keeps its own task selectable, so an older task still opens without an error.
   // 11-10 (user): every R5 fixture task the server offers is a New run task (the server already leaves out
   // set-aside tasks such as OpenStandMixerHead); legacy Dev v2 records without the fixture rules stay hidden.
-  const FRANKA_FAMILIES={atomic_seen:'Atomic · seen',composite_seen:'Composite · seen',composite_unseen:'Composite · unseen'};
+  // 11-25 (user: "seen, unseen is weird wording ... just with demo and without"): RoboCasa's "seen" tasks have demonstrations
+  // in the training data. The picker's tabs are All, Bundles, Atomic, Composite; Composite lists with-demo then without-demo tasks.
+  const FRANKA_FAMILIES={atomic_seen:'Atomic',composite_seen:'Composite · with demo',composite_unseen:'Composite · without demo'};
+  const FAMILY_TAB={atomic_seen:['atomic','Atomic'],composite_seen:['composite','Composite'],composite_unseen:['composite','Composite']};
+  const familyTab=f=>FAMILY_TAB[f]?.[0]||f;
   function randomSceneSeed(random=Math.random) {
     return 1+Math.floor(random()*9999);
   }
@@ -2940,15 +3061,62 @@
         pictures:new Map((m?.seeds||[]).filter(s=>s.pictures).map(s=>[s.seed,s])),missing:new Map((m?.seeds||[]).filter(s=>!s.pictures).map(s=>[s.seed,s.reason||'']))};
     });
   }
+  // 11-25: the three 5-task bundles of the notes' plans/task-bundle-15.md. The run list's bundle leaderboards and
+  // New run's bundle start both use this list.
+  const TASK_BUNDLES=[
+    {id:'easy',name:'Easy bundle',tasks:['pick_place_counter_to_stove','turn_on_electric_kettle','turn_off_stove','slide_dishwasher_rack','stack_bowls_cabinet']},
+    {id:'medium',name:'Medium bundle',tasks:['open_drawer','open_cabinet','open_stand_mixer_head','coffee_setup_mug','searing_meat']},
+    {id:'hard',name:'Hard bundle',tasks:['turn_on_sink_faucet','close_toaster_oven_door','scrub_cutting_board','load_dishwasher','separate_freezer_rack']}];
+  // 11-25 (user): "new run button should have bundle start as well ... as the first option, since that is hopefully
+  // where most people will land on". Franka New run lists the bundles first (All tab only, and only when the search
+  // matches the bundle or one of its tasks); a bundle starts one run per task, one request each (the gateway takes one
+  // task per run). Each run's request key is the dialog's key plus the task, so pressing again never starts a task twice.
+  const BUNDLE_NOTE='Starts 5 runs, one per task, all with the help mode and model you choose next.';
+  function taskPickerBundles(cards,tab,query) {
+    if(tab&&tab!=='all'&&tab!=='bundles'&&!String(query||'').trim())return [];
+    const byTask=new Map(cards.map(c=>[c.value,c]));
+    const q=String(query||'').trim().toLowerCase().replaceAll('_',' ');
+    return TASK_BUNDLES.filter(b=>b.tasks.every(t=>byTask.has(t)))
+      .filter(b=>!q||b.name.toLowerCase().includes(q)||b.tasks.some(t=>taskPickerMatches(byTask.get(t),'all',query)));
+  }
+  function bundleListHtml(bundles,chosen) {
+    if(!bundles.length)return '';
+    return `<p class="tp-list-h">Bundles</p>${bundles.map(b=>`<button type="button" class="tp-item tp-bundle-item${b.id===chosen?' is-selected':''}" role="radio" aria-checked="${b.id===chosen}" data-task-bundle="${esc(b.id)}"><b class="tp-title">${esc(b.name)}</b><span class="tp-item-sub">${b.tasks.length} tasks</span></button>`).join('')}`;
+  }
+  // The preview keeps a task card's shape (a 16:9 picture area, then the text), so pointing from a bundle to a task
+  // never changes the preview's height: the picture area holds the five tasks' start pictures.
+  function bundlePreviewHtml(bundle,cards,seedOf=()=>null) {
+    const byTask=new Map(cards.map(c=>[c.value,c]));
+    const tiles=bundle.tasks.map(t=>{
+      const c=byTask.get(t),shown=c?(c.pictures.get(seedOf(c))||c.pictures.get(7)||[...c.pictures.values()][0]):null;
+      const name=c?.title||String(t).replace(/_/g,' ');
+      return shown?.start?`<span class="tp-bundle-tile"><img src="./tasks/${esc(shown.start)}" alt="Start of ${esc(name)}" width="640" height="360" decoding="sync" data-tp-img></span>`:`<span class="tp-bundle-tile tp-bundle-tile-text">${esc(name)}</span>`;
+    }).join('');
+    const names=bundle.tasks.map(t=>`<li>${esc(byTask.get(t)?.title||String(t).replace(/_/g,' '))}</li>`).join('');
+    return `<div class="tp-card tp-preview-card tp-bundle-card" data-task-preview-card="bundle:${esc(bundle.id)}"><span class="tp-pics"><span class="tp-pic tp-bundle-pics">${tiles}<span class="tp-bundle-tile tp-bundle-count">${bundle.tasks.length} tasks</span></span></span>`
+      +`<span class="tp-body"><span class="tp-title-row"><b class="tp-title">${esc(bundle.name)}</b><span class="tp-selected">${bundle.tasks.length} runs</span></span><span class="tp-sentence">${BUNDLE_NOTE}</span><ol class="tp-bundle-tasks">${names}</ol></span></div>`;
+  }
+  // One request per task not started yet, in the bundle's order; the same selection except the task and the key.
+  function bundleRunRequests(base,bundle,requestKey,done=new Map()) {
+    return bundle.tasks.filter(t=>!done.has(t)).map(t=>({task:t,position:bundle.tasks.indexOf(t)+1,selection:{...base,tasks:[t],request_key:`${requestKey}-${t}`.slice(0,100)}}));
+  }
+  // Sends them one at a time; the first failure stops the rest (done keeps what started, for the next press).
+  async function startBundleRuns(runs,{send,progress=()=>{},done}) {
+    for(const run of runs){
+      progress(run);
+      done.set(run.task,await send(run.selection));
+    }
+    return done;
+  }
   function taskPickerFamilies(cards) {
     const counts=new Map();
-    for(const c of cards)if(c.family)counts.set(c.family,{label:c.family_label,n:(counts.get(c.family)?.n||0)+1});
-    return TASK_FAMILY_ORDER.filter(f=>counts.has(f)).map(f=>({id:f,label:counts.get(f).label,n:counts.get(f).n}));
+    for(const c of cards)if(c.family){const id=familyTab(c.family);counts.set(id,{label:FAMILY_TAB[c.family]?.[1]||c.family_label,n:(counts.get(id)?.n||0)+1});}
+    return [...TASK_FAMILY_ORDER,'atomic','composite'].filter(f=>counts.has(f)).map(f=>({id:f,label:counts.get(f).label,n:counts.get(f).n}));
   }
   function taskPickerMatches(card,tab,query) {
-    if(tab&&tab!=='all'&&card.family!==tab)return false;
     const q=String(query||'').trim().toLowerCase();
-    if(!q)return true;
+    // 11-25 (user): Franka has no All tab, so a search looks in every tab; without one, the tab's own tasks (Bundles: none).
+    if(!q)return !tab||tab==='all'||familyTab(card.family)===tab;
     return [card.title,card.task_id,card.family_label,card.rule,...card.sentence.map(s=>s.text)].join(' ').toLowerCase().replaceAll('_',' ').includes(q.replaceAll('_',' '));
   }
   // 11-10 (user, design C): the start picture is zoomed onto the marks; it shows only orange circles (what to
@@ -3053,17 +3221,18 @@
     return `<button type="button" class="tp-item${selected?' is-selected':''}" role="radio" aria-checked="${selected}" data-task-card="${esc(card.value)}"><b class="tp-title">${esc(card.title)}</b><span class="tp-item-sub">${esc(plain)}</span></button>`;
   }
   // With many tasks the list is grouped by family under "All" (11-10: 14 tasks); a single family needs no headings.
-  function taskListGroupsHtml(cards,chosen){
-    const families=[...new Set(cards.map(c=>c.family_label||''))];
-    if(families.length<2)return cards.map(c=>taskListItemHtml(c,c.value===chosen)).join('');
-    return families.map(f=>`<p class="tp-list-h">${esc(f||'Other')}</p>${cards.filter(c=>(c.family_label||'')===f).map(c=>taskListItemHtml(c,c.value===chosen)).join('')}`).join('');
+  function taskListGroupsHtml(cards,chosen,bundles=[],bundle=null){
+    const families=[...new Set(cards.map(c=>c.family_label||''))],head=bundleListHtml(bundles,bundle);
+    if(bundle)chosen=null;  // a chosen bundle: no single task is chosen
+    if(families.length<2)return head+(head&&cards.length?'<p class="tp-list-h">Tasks</p>':'')+cards.map(c=>taskListItemHtml(c,c.value===chosen)).join('');
+    return head+families.map(f=>`<p class="tp-list-h">${esc(f||'Other')}</p>${cards.filter(c=>(c.family_label||'')===f).map(c=>taskListItemHtml(c,c.value===chosen)).join('')}`).join('');
   }
   // extra: the seed chips, shown inside the card when it previews the chosen task (11-10: no loose seed row).
   function taskPreviewHtml(card,seed,extra=''){
     return taskCardHtml(card,{selected:false,seed}).replace(/^<button type="button" class="tp-card([^"]*)"[^>]*>/,'<div class="tp-card tp-preview-card$1" data-task-preview-card="'+esc(card.value)+'">').replace(/<\/span>\s*<\/button>\s*$/,extra+'</span></div>');
   }
-  function taskPickerToolbarHtml(cards,tab) {
-    const tabs=[{id:'all',label:'All',n:cards.length},...taskPickerFamilies(cards)];
+  function taskPickerToolbarHtml(cards,tab,bundleCount=0,noAll=false) {
+    const tabs=[...(noAll?[]:[{id:'all',label:'All',n:cards.length}]),...(bundleCount?[{id:'bundles',label:'Bundles',n:bundleCount}]:[]),...taskPickerFamilies(cards)];
     // 11-11 (user, design T1): one segmented bar (chosen tab = raised white segment, count in small grey digits)
     // and a small magnifier search on the same line.
     return `<div class="tp-tabs" role="group" aria-label="Task family">${tabs.map(t=>`<button type="button" class="tp-tab" data-task-tab="${esc(t.id)}" aria-pressed="${t.id===(tab||'all')}">${esc(t.label)} <i class="tp-n">${t.n}</i></button>`).join('')}</div>
@@ -3077,6 +3246,7 @@
     return profile.seed_options.map(row=>`<option value="${row.seed}" ${row.enabled?'':'disabled'}>${esc(String(row.seed)+(row.enabled?'':' · '+row.reason))}</option>`).join('');
   }
   function launchCreationError(error) {
+    if(error?.cause==='bundle')return error.message;  // a bundle says which runs started and which did not
     return `Could not create run: ${error?.message||String(error)}`;
   }
   function fixtureSceneNotice(config) {
@@ -3901,7 +4071,15 @@
         fixtureRunMode(selectedProfile(),form.v2_mode);
         const blocked=syncAgentOptions();
         const profile = selectedProfile();
-        form.querySelector('[data-launch-name-preview]').textContent = `${taskName(selectedProfile()?.task_id||form.task_id.value)}${form.name_suffix.value.trim()?` -- ${form.name_suffix.value.trim()}`:''}`;
+        const bundle=chosenBundle();
+        if(!submitting){
+          const left=bundle?bundle.tasks.filter(t=>!bundleDone.has(t)).length:0;
+          const yes=form.querySelector('[data-start-yes]'),no=form.querySelector('[data-start-no]');
+          if(yes)yes.textContent=!bundle?'Start run':left===bundle.tasks.length?`Start ${left} runs`:`Start the other ${left} run${left===1?'':'s'}`;
+          if(no)no.textContent=bundle?`Create ${left} runs only`:'Create only';
+        }
+        if(bundle)form.querySelector('[data-launch-name-preview]').textContent=`${bundle.name}: ${bundle.tasks.length} runs, each named after its task${form.name_suffix.value.trim()?` -- ${form.name_suffix.value.trim()}`:''}`;
+        else form.querySelector('[data-launch-name-preview]').textContent = `${taskName(selectedProfile()?.task_id||form.task_id.value)}${form.name_suffix.value.trim()?` -- ${form.name_suffix.value.trim()}`:''}`;
         const iterations = Number(form.max_attempts.value);
         drawBudget();
         form.sdk_calls.value=profile?Number(profile.sdk_call_limit||0)*iterations:0;
@@ -3914,7 +4092,8 @@
         const stopLabel=form.querySelector('[data-quota-stop-label]');
         if(stopLabel)stopLabel.textContent=form.quota_stop_percent.value;
         updateSummary();
-        for(const button of form.querySelectorAll('button[type=submit]'))button.disabled=submitting||!profile?.enabled||!budget.valid||!!blocked||!!fork&&!fork.ready();
+        const bundleOff=bundle&&!bundleProfiles(bundle).every(p=>p?.enabled);
+        for(const button of form.querySelectorAll('button[type=submit]'))button.disabled=submitting||!profile?.enabled||!budget.valid||!!blocked||!!fork&&!fork.ready()||!!bundleOff;
         // A blocked continuation cannot move past the source step either.
         const nextStep=form.querySelector('[data-wizard-next]');if(nextStep&&fork)nextStep.disabled=!fork.ready();
         window.Lobby.syncJoin(form,profile);
@@ -3942,6 +4121,9 @@
         const profile=selectedProfile(),preview=form.querySelector('[data-launch-preview]');
         if(!profile){preview.textContent='';return;}
         // 11-24 (user): the Franka form says it all above; no summary line at the bottom (a reduced budget is noted next to it).
+        // A bundle is the exception: the footer says which bundle the button starts.
+        const bundle=chosenBundle();
+        if(frankaMode&&bundle){preview.hidden=false;preview.textContent=`${bundle.name}: ${bundle.tasks.length} runs, one per task.`;return;}
         if(frankaMode){preview.textContent='';preview.hidden=true;return;}
         preview.hidden=false;
         const mine=keys.summary();
@@ -3992,7 +4174,12 @@
         renderTaskPicker(true);
       }
       // Task picker: cards drive the hidden Task select and the Seed select, which stay the form's values.
-      const picker={tab:'all',query:'',manifest:null,html:''};
+      // 11-25 (user): a fresh Franka New run starts on the Easy bundle; fork, Run again and a linked configuration do not offer bundles.
+      const bundleOffer=frankaMode&&!forkStart&&!repeat&&!linkedConfiguration;
+      const picker={tab:'all',query:'',manifest:null,html:'',bundle:null};
+      const bundleDone=new Map();  // task -> the created run, kept across presses of Start 5 runs
+      const chosenBundle=()=>bundleOffer&&picker.bundle?TASK_BUNDLES.find(b=>b.id===picker.bundle)||null:null;
+      const bundleProfiles=bundle=>bundle.tasks.map(t=>devProfiles.find(p=>p.task_id===t));
       function cardSeeds(value) {
         if(frankaMode)return [Number(form.seed.value)];
         const matching=devProfiles.filter(p=>p.suite===form.benchmark.value&&fixtureTaskKey(p)===value);
@@ -4016,21 +4203,29 @@
         const box=form.querySelector('[data-task-picker]');
         if(!box)return;
         const cards=pickerCards();
+        // 11-25 (user: "just bundles, atomic, ... without the all"): Franka opens on Bundles when bundles are offered,
+        // otherwise on the chosen task's own tab.
+        if(frankaMode&&picker.tab==='all'&&cards.length){
+          picker.tab=bundleOffer&&picker.bundle?'bundles':familyTab(cards.find(c=>c.value===form.task_id.value)?.family||cards[0].family);toolbar=true;
+        }
         if(toolbar||!box.querySelector('[data-task-search]')){
-          box.querySelector('[data-task-toolbar]').innerHTML=taskPickerToolbarHtml(cards,picker.tab);
+          box.querySelector('[data-task-toolbar]').innerHTML=taskPickerToolbarHtml(cards,picker.tab,bundleOffer?taskPickerBundles(cards,'all','').length:0,frankaMode);
           box.querySelector('[data-task-search]').value=picker.query;
         } else box.querySelectorAll('[data-task-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.taskTab===picker.tab)));
         const seed=Number(form.seed.value);
         const visible=cards.filter(c=>taskPickerMatches(c,picker.tab,picker.query));  // 11-11 (user): only the tab's own tasks
+        const bundles=bundleOffer?taskPickerBundles(cards,picker.tab,picker.query):[];
+        const listedBundle=bundles.find(b=>b.id===picker.bundle);
         const showSeed=c=>c.value===form.task_id.value&&c.seeds.includes(seed)?seed:(c.seeds.find(s=>c.pictures.has(s))??c.seeds[0]??null);
-        picker.rest=(visible.find(c=>c.value===form.task_id.value)||visible[0])?.value||form.task_id.value;  // shown when the pointer leaves the list
+        picker.rest=listedBundle?`bundle:${listedBundle.id}`:(visible.find(c=>c.value===form.task_id.value)||visible[0])?.value||form.task_id.value;  // shown when the pointer leaves the list
+        const pointedBundle=bundles.find(b=>`bundle:${b.id}`===picker.preview)||(!visible.some(c=>c.value===picker.preview)&&listedBundle)||null;
         const previewed=visible.find(c=>c.value===picker.preview)||visible.find(c=>c.value===form.task_id.value)||visible[0];
         picker.showSeed=showSeed;
         const seedOptions=[...(form.seed.options||[])].filter(o=>!o.disabled).map(o=>Number(o.value));
         // Remote: the seed is fixed per task, so there is nothing to choose and no seed chips.
         const chips=frankaMode||root.dataset.remote==='1'&&seedOptions.length<=1?'':taskSeedChipsHtml(seedOptions,form.seed.value,form.seed.disabled);
         picker.chips=chips;
-        const html=visible.length?`<div class="tp-list" role="radiogroup" aria-label="Task">${taskListGroupsHtml(visible,form.task_id.value)}</div><div class="tp-preview" data-task-preview aria-live="polite">${previewed?taskPreviewHtml(previewed,showSeed(previewed),previewed.value===form.task_id.value?picker.chips:''):''}</div>`
+        const html=visible.length||bundles.length?`<div class="tp-list" role="radiogroup" aria-label="Task">${taskListGroupsHtml(visible,form.task_id.value,bundles,picker.bundle)}</div><div class="tp-preview" data-task-preview aria-live="polite">${pointedBundle?bundlePreviewHtml(pointedBundle,cards,showSeed):previewed?taskPreviewHtml(previewed,showSeed(previewed),previewed.value===form.task_id.value?picker.chips:''):''}</div>`
           :'<p class="tp-empty">No task matches. Clear the search or choose All.</p>';
         if(html+chips===picker.html)return;
         picker.html=html+chips;
@@ -4045,14 +4240,14 @@
           const note=document.createElement('span');note.textContent=`Picture could not load (${img.getAttribute('src')})`;img.replaceWith(note);
         },{once:true}));
         if(refocus)box.querySelector(refocus)?.focus();
-        steadyTaskPreview(visible,showSeed);
+        steadyTaskPreview(visible,showSeed,bundles.map(b=>bundlePreviewHtml(b,cards,showSeed)));
       }
       // 11-10 flicker fix: preload each listed task's pictures and keep the preview column as tall as the tallest
       // listed task's card, so pointing at another task never moves the list. 11-11 (user): the card itself fits
       // its own text (no empty box under a short task); on a phone (one column) nothing is reserved.
-      function steadyTaskPreview(visible,showSeed) {
+      function steadyTaskPreview(visible,showSeed,extra=[]) {
         const box=form.querySelector('[data-task-preview]');if(!box||!box.clientWidth)return;  // hidden form: nothing to measure
-        const pages=visible.map(c=>taskPreviewHtml(c,showSeed(c),c.value===form.task_id.value?picker.chips||'':''));
+        const pages=[...extra,...visible.map(c=>taskPreviewHtml(c,showSeed(c),c.value===form.task_id.value?picker.chips||'':''))];
         pages.forEach(html=>taskPictureSources(html).forEach(loadTaskPicture));
         const measure=document.createElement('div');
         measure.style.cssText=`position:absolute;visibility:hidden;pointer-events:none;left:-10000px;top:0;width:${box.clientWidth}px`;
@@ -4077,10 +4272,29 @@
       }
       form.querySelector('[data-task-picker]')?.addEventListener('click',event=>{
         const card=event.target.closest('[data-task-card]'),tab=event.target.closest('[data-task-tab]'),chip=event.target.closest('[data-task-seed]');
-        if(card&&form.task_id.value!==card.dataset.taskCard){
+        const bundleItem=event.target.closest('[data-task-bundle]');
+        if(bundleItem){
+          // The bundle's first task becomes the form's task, so everything that follows the task keeps working.
+          const bundle=TASK_BUNDLES.find(b=>b.id===bundleItem.dataset.taskBundle);if(!bundle)return;
+          picker.bundle=bundle.id;picker.html='';
+          if(form.task_id.value!==bundle.tasks[0]){form.task_id.value=bundle.tasks[0];form.task_id.dispatchEvent(new Event('change',{bubbles:true}));}
+          else updatePreview();
+        } else if(card&&(form.task_id.value!==card.dataset.taskCard||picker.bundle)){
+          const same=form.task_id.value===card.dataset.taskCard;
+          picker.bundle=null;picker.html='';
           form.task_id.value=card.dataset.taskCard;
-          form.task_id.dispatchEvent(new Event('change',{bubbles:true}));
-        } else if(tab){picker.tab=tab.dataset.taskTab;pickFirstListed();}
+          if(same)updatePreview();else form.task_id.dispatchEvent(new Event('change',{bubbles:true}));
+        } else if(tab){
+          const t=tab.dataset.taskTab,cleared=t!=='all'&&t!=='bundles'&&!!picker.bundle;
+          if(cleared){picker.bundle=null;picker.html='';}
+          picker.tab=t;
+          // The Bundles tab chooses the Easy bundle when no bundle is chosen yet.
+          if(t==='bundles'&&!picker.bundle){
+            const b=TASK_BUNDLES[0];picker.bundle=b.id;picker.html='';
+            if(form.task_id.value!==b.tasks[0]){form.task_id.value=b.tasks[0];form.task_id.dispatchEvent(new Event('change',{bubbles:true}));}else updatePreview();
+            renderTaskPicker();
+          } else {pickFirstListed();if(cleared)updatePreview();}
+        }
         else if(chip&&!chip.disabled&&form.seed.value!==chip.dataset.taskSeed){
           form.seed.value=chip.dataset.taskSeed;
           form.seed.dispatchEvent(new Event('change',{bubbles:true}));
@@ -4089,16 +4303,19 @@
       // Pointing at (or tabbing to) a task previews it; leaving the list returns to the chosen task.
       const previewTask=value=>{
         const box=form.querySelector('[data-task-preview]');if(!box||!picker.manifest&&!frankaMode)return;
-        const card=pickerCards().find(c=>c.value===value);if(!card)return;
+        const cards=pickerCards(),bundle=String(value).startsWith('bundle:')?TASK_BUNDLES.find(b=>`bundle:${b.id}`===value):null;
+        const card=bundle?null:cards.find(c=>c.value===value);if(!card&&!bundle)return;
         picker.preview=value;  // set first, so a slower earlier request never swaps in after this one
         if(box.firstElementChild?.dataset.taskPreviewCard===value)return;
-        const html=taskPreviewHtml(card,picker.showSeed?picker.showSeed(card):null,value===form.task_id.value?picker.chips||'':'');
+        const html=bundle?bundlePreviewHtml(bundle,cards,picker.showSeed||(()=>null)):taskPreviewHtml(card,picker.showSeed?picker.showSeed(card):null,value===form.task_id.value?picker.chips||'':'');
         const swap=()=>{if(picker.preview===value&&box.isConnected)box.innerHTML=html;};
         // Keep the current card until the new pictures are decoded; a failed picture still swaps (its error card shows).
         Promise.all(taskPictureSources(html).map(loadTaskPicture)).then(swap);
       };
-      form.querySelector('[data-task-picker]')?.addEventListener('pointerover',event=>{const item=event.target.closest?.('.tp-item[data-task-card]');if(item)previewTask(item.dataset.taskCard);});
-      form.querySelector('[data-task-picker]')?.addEventListener('focusin',event=>{const item=event.target.closest?.('.tp-item[data-task-card]');if(item)previewTask(item.dataset.taskCard);});
+      const pointedItem=event=>event.target.closest?.('.tp-item[data-task-card],.tp-item[data-task-bundle]');
+      const itemValue=item=>item.dataset.taskBundle?`bundle:${item.dataset.taskBundle}`:item.dataset.taskCard;
+      form.querySelector('[data-task-picker]')?.addEventListener('pointerover',event=>{const item=pointedItem(event);if(item)previewTask(itemValue(item));});
+      form.querySelector('[data-task-picker]')?.addEventListener('focusin',event=>{const item=pointedItem(event);if(item)previewTask(itemValue(item));});
       form.querySelector('[data-task-picker]')?.addEventListener('pointerleave',()=>{picker.preview=null;previewTask(picker.rest||form.task_id.value);});
       // 11-10 (user, design C): pointing at a step shows only that step on the picture.
       const showStep=(card,k)=>{
@@ -4113,8 +4330,8 @@
       });
       // 11-10 (user): leaving a task row shows the chosen task again at once, unless the pointer went to another row.
       form.querySelector('[data-task-picker]')?.addEventListener('pointerout',event=>{
-        const from=event.target.closest?.('.tp-item[data-task-card]');if(!from)return;
-        const to=event.relatedTarget?.closest?.('.tp-item[data-task-card]');if(to===from||to)return;
+        const from=event.target.closest?.('.tp-item[data-task-card],.tp-item[data-task-bundle]');if(!from)return;
+        const to=event.relatedTarget?.closest?.('.tp-item[data-task-card],.tp-item[data-task-bundle]');if(to===from||to)return;
         picker.preview=null;previewTask(picker.rest||form.task_id.value);
       });
       form.querySelector('[data-task-picker]')?.addEventListener('input',event=>{
@@ -4124,9 +4341,9 @@
       });
       form.querySelector('[data-task-picker]')?.addEventListener('keydown',event=>{
         // Arrow keys move between cards like a radio group; Enter/Space press the focused button.
-        const card=event.target.closest?.('[data-task-card]');
+        const card=event.target.closest?.('[data-task-card],[data-task-bundle]');
         if(!card||!['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(event.key))return;
-        const all=[...form.querySelectorAll('.tp-item[data-task-card]')],i=all.indexOf(card);
+        const all=[...form.querySelectorAll('.tp-item[data-task-card],.tp-item[data-task-bundle]')],i=all.indexOf(card);
         const next=all[(i+(event.key==='ArrowRight'||event.key==='ArrowDown'?1:-1)+all.length)%all.length];
         if(next){event.preventDefault();next.focus();}
       });
@@ -4153,6 +4370,10 @@
         form.execution_arm.value = sourceProfile.execution_arm;
         syncProfile();
         if(frankaMode||[...(form.seed.options||[])].some(option=>Number(option.value)===source.seed))form.seed.value=String(source.seed);
+      }
+      if(bundleOffer){
+        const easy=TASK_BUNDLES[0];
+        if(bundleProfiles(easy).every(Boolean)){picker.bundle=easy.id;picker.tab='bundles';picker.html='';form.task_id.value=easy.tasks[0];syncTask();renderTaskPicker(true);}
       }
       if(repeat && sourceProfile) {
         const set=(name,value)=>{if(value!=null)form[name].value=String(value);};
@@ -4230,7 +4451,8 @@
         // Creating a run checks the task, the scene and the models first, which can take several seconds.
         const startButton=form.querySelector('[data-start-yes]'),startLabel=startButton?.textContent;
         if(startButton)startButton.textContent='Starting…';
-        form.querySelector('#ab-launch-message').textContent='Starting your run. Checking the task, the scene and the models; this can take up to a minute.';
+        const bundle=chosenBundle();
+        form.querySelector('#ab-launch-message').textContent=bundle?`Starting the ${bundle.name}. Each run checks its task, its scene and the models; this can take up to a minute per run.`:'Starting your run. Checking the task, the scene and the models; this can take up to a minute.';
         const starting=launchStartAnimation(launchDialog);
         try {
           if(!budget.valid)throw new Error(Object.values(budget.errors)[0]);
@@ -4249,14 +4471,37 @@
           if(helpMode&&selection.dev_mode==='agent')selection.help_mode=selection.mode==='interactive'?helpMode:'ai';
           const provider=keys.selection();if(provider)selection.agent_provider=provider;
           if(form.name_suffix.value.trim()&&options?.dev_v2?.bridge_schema!=='main-dev-v3')selection.name_suffix=form.name_suffix.value.trim();
-          if(window.Lobby.enabled&&window.Lobby.snap?.demo){
-            const made=await Lobby.send('/api/lobby/runs',{task_key:profile.task_id,strategy:'reactive_help',dev_source:Lobby.devSource(provider,form.model_source.value),share_replies:true});
-            if(!made.ok)throw new Error(Lobby.errorText(made.value));
-            keys.clearSecrets();await starting.ready();starting.stop();launchDialog.close();lastRendered='';await refresh();Lobby.open(made.value.experiment_id);return;
-          }
-          const response = await controlFetch('/api/dev-v2/experiments',{method:'POST',headers:{'Content-Type':'application/json','X-Attention-Token':root.dataset.controlToken || ''},body:JSON.stringify({selection,start})});
-          const result = await response.json();
-          if (!response.ok) throw new Error(providerErrorText(result)||`HTTP ${response.status}`);
+          const demo=window.Lobby.enabled&&window.Lobby.snap?.demo;
+          const send=async chosen=>{
+            if(demo){
+              const made=await Lobby.send('/api/lobby/runs',{task_key:chosen.tasks[0],strategy:'reactive_help',dev_source:Lobby.devSource(provider,form.model_source.value),share_replies:true});
+              if(!made.ok)throw new Error(Lobby.errorText(made.value));
+              return {demo:true,experiment_id:made.value.experiment_id};
+            }
+            const response = await controlFetch('/api/dev-v2/experiments',{method:'POST',headers:{'Content-Type':'application/json','X-Attention-Token':root.dataset.controlToken || ''},body:JSON.stringify({selection:chosen,start})});
+            const result = await response.json();
+            if (!response.ok) throw new Error(providerErrorText(result)||`HTTP ${response.status}`);
+            return result;
+          };
+          let result;
+          if(bundle){
+            const foot=()=>launchDialog.querySelector('.ab-start-foot span');
+            const runs=bundleRunRequests(selection,bundle,requestKey,bundleDone);
+            try {
+              await startBundleRuns(runs,{done:bundleDone,send,progress:run=>{
+                const text=`${start?'Starting':'Creating'} run ${run.position} of ${bundle.tasks.length}: ${taskName(run.task)}…`;
+                form.querySelector('#ab-launch-message').textContent=text;if(foot())foot().textContent=text;
+              }});
+            } catch(error) {
+              const started=bundle.tasks.filter(t=>bundleDone.has(t)),failed=bundle.tasks.find(t=>!bundleDone.has(t));
+              const list=started.map(t=>`${bundle.tasks.indexOf(t)+1} (${taskName(t)})`).join(', ');
+              const left=bundle.tasks.length-started.length;
+              throw new Error(`${started.length?`Runs ${list} ${start?'started':'were created'}. `:''}Run ${bundle.tasks.indexOf(failed)+1} (${taskName(failed)}) did not ${start?'start':'get created'}: ${String(error?.message||error).replace(/\.?$/,'.')} Press the button again to ${start?'start':'create'} the other ${left} run${left===1?'':'s'}; the runs above are not started twice.`,{cause:'bundle'});
+            }
+            result=bundleDone.get(bundle.tasks[0]);
+            toast(start?`Started the ${bundle.name}: ${bundle.tasks.length} runs. Runs wait in line when all run slots are taken.`:`Created the ${bundle.name}: ${bundle.tasks.length} runs.`,'info');
+          } else result=await send(selection);
+          if(result.demo){keys.clearSecrets();await starting.ready();starting.stop();launchDialog.close();lastRendered='';await refresh().then(()=>Lobby.open(result.experiment_id));return;}
           keys.clearSecrets();
           await starting.ready();
           // Remote: the new run is drawn only once the lobby knows it, or 02 offers no Stop to someone already in line.
@@ -6111,12 +6356,15 @@
     const devNote = snapshot.dev_session && !DEBUG_VIEW && root.dataset.remote !== '1' ? '<span class="op-title-dev" title="Development test · not counted in comparisons">Dev test</span>' : '';
     // 11-18 ui改动: Run again / Continue from an attempt sit in a ⋯ menu next to New run.
     const pair = snapshot.dev_v2_selection?.dev_mode === 'agent' ? runAgainButton(snapshot) + continueButton(snapshot) : '';
-    const more = pair ? `<details class="op-more-menu"><summary aria-label="More actions" title="More actions">⋯</summary><div>${pair}</div></details>` : '';
+    // 11-25 (user): no ⋯ menu beside New run; Run again and Continue from a submission sit at the top of the Details tab (runActionsHtml).
+    const more = '';
     const fork = snapshot.dev_v2_selection?.fork;
     const forkSource = fork ? navigationRecords().find(r => r.session_id === `v2-${fork.cell}`) : null;
     const forkWhen = forkSource ? relativeTime(forkSource.created_at) : '';
     const lineage = fork ? `<a class="op-lineage" href="${snapshot.dev_v2_selection?.embodiment==='franka'?'/ui/franka':'/ui/'}?dev=v2-${esc(fork.cell)}#exp=${esc(fork.experiment_id)}" title="Open the source run">${forkIcon(13)}Continued from Submission ${esc(fork.version)}${forkWhen ? ` · ${esc(forkWhen)}` : ''}</a><span class="op-excluded">Excluded from comparison</span>` : '';
-    return `<header class="op-page-title" data-page-title><div><p>${snapshot.lobby&&!snapshot.lobby.mine?`<span class="lb-owner">${window.Lobby.avatar(snapshot.lobby,'sm')}${esc(window.Lobby.personOf(snapshot.lobby))}'s</span> `:''}${lineage}${hostNotice}${hostSummary}</p><h1>${head}</h1></div><div class="op-title-actions">${devNote}${status}${newRun}${more}</div></header>`;
+    // 11-25 (user: "put a timer on the page for attention time"): the owner sees the time counted on this run's page.
+    const clock = record && globalThis.HailActive && globalThis.Lobby?.isMine?.(record) ? attnClockHtml() : '';
+    return `<header class="op-page-title" data-page-title><div><p>${snapshot.lobby&&!snapshot.lobby.mine?`<span class="lb-owner">${window.Lobby.avatar(snapshot.lobby,'sm')}${esc(window.Lobby.personOf(snapshot.lobby))}'s</span> `:''}${lineage}${hostNotice}${hostSummary}</p><h1>${head}</h1></div><div class="op-title-actions">${devNote}${status}${clock}${newRun}${more}</div></header>`;
   }
 
   function runSettings(snapshot = null, launch = null) {
@@ -6745,7 +6993,12 @@
       return `<aside class="c2 c2-panel" data-c2 data-open="true" data-tab="chat" aria-label="Conversation and details"><div class="c2-body"><div class="c2-pane" data-pane="chat"><div class="c2-feed" data-c2-feed><p class="op-memory-error" role="alert" data-render-failed="conversation">The conversation could not be drawn: ${esc(error&&error.message||String(error))}</p></div></div></div></aside>`;
     }
   }
+  function runActionsHtml(snapshot){
+    const pair=snapshot.dev_v2_selection?.dev_mode==='agent'?runAgainButton(snapshot)+continueButton(snapshot):'';
+    return pair?`<div class="op-run-actions" data-run-actions>${pair}</div>`:'';
+  }
   function chatSectionUnsafe(snapshot,detailsHtml=''){
+    if(detailsHtml)detailsHtml=runActionsHtml(snapshot)+detailsHtml;
     if(!chatActive(snapshot))return '';
     let m;
     try{m=LiteModel.build({view:snapshot.rawCell,exp:snapshot.rawExperiment||{},now:Date.now()/1000});}
@@ -6877,6 +7130,37 @@
   new MutationObserver(()=>applyLeft()).observe(view,{childList:true});
   // 11-22 (user): attention numbers live only at the top of Details as "Human cost".
   // Remove any title-row chip left by an earlier render.
+  // The owner's attention clock. The server's count (record.cost.helpSeconds = owner_active_seconds) arrives with the run
+  // list, a little behind; between two arrivals the page adds the seconds it saw itself as active, and the clock never
+  // goes back. The header carries no number (the run page is redrawn only when its HTML changes); attnClockTick fills it.
+  const attnClock={key:null,base:0,local:0,shown:0,at:0};
+  function attnClockHtml(){
+    return `<span class="op-attn-clock" data-attn-clock data-active="false" title="Your time on this run's page while it ran: it counts while the run is going, the page is open and in front, and you used the mouse or keys in the last minute, and adds $${LiteModel.WAGE}/h to this run's score. It stops when the run ends."><i aria-hidden="true"></i><span>Your time</span> <b data-attn-clock-time></b><small data-attn-clock-state></small></span>`;
+  }
+  function attnClockText(sec){
+    sec=Math.floor(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60,pad=n=>String(n).padStart(2,'0');
+    return h?`${h}:${pad(m)}:${pad(s)}`:`${m}:${pad(s)}`;
+  }
+  function attnClockTick(){
+    const chip=view.querySelector('[data-attn-clock]');
+    const record=navigationRecords().find(r=>r.development?r.session_id===selectedDev:!selectedDev&&r.run_id===selectedRun);
+    const key=record?.session_id||record?.run_id||null,base=Number(record?.cost?.helpSeconds)||0,t=Date.now();
+    if(key!==attnClock.key)Object.assign(attnClock,{key,base,local:0,shown:base,at:t});
+    else if(base!==attnClock.base){attnClock.base=base;attnClock.local=0;}
+    // 11-25 (user): no time counts on an ended run (solved, failed, stopped...); the server stops counting it too.
+    const ended=!!(currentSnapshot?.run&&isTerminal(currentSnapshot));
+    const active=!!(chip&&!ended&&globalThis.HailActive?.active?.());
+    if(active)attnClock.local+=Math.min(2,Math.max(0,(t-attnClock.at)/1000));
+    attnClock.at=t;
+    attnClock.shown=Math.max(attnClock.shown,attnClock.base+attnClock.local);
+    if(!chip)return;
+    const time=attnClockText(attnClock.shown),word=ended?'run ended':active?'':'paused';
+    if(chip.dataset.active!==String(active))chip.dataset.active=String(active);
+    const b=chip.querySelector('[data-attn-clock-time]'),w=chip.querySelector('[data-attn-clock-state]');
+    if(b&&b.textContent!==time)b.textContent=time;
+    if(w&&w.textContent!==word)w.textContent=word;
+  }
+  setInterval(attnClockTick,1000);
   function placeAttnSummary(){
     view.querySelectorAll('.op-page-title .op-title-actions .op-attn-chip').forEach(chip=>chip.remove());
     const cards=[...view.querySelectorAll('[data-b1] .op-attn-filters>.op-attn-filter')];
@@ -6890,7 +7174,7 @@
       if(box.innerHTML!==html)box.innerHTML=html;
     }
   }
-  {let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;placeAttnSummary();});}).observe(view,{childList:true,subtree:true});}
+  {let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;placeAttnSummary();attnClockTick();});}).observe(view,{childList:true,subtree:true});}
   // 11-18 (user): the "whose run" bubble sits on the right of the top bar, just left of the theme / you buttons.
   function placeReadonly(){const actions=root.querySelector('.op-top-actions');if(!actions)return;const r=actions.getBoundingClientRect();if(r.width)root.style.setProperty('--ro-right',`${Math.max(16,innerWidth-r.left+12)}px`);}
   new MutationObserver(()=>placeReadonly()).observe(view,{childList:true});window.addEventListener('resize',placeReadonly);
@@ -7151,7 +7435,8 @@
     const setup=`<section class="panel op-part op-setup-resources" data-part="setup" aria-label="Setup and resources">${operatorHeading('03','SETUP &amp; RESOURCES','')}<div class="op-part-cols">${untitle(settings)}${untitle(resources)}</div></section>`;
     // 11-18 (user, 03 split): no Setup & resources section; the same content opens from ⓘ Run details beside the title.
     // With the right panel, ⓘ Details opens its Details tab; without it (older runs) a small popover.
-    if(title){const details=chat?`<button type="button" class="op-run-details-btn" data-c2-tab-open="details" title="Setup and resources of this run"><span aria-hidden="true">ⓘ</span> Details</button>`:`<details class="op-run-details" data-run-details><summary title="Setup and resources of this run"><span aria-hidden="true">ⓘ</span> Details</summary><div class="op-run-details-body">${compactRunDetails(snapshot,settings,resources)}</div></details>`;
+    // 11-25 (user): with the left column, its Details tab is the way in; no ⓘ Details button in the header.
+    if(title){const details=chat?'':`<details class="op-run-details" data-run-details><summary title="Setup and resources of this run"><span aria-hidden="true">ⓘ</span> Details</summary><div class="op-run-details-body">${compactRunDetails(snapshot,settings,resources)}</div></details>`;
       return title.replace(/<\/div><\/header>$/,`${details}</div></header>`)+execution+progress+chat;}
     return title+execution+progress+setup+chat;
   }
@@ -8642,10 +8927,13 @@
       const listed = await listResponse.json();
       runs = listed.runs;
       devSessions = listed.dev_sessions || [];
+      if (typeof LiteModel !== 'undefined' && LiteModel.setPrices) LiteModel.setPrices(listed.prices?.models);  // 11-25: OpenRouter prices
       // The Remote page lists only the shared lobby's runs; the Run page lists only this machine's own.
       if (root.dataset.remote === '1') { runs = []; devSessions = devSessions.filter(d => d.lobby); }
       else devSessions = devSessions.filter(d => !d.lobby);
       devSessions = devSessions.filter(d => isFrankaSession(d) === frankaMode);
+      // 11-25 (user: nothing is solved yet, show the ranking with some): ?demo=ranking adds made-up runs, marked SAMPLE, only in this page.
+      if (typeof location !== 'undefined' && /[?&]demo=ranking(&|$)/.test(location.search)) devSessions = devSessions.concat(sampleRankingRuns(devSessions));
       if(frankaMode)runs=[];
       // Replay: only the recorded runs are listed; fixed runs and launches stay out of the page.
       if(!experimentRestored){
