@@ -406,12 +406,18 @@
     'openai/gpt-oss-120b': {label: 'gpt-oss-120b', p: [0.05, 0.05, 0.25]}
   };
   const WAGE = 30;
+  // 11-25 (user: "no matter where the price are coming from they should use openrouter price"): the server reads OpenRouter's
+  // list once a day and sends the price of every model in the run list (/api/runs prices.models, remote_gateway/prices.py);
+  // the table above is only used until it has.
+  let SERVER_PRICES = {};
+  function setPrices(models) { if (models && typeof models === 'object') SERVER_PRICES = models; }
+  function priceOf(model) { const p = SERVER_PRICES[model]; return Array.isArray(p) && p.length === 3 ? {label: model, p} : PRICES[model]; }
   const num0 = v => (typeof v === 'number' && isFinite(v) ? v : 0);
   const roleModel = (s, role) => (((s.locked || {}).config || {}).agent_provider || {}).roles?.[role]?.model;
   // Token cost of one run in dollars, or null when its token use is not recorded (or its model has no price).
   function tokenCost(s) {
     const u = s && s.token_usage;if (!u || !u.dev) return null;
-    const dev = PRICES[s.model || roleModel(s, 'dev')], call = PRICES[roleModel(s, 'advisor') || roleModel(s, 'eval') || s.model];
+    const dev = priceOf(s.model || roleModel(s, 'dev')), call = priceOf(roleModel(s, 'advisor') || roleModel(s, 'eval') || s.model);
     if (!dev || !call) return null;
     const d = u.dev, fresh = Math.max(0, num0(d.input) - num0(d.cached_input));
     return (fresh * dev.p[0] + num0(d.cached_input) * dev.p[1] + num0(d.output) * dev.p[2] + num0(d.unsplit) * dev.p[0] + num0(u.calls) * call.p[0]) / 1e6;
@@ -436,7 +442,7 @@
     return scored.map((x, i) => ({row: x.r, place: i + 1, ...x.s}));
   }
   function money(v) { return v == null ? '—' : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US') : '$' + v.toFixed(2); }
-  const api = {build, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS, PRICES, WAGE, tokenCost, scenesSolved, runScore, rankRuns, money};
+  const api = {build, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS, PRICES, WAGE, setPrices, priceOf, tokenCost, scenesSolved, runScore, rankRuns, money};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.LiteModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

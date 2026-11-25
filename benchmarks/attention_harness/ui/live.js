@@ -8678,6 +8678,7 @@
       const listed = await listResponse.json();
       runs = listed.runs;
       devSessions = listed.dev_sessions || [];
+      if (typeof LiteModel !== 'undefined' && LiteModel.setPrices) LiteModel.setPrices(listed.prices?.models);  // 11-25: OpenRouter prices
       // The Remote page lists only the shared lobby's runs; the Run page lists only this machine's own.
       if (root.dataset.remote === '1') { runs = []; devSessions = devSessions.filter(d => d.lobby); }
       else devSessions = devSessions.filter(d => !d.lobby);

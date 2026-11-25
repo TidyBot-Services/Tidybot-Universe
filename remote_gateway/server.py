@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlsplit
 
-from . import attention_log, gpu, policy
+from . import attention_log, gpu, policy, prices
 from .pages import AVAILABILITY_SCRIPT, LOGIN_PAGE, INVITE_FORM, ADMIN_FORM
 from .store import LiveRuns, LiveView, Stage2View, Store, admin_code_key, digest
 from .upstream import Upstream, UpstreamError
@@ -126,6 +126,7 @@ class Gateway:
         self.audit = Audit(config.audit_file, clock)
         self.attention_log = attention_log.AttentionLog(config.state_dir / 'attention-log', clock)
         self.active_clock = attention_log.ActiveClock(config.state_dir / 'active-time.json', clock)  # 11-25: owner's time on their own run's page
+        self.prices = prices.OpenRouterPrices(config.state_dir / 'openrouter-prices.json', clock)  # 11-25: OpenRouter list prices for every run
 
         # Runs started in the last 30 seconds, which the host may not list as running yet: they hold their slot meanwhile.
         self.dispatching = threading.Lock();self.settling_until = 0.0;self.starting = {}
@@ -571,6 +572,9 @@ class Handler(BaseHTTPRequestHandler):
         # 11-25 (user): how long each owner has spent on their own run's page (attention_log.ActiveClock), for the run list's score.
         active = self.gateway.active_clock.seconds()
         value['dev_sessions'] = [dict(row, owner_active_seconds=round(active.get(row.get('experiment_id'), 0.0))) for row in value['dev_sessions']]
+        # 11-25 (user): every run is priced at OpenRouter's list price for its model(s); only the models in this list are sent.
+        value['prices'] = dict(source='openrouter', read_at=self.gateway.prices.read_at_time(),
+                               models=self.gateway.prices.for_models(set().union(*map(prices.run_models, value['dev_sessions'])) if value['dev_sessions'] else set()))
         self.send_json(value)
 
     def provider(self, parts):

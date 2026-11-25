@@ -49,3 +49,14 @@ test('the Analysis page uses the same prices (no second copy)',()=>{
   assert.doesNotMatch(an,/'parcc\/GLM'/);
   assert.ok(html.indexOf('./lite_model.js')>-1&&html.indexOf('./lite_model.js')<html.indexOf('./analysis.js'));
 });
+
+test('every run is priced at the OpenRouter price the server sends; the built-in table only until then (11-25 user)',()=>{
+  const run={model:'nvidia/nemotron-3.5-super-vl',token_usage:{dev:{input:1e6,cached_input:0,output:1e6,unsplit:0},calls:0}};
+  assert.equal(L.tokenCost(run),null,'not in the built-in table: no price yet');
+  L.setPrices({'nvidia/nemotron-3.5-super-vl':[0.15,0.02,0.47],'parcc/GLM':[1,1,1]});
+  try{
+    assert.ok(Math.abs(L.tokenCost(run)-0.62)<1e-9);
+    assert.deepEqual(L.priceOf('parcc/GLM').p,[1,1,1],'the server price wins over the built-in copy');
+  }finally{L.setPrices({});}
+  assert.deepEqual(L.priceOf('parcc/GLM').p,L.PRICES['parcc/GLM'].p);
+});

@@ -91,9 +91,16 @@
     $('an-status').textContent = failed ? 'Could not reach the run list; showing the last results.' : loadedAt ? `Updated ${loadedAt.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})} · ${all.length} finished runs` : 'Loading runs…';
   }
 
+  // 11-25 (user): prices are OpenRouter's, read by the server once a day; the table lists the models the runs used.
+  let serverPrices = null;
   function renderPrices() {
+    const rows = serverPrices && Object.keys(serverPrices.models || {}).length
+      ? Object.entries(serverPrices.models).sort(([a], [b]) => a.localeCompare(b)).map(([id, p]) => ({label: id, p}))
+      : Object.values(PRICES);
     $('an-prices').innerHTML = '<thead><tr><th>Model</th><th>New input</th><th>Cached input</th><th>Output</th></tr></thead><tbody>' +
-      Object.values(PRICES).map(m => `<tr><td>${esc(m.label)}</td>${m.p.map(v => `<td>$${v < 0.1 ? v.toFixed(3) : v.toFixed(2)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+      rows.map(m => `<tr><td>${esc(m.label)}</td>${m.p.map(v => `<td>$${v < 0.1 ? v.toFixed(3) : v.toFixed(2)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+    const when = $('an-prices-read');
+    if (when) when.textContent = serverPrices && serverPrices.read_at ? new Date(serverPrices.read_at * 1000).toLocaleDateString('en-US', {year: 'numeric', month: 'short', day: 'numeric'}) : 'not yet (built-in copy)';
   }
 
   async function load() {
@@ -101,6 +108,7 @@
       const response = await global.fetch('/api/runs', {credentials: 'same-origin', cache: 'no-store'});
       if (!response.ok) throw new Error(String(response.status));
       const data = await response.json(), finished = (data.dev_sessions || []).filter(s => FINISHED.has(s.state));
+      if (data.prices && global.LiteModel.setPrices) {global.LiteModel.setPrices(data.prices.models);serverPrices = data.prices;renderPrices();signature = '';}
       const next = finished.map(s => (s.experiment_id || s.session_id) + ':' + s.state + ':' + (tokenCount(s) || 0)).sort().join('|');
       failed = false;loadedAt = new Date();
       if (next !== signature) {signature = next;runs = finished.map(summarize);}
