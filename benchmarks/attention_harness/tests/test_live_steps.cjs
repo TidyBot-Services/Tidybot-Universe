@@ -23,6 +23,7 @@ test('the now line names the simulator queue, a running practice run or submissi
   assert.equal(now({phase:'Eval'}),'The Eval agent is reviewing the submission');
   assert.equal(now({phase:'turn running',timeline:[{kind:'probe',op:'ik_check',status:'running'}]}),'Checking the arm can reach');
   assert.equal(now({phase:'turn running'}),'The Dev agent is working');
+  assert.equal(now({phase:'planned'}),'Getting the simulator and the scene ready');
   assert.equal(now({phase:'stopped'}),'');
 });
 

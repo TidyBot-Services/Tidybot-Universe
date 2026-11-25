@@ -210,6 +210,8 @@
       : phase === 'Eval' ? 'The Eval agent is reviewing the submission'
       : phase === 'help' ? 'Getting help'
       : phase === 'turn running' ? probe || 'The Dev agent is working'
+      // 11-25 (user): before the agent's first turn the run prepares the simulator and its starting scene (a few minutes).
+      : phase === 'planned' && view.state === 'running' ? 'Getting the simulator and the scene ready'
       : '';
     const items = live && Array.isArray(live.items) ? live.items.filter(i => i && (i.kind === 'say' ? i.text : i.label)) : [];
     const said = items.filter(i => i.kind === 'say').at(-1);
