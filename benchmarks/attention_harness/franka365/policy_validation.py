@@ -12,9 +12,23 @@ def operations(config=None):
 
 class Validator(BaseValidator):
     def __init__(self, config=None):
+        from openarm365_dev_v2.python_extras import enabled
         self.operations = operations(config)
+        self.extras = enabled(config)  # item 8: math and common list/str methods, only when switched on
+
+    def visit_Import(self, node):
+        from openarm365_dev_v2.python_extras import import_ok
+        if not import_ok(node, self.extras):super().visit_Import(node)
+
+    def visit_ImportFrom(self, node):
+        from openarm365_dev_v2.python_extras import importfrom_ok
+        if not importfrom_ok(node, self.extras):super().visit_ImportFrom(node)
 
     def visit_Call(self, node):
+        from openarm365_dev_v2.python_extras import call_ok
+        if call_ok(node, self.extras):
+            self.generic_visit(node)
+            return
         # Result helpers are pure local methods, never additional SDK RPCs.
         if (isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
                 and node.func.value.id in self.operations

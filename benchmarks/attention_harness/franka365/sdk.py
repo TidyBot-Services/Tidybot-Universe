@@ -95,6 +95,12 @@ def prompt(config):
     if sdk_docs_revised(config):
         if MASK_TEXT not in text:raise ValueError('sdk_docs_revision: mask text changed')
         text = text.replace(MASK_TEXT, MASK_TEXT_20261125)
+    from openarm365_dev_v2.python_extras import enabled as extras
+    if extras(config):
+        # item 8 (owner 11-25): python_extras ON; docs/tools.md "Policy source rules" lists the exact names.
+        first = 'Use only `from robot_sdk import sensors, arm, gripper, base, yolo`.\n'
+        if first not in text:raise ValueError('python_extras: import text changed')
+        text = text.replace(first, first + PYTHON_EXTRAS_TEXT, 1)
     return text + capability_text(config)
 
 
@@ -201,3 +207,9 @@ def capability_text(config):
     if enabled(config, 'base_placement'):text += PLACEMENT_TEXT
     if enabled(config, 'motion_primitives'):text += PRIMITIVES_TEXT
     return GRIPPER_FRAME_TEXT + text if text else ''
+
+
+PYTHON_EXTRAS_TEXT = '''Also allowed: `import math` / `from math import sqrt, atan2, pi`, list append/extend/pop/index,
+str lower/upper/strip/split/startswith/endswith/replace/join and '...'.format(...) on a string
+literal (exact list: docs/tools.md, Policy source rules). No other module (no numpy).
+'''
