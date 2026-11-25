@@ -1392,5 +1392,4 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
 html #attentionbench-clear[data-operator-view="true"] .op-held-note .op-held-said{color:#e9e6dc;font-style:italic;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 /* 11-25 (user): elapsed times under the flow's captions (live.js flowTimeMarks). */
 #attentionbench-clear .op-attn-time{font:500 10.5px "DM Sans",system-ui,sans-serif;fill:var(--sh-mut,#7a7468);font-variant-numeric:tabular-nums;letter-spacing:.02em}
-/* 11-25 (user): time into the run after a message's clock time (chat02.js since). */
-#attentionbench-clear .c2-since{color:var(--sh-mut,#8a8475);font-variant-numeric:tabular-nums;margin-left:2px}
+
