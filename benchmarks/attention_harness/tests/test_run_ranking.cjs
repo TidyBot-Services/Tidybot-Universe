@@ -21,12 +21,14 @@ test('the score is tokens plus the owner\'s page time at $30/h, divided by scene
   assert.equal(L.money(0.4167),'$0.42');assert.equal(L.money(null),'—');
 });
 
-test('runs are ranked lowest score first; unscored runs come last, newest first',()=>{
+test('runs are ranked by scenes solved first, then lowest score; unscored runs after the scored ones with as many scenes, newest first',()=>{
   const rows=[glm({id:'slow',owner_active_seconds:3600}),glm({id:'cheap'}),{id:'old',model:'x',created_at:1},{id:'new',model:'x',created_at:5},
     glm({id:'solved',owner_active_seconds:600,best_scene:{passed_of:3,total:3}})];
   assert.deepEqual(L.rankRuns(rows).map(x=>x.place),[1,2,3,4,5]);
   const order=L.rankRuns(rows).map(x=>x.row.id);
-  assert.deepEqual(order,['cheap','solved','slow','new','old']);
+  assert.deepEqual(order,['solved','cheap','slow','new','old']);
+  // 11-25 (user): a solved run is ahead of a cheaper one that solved less, even an unpriced one
+  assert.deepEqual(L.rankRuns([{id:'cheap0',cost:{score:1,scenes:0}},{id:'pricey3',cost:{score:9,scenes:3}},{id:'unpriced2',cost:{score:null,scenes:2}}]).map(x=>x.row.id),['pricey3','unpriced2','cheap0']);
   assert.deepEqual(L.rankRuns([{id:'a',cost:{score:3,scenes:0}},{id:'b',cost:{score:1,scenes:0}}]).map(x=>x.row.id),['b','a'],'a run list record carries its cost');
 });
 

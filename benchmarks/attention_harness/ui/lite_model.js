@@ -425,10 +425,11 @@
     // A run that has used no tokens has not worked yet (cancelled before it began, or still starting): no score, not first place.
     return {score: tokens == null || tokens === 0 ? null : (tokens + help) / Math.max(1, scenes), tokens, help, helpSeconds, scenes};
   }
-  // Best first: priced runs by score (lower first; ties: more scenes, then earlier), then unpriced runs, newest first.
+  // 11-25 (user: "solved def ranked first. so first rank by how many solved, then by price"): more scenes solved first;
+  // among the same number, priced runs by score (lower first, then earlier), then unpriced runs, newest first.
   function rankRuns(rows) {
     const scored = rows.map(r => ({r, s: r.cost || runScore(r)}));  // a run list record carries its cost, worked out from the raw run
-    scored.sort((a, b) => (a.s.score == null) - (b.s.score == null) || (a.s.score == null ? 0 : a.s.score - b.s.score) || b.s.scenes - a.s.scenes
+    scored.sort((a, b) => b.s.scenes - a.s.scenes || (a.s.score == null) - (b.s.score == null) || (a.s.score == null ? 0 : a.s.score - b.s.score)
       || (a.s.score == null ? num0(b.r.created_at) - num0(a.r.created_at) : num0(a.r.created_at) - num0(b.r.created_at)));
     return scored.map((x, i) => ({row: x.r, place: i + 1, ...x.s}));
   }
