@@ -7,6 +7,7 @@ Nothing here changes what is accepted: the validators (openarm365_dev_v2.policy_
 tests/test_source_rules_docs.py pins this text to the validator's behaviour, so the two cannot drift.
 """
 import ast
+from functools import lru_cache
 from pathlib import Path
 
 DICT_METHODS = ('get', 'keys', 'items', 'values')  # openarm365_dev.policy_validation.Validator.visit_Call
@@ -21,6 +22,21 @@ ALTERNATIVES = {
     'join': 'a + ", " + b or an f-string', 'format': 'an f-string', 'split': 'keep values as lists, not strings',
     'sqrt': 'x ** 0.5', 'sum': 'sum(...) (builtin)', 'tolist': 'list(...)', 'lower': 'compare exact strings',
 }
+
+
+UNKNOWN_ALTERNATIVES = {
+    'isinstance': 'a direct test of the value (x is None, len(xs) > 0); there are no type checks',
+    'map': 'a list comprehension [f(x) for x in xs]', 'filter': '[x for x in xs if cond]',
+    'reversed': 'xs[::-1]', 'ValueError': 'Exception or RuntimeError', 'KeyError': 'Exception or d.get(key)',
+    'IndexError': 'Exception', 'TypeError': 'Exception', 'math': 'arithmetic and x ** 0.5',
+}
+
+
+def _unknown(tree, cache={}):
+    from openarm365_dev_v2.agent_policy import unknown_names
+    key = id(tree)
+    if key not in cache:cache.clear();cache[key] = (tree, set(unknown_names(tree)))
+    return cache[key][1]
 
 
 def operations(config):
@@ -38,14 +54,19 @@ def allowed_methods(config):
     return set().union(*operations(config).values(), DICT_METHODS, result_helpers(config))
 
 
-def runtime_builtins():
+@lru_cache(maxsize=1)
+def _runtime_builtins():
     """Builtins the agent policy process provides (agent_policy_worker.py `builtins = {...}`), without __import__."""
     tree = ast.parse(WORKER.read_text())
     for node in ast.walk(tree):
         if (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'builtins' for t in node.targets)
                 and isinstance(node.value, ast.Dict)):
-            return sorted(k.value for k in node.value.keys if isinstance(k, ast.Constant) and not k.value.startswith('__'))
+            return tuple(sorted(k.value for k in node.value.keys if isinstance(k, ast.Constant) and not k.value.startswith('__')))
     raise ValueError('agent policy builtins not found')
+
+
+def runtime_builtins():
+    return list(_runtime_builtins())
 
 
 def forbidden_calls():
@@ -73,7 +94,8 @@ Method calls `obj.name(...)` are allowed only for these names (checked by name, 
   Every other method call is rejected (forbidden method), e.g. {', '.join(BLOCKED_EXAMPLES)}.
   Instead: xs = xs + [v] (append); sorted(xs); f-strings or + for text; x ** 0.5 (square root).
 Builtins available at run time: {', '.join(runtime_builtins())}; also `context` and `stderr`.
-  Any other builtin name (isinstance, map, reversed, ValueError, ...) raises NameError when the code runs.
+  Any other name that your code does not define itself (isinstance, map, reversed, ValueError, ...) is rejected
+  before dispatch (unknown name); the policy process has no other builtins.
   Rejected before dispatch: bare calls to {', '.join(forbidden_calls())} (gripper.open() is an SDK call and fine);
   class definitions; names starting with __;
   attributes starting with _; global and nonlocal statements.
@@ -143,6 +165,7 @@ def explain(message, state, config):
         'top_level_control_flow_unsupported_in_bundle': lambda n, t: n in t.body and isinstance(
             n, (ast.For, ast.While, ast.If, ast.Try, ast.With, ast.AugAssign, ast.Delete)),
         'shared_namespace_mutation': lambda n, t: isinstance(n, (ast.Global, ast.Nonlocal)),
+        'unknown name': lambda n, t: n in _unknown(t),
     }
     if code == 'SDK_import_required':
         return f'the entry file has no top-level robot_sdk import; add `{sdk_import(config)}` (or a subset) at the top'
@@ -174,6 +197,10 @@ def explain(message, state, config):
     if code == 'top_level_control_flow_unsupported_in_bundle':
         return (f'`{snip(node).split(":")[0]}` at {at}: with several files, top-level for, while, if, try, with, += and del are '
                 'not allowed; move this code into a function and call it')
+    if code == 'unknown name':
+        return (f'`{node.id}` at {at} is not defined: the policy process has no builtin `{node.id}` and your code does not '
+                f'define it; builtins available: {", ".join(runtime_builtins())}'
+                + (f'; instead use {UNKNOWN_ALTERNATIVES[node.id]}' if node.id in UNKNOWN_ALTERNATIVES else ''))
     if code == 'shared_namespace_mutation':
         return f'`{snip(node)}` at {at}: global and nonlocal are not allowed; return values from functions instead'
     return f'`{snip(node)}` at {at}'

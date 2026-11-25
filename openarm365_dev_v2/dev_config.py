@@ -384,6 +384,11 @@ def validate_dev_config(c,*,expected_source_root=None,budget_boundary='dev_loop'
         if sha(original['path'])!=original['sha256']:raise ValueError('origin identity lock changed')
         drift_record(c,json.loads(Path(original['path']).read_bytes()),json.loads(Path(c['dev_lock']['path']).read_bytes()),original['sha256'],c['dev_lock']['sha256'])
         expected['origin_dev_lock']=original
+    if 'sdk_docs_revision' in c:
+        from benchmarks.attention_harness.dev_tasks import sdk_docs_revised
+        if c.get('dev_mode')!='agent' or type(c['sdk_docs_revision']) is not str or not sdk_docs_revised(c):
+            raise ValueError('sdk_docs_revision requires an agent dev config')
+        expected['sdk_docs_revision']=c['sdk_docs_revision']
     from benchmarks.attention_harness.dev_tasks import SDK_SEAL_KEYS,verify_dev_sdk_seal,dev_sdk_seal
     verify_dev_sdk_seal(c)
     if any(k in c for k in SDK_SEAL_KEYS):expected.update(dev_sdk_seal(c))
@@ -470,6 +475,11 @@ def validate_franka_config(c,*,expected_source_root=None):
     if 'eval_agent' in expected and 'advisor_proxy' in expected:
         from benchmarks.attention_harness.dev_configuration import independent_eval_advisor
         independent_eval_advisor(expected['eval_agent'],expected['advisor_proxy'])
+    if 'sdk_docs_revision' in c:
+        # 11-25: new runs carry the revised sdk.md text; the seal covers it (dev_sdk_prompt reads the key).
+        from benchmarks.attention_harness.dev_tasks import sdk_docs_revised,dev_sdk_seal as reseal
+        if type(c['sdk_docs_revision']) is not str or not sdk_docs_revised(c):raise ValueError('unknown sdk_docs_revision')
+        expected['sdk_docs_revision']=c['sdk_docs_revision'];expected.update(reseal(expected))
     if c!=expected or any(type(c[k]) is not type(v) for k,v in expected.items()):
         raise ValueError('Franka configuration mismatch')
     return c

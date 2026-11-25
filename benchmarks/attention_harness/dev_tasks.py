@@ -25,6 +25,24 @@ ARM_MOTION = {'short': dict(translation_limit_m=.05, endpoint_bound_rad=.004, se
                            base_drift_m=.010, held_object_m=.025, held_object_rad=.25, base_translation_limit_m=.60, base_yaw_limit_rad=.60)}
 
 
+# 11-25 (owner): sdk.md text fixes (OpenArm builtins list = the runtime's, Franka masks = what a policy can do).
+# sdk.md is hash-sealed per run, so only configs created with this key get the new text; older runs keep their bytes.
+SDK_DOCS_REVISION = '2026-11-25'
+OPENARM_BUILTINS_TEXT = 'Allowed builtins max,min,abs,range,len,str,list,dict,float,int,print,enumerate,sum,zip.'
+
+
+def sdk_docs_revised(config):
+    value = (config or {}).get('sdk_docs_revision')
+    if value not in (None, SDK_DOCS_REVISION):raise ValueError('unknown sdk_docs_revision')
+    return value == SDK_DOCS_REVISION
+
+
+def openarm_builtins_text():
+    from .dev_agent_source_rules import runtime_builtins
+    return ('Allowed builtins (the only ones the policy process has; any other name your code does not define, '
+            'e.g. isinstance or map, is rejected before dispatch): ' + ','.join(runtime_builtins()) + '.')
+
+
 def arm_motion(config):
     value = (config or {}).get('arm_motion', 'short')
     if value not in ARM_MOTION: raise ValueError('arm_motion must be short or long')
@@ -168,6 +186,9 @@ def dev_sdk_prompt(config=None):
             'the same planned path more slowly; you decide when to slow down (for example while carrying an object). '
             'plan_dry_run does not take speed. Physical bounds in this run: endpoint 12 mrad after each arm motion, '
             'uncommanded base drift 10 mm, held object vs hand 25 mm / 0.25 rad; contact loss still stops motion.')
+    if sdk_docs_revised(config):
+        if OPENARM_BUILTINS_TEXT not in prompt:raise ValueError('sdk_docs_revision: builtins text changed')
+        prompt=prompt.replace(OPENARM_BUILTINS_TEXT,openarm_builtins_text())
     return prompt
 
 
