@@ -44,8 +44,10 @@ test('paused run: a refresh that drops the chosen attempt keeps the replay',()=>
   snap.attempts=[{attempt_id:'a1',index:0,status:'failed',execution_complete:true,started_at:100,ended_at:110,dev_version:1}];
   assert.match(html(),REPLAY);
 });
-test('an id never seen on this page, or the user having chosen Current view, still gives the live / waiting stage',()=>{
+test('an id never seen on this page gives the no-replay panel (11-25: never a jump to live); Current view gives the live / waiting stage',()=>{
   const snap=pausedAgentRun();
-  assert.doesNotMatch(page(snap,{[`attention.history:${snap.run.run_id}`]:'never-listed'}).html(),REPLAY);
+  const gone=page(snap,{[`attention.history:${snap.run.run_id}`]:'never-listed'}).html();
+  assert.doesNotMatch(gone,REPLAY);
+  assert.match(gone,/data-op-stage="noreplay"[\s\S]*data-history-select="live"/);
   assert.doesNotMatch(page(snap,{[`attention.history:${snap.run.run_id}`]:'live'}).html(),REPLAY);
 });

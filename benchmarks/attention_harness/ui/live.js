@@ -4901,7 +4901,11 @@
     const explicitView = stored(key);
     let selected = explicitView || 'live';
     keepSelectedReplay(snapshot, run.run_id, selectable, selected);
-    if (selected !== 'live' && !selectable.some(a => a.attempt_id === selected)) selected = 'live';
+    if (selected !== 'live' && !selectable.some(a => a.attempt_id === selected)) {
+      // 11-25 (owner): a picked replay that is gone does not drop the view to live; the no-replay panel (with Back to live) says so.
+      if (!DEBUG_VIEW && snapshot.agent && !isTerminal(snapshot) && !noReplayFor(snapshot)) noReplayFor.shown = {runId: run.run_id, n: '', kind: 'selection', title: 'Selected recording', why: 'It is no longer listed for this run'};
+      selected = 'live';
+    }
     // 11-10 run page: an ended run opens on the attempt that decided it, not on the starting scene.
     if (!DEBUG_VIEW && selected === 'live' && isTerminal(snapshot)) {
       const real = attempts.filter(a => !a.try_number);
@@ -5895,6 +5899,18 @@
     if(!state.auto||state.chosen||state.open)return null;
     return bases.find(b=>!/\/free-view\/live$/.test(b)&&!state.failed.has(b))||null;
   }
+  function freeViewStateNow(snapshot){
+    // Renderer checks run the markup functions without the page's 3D state: then nothing is pressed for 3D, as before.
+    if(typeof inlineFree==='undefined'||typeof replay3dAuto==='undefined')return {open:false,auto:false,chosen:false,failed:new Set()};
+    return {open:Boolean(inlineFree),auto:replay3dAuto,chosen:cameraChoices.has(cameraContext(snapshot)),failed:free3dFailed};
+  }
+  // The 3D base the render's keepInlineFreeView / openDefaultFreeView will show for this row's 3D button, or null.
+  function freeViewWillShow(buttonHtml,state){
+    const base=/data-free-view="([^"]+)"/.exec(buttonHtml||'')?.[1];
+    if(!base)return null;
+    if(state.open)return base;  // an open 3D box moves to this row's 3D button
+    return defaultFreeViewBase([base],{...state,open:false});
+  }
   function openDefaultFreeView(snapshot){
     if(noReplayFor(snapshot))return;
     const buttons=[...view.querySelectorAll('[data-free-view]')];
@@ -5930,7 +5946,8 @@
       frame.className='op-free-inline';frame.title='3D replay, look only';frame.setAttribute('sandbox','allow-scripts allow-same-origin');frame.setAttribute('allow','fullscreen');
       const title=document.querySelector('[data-page-title] h1')?.textContent.replace(/\s+/g,' ').trim()||'';
       frame.src=`/ui/free_view.html?embed=1&inline=1&data=${encodeURIComponent(base)}&title=${encodeURIComponent(title)}&attempt=${encodeURIComponent(attempt)}`;
-      const pressedBefore=[...view.querySelectorAll('[data-camera-view]')].map(b=>[b,b.getAttribute('aria-pressed')]);
+      // The camera tab to press again if this 3D cannot load (the row may already have been drawn with 3D pressed).
+      const pressedBefore=[...view.querySelectorAll('[data-camera-view]')].map(b=>[b,String(b.dataset.cameraView===b.parentElement?.dataset.chosenView||b.getAttribute('aria-pressed')==='true')]);
       const onMessage=event=>{
         if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.source!=='attentionbench-free-view')return;
         if(event.data.type==='close'){replay3dAuto=false;closeInlineFreeView();}
@@ -6000,7 +6017,11 @@
     const trimBar=attempt&&!currentReplay&&videos.length&&trace?.trim?operatorTrimBar(trace.trim):'';
     const failed=attempt && !neverStarted(snapshot) && snapshot.eval?.native_outcomes?.[attempt.attempt_id]?.native_success !== true && ['failed','timed_out'].includes(attempt.status);
     const version=snapshot.dev_session?.versions.find(v=>v.version === ((attempt||last)?.dev_version ?? ((attempt||last)?.index+1)));
-    const views=viewOptions?`<div class="ab-camera-views" role="group" aria-label="Camera view">${Object.entries(viewOptions).map(([key,row])=>`<button type="button" data-camera-view="${esc(key)}" aria-pressed="${key===chosenView}">${esc(row.name)}</button>`).join('')}${attempt&&!currentReplay?freeViewButton(trace):!attempt?liveFreeViewButton(snapshot):''}</div>`:'';
+    // 11-25 (owner: OVERVIEW blinked black on every switch while 3D was on): the row is drawn with the tab that will end up
+    // pressed. Drawing Overview pressed and un-pressing it after the render ran the buttons' background transition.
+    const freeButton=viewOptions?(attempt&&!currentReplay?freeViewButton(trace):!attempt?liveFreeViewButton(snapshot):''):'';
+    const free3dOn=Boolean(freeViewWillShow(freeButton,freeViewStateNow(snapshot)));
+    const views=viewOptions?`<div class="ab-camera-views" role="group" aria-label="Camera view" data-chosen-view="${esc(chosenView)}">${Object.entries(viewOptions).map(([key,row])=>`<button type="button" data-camera-view="${esc(key)}" aria-pressed="${!free3dOn&&key===chosenView}">${esc(row.name)}</button>`).join('')}${free3dOn?freeButton.replace('aria-pressed="false"','aria-pressed="true"'):freeButton}</div>`:'';
     // 11-18 (user: no way back to live): the b1 page hides the Live pill row, so a recording of a run still going carries its own way back
     const backLive=attempt&&!isTerminal(snapshot)?`<button type="button" class="op-back-live" data-history-select="live"><i class="op-live-dot on" aria-hidden="true"></i>Back to live</button>`:'';
     const videoHTML=videos.map((e,index)=>`<figure class="op-video" data-op-stage="replay" data-state="loading">${index===0?backLive:''}${failed?`<span class="op-failure-tag">${attemptName(attempt)} · failed${failureTime==null?'':` at ${operatorTime(failureTime)}`}</span>`:''}${loadingOverlay('replay')}<video data-history-replay ${index===0?'id="ab-history-replay"':''} data-replay-key="${esc(JSON.stringify([run.run_id,attempt.attempt_id,trace?.trace_id,...(recordingViews?["synchronized_views"]:[e.evidence_id||null,e.sha256||null,e.media_url]),...(trimmedShown?['trim']:[])]))}" ${trimmedShown?'data-trim-active':''} controls loop playsinline preload="metadata" src="${esc(e.media_url)}" aria-label="${attemptName(attempt)} execution replay" ${failed&&failureTime!=null?`data-operator-failure-seconds="${failureTime}"`:failed?'data-operator-failure-end':''}></video></figure>`).join('');
@@ -6764,21 +6785,8 @@
     // 11-18 (user): the cards and the attempt strip always show, even with no help (an empty 02 read as missing data).
     return `<div class="op-attention" data-attention-efficiency data-attention-state="${state}" aria-label="Attention efficiency"><div class="op-attn-head" title="${esc(head+' · '+sub)}"><h4>Attention efficiency</h4><span class="op-attn-outcome ${state}">${state==='solved'?'Solved':state==='running'?'In progress':'Not solved'}</span><span class="op-attn-progress">${esc(progressLine)}</span><span class="op-attn-sr">${esc(head+' · '+sub)}</span></div><div class="op-attn-filters" role="group" aria-label="Highlight help requests">${kpis}</div>${strip}<div class="op-attn-detail" data-attn-detail aria-live="polite">${detail}</div>${frontier?`<details class="op-attn-compare" data-persist-detail="attention-compare:${esc(runId)}"><summary>Compare with other strategies</summary>${frontier}</details>`:''}</div>`;
   }
-  // 11-21 (user): while a run is live, picking a try or attempt shows its recording; after 15 s with no click, key,
-  // wheel or touch anywhere on the page, the view goes back to live by itself (same as pressing "Back to live").
-  const BACK_LIVE_MS=15000;let backLiveTimer=0;
-  function armBackLive(){
-    clearTimeout(backLiveTimer);const snap=currentSnapshot;
-    if(!snap?.agent||isTerminal(snap))return;
-    const picked=stored(`attention.history:${snap.run.run_id}`);if(!picked||picked==='live')return;
-    backLiveTimer=setTimeout(()=>{
-      if(currentSnapshot!==snap&&currentSnapshot?.run?.run_id!==snap.run.run_id)return;
-      if(globalThis.document?.hidden){armBackLive();return;}
-      view.querySelector('.op-back-live[data-history-select="live"],.op-pill-live[data-history-select="live"]')?.click();
-    },BACK_LIVE_MS);
-  }
-  for(const t of ['click','keydown','wheel','touchstart'])globalThis.document?.addEventListener(t,()=>armBackLive(),{passive:true});
-  globalThis.document?.addEventListener('visibilitychange',()=>armBackLive());
+  // 11-25 (owner): a replay that was picked stays up and keeps looping; only the person's own "Back to live" click returns to
+  // live. (The 11-21 idle timer that pressed Back to live after 15 s is gone.)
   // Width the b1 flow row has on screen (0 = not measured / not that layout); re-render when it changes.
   let attnFitWidth=0;
   // 11-21 (user): a quick drag of a panel edge left the flow at its old width — the redraw went through refresh(),
