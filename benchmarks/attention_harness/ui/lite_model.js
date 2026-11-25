@@ -393,7 +393,56 @@
     return d < 90 ? d + ' s ago' : d < 5400 ? Math.round(d / 60) + ' min ago' : d < 172800 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' days ago';
   }
 
-  const api = {build, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS};
+  // 11-25 (user): a run's money score, shared by the run list and the Analysis page. A run costs its tokens at public list
+  // prices plus the owner's time on their own run's page (owner_active_seconds, counted by the gateway) at WAGE dollars an
+  // hour; the score divides that by the scenes the run solved (1 when none), so lower is better.
+  // $ per 1M tokens: [new input, cached input, output]. OpenRouter list prices read 2026-11-23.
+  const PRICES = {
+    'gpt-6.1-sol': {label: 'gpt-6.1-sol', p: [2, 0.10, 10]},
+    'gpt-6.2-sol': {label: 'gpt-6.2-sol', p: [2, 0.10, 10]},  // 11-25: OpenRouter openai/gpt-6.2-sol list price, read 2026-11-25
+    'gpt-6.2-astra': {label: 'gpt-6.2-astra', p: [8, 0.40, 40]},  // 11-25: OpenRouter openai/gpt-6.2-astra list price, read 2026-11-25
+    'parcc/GLM': {label: 'GLM-5.3', p: [0.07, 0.0689, 1.40]},
+    'parcc/Qwen': {label: 'Qwen3.6-35B-A3B', p: [0.05, 0.025, 0.70]},
+    'openai/gpt-oss-120b': {label: 'gpt-oss-120b', p: [0.05, 0.05, 0.25]}
+  };
+  const WAGE = 30;
+  // 11-25 (user: "no matter where the price are coming from they should use openrouter price"): the server reads OpenRouter's
+  // list once a day and sends the price of every model in the run list (/api/runs prices.models, remote_gateway/prices.py);
+  // the table above is only used until it has.
+  let SERVER_PRICES = {};
+  function setPrices(models) { if (models && typeof models === 'object') SERVER_PRICES = models; }
+  function priceOf(model) { const p = SERVER_PRICES[model]; return Array.isArray(p) && p.length === 3 ? {label: model, p} : PRICES[model]; }
+  const num0 = v => (typeof v === 'number' && isFinite(v) ? v : 0);
+  const roleModel = (s, role) => (((s.locked || {}).config || {}).agent_provider || {}).roles?.[role]?.model;
+  // Token cost of one run in dollars, or null when its token use is not recorded (or its model has no price).
+  function tokenCost(s) {
+    const u = s && s.token_usage;if (!u || !u.dev) return null;
+    const dev = priceOf(s.model || roleModel(s, 'dev')), call = priceOf(roleModel(s, 'advisor') || roleModel(s, 'eval') || s.model);
+    if (!dev || !call) return null;
+    const d = u.dev, fresh = Math.max(0, num0(d.input) - num0(d.cached_input));
+    return (fresh * dev.p[0] + num0(d.cached_input) * dev.p[1] + num0(d.output) * dev.p[2] + num0(d.unsplit) * dev.p[0] + num0(u.calls) * call.p[0]) / 1e6;
+  }
+  function scenesSolved(s) {
+    const b = s && s.best_scene;
+    if (b && Number.isFinite(Number(b.passed_of))) return Number(b.passed_of);
+    return s && (s.first_success || s.reason === 'native_success') ? 1 : 0;
+  }
+  // {score, tokens, help, helpSeconds, scenes} in dollars; score is null when the run's token cost is unknown.
+  function runScore(s) {
+    const tokens = tokenCost(s), helpSeconds = num0(s && s.owner_active_seconds), help = helpSeconds / 3600 * WAGE, scenes = scenesSolved(s);
+    // A run that has used no tokens has not worked yet (cancelled before it began, or still starting): no score, not first place.
+    return {score: tokens == null || tokens === 0 ? null : (tokens + help) / Math.max(1, scenes), tokens, help, helpSeconds, scenes};
+  }
+  // 11-25 (user: "solved def ranked first. so first rank by how many solved, then by price"): more scenes solved first;
+  // among the same number, priced runs by score (lower first, then earlier), then unpriced runs, newest first.
+  function rankRuns(rows) {
+    const scored = rows.map(r => ({r, s: r.cost || runScore(r)}));  // a run list record carries its cost, worked out from the raw run
+    scored.sort((a, b) => b.s.scenes - a.s.scenes || (a.s.score == null) - (b.s.score == null) || (a.s.score == null ? 0 : a.s.score - b.s.score)
+      || (a.s.score == null ? num0(b.r.created_at) - num0(a.r.created_at) : num0(a.r.created_at) - num0(b.r.created_at)));
+    return scored.map((x, i) => ({row: x.r, place: i + 1, ...x.s}));
+  }
+  function money(v) { return v == null ? '—' : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US') : '$' + v.toFixed(2); }
+  const api = {build, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS, PRICES, WAGE, setPrices, priceOf, tokenCost, scenesSolved, runScore, rankRuns, money};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.LiteModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);
