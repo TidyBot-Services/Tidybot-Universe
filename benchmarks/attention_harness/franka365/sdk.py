@@ -206,7 +206,17 @@ def capability_text(config):
     if enabled(config, 'motion_probes'):text += MOTION_PROBES_TEXT
     if enabled(config, 'base_placement'):text += PLACEMENT_TEXT
     if enabled(config, 'motion_primitives'):text += PRIMITIVES_TEXT
+    if enabled(config, 'held_base_motion'):text += HELD_BASE_MOTION_TEXT
     return GRIPPER_FRAME_TEXT + text if text else ''
+
+
+HELD_BASE_MOTION_TEXT = '''Base motion while grasping: a held free object moves with the robot and is checked against the
+scene as part of it. When both finger pads grip a drawer or door handle (gripper.close or grasp on
+it), base.move_delta treats that part as attached to the gripper: the finger-vs-part contact no
+longer rejects the base move, the base pulls the part along its slide or hinge, and every other robot
+link against that part, and everything against the rest of the scene, is still checked. Pull along
+the part's direction of travel; joint, drift and held-object checks still stop a move that strains.
+'''
 
 
 PYTHON_EXTRAS_TEXT = '''Also allowed: `import math` / `from math import sqrt, atan2, pi`, list append/extend/pop/index,
