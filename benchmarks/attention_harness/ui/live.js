@@ -897,7 +897,7 @@
     const url=new URL(location.href);url.searchParams.delete('run');url.searchParams.set('dev',id);
     url.hash=devSessions.find(d=>d.session_id===id)?.experiment_id ? `exp=${devSessions.find(d=>d.session_id===id).experiment_id}` : '';
     history.replaceState(null,'',url);
-    if(leavingRun){location.reload();return;}
+    if(leavingRun){const rec=devSessions.find(d=>d.session_id===id),r=rec?devNavigationRecord(rec):null;stored('attention.switching',JSON.stringify({id,at:Date.now(),name:r?resolvedTask(r)||r.title||'':''}));location.reload();return;}
     if(matchMedia('(max-width:760px)').matches){sidebarOpen=false;sidebarLayout();}
     if(!switching){refresh();return;}
     renderSidebar();  // the pressed card is highlighted at once, before any data arrives
@@ -1084,8 +1084,10 @@
     bootLine('runs', 'ok', 'runs and tasks loaded');
     const head = bootEl.querySelector('[data-boot-headline]');
     if (head) head.textContent = 'READY';
-    // Shown at least 0.7 s so it does not flash, then faded out and removed.
-    setTimeout(() => { bootEl.dataset.state = 'leaving'; setTimeout(() => bootEl.remove(), 500); }, Math.max(0, 700 - (Date.now() - bootStarted)));
+    // Shown at least 0.7 s so it does not flash, then faded out and removed. A run switch (11-25) leaves at once.
+    const quick = bootEl.dataset.quick === '1'; stored('attention.switching', null);
+    if (!root.classList.contains('c2-left')) restoreRunsScroll();  // the wide layout shows the run list all the time
+    setTimeout(() => { bootEl.dataset.state = 'leaving'; setTimeout(() => bootEl.remove(), quick ? 200 : 500); }, quick ? 0 : Math.max(0, 700 - (Date.now() - bootStarted)));
   }
   function bootError(message) {
     if (!bootEl || bootEl.dataset.state !== 'loading') return;
@@ -6815,6 +6817,11 @@
   // 11-18 (user: phone support): at phone width (≤760 px) there is no side column; the page is one column (shell.css .c2-phone)
   const phoneOn=()=>innerWidth<=760&&Boolean(view.querySelector('[data-c2]'));
   const leftOn=()=>{const f=new URLSearchParams(location.search).get('layout');return !phoneOn()&&Boolean(view.querySelector('[data-c2]'))&&(f==='left'||f!=='right'&&innerWidth<1800);};
+  // 11-25 (user: after opening another run, back in All runs you no longer knew where in the list you were): the list's
+  // scroll position is kept for the tab (it survives the reload a run switch makes) and put back whenever the list is shown.
+  let leftShown='';
+  sidebar.addEventListener('scroll',()=>{if(!root.classList.contains('c2-left')||leftTab==='runs')stored('attention.runs-scroll',String(Math.round(sidebar.scrollTop)));},{passive:true});
+  function restoreRunsScroll(){const y=Number(stored('attention.runs-scroll'));if(y>0)requestAnimationFrame(()=>{sidebar.scrollTop=y;});}
   function applyLeft(){
     root.classList.toggle('c2-phone',phoneOn());
     const on=leftOn();root.classList.toggle('c2-left',on);
@@ -6829,6 +6836,7 @@
       strip.innerHTML='<div class="lc-crumb"><button type="button" data-lc="runs" title="All runs">← Runs</button><b data-lc-title></b></div><div class="lc-tabs"><button type="button" role="tab" data-lc="chat">Conversation</button><button type="button" role="tab" data-lc="details">Details</button></div>';
       sidebar.prepend(strip);}
     strip.querySelectorAll('[data-lc]').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.lc===leftTab));b.classList.toggle('asking',b.dataset.lc==='chat'&&panel.dataset.asking==='true');});
+    if(leftTab==='runs'&&leftShown!=='runs')restoreRunsScroll();leftShown=leftTab;
     root.dataset.lc=leftTab;sidebarToggle.setAttribute('aria-pressed',String(leftTab==='runs'));
     // option A: the column says which run it is about; "← Runs" goes up a level to the list
     const crumb=strip.querySelector('[data-lc-title]'),up=strip.querySelector('.lc-crumb [data-lc]'),name=view.querySelector('.op-page-title h1')?.textContent?.trim()||'';

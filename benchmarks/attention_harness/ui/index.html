@@ -291,6 +291,10 @@
 <style id="ab-boot-style">
 #ab-boot{position:fixed;inset:0;z-index:2147483000;overflow:hidden;background:radial-gradient(ellipse at center,#1b1f1a 0,#080a08 72%);color:#f1eee4;font-family:'DM Sans',sans-serif;opacity:1;transition:opacity .45s ease}
 #ab-boot[data-state="leaving"]{opacity:0;pointer-events:none}
+#ab-boot[data-quick]{background:#f3f0e8;color:#2c2a24;transition-duration:.2s}
+#ab-boot[data-quick]::before,#ab-boot[data-quick] .ab-boot-scan,#ab-boot[data-quick] .ab-boot-corner,#ab-boot[data-quick] .ab-boot-top,#ab-boot[data-quick] .ab-boot-foot{display:none}
+#ab-boot[data-quick] .ab-boot-word{font-size:15px;letter-spacing:.14em;text-shadow:none;color:#6d685c;text-transform:uppercase}
+#ab-boot[data-quick] .ab-boot-sub{font-size:22px;letter-spacing:.02em;text-transform:none;color:#2c2a24}
 #ab-boot::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,#ffffff08 0 1px,transparent 1px 4px)}
 #ab-boot .ab-boot-scan{position:absolute;left:0;right:0;height:18%;top:-20%;background:linear-gradient(180deg,transparent,#ffffff10,transparent);animation:ab-boot-scan 2.8s linear infinite}
 #ab-boot .ab-boot-corner{position:absolute;width:min(60px,8vw);height:min(60px,8vw);border:0 solid #f1eee4aa}
@@ -321,6 +325,7 @@
 <div class="ab-boot-mid" aria-hidden="true"><span class="ab-boot-word">HAIL</span><span class="ab-boot-sub">Human Attention in the Loop</span><span class="ab-boot-bar"><i></i></span></div>
 <div class="ab-boot-foot"><div class="ab-boot-lines"><span data-boot-line="session" data-boot-state="wait"><b>..</b>session · checking</span><span data-boot-line="robot" data-boot-state="wait"><b>..</b>robot · checking</span><span data-boot-line="runs" data-boot-state="wait"><b>..</b>loading runs and tasks</span></div><span class="ab-boot-step" data-boot-step>step 1 of 3</span></div>
 </div>
+<script>/* 11-25 (user): switching runs reloads the page; that reload shows a light "Opening run" screen, not the HAIL start screen */try{var q=JSON.parse(sessionStorage.getItem('attention.switching')||'null');if(q&&Date.now()-q.at<20000){var b=document.getElementById('ab-boot');b.dataset.quick='1';b.querySelector('.ab-boot-word').textContent='Opening run';b.querySelector('.ab-boot-sub').textContent=q.name||'';}}catch(e){}</script>
 <div id="attentionbench-clear" class="ab-industrial" data-mode="live" aria-label="AttentionBench operations workspace">
 <style>
 #attentionbench-clear{--bg:#111119;--panel:#1d1d29;--panel2:#252531;--line:#3c3a4b;--text:#f5f4f8;--muted:#b3afc0;--orange:#ff8c00;--cyan:#13cce6;--purple:#b975ef;--green:#39e51d;--body:Ubuntu,ui-rounded,"Hiragino Maru Gothic ProN","Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif;--heading:var(--body);background:var(--bg);color:var(--text);border:1px solid var(--line);font-family:var(--body);width:100%;box-sizing:border-box;overflow:hidden}
