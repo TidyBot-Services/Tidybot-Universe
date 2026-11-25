@@ -4373,7 +4373,7 @@
       }
       if(bundleOffer){
         const easy=TASK_BUNDLES[0];
-        if(bundleProfiles(easy).every(Boolean)){picker.bundle=easy.id;form.task_id.value=easy.tasks[0];syncTask();}
+        if(bundleProfiles(easy).every(Boolean)){picker.bundle=easy.id;picker.tab='bundles';picker.html='';form.task_id.value=easy.tasks[0];syncTask();renderTaskPicker(true);}
       }
       if(repeat && sourceProfile) {
         const set=(name,value)=>{if(value!=null)form[name].value=String(value);};
