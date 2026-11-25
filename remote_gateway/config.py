@@ -2,10 +2,12 @@
 from dataclasses import dataclass, field, fields
 import json
 import math
+import re
 from pathlib import Path
 import stat
 
 LOOPBACK = ('127.0.0.1', '::1', 'localhost')
+SUFFIX = re.compile(r'(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+')
 # The value a Remote run records as its wall budget. The harness's time-share mode does not enforce it.
 NOMINAL_WALL_SECONDS = 21600
 
@@ -88,11 +90,18 @@ class Config:
     # process under a read-only mount). The gateway shows its runs next to upstream's, which is stage 2's own writable harness.
     live_upstream: str | None = None
     limits: Limits = field(default_factory=Limits)
+    # 11-25 (user: "limit to suffix upenn.edu and keep a valid list of suffix emails"): who may sign in with Google. A suffix
+    # admits an address whose domain is it or ends in "." + it (seas.upenn.edu for upenn.edu). Empty: no Google sign-in.
+    # Google's client id and secret are not here: <state_dir>/google-client.json (owner-only), never in git.
+    google_email_suffixes: tuple = ()
 
     def __post_init__(self):
         # A tunnel or reverse proxy faces the network; the gateway itself never does.
         if self.listen_host not in LOOPBACK:raise ValueError('the gateway listens on loopback only')
         if type(self.trusted_proxy) is not bool:raise ValueError('trusted_proxy must be a boolean')
+        suffixes = self.google_email_suffixes
+        if not isinstance(suffixes, tuple) or any(not isinstance(x, str) or not SUFFIX.fullmatch(x) for x in suffixes) or len(set(suffixes)) != len(suffixes):
+            raise ValueError('google_email_suffixes must be distinct lowercase domains such as "upenn.edu" (no @, no leading dot)')
         if self.live_upstream is not None and self.live_view is None:raise ValueError('live_upstream needs live_view (the live gateway database)')
         if type(self.min_free_gb) not in (int, float) or not math.isfinite(self.min_free_gb) or self.min_free_gb < 0:raise ValueError('min_free_gb must be finite and nonnegative')
         if type(self.retention_days) is not int or self.retention_days < 1:raise ValueError('retention_days must be a positive integer')
@@ -135,5 +144,7 @@ def load(path):
     lock = value.pop('sim_lock', None)
     disk = value.pop('disk_path', None)
     live = value.pop('live_view', None)
+    suffixes = value.pop('google_email_suffixes', [])
+    if not isinstance(suffixes, list):raise ValueError('google_email_suffixes must be a list')
     return Config(state_dir=Path(value.pop('state_dir')), ui_dir=Path(value.pop('ui_dir')), stop_files=tuple(value.pop('stop_files', ())),
-                  sim_lock=Path(lock) if lock else None, disk_path=Path(disk) if disk else None, live_view=Path(live) if live else None, limits=limits, **value)
+                  sim_lock=Path(lock) if lock else None, disk_path=Path(disk) if disk else None, live_view=Path(live) if live else None, limits=limits, google_email_suffixes=tuple(suffixes), **value)

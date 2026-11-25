@@ -80,3 +80,25 @@ ADMIN_FORM = '''<form class="admin" method="post" action="/login"><h2>Administra
 <strong role="alert">__MESSAGE__</strong><button type="submit">Sign in as administrator</button>
 <div class="more"><p>Have an invite code?<a href="/login">Invite sign-in →</a></p></div></form>
 '''
+# 11-25 (user: "make them log in with a google account", limited to the allowed email suffixes): Google first. A GET form
+# (no script): the gateway sends the browser on to Google. The invite form is one link away.
+GOOGLE_FORM = '''<form method="get" action="/login/google"><h2>Sign in</h2><p>Use your __SUFFIXES__ Google account.</p>
+<p class="note">We keep only your email address and an account number from Google, never your name, picture or contacts. Other people never see your email.</p>
+<strong role="alert">__MESSAGE__</strong><button type="submit">Sign in with Google<span aria-hidden="true">→</span></button>
+<div class="more"><p>Just looking?<a href="/ui/">Watch the runs →</a></p>
+<p>Have an invite code?<a href="/login?mode=invite">Invite sign-in →</a></p>
+<p>Lab administrator?<a href="/login?mode=admin">Administrator sign-in →</a></p></div></form>
+'''
+# After a first Google sign-in: both answers optional; the box starts unticked.
+WELCOME_FORM = '''<form method="post" action="/login/welcome"><h2>Welcome</h2><p>Two optional questions, then you are in.</p>
+<input type="hidden" name="csrf" value="__CSRF__">
+<label>Your name <small>(optional, shown to others)</small><input name="name" autocomplete="nickname" maxlength="32" spellcheck="false" placeholder="e.g. Yifei" autofocus></label>
+<p class="note">Others see this name next to your runs. Leave it blank and your runs show without one.</p>
+<label style="display:flex;align-items:flex-start;gap:12px;text-transform:none;letter-spacing:0;font:500 15px 'DM Sans',system-ui,sans-serif;color:var(--ink)"><input type="checkbox" name="contact" value="yes" style="width:20px;min-height:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--fill)">You may email me about this study, e.g. to ask whether I'd share more information. Optional; you can sign in either way.</label>
+<strong role="alert">__MESSAGE__</strong><button type="submit">Continue<span aria-hidden="true">→</span></button></form>
+'''
+# The answer to Google's redirect: it sets the session and moves on by itself (same site, so the session cookie goes along).
+SIGNED_IN_PAGE = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                  '<meta http-equiv="refresh" content="0;url=__NEXT__"><title>Signed in · HAIL</title>'
+                  '<body style="font:15px/1.5 system-ui,sans-serif;margin:40px;color:#f3f1ea;background:#0d0f12">'
+                  '<p>Signed in. <a style="color:#ec6a43" href="__NEXT__">Continue →</a></p></body>')

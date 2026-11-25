@@ -13,6 +13,7 @@
   "stop_files": [
     "@DATA@/stop-new-runs"
   ],
+  "google_email_suffixes": ["upenn.edu"],
   "lab_codex": {
     "model": "gpt-6.1-sol",
     "models": ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra"],

@@ -900,6 +900,7 @@ def write_stage_config(cfg, live_data=None):
         secret = old.read_bytes() if old.exists() else os.urandom(32).hex().encode()
         fd = os.open(state/'gateway.secret', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'wb') as f:f.write(secret)
+    copy_google_client(Path(public['state_dir']), state)
 
 
 def write_stage_env(cfg, live_data):
@@ -1023,6 +1024,21 @@ def write_stage2_config(cfg):
         state.mkdir(mode=0o700, parents=True, exist_ok=True)
         fd = os.open(state/'gateway.secret', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'wb') as f:f.write(os.urandom(32).hex().encode())
+    copy_google_client(Path(public['state_dir']), state)
+
+
+def copy_google_client(live_state, state):
+    """11-25: staging signs in with the live site's Google client (its own redirect address must be registered with Google).
+    Copied owner-only when the live one is there; its content is never printed."""
+    source = live_state/'google-client.json'
+    if not source.is_file():return
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    data = source.read_bytes()
+    tmp = state/'.google-client.json.next'
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'wb') as f:f.write(data)
+    os.replace(tmp, state/'google-client.json')
 
 
 def start_stage2(cfg):

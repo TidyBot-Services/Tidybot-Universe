@@ -109,7 +109,7 @@ def main():
             for row in store.invites():print(row)
         elif args.command == 'emails':
             for row in store.emails():
-                print(f"{row['nickname'] or row['user_id']}\t{row['email']}\tfirst {time.strftime('%Y-%m-%d %H:%M', time.localtime(row['first_seen']))}\tlast {time.strftime('%Y-%m-%d %H:%M', time.localtime(row['last_seen']))}")
+                print(f"{row['nickname'] or row['user_id']}\t{row['email']}\tfirst {time.strftime('%Y-%m-%d %H:%M', time.localtime(row['first_seen']))}\tlast {time.strftime('%Y-%m-%d %H:%M', time.localtime(row['last_seen']))}\tcontact {({True: 'yes', False: 'no'}).get(row.get('contact'), '-')}")
         elif args.command == 'revoke-invite':
             print('revoked' if store.revoke_invite(args.invite) else 'no such invite')
         elif args.command == 'revoke-user':
