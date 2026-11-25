@@ -184,3 +184,18 @@ test('paintMe shows Administrator only for an administrator session',async()=>{
   assert.match(css,/#attentionbench-clear \.lb-me-admin\{[^}]*font:700 11px var\(--body,inherit\)/,'same type as the You label, no monospace');
   assert.match(css,/#attentionbench-clear\[data-theme="dark"\] \.lb-me-admin\{/);
 });
+
+test('11-25: a run stopped on repeated rejections says so in plain words, with the screened last rejection',()=>{
+  const devEndSummary=vm.runInNewContext(`(${extract('devEndSummary','mountPolicyController').trim()})`);
+  const same=devEndSummary({reason:'repeated_rejection',state:'failed',agent:{stop_detail:'Stopped automatically: the same rejection came back on 5 consecutive requests (invalid_entry).'}});
+  assert.equal(same.key,'repeated_rejection');
+  assert.match(same.title,/提交连续被拒，已停止/);
+  assert.match(same.explanation,/invalid_entry/);
+  const quiet=devEndSummary({reason:'no_progress_turns',state:'failed'});
+  assert.equal(quiet.key,'no_progress_turns');
+  assert.match(quiet.title,/连续 10 轮没有执行也没有新版本，已停止/);
+  const operatorEndReason=vm.runInNewContext(`(()=>{const devEndSummary=${extract('devEndSummary','mountPolicyController').trim()};return ${extract('operatorEndReason','modelCallReview').trim()}})()`);
+  const said=operatorEndReason({dev_session:{reason:'no_progress_turns',state:'failed'},run:{status:'failed'},attempts:[]},10);
+  assert.match(said,/stopped itself: 连续 10 轮/);
+  assert.doesNotMatch(said,/system problem|someone stopped it/);
+});

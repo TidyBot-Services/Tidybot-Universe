@@ -21,6 +21,11 @@ CONTINUE_MESSAGE='Eval judged this version as passed, but the run has not ended;
 # Remote time-share: what the page and the record say when a run stopped itself for making no progress. Never a cancel.
 NO_PROGRESS_MESSAGE='Stopped automatically: no new execution, version or help request for 2 hours of active time (waits for the robot not counted).'
 NO_PROGRESS_POLL=30
+# 11-25 (owner): a run whose model turns make no progress stops itself. devexp-8414588d spun 350 turns while every
+# practice was rejected before dispatch (nothing charged, so no budget fell). A turn makes progress only when it
+# dispatches an execution or gets a new version accepted; a probe alone does not. Counted per run, kept in loop.json.
+QUIET_TURN_LIMIT=10
+QUIET_TURNS_MESSAGE='Stopped automatically: 10 model turns in a row with no execution and no new version.'
 FATAL_CAUSES=frozenset({'ledger_invariant','broker_invariant','quota_stop','quota_unavailable','wall_stop','operator_cancel',
                         # Added: the Dev model process itself failing 3 turns in a row.
                         'session_failure'})
@@ -95,10 +100,11 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
     if agent_policy_version=='agent-policy-v2' and not validation:
         from .dev_agent_policies import memory_exposed
         memory_visible=memory_exposed(policy)
-    stop=None;successful={};completion_failures={};delivered=0;idle=0;broker=None;events=[];session_failures=0;export_errors=[];memory_errors=[]
+    stop=None;successful={};completion_failures={};delivered=0;idle=0;quiet_turns=0;saved_streak=None;broker=None;events=[];session_failures=0;export_errors=[];memory_errors=[]
     state_path=workspace.private/'loop.json'
     if state_path.exists():
         state=json.loads(state_path.read_bytes());delivered=state['delivered'];idle=state['idle'];events=state['events']
+        quiet_turns=state.get('quiet_turns',0);saved_streak=state.get('rejection_streak')
     if memory_visible and memory is not None and hasattr(memory,'store'):
         memory_errors=list(memory.store.cell(memory.key).get('memory_errors',[]))
     def cross_seed_marks():
@@ -106,7 +112,10 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         rows=[json.loads(path.read_bytes()) for path in receipts]
         return dict(pending_seed_drawn=any(row.get('pending_seed_drawn', False) for row in rows),
                     tiers_unknown=any(row.get('tiers_unknown', False) for row in rows))
-    def save():atomic_write(workspace.private,'loop.json',encode(dict(delivered=delivered,idle=idle,events=events)))
+    def save():
+        streak=broker.rejection_streak if broker is not None else saved_streak
+        atomic_write(workspace.private,'loop.json',encode(dict(delivered=delivered,idle=idle,events=events,
+            quiet_turns=quiet_turns,rejection_streak=streak)))
     def memory_error(number,exc,phase):
         # Advice failure is recoverable for ordinary runs, but never a valid
         # empty treatment. Persist before continuing/returning, even without export.
@@ -409,6 +418,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             before_step=before_step,agent_policy_version=agent_policy_version,validation=validation,sim_token=sim_token,
             prespawn=prespawn,cross_seed=cross_seed,scene_prober_factory=scene_prober_factory,
             scene_executor_factory=scene_executor_factory)
+        broker.rejection_streak=saved_streak  # the same-rejection count survives pause/resume
         def stalled():
             snap=ledger.snapshot()
             return 'no_progress_seconds' in snap and snap['idle_seconds']>=snap['no_progress_seconds'] and broker.active is None
@@ -474,7 +484,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             if quota:quota.check('before_resume' if session.thread_id else 'before_turn')
             jid='turn:t%06d'%(session.turn+1)
             ledger.reserve(jid,'model_turn',{'model_turns':1});ledger.claim(jid)
-            before=len(broker.records);last_sample=time.monotonic();failure=None
+            before=len(broker.records);last_sample=time.monotonic();failure=None;progress_before=moved(snap)
             try:
                 stream=session.resume(session.thread_id,prompt) if session.thread_id else session.start(prompt)
                 for event in stream:
@@ -515,6 +525,10 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             idle=idle+1 if all(r['response'].get('error')=='unchanged_source' for r in new) else 0
             save()
             if idle>=3:stop='agent_idle';break
+            if moved(ledger.snapshot())!=progress_before:quiet_turns=0;broker.rejection_streak=None
+            else:quiet_turns+=1
+            save()
+            if quiet_turns>=QUIET_TURN_LIMIT:stop='no_progress_turns';break
             unseen=events[delivered:];delivered=len(events)
             prompt=('No formal submission yet; ' if not broker.histories['versions'] else '')+'Continue the task. History files are authoritative. '
             if failure:prompt='The previous turn ended with an error: '+failure[:300]+'. '+prompt
@@ -541,8 +555,11 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         if stop=='no_progress':result['stop_detail']=NO_PROGRESS_MESSAGE
         if stop=='repeated_rejection' and broker.repeated_rejection:
             r=broker.repeated_rejection
-            result['stop_detail']=('Stopped automatically: the same rejection came back on %d consecutive requests (%s%s).'
-                %(r['count'],r['error'],': '+str(r['validation_error'])[:200] if r['validation_error'] else ''))
+            result['stop_detail']=('Stopped automatically: the same rejection came back on %d consecutive requests (%s).'
+                %(r['count'],public_rejection(r)))
+        if stop=='no_progress_turns':
+            last=next((rec['response'] for rec in reversed(list(broker.records.values())) if rec['response'].get('status')=='rejected'),None)
+            result['stop_detail']=QUIET_TURNS_MESSAGE+(' Last rejection: %s.'%public_rejection(last) if last else '')
         if export_errors:result['export_errors']=export_errors
         if memory_errors:result['memory_errors']=memory_errors
         if stop=='fatal_error':
@@ -598,6 +615,20 @@ def end_line(key, result):
     return 'agent cell %s ended: state=%s reason=%s%s%s'%(key,result['state'],result['reason'],
         ' fatal_cause='+result['fatal_cause'] if result.get('fatal_cause') else '',
         ' error='+result['error'] if result.get('error') else '')
+
+
+def moved(snap):
+    """Executions dispatched and versions accepted so far; a turn that changes neither made no progress."""
+    return tuple(snap['used'].get(k,0) for k in ('moving_executions','formal_versions'))
+
+
+def public_rejection(response):
+    """A rejection's code and message for the run page: paths and reserved words replaced, as the Dev sees them."""
+    from .dev_agent_diagnostics import redact_text
+    from .dev_help import withhold_words
+    text=str(response.get('error'))
+    if response.get('validation_error'):text+=': '+str(response['validation_error'])
+    return withhold_words(redact_text(text)).strip()[:300]
 
 
 def continuation():

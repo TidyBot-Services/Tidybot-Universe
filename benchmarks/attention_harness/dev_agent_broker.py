@@ -33,7 +33,10 @@ HELP_TIMEOUT_MARGIN = 10.  # Public-view preparation and durable receipt writes.
 # 11-24: the same rejection (error + message) on this many consecutive requests stops the run instead of letting
 # Dev spin and burn quota (devexp-8414588d…: 360 identical invalid_policy rejections). status reads and transient
 # waits neither count nor reset the streak; any other non-rejected request resets it.
-REPEATED_REJECTION_LIMIT = 8
+# 11-25 (owner): 5 identical rejections in a row stop the run (was 8). Only a completed practice or submission
+# resets the streak; a probe or status read between rejections does not.
+REPEATED_REJECTION_LIMIT = 5
+RESET_OPS = {'run', 'submit'}
 REPEATED_REJECTION_IGNORED = {'busy'}
 
 
@@ -199,10 +202,10 @@ class Broker:
         seq=response.get('sequence')
         if response.get('op')=='status' or seq is None or (self.rejection_streak and seq<=self.rejection_streak['last']):return response
         if response.get('status')!='rejected':
-            if response.get('status')=='completed':self.rejection_streak=None
+            if response.get('status')=='completed' and response.get('op') in RESET_OPS:self.rejection_streak=None
             return response
         if response.get('error') in REPEATED_REJECTION_IGNORED or self.stop_reason:return response
-        key=(response.get('error'),response.get('validation_error'))
+        key=[response.get('error'),response.get('validation_error')]  # a list: the streak is saved as JSON in loop.json
         streak=self.rejection_streak
         if streak and streak['key']==key:streak.update(count=streak['count']+1,last=seq)
         else:streak=self.rejection_streak=dict(key=key,count=1,last=seq)
