@@ -199,3 +199,18 @@ test('11-25: a run stopped on repeated rejections says so in plain words, with t
   assert.match(said,/stopped itself: 连续 10 轮/);
   assert.doesNotMatch(said,/system problem|someone stopped it/);
 });
+
+test('11-25: a run stopped by a token cap says which one, and not "ran out of AI budget"',()=>{
+  const devEndSummary=vm.runInNewContext(`(${extract('devEndSummary','mountPolicyController').trim()})`);
+  const a=devEndSummary({reason:'tokens_without_version',state:'failed',agent:{stop_detail:'Stopped automatically: 50M tokens without a new version. Used 120M tokens in total.'}});
+  assert.equal(a.key,'tokens_without_version');
+  assert.match(a.title,/50M tokens without a new version/);
+  assert.match(a.explanation,/120M/);
+  const b=devEndSummary({reason:'token_total_cap',state:'failed'});
+  assert.equal(b.key,'token_total_cap');
+  assert.match(b.title,/200M tokens used \(run limit\)/);
+  const operatorEndReason=vm.runInNewContext(`(()=>{const devEndSummary=${extract('devEndSummary','mountPolicyController').trim()};return ${extract('operatorEndReason','modelCallReview').trim()}})()`);
+  const said=operatorEndReason({dev_session:{reason:'tokens_without_version',state:'failed'},run:{status:'failed'},attempts:[]},10);
+  assert.match(said,/stopped itself: 50M tokens without a new version/);
+  assert.doesNotMatch(said,/ran out of AI budget/);
+});

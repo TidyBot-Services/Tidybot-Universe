@@ -2,7 +2,7 @@
 
 Each role (Dev, Eval, Advisor) runs on what the person chose in New run: PARCC stays PARCC, "Lab Codex · gpt-6.1-sol"
 runs on gpt-6.1-sol with reasoning high. Nothing is replaced behind the form. Every run stops at 77% of the weekly Codex
-quota; the harness also stops a run that has used 5 points of it (RUN_CAP_POINTS) whenever a role is on the lab's Codex.
+quota; the harness also stops every run after 50M tokens without a new version or 200M tokens in total (RUN_TOKEN_CAPS).
 
 The public gateway refuses Codex on purpose, and that does not change: nothing else starts this file, and neither its
 defaults nor its deploy templates know about it.
@@ -19,7 +19,7 @@ from remote_gateway.server import create_server
 MODEL = 'gpt-6.1-sol'
 EFFORT = 'high'
 STOP_PERCENT = 77  # The user's stop line; the public gateway's constant is 90.
-RUN_CAP_POINTS = 5  # benchmarks.attention_harness.dev_agent_quota.RUN_CAP_POINTS, shown on the page.
+RUN_TOKEN_CAPS = policy.RUN_TOKEN_CAPS  # benchmarks.attention_harness.dev_agent_token_caps, shown on the page.
 _PLACEHOLDER = dict(credential='lab', provider='parcc', model='parcc/GLM')
 
 
@@ -51,7 +51,7 @@ def with_test_options(filter_options, *, model=MODEL, effort=EFFORT, stop_percen
     """Tells the page this host offers the lab's Codex, so New run lists it next to PARCC."""
     def filtered(*args, **kwargs):
         value = filter_options(*args, **kwargs)
-        hosted = dict(value.get('hosted') or {}, lab_codex=dict(model=model, reasoning_effort=effort, quota_stop_percent=stop_percent, run_cap_points=RUN_CAP_POINTS))
+        hosted = dict(value.get('hosted') or {}, lab_codex=dict(model=model, reasoning_effort=effort, quota_stop_percent=stop_percent, run_token_caps=RUN_TOKEN_CAPS))
         return dict(value, hosted=hosted)
     return filtered
 

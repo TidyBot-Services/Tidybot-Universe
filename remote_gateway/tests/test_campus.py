@@ -254,7 +254,7 @@ def test_test_gateway_codex_still_works_without_campus_lab_codex(app, monkeypatc
 def test_lab_codex_options_offer_the_configured_model_next_to_parcc(app, model):
     settings(app, lab_codex=dict(CODEX, model=model))
     offered = request(app, 'GET', '/api/run-options').value
-    assert offered['hosted']['lab_codex'] == dict(model=model, models=[model], reasoning_effort='high', quota_stop_percent=77, run_cap_points=5)
+    assert offered['hosted']['lab_codex'] == dict(model=model, models=[model], reasoning_effort='high', quota_stop_percent=77, run_token_caps=dict(without_version_m=50, total_m=200))
     assert 'limits' in offered['hosted'] and offered['dev_v2']['profiles'] == OPTIONS['dev_v2']['profiles']
 
 
