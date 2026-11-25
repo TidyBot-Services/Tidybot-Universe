@@ -8047,6 +8047,13 @@
     currentSnapshot = null; runNotice.hidden = true;devTag.hidden=true;updateWaitCountdown();
     const title = launch ? launch.state === 'failed' ? 'Launch failed' : 'Waiting for run registration' : 'No Attention runs';
     lastDrawn = '';
+    // 11-25 (user): with no run selected (and none starting) the right side stays empty; the list on the left is the page.
+    if (!DEBUG_VIEW && !launch) {
+      // Only New run stays, where it sits on a run page (Home's "start a run" link opens it too).
+      view.innerHTML = `<div class="op-no-run" data-core-region="status" data-phase="empty" aria-label="No run selected">${launchButton(null,true)}</div>`;
+      document.title = 'HAIL'; bindLaunch(); openRequestedLaunch(); refreshMoreDialog();
+      return;
+    }
     view.innerHTML = `${DEBUG_VIEW ? `${runSettings(null,launch)}<section class="panel ab-run-overview" data-core-region="status" data-phase="${launch ? 'launching' : 'empty'}" aria-label="Task Status & Progress"><div class="ab-status-panel-heading" aria-hidden="true">Task Status & Progress</div><div class="ab-status-head"><h2>${title}</h2>${!launch ? launchButton() : '<button data-dismiss-launch>View existing runs</button>'}${moreButton()}<button id="ab-cancel-run" type="button" disabled>Cancel run</button><button class="danger" id="ab-emergency-interrupt" disabled title="No executing run">■ Emergency stop</button></div><div class="ab-status-main"><div class="ab-action-needed" data-action-needed data-needed="no" role="status" data-connected-needed="no" data-connected-text="✓ No action required">✓ No action required</div></div><p>${launch ? `${esc(pendingLaunch)} · ${esc(launch.reason || 'Launch request accepted; waiting for the executor to create the run.')}` : 'Use New run to choose a robot, task and Dev iteration budgets.'}</p></section>
       <section class="panel" data-core-region="execution"><h3>Execution & History</h3><p class="minor">Waiting for a run and execution frames.</p></section>
       <section class="panel ab-current-request" data-core-region="request" data-state="idle"><div class="panel-title"><h3>Current Request & Reply</h3></div><p class="ab-idle-request">No action required</p></section>
