@@ -10,7 +10,7 @@ const glm=(over={})=>({model:'parcc/GLM',token_usage:{dev:{input:2e6,cached_inpu
 
 test('the score is tokens plus the owner\'s page time at $30/h, divided by scenes solved (1 when none)',()=>{
   const tokens=(1e6*0.07+1e6*0.0689+1e5*1.40)/1e6;
-  const s=L.runScore(glm({owner_active_seconds:600,best_scene:{passed_of:2,total:3}}));
+  L.setWage(30);const s=L.runScore(glm({owner_active_seconds:600,best_scene:{passed_of:2,total:3}}));L.setWage(L.DEFAULT_WAGE);
   assert.ok(Math.abs(s.tokens-tokens)<1e-9);
   assert.equal(s.help,5);assert.equal(s.scenes,2);
   assert.ok(Math.abs(s.score-(tokens+5)/2)<1e-9);
@@ -82,4 +82,12 @@ test('the wage box sits in the run page top bar, is kept in this browser, and re
   assert.match(box,/localStorage\.setItem\(WAGE_KEY,String\(w\)\)/);
   assert.match(box,/renderSidebar\(\);/);
   assert.match(box,/changes only your own view of the rankings/);
+});
+
+test('standard wages $15, $50, $100 are one click in the wage box; $50 is the starting wage (user 11-25)',()=>{
+  assert.deepEqual([...L.STANDARD_WAGES],[15,50,100]);assert.equal(L.DEFAULT_WAGE,50);assert.equal(L.WAGE,50);
+  const box=live.slice(live.indexOf('  function wageControl(){'),live.indexOf('  let noticeController=null;'));
+  assert.match(box,/LiteModel\.STANDARD_WAGES\.map\(w=>`<button type="button" data-wage-preset="\$\{w\}"/);
+  assert.match(box,/input\.value=b\.dataset\.wagePreset;apply\(b\.dataset\.wagePreset\);/);
+  assert.match(box,/Number\(b\.dataset\.wagePreset\)===LiteModel\.WAGE/);  // the chosen standard is pressed; a custom wage presses none
 });

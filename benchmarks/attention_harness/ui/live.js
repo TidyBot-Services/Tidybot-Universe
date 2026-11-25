@@ -52,14 +52,18 @@
     if(saved!=null&&saved!=='')LiteModel.setWage(saved);
     const box=document.createElement('label');box.className='op-wage';
     box.title=`What an hour of a person's time is worth when runs are scored: (tokens + time on the run's page × this wage) ÷ scenes solved. It changes only your own view of the rankings; the default is $${LiteModel.DEFAULT_WAGE}/h.`;
-    box.innerHTML=`<span class="op-wage-word">Your time is worth</span><span class="op-wage-field"><b>$</b><input type="number" inputmode="decimal" min="0" max="${LiteModel.MAX_WAGE}" step="5" data-wage aria-label="Your time is worth, in dollars per hour"><b>/h</b></span>`;
+    // 11-25 (user): the standard wages ($15, $50, $100) are one click; the field takes any other.
+    box.innerHTML=`<span class="op-wage-word">Your time is worth</span><span class="op-wage-presets" role="group" aria-label="Standard wages">${LiteModel.STANDARD_WAGES.map(w=>`<button type="button" data-wage-preset="${w}" aria-pressed="false">$${w}</button>`).join('')}</span><span class="op-wage-field"><b>$</b><input type="number" inputmode="decimal" min="0" max="${LiteModel.MAX_WAGE}" step="5" data-wage aria-label="Your time is worth, in dollars per hour"><b>/h</b></span>`;
     const input=box.querySelector('input');input.value=String(LiteModel.WAGE);
+    const pressed=()=>box.querySelectorAll('[data-wage-preset]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.wagePreset)===LiteModel.WAGE)));
+    const apply=value=>{const w=LiteModel.setWage(value);try{localStorage.setItem(WAGE_KEY,String(w));}catch{}pressed();renderSidebar();};
+    pressed();
     let timer=null;
     input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{
       if(input.value===''||!(Number(input.value)>=0))return;
-      const w=LiteModel.setWage(input.value);try{localStorage.setItem(WAGE_KEY,String(w));}catch{}
-      renderSidebar();
+      apply(input.value);
     },150);});
+    box.addEventListener('click',event=>{const b=event.target.closest?.('[data-wage-preset]');if(!b)return;event.preventDefault();input.value=b.dataset.wagePreset;apply(b.dataset.wagePreset);});
     input.addEventListener('change',()=>{input.value=String(LiteModel.WAGE);});  // an empty or bad entry shows the wage in use
     return box;
   }

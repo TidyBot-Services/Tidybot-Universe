@@ -1460,4 +1460,9 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 #attentionbench-clear .op-wage input::-webkit-inner-spin-button{opacity:.6}
 #attentionbench-clear .op-wage input:focus{outline:none}
 #attentionbench-clear .op-wage-field:focus-within{border-color:var(--orange,#e05a2b)}
+#attentionbench-clear .op-wage-presets{display:inline-flex;border:1px solid var(--sh-line);border-radius:999px;overflow:hidden}
+#attentionbench-clear .op-wage-presets button{border:0;background:transparent;padding:4px 9px;font:600 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);cursor:pointer;font-variant-numeric:tabular-nums}
+#attentionbench-clear .op-wage-presets button+button{border-left:1px solid var(--sh-line)}
+#attentionbench-clear .op-wage-presets button[aria-pressed="true"]{background:var(--sh-ink);color:var(--sh-bg,#fff)}
+#attentionbench-clear .op-wage-presets button:focus-visible{outline:2px solid var(--orange,#e05a2b);outline-offset:-2px}
 @media (max-width:900px){#attentionbench-clear .op-wage-word{display:none}}
