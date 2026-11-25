@@ -135,6 +135,8 @@ def make_handler(args, tmp, stack):
         if url.startswith('/login'):
             from remote_gateway.server import Handler as GatewayHandler
             login=object.__new__(GatewayHandler);login.path=url;login.command='GET';login.send_bytes=send
+            # 11-25: the login page reads the Google sign-in settings; a stand-in gateway with Google off (no client file).
+            login.server=SimpleNamespace(gateway=SimpleNamespace(config=SimpleNamespace(google_email_suffixes=('upenn.edu',)),google=lambda:None))
             login.route()  # Real gateway login route; GET needs no registry or upstream.
         elif url=='gateway:/api/lobby':
             from remote_gateway.server import Gateway

@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS start_failures(experiment_id TEXT PRIMARY KEY, messag
 CREATE TABLE IF NOT EXISTS managers(user_id TEXT PRIMARY KEY, added_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS manager_actions(id INTEGER PRIMARY KEY AUTOINCREMENT, experiment_id TEXT NOT NULL, owner_id TEXT NOT NULL, manager_id TEXT NOT NULL, email TEXT, action TEXT NOT NULL, status INTEGER NOT NULL, at REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS manager_actions_run ON manager_actions(experiment_id);
+-- 11-25 (user: "collect as little data as possible but allow auth"): Google sign-in keeps only Google's account number (sub)
+-- and which person it is; the email goes to user_emails like an invite's. Nothing else from Google (no name, no picture).
+CREATE TABLE IF NOT EXISTS google_accounts(sub TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at REAL NOT NULL);
+-- 11-25 (user: "later email them about if they want to provide more info"): an optional yes, asked once after the first sign-in.
+CREATE TABLE IF NOT EXISTS contact_consent(user_id TEXT PRIMARY KEY, ok INTEGER NOT NULL, at REAL NOT NULL);
 '''
 
 
@@ -121,10 +126,34 @@ class Store:
             db.execute('INSERT INTO user_emails VALUES(?,?,?,?) ON CONFLICT(user_id, email) DO UPDATE SET last_seen=excluded.last_seen', (user_id, email, now, now))
 
     def emails(self):
-        """Every address with its person's public name, newest use first. For the operator only: no page shows them."""
+        """Every address with its person's public name, newest use first. For the operator only: no page shows them.
+        contact: True/False when the person answered "you may email me about this study" (Google sign-in), else None."""
         names = self.nicknames()
-        with self.tx() as db:rows = db.execute('SELECT * FROM user_emails ORDER BY last_seen DESC').fetchall()
-        return [dict(user_id=r['user_id'], nickname=names.get(r['user_id']), email=r['email'], first_seen=r['first_seen'], last_seen=r['last_seen']) for r in rows]
+        with self.tx() as db:
+            rows = db.execute('SELECT * FROM user_emails ORDER BY last_seen DESC').fetchall()
+            consent = {r['user_id']: bool(r['ok']) for r in db.execute('SELECT user_id, ok FROM contact_consent')}
+        return [dict(user_id=r['user_id'], nickname=names.get(r['user_id']), email=r['email'], first_seen=r['first_seen'], last_seen=r['last_seen'],
+                     contact=consent.get(r['user_id'])) for r in rows]
+
+    def google_user(self, sub, *, create=True):
+        """(user_id, created) for a Google account, or (None, False) when its person was revoked (or, without create, unknown).
+        The first sign-in makes the person; later sign-ins are that same person."""
+        now = self.clock()
+        with self.tx() as db:
+            row = db.execute('SELECT g.user_id, u.revoked_at FROM google_accounts g LEFT JOIN users u ON u.id=g.user_id WHERE g.sub=?', (sub,)).fetchone()
+            if row is not None:return (row['user_id'], False) if row['revoked_at'] is None else (None, False)
+            if not create:return None, False
+            user_id = 'u-' + secrets.token_hex(8)
+            db.execute('INSERT INTO users VALUES(?,?,NULL)', (user_id, now))
+            db.execute('INSERT INTO google_accounts VALUES(?,?,?)', (sub, user_id, now))
+            return user_id, True
+
+    def google_known(self, sub):
+        with self.tx() as db:return db.execute('SELECT 1 FROM google_accounts WHERE sub=?', (sub,)).fetchone() is not None
+
+    def set_contact(self, user_id, ok):
+        with self.tx() as db:
+            db.execute('INSERT INTO contact_consent VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET ok=excluded.ok, at=excluded.at', (user_id, int(bool(ok)), self.clock()))
 
     def revoke_user(self, user_id):
         with self.tx() as db:
@@ -337,7 +366,8 @@ class LiveView:
     the live site's. Anything else (recording, queueing, starting a run) is not here, so it cannot reach the live rows."""
     OWN = frozenset({'session', 'new_session', 'end_session', 'redeem', 'record_email', 'set_name', 'is_manager', 'manager_by_code',
                      'create_invite', 'invites', 'revoke_invite', 'revoke_user', 'add_manager', 'issue_manager_code', 'create_manager',
-                     'remove_manager', 'managers', 'resolve_user', 'emails', 'record_manager_action', 'manager_actions'})
+                     'remove_manager', 'managers', 'resolve_user', 'emails', 'record_manager_action', 'manager_actions',
+                     'google_user', 'google_known', 'set_contact'})
     LIVE = frozenset({'owners', 'owner', 'owns', 'known', 'runs_of', 'run_order', 'queue', 'start_failures', 'last_manager_actions',
                       'codex_run', 'codex_today', 'was_started', 'finished_before', 'runs_today'})
 
@@ -395,6 +425,23 @@ class Stage2View:
         return found if user is not None and user['revoked_at'] is None else None
 
     def set_name(self, user_id, name):return True  # names are the live site's; a new one is set on live
+
+    def google_user(self, sub, *, create=True):
+        """11-25: a Google account the live site already knows (read only); stage 2 never makes a person. An older live database
+        without the table knows nobody."""
+        try:
+            with self.live.tx() as db:
+                row = db.execute('SELECT g.user_id, u.revoked_at FROM google_accounts g JOIN users u ON u.id=g.user_id WHERE g.sub=?', (sub,)).fetchone()
+        except sqlite3.OperationalError:return None, False
+        return (row['user_id'], False) if row is not None and row['revoked_at'] is None else (None, False)
+
+    def google_known(self, sub):
+        """True when the live site has this Google account (revoked or not), so the login page can say "sign in on live first"."""
+        try:
+            with self.live.tx() as db:return db.execute('SELECT 1 FROM google_accounts WHERE sub=?', (sub,)).fetchone() is not None
+        except sqlite3.OperationalError:return False
+
+    def set_contact(self, user_id, ok):pass  # consent is the live site's; it is asked there
 
     def nicknames(self):return self.live.nicknames()
 

@@ -11,15 +11,17 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import stat
 import sys
 import threading
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
+from base64 import urlsafe_b64decode, urlsafe_b64encode
 
 from . import attention_log, gpu, policy, prices
-from .pages import AVAILABILITY_SCRIPT, LOGIN_PAGE, INVITE_FORM, ADMIN_FORM
+from .pages import AVAILABILITY_SCRIPT, LOGIN_PAGE, INVITE_FORM, ADMIN_FORM, GOOGLE_FORM, WELCOME_FORM, SIGNED_IN_PAGE
 from .store import LiveRuns, LiveView, Stage2View, Store, admin_code_key, digest
 from .upstream import Upstream, UpstreamError
 
@@ -110,9 +112,90 @@ def openrouter_exchange(code, verifier, *, timeout=20):
     return key
 
 
+# 11-25 (user: "collect as little data as possible but allow auth ... log in with a google account", limited to the
+# google_email_suffixes list): Google sign-in, authorization code flow with PKCE, state and nonce, asking only for
+# "openid email". What is kept: Google's account number (sub) -> person, and the verified email (user_emails).
+GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth'
+GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token'
+GOOGLE_ISSUERS = ('https://accounts.google.com', 'accounts.google.com')
+GOOGLE_COOKIE = 'ab_google'
+GOOGLE_PENDING_SECONDS = 600
+GOOGLE_PENDING_MAX = 2000
+HOST = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?')
+
+
+class GoogleClient:
+    """The Web application client Google Cloud gives as "Download JSON", kept at <state_dir>/google-client.json, owner-only.
+    Read when it changes, so dropping the file in needs no restart. Not there, unreadable or readable by others: off."""
+    def __init__(self, path):
+        self.path = Path(path);self.seen = None;self.value = None;self.lock = threading.Lock()
+
+    def get(self):
+        try:st = self.path.stat()
+        except OSError:return None
+        key = (st.st_mtime_ns, st.st_size, st.st_mode)
+        with self.lock:
+            if key == self.seen:return self.value
+            self.seen = key;self.value = None
+            if stat.S_IMODE(st.st_mode) & 0o077:
+                print('google sign-in off: google-client.json must be readable by its owner only (chmod 600)', file=sys.stderr, flush=True)
+                return None
+            try:
+                raw = json.loads(self.path.read_text(encoding='utf-8'))
+                web = raw.get('web') if isinstance(raw, dict) and isinstance(raw.get('web'), dict) else raw
+                client_id, secret = web.get('client_id'), web.get('client_secret')
+            except (OSError, ValueError, AttributeError):client_id = secret = None
+            if not (isinstance(client_id, str) and 0 < len(client_id) <= 256 and isinstance(secret, str) and 0 < len(secret) <= 256):
+                print('google sign-in off: google-client.json has no web client_id and client_secret', file=sys.stderr, flush=True)
+                return None
+            self.value = dict(client_id=client_id, client_secret=secret)
+            return self.value
+
+
+def email_allowed(email, suffixes):
+    """The address's domain is a listed suffix or ends in "." + one (seas.upenn.edu for upenn.edu)."""
+    domain = email.rsplit('@', 1)[-1].lower() if isinstance(email, str) and email.count('@') == 1 else ''
+    return bool(domain) and any(domain == s or domain.endswith('.' + s) for s in suffixes)
+
+
+def b64url(raw):return urlsafe_b64encode(raw).rstrip(b'=').decode()
+
+
+def google_exchange(code, verifier, redirect_uri, client, *, timeout=15):
+    """The ID token's claims for this sign-in, or Refused. The token comes straight from Google's token endpoint over
+    TLS, so (OpenID Connect Core 3.1.3.7, item 6) the TLS server check stands in for checking the token's signature;
+    the claims are still checked by the caller (issuer, audience, expiry, nonce, verified email)."""
+    body = urlencode(dict(code=code, client_id=client['client_id'], client_secret=client['client_secret'], redirect_uri=redirect_uri,
+                          grant_type='authorization_code', code_verifier=verifier)).encode()
+    request = urllib.request.Request(GOOGLE_TOKEN, data=body, headers={'Content-Type': 'application/x-www-form-urlencoded'}, method='POST')
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:value = json.loads(response.read(65536))
+    except urllib.error.HTTPError:raise policy.Refused('google_refused', 'Google did not accept the sign-in.', 400) from None
+    except (OSError, ValueError):raise policy.Refused('google_unreachable', 'Google could not be reached.', 502) from None
+    token = value.get('id_token') if isinstance(value, dict) else None
+    parts = token.split('.') if isinstance(token, str) and len(token) <= 8192 else []
+    if len(parts) != 3:raise policy.Refused('google_refused', 'Google returned no ID token.', 502)
+    try:claims = json.loads(urlsafe_b64decode(parts[1] + '=' * (-len(parts[1]) % 4)))
+    except ValueError:raise policy.Refused('google_refused', 'Google returned an unreadable ID token.', 502) from None
+    if not isinstance(claims, dict):raise policy.Refused('google_refused', 'Google returned an unreadable ID token.', 502)
+    return claims
+
+
+def google_claims_ok(claims, *, client_id, nonce, now):
+    """The checks every ID token must pass, whatever its email."""
+    exp, iat = claims.get('exp'), claims.get('iat')
+    return (claims.get('iss') in GOOGLE_ISSUERS and claims.get('aud') == client_id and type(exp) in (int, float) and exp > now
+            and type(iat) in (int, float) and iat <= now + 300 and isinstance(nonce, str) and claims.get('nonce') == nonce
+            and claims.get('email_verified') is True and isinstance(claims.get('sub'), str) and 0 < len(claims['sub']) <= 255
+            and isinstance(claims.get('email'), str) and valid_email(claims['email']) is not None)
+
+
 class Gateway:
     def __init__(self, config, *, clock=time.time, secret=None):
         self.openrouter_exchange = openrouter_exchange  # 11-24: tests stand in for OpenRouter here
+        self.google_exchange = google_exchange  # 11-25: and for Google here
+        self.google_client = GoogleClient(config.state_dir / 'google-client.json')
+        self.google_pending = {};self.google_lock = threading.Lock()
         self.config, self.clock = config, clock
         self.store = Store(config.database, clock=clock)
         secret = secret if secret is not None else config.secret()
@@ -139,6 +222,25 @@ class Gateway:
         # resuming, dispatching) still read fresh.
         self.listing_ttl = self.LISTING_TTL;self.listing_lock = threading.Lock();self.listing_cache = None;self.listing_writes = 0
         self.upstream.on_write = self.forget_listing  # someone's own Start / Pause / Stop must show at once
+
+    def google(self):
+        """Google's client when Google sign-in is on (the file is there and the suffix list is not empty), else None."""
+        return self.google_client.get() if self.config.google_email_suffixes else None
+
+    def google_begin(self, redirect_uri):
+        """A new sign-in's (state, nonce, PKCE challenge); kept here for GOOGLE_PENDING_SECONDS."""
+        state, nonce, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(32), secrets.token_urlsafe(48)
+        now = self.clock()
+        with self.google_lock:
+            for key in [k for k, v in self.google_pending.items() if now - v['at'] > GOOGLE_PENDING_SECONDS]:del self.google_pending[key]
+            while len(self.google_pending) >= GOOGLE_PENDING_MAX:self.google_pending.pop(next(iter(self.google_pending)))
+            self.google_pending[state] = dict(nonce=nonce, verifier=verifier, redirect=redirect_uri, at=now)
+        return state, nonce, b64url(sha256(verifier.encode()).digest())
+
+    def google_take(self, state):
+        """The pending sign-in for this state, once; None when unknown, used or too old."""
+        with self.google_lock:pending = self.google_pending.pop(state, None)
+        return pending if pending and self.clock() - pending['at'] <= GOOGLE_PENDING_SECONDS else None
 
     def new_run(self, user, body):
         """11-24 (user): the batch command's way in. The same checks and selection as New run on the page (limits, task,
@@ -428,6 +530,7 @@ class Handler(BaseHTTPRequestHandler):
         parts = urlsplit(self.path);path = parts.path
         if len(self.path) > 2048 or not self.path.startswith('/') or not policy.safe_target(path):raise UNOWNED
         if path == '/login':return self.login(parts)
+        if path in ('/login/google', '/login/google/done', '/login/welcome'):return self.google_route(parts, path)
         token = self.session_token()
         session = self.gateway.store.session(token) if token else None
         if session is None and not self.open_to_all(path):raise policy.Refused('login_required', 'Please log in.', 401)
@@ -489,11 +592,20 @@ class Handler(BaseHTTPRequestHandler):
     def login(self, parts):
         if self.command == 'GET':
             query = parse_qs(parts.query);failed = query.get('failed', [''])[0]
-            form = ADMIN_FORM if query.get('mode', [''])[0] == 'admin' else INVITE_FORM
+            mode = query.get('mode', [''])[0]
+            suffixes = self.gateway.config.google_email_suffixes
+            # 11-25 (user): Google first; the invite form stays one link away ("Have an invite code?").
+            google = GOOGLE_FORM.replace('__SUFFIXES__', escape(' or '.join(suffixes))) if self.gateway.google() and mode != 'invite' else None
+            form = ADMIN_FORM if mode == 'admin' else google or INVITE_FORM
             message = {'1': 'That code is not valid.', 'admin': 'That administrator code is not valid.', 'email': 'Enter a valid email address.',
                        'name': 'Use up to 32 letters, numbers, spaces and . _ \' - for your name.',
                        'name_taken': 'Someone else already uses that name. Pick another.',
-                       'live_first': 'Stage 2 uses your live account. This invite has not been used yet: sign in with it on the live site once, then here.'}.get(failed, '')
+                       'live_first': 'Stage 2 uses your live account. This invite has not been used yet: sign in with it on the live site once, then here.',
+                       'google': 'Google sign-in did not finish. Try again.',
+                       'google_domain': f"Use a Google account with an email at {' or '.join(self.gateway.config.google_email_suffixes) or 'an allowed school'}.",
+                       'google_revoked': 'This account can no longer sign in.',
+                       'google_off': 'Google sign-in is not set up on this site.',
+                       'google_live_first': 'Stage 2 uses your live account. Sign in with Google on the live site once, then here.'}.get(failed, '')
             return self.send_bytes(LOGIN_PAGE.replace('__FORM__', form).replace('__MESSAGE__', message).encode(), 'text/html; charset=utf-8',
                                    headers={'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
         if self.command != 'POST':raise UNOWNED
@@ -528,6 +640,74 @@ class Handler(BaseHTTPRequestHandler):
         # 11-10 (user): signing in lands on Home; its New run then opens the form. (The Run page would open on
         # the newest run, often someone else's, which read as being dropped into a stranger's run.)
         self.redirect('/ui/home.html', cookie=self.cookie(token, config.session_hours * 3600))
+
+    # 11-25: Google sign-in
+    def google_route(self, parts, path):
+        if self.command not in (('GET', 'POST') if path == '/login/welcome' else ('GET',)):raise UNOWNED
+        if path == '/login/welcome':return self.google_welcome()
+        client = self.gateway.google()
+        if client is None:return self.redirect('/login?failed=google_off')
+        address = self.client_ip()
+        if path == '/login/google':
+            with self.gateway.rate.login_lock:
+                if not self.gateway.rate.login_allowed(address):raise policy.Refused('too_many_logins', 'Too many attempts. Try again later.', 429)
+            host = self.headers.get('Host', '')
+            if not HOST.fullmatch(host):raise policy.Refused('invalid_host', 'Invalid request.', 400)
+            redirect_uri = f"{'https' if self.gateway.config.cookie_secure else 'http'}://{host}/login/google/done"
+            state, nonce, challenge = self.gateway.google_begin(redirect_uri)
+            target = GOOGLE_AUTH + '?' + urlencode(dict(client_id=client['client_id'], redirect_uri=redirect_uri, response_type='code', scope='openid email',
+                                                       state=state, nonce=nonce, code_challenge=challenge, code_challenge_method='S256', prompt='select_account'))
+            secure = '; Secure' if self.gateway.config.cookie_secure else ''
+            return self.redirect(target, 302, cookie=f'{GOOGLE_COOKIE}={state}; Path=/login/google; HttpOnly; SameSite=Lax; Max-Age={GOOGLE_PENDING_SECONDS}{secure}')
+        query = parse_qs(parts.query)
+        state, code = query.get('state', [''])[0], query.get('code', [''])[0]
+        cookie = SimpleCookie()
+        try:cookie.load(self.headers.get('Cookie', ''))
+        except CookieError:pass
+        mine = cookie[GOOGLE_COOKIE].value if GOOGLE_COOKIE in cookie else ''
+        pending = self.gateway.google_take(state) if state and mine and secrets.compare_digest(state, mine) else None
+        def failed(why):
+            with self.gateway.rate.login_lock:self.gateway.rate.login_failed(address)
+            return self.redirect(f'/login?failed={why}')
+        if pending is None or query.get('error') or not code or len(code) > 1024:return failed('google')
+        try:claims = self.gateway.google_exchange(code, pending['verifier'], pending['redirect'], client)
+        except policy.Refused:return failed('google')
+        if not google_claims_ok(claims, client_id=client['client_id'], nonce=pending['nonce'], now=self.gateway.clock()):return failed('google')
+        email = valid_email(claims['email'])
+        if not email_allowed(email, self.gateway.config.google_email_suffixes):return failed('google_domain')
+        user, created = self.gateway.store.google_user(claims['sub'])
+        if user is None:
+            if self.gateway.stage2 and not self.gateway.store.google_known(claims['sub']):return failed('google_live_first')
+            return failed('google_revoked')
+        self.gateway.store.record_email(user, email)
+        self.user = user
+        hours = self.gateway.config.session_hours
+        token, _ = self.gateway.store.new_session(user, hours=hours, email=email)
+        # The session cookie is SameSite=Strict and this answer follows Google's cross-site redirect, so a redirect here
+        # would arrive without it; this page moves on by itself (same site) and the cookie goes along.
+        nxt = '/login/welcome' if created and not self.gateway.stage2 else '/ui/home.html'
+        return self.send_bytes(SIGNED_IN_PAGE.replace('__NEXT__', nxt).encode(), 'text/html; charset=utf-8', headers={'Set-Cookie': self.cookie(token, hours * 3600),
+            'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+
+    def google_welcome(self):
+        """After a first Google sign-in: an optional public name and an optional "you may email me about this study"."""
+        token = self.session_token()
+        session = self.gateway.store.session(token) if token else None
+        if session is None or session['admin']:return self.redirect('/login')
+        if self.command == 'GET':
+            failed = parse_qs(urlsplit(self.path).query).get('failed', [''])[0]
+            message = {'name': 'Use up to 32 letters, numbers, spaces and . _ \' - for your name.', 'name_taken': 'Someone else already uses that name. Pick another.'}.get(failed, '')
+            page = LOGIN_PAGE.replace('__FORM__', WELCOME_FORM).replace('__CSRF__', escape(session['csrf'])).replace('__MESSAGE__', message)
+            return self.send_bytes(page.encode(), 'text/html; charset=utf-8', headers={'Content-Security-Policy':
+                "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
+        form = parse_qs(self.read_body(1024).decode(errors='replace'), max_num_fields=5)
+        if not secrets.compare_digest(form.get('csrf', [''])[0], session['csrf']):raise policy.Refused('csrf_token_required', 'Reload the page and try again.', 403)
+        self.user = session['user_id']
+        name = valid_name(form.get('name', [''])[0])
+        if name is None:return self.redirect('/login/welcome?failed=name')
+        if name and not self.gateway.store.set_name(self.user, name):return self.redirect('/login/welcome?failed=name_taken')
+        self.gateway.store.set_contact(self.user, form.get('contact', [''])[0] == 'yes')
+        return self.redirect('/ui/home.html')
 
     def page(self, session, name='index.html'):
         page = (self.gateway.config.ui_dir / name).read_text(encoding='utf-8')
