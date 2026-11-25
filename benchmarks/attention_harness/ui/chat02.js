@@ -221,7 +221,7 @@
     if (m.wait) {
       html += `<div class="c2-msg" data-feed-wait><div class="c2-av">R</div><div class="c2-card ask live"><div class="c2-meta"><b>The robot asks you now</b>${m.wait.demo ? ' · <b class="c2-sample">SAMPLE, not a real request</b>' : ''}</div>${long(m.wait.question || '')}<div class="c2-count" data-c2-deadline="${esc(m.wait.deadline_at)}"></div></div></div>`;
     }
-    if (st.ended) html += `<div class="c2-sys">${st.kind === 'solved' ? `Solved on Submission ${m.solvedAttempt ? m.solvedAttempt.n : ''}.` : st.kind === 'stopped' ? (opts.stoppedBy === 'manager' ? 'A manager stopped this run.' : 'You stopped this run.') : /^Solved/.test(st.label||'') ? `The run counts as solved from its first success on its own scene (${st.label.replace('Solved · ','')}). It ended with ${m.used} of ${m.limit} submissions used.` : `The run ended without solving the task (${m.used} of ${m.limit} submissions used).`} The conversation stays here.</div>`;
+    if (st.ended) html += `<div class="c2-sys">${st.kind === 'solved' ? `Solved on Submission ${m.solvedAttempt ? m.solvedAttempt.n : ''}.` : st.kind === 'stopped' ? (opts.stoppedBy === 'manager' ? 'A manager stopped this run.' : 'You stopped this run.') : /^Solved/.test(st.label||'') ? (st.allScenes ? 'The run counts as solved: a submission passed all 3 scenes.' : `The run counts as solved: a submission passed the run's main scene (${st.label.replace('Solved · ','')}).`) + ` It ended with ${m.used} of ${m.limit} submissions used.` : `The run ended without solving the task (${m.used} of ${m.limit} submissions used).`} The conversation stays here.</div>`;
     return html || '<div class="c2-sys">Nothing has happened yet.</div>';
   }
 

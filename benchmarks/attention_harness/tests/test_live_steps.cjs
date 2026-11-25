@@ -58,3 +58,12 @@ test('an ended run shows no live steps',()=>{
   const html=feed({...view({phase:'stopped',live:live([{kind:'say',text:'x'}],'t000030')}),state:'completed',reason:'solved'});
   assert.doesNotMatch(html,/class="c2-live"/);
 });
+
+test('a solved run says which scenes the submission passed, never "its own scene" (11-25 user: fix all places)',()=>{
+  const v3={...view({phase:'stopped',cross_seed:{visibility:'scenes-v3',extra:2,required:3}}),state:'failed',reason:'budget_exhausted',first_success:{version:2},best_scene:{passed_of:3,total:3}};
+  const html=feed(v3);
+  assert.match(html,/The run counts as solved: a submission passed all 3 scenes\./);
+  assert.doesNotMatch(html,/own scene/);
+  const old={...view({phase:'stopped'}),state:'failed',reason:'budget_exhausted',first_success:{version:2},best_scene:{passed_of:1,total:3}};
+  assert.match(feed(old),/a submission passed the run's main scene \(best 1\/3 scenes\)/);
+});

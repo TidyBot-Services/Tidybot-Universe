@@ -79,7 +79,7 @@
   function ownScenePassed(ver) {
     const c = ver && (ver.cross_seed || (ver.agent && ver.agent.cross_seed));
     const own = c?.scenes?.find(s => s.scene === 1);
-    // Before v3, extra scenes only ran after the own scene passed.
+    // Before v3, the 2 other scenes only ran after the run's main scene passed.
     if (!own) return ver?.scenes_total === 3 ? null : true;
     return own.native === 'passed' ? true : own.native === 'failed' ? false : null;
   }
@@ -109,7 +109,7 @@
     const partial = c.state === 'failed';
     return {here, line: (details ? `${line} ${details}` : line) + tierNote, headline: partial ? `${k}/${total}` : '', partial};
   }
-  const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Trying'};
+  const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Running'};
   function statusOf(view, exp, agent, wait) {
     const state = exp && exp.state || view.state, reason = exp && exp.reason || view.reason;
     const kind = kindOf(state, reason), ended = ['solved', 'stopped', 'error', 'unsolved'].includes(kind);
@@ -122,7 +122,7 @@
     if (view.first_success && !wait) {
       const b = view.best_scene;
       const label = b && b.passed_of < b.total ? `Solved · best ${b.passed_of}/${b.total} scenes` : 'Solved';
-      return {kind, label: label + tierNote, ended};
+      return {kind, label: label + tierNote, ended, allScenes: v3(agent)};
     }
     return {kind, label: kind === 'error' ? (REASONS[reason] || ['Stopped on error'])[0] : KIND_LABEL[kind], ended};
   }
