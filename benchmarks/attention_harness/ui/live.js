@@ -6726,7 +6726,12 @@
     });
     const attemptWord=a=>`Submission ${a.index+1}${a.state==='partial'?` · passed ${a.passed} of ${a.total} scenes`:a.state==='solved'?' · solved':a.state==='failed'?' · not solved':''}${a.first&&a.state!=='future'?' · first time the run counted as solved':''}`;
     const firstMark=a=>a.first&&(a.state==='partial'||a.state==='solved'&&(snapshot.dev_session?.versions||[]).some(v=>v.scenes_total===3))?`<g class="op-attn-first" aria-hidden="true"><rect x="${x(a.index)+R*.72-7}" y="${baseline-R*.72-7}" width="14" height="14" rx="7"/><text class="op-attn-first-star" x="${x(a.index)+R*.72}" y="${baseline-R*.72+3.5}" text-anchor="middle">★</text></g>`:'';
-    const halfFill=a=>a.state==='partial'?`<path class="op-attn-half" d="M ${x(a.index)} ${baseline-R} A ${R} ${R} 0 0 0 ${x(a.index)} ${baseline+R} Z"/>`:'';
+    // 11-25 (user): a partial submission fills the share of scenes it passed (1 of 3: a third, 2 of 3: two thirds), a slice clockwise from the top; was always half.
+    const halfFill=a=>{
+      if(a.state!=='partial')return '';
+      const f=Math.min(.999,Math.max(.001,(Number(a.passed)||0)/(Number(a.total)||2)||.5)),t=2*Math.PI*f,cx=x(a.index),ex=cx+R*Math.sin(t),ey=baseline-R*Math.cos(t);
+      return `<path class="op-attn-half" d="M ${cx} ${baseline} L ${cx} ${baseline-R} A ${R} ${R} 0 ${f>.5?1:0} 1 ${ex.toFixed(2)} ${ey.toFixed(2)} Z"/>`;
+    };
     // 11-24 (owner): an attempt is solid only while it is the selected one; one with no record (no id: the run died before its
     // version was saved) is selected by its number ("n:2"), so clicking it turns it solid like any other.
     const selKey=a=>a.id||`n:${a.index+1}`;
