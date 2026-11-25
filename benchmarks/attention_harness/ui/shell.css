@@ -1370,7 +1370,8 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
    turn ends the list becomes one "✓ N steps done" line that fades away, leaving the conversation. */
 .c2-live{margin:6px 4px 2px 42px;padding:9px 12px 10px;border-radius:12px;background:var(--sh-card);box-shadow:0 0 0 1px var(--sh-line);font:500 12.5px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);max-width:calc(100% - 46px)}
 .c2-live-head{display:flex;align-items:center;gap:8px;min-width:0}
-.c2-live-head b{font-weight:600;color:var(--sh-ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c2-live-head{align-items:flex-start}.c2-live-head .c2-spin{margin-top:2px}
+.c2-live-head b{font-weight:600;color:var(--sh-ink);min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .c2-live-time{margin-left:auto;flex:none;font-variant-numeric:tabular-nums;font-size:11.5px}
 .c2-live-steps{list-style:none;margin:8px 0 0;padding:0 0 0 6px;border-left:2px solid var(--sh-line);display:grid;gap:4px}
 .c2-live-steps li{padding-left:10px;line-height:1.4;min-width:0}
