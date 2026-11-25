@@ -9017,11 +9017,8 @@
       }
       const visibleRuns=runs.filter(r=>!r.history_deleted_at||recordIsActive(r));
       const visibleDevs=devSessions.filter(d=>!d.history_deleted_at||recordIsActive(devNavigationRecord(d)));
-      if (!visibleRuns.length && !selectedDev) {
-        const latest=root.dataset.remote==='1'?remoteLanding(visibleDevs):visibleDevs.find(d=>resolvedTask(devNavigationRecord(d)));
-        if(latest){navigateRecord(latest.session_id);return;}
-      }
-      if (!visibleRuns.length) {
+      // 11-25 (user): opening the page (e.g. after signing in) selects no run; the list is there to pick one.
+      if (!visibleRuns.length || !visibleRuns.some(item => item.run_id === selectedRun)) {
         const fingerprint = JSON.stringify({orchestrator, sessions, launches, launchOptions,
           orchestratorError, graphOverride});
         if (fingerprint !== lastRendered) {
@@ -9031,11 +9028,6 @@
         }
         connectionState(true);
         return;
-      }
-      if (!visibleRuns.some(item => item.run_id === selectedRun)) {
-        const latest=navigationRecords().filter(r=>resolvedTask(r)).sort((a,b)=>Number(b.created_at||0)-Number(a.created_at||0))[0];
-        if(latest?.development){navigateRecord(latest.run_id);return;}
-        selectedRun=latest?.run_id||visibleRuns[0].run_id;
       }
       const response = await fetch(`/api/runs/${encodeURIComponent(selectedRun)}`, { cache: 'no-store' });
       if (!response.ok) throw new Error(`Run snapshot HTTP ${response.status}`);
