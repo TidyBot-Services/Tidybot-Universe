@@ -1357,6 +1357,25 @@
       o.type='sine';o.frequency.value=660;g.gain.setValueAtTime(.0001,audioContext.currentTime);g.gain.exponentialRampToValueAtTime(.18,audioContext.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+.45);
       o.connect(g);g.connect(audioContext.destination);o.start();o.stop(audioContext.currentTime+.5);}catch(_){}
   }
+  // A newly drawn replay <video> (another try or attempt) takes the place of a replay <video> already on screen: the old
+  // element is kept, given the new element's attributes and source, and shows its last frame as the poster meanwhile.
+  function swapReplayVideo(fresh,slots){
+    const old=slots.find(v=>!v.isConnected);
+    if(!old)return null;
+    let still='';
+    try{if(old.readyState>=2&&old.videoWidth){const c=document.createElement('canvas');c.width=old.videoWidth;c.height=old.videoHeight;c.getContext('2d').drawImage(old,0,0);still=c.toDataURL('image/jpeg',0.85);}}catch(_){still='';}
+    old.pause();
+    if(old.followSteps){old.removeEventListener('timeupdate',old.followSteps);old.removeEventListener('seeked',old.followSteps);old.removeEventListener('loadeddata',old.followSteps);old.followSteps=null;}
+    for(const name of [...old.getAttributeNames()])if(name!=='src'&&name!=='poster')old.removeAttribute(name);
+    for(const name of fresh.getAttributeNames())if(name!=='src')old.setAttribute(name,fresh.getAttribute(name));
+    if(still)old.setAttribute('poster',still);else if(!fresh.hasAttribute('poster'))old.removeAttribute('poster');
+    old.dataset.replaySwapping='1';
+    const src=fresh.getAttribute('src');
+    old.addEventListener('loadeddata',()=>{if(old.getAttribute('src')===src){delete old.dataset.replaySwapping;if(!fresh.hasAttribute('poster'))old.removeAttribute('poster');}},{once:true});
+    old.setAttribute('src',src);old.load?.();
+    fresh.replaceWith(old);
+    return old;
+  }
   function stageReady(stage) {
     const media=stage.querySelector('video,img#ab-camera-frame');
     if(!media)return false;
@@ -1384,6 +1403,7 @@
     view.querySelectorAll('[data-op-stage]').forEach(stage=>{
       stage.dataset.since=String(Date.now());
       if(stage.querySelector('video')?.error){stage.dataset.state='loading';}
+      else if(stage.querySelector('video[data-replay-swapping]'))stage.dataset.state='ready';  // the last frame stays up, no LOADING cover
       else if(stage.dataset.opKey && framesSeen.has(stage.dataset.opKey))stage.dataset.state='ready';
       else if(stageReady(stage)){if(stage.dataset.opKey)framesSeen.add(stage.dataset.opKey);stage.dataset.state='ready';}
       else{stage.dataset.state='loading';stageStatus(stage,0);}
@@ -5596,8 +5616,17 @@
   function inlineFreeTarget(){
     return view.querySelector('[data-execution-viewer] figure.op-video:not([data-starting-scene])')||view.querySelector('[data-op-stage="live"]');
   }
+  // 11-24 (user: a black flash on every try pick): the 3D box already open is kept and told to load the other bundle;
+  // it keeps drawing the old scene until the new one is in, so nothing goes black.
+  function swapInlineFreeView(state,base,attempt,title){
+    if(!state||state.base===base||!state.frame?.contentWindow)return false;
+    state.frame.contentWindow.postMessage({source:'attentionbench-run-page',type:'load',data:base,attempt,title},location.origin);
+    state.base=base;
+    return true;
+  }
   function openInlineFreeView(base,attempt){
     if(noReplayFor(currentSnapshot)){closeInlineFreeView();return;}
+    if(inlineFree&&inlineFree.base!==base)swapInlineFreeView(inlineFree,base,attempt,document.querySelector('[data-page-title] h1')?.textContent.replace(/\s+/g,' ').trim()||'');
     if(inlineFree?.base!==base){
       closeInlineFreeView();
       const frame=document.createElement('iframe');
@@ -5609,7 +5638,7 @@
         if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.source!=='attentionbench-free-view')return;
         if(event.data.type==='close'){replay3dAuto=false;closeInlineFreeView();}
         // The 3D of a replay we opened ourselves could not load (no bundle, build failed): quietly stay on Overview.
-        else if(event.data.type==='failed'&&inlineFree?.frame===frame&&inlineFree.auto){free3dFailed.add(base);closeInlineFreeView();pressedBefore.forEach(([b,v])=>b.isConnected&&v!=null&&b.setAttribute('aria-pressed',v));}
+        else if(event.data.type==='failed'&&inlineFree?.frame===frame&&inlineFree.auto){free3dFailed.add(base);free3dFailed.add(inlineFree.base);closeInlineFreeView();pressedBefore.forEach(([b,v])=>b.isConnected&&v!=null&&b.setAttribute('aria-pressed',v));}
       };
       window.addEventListener('message',onMessage);
       document.body.append(frame);
@@ -7293,9 +7322,14 @@
       draft.dispatchEvent(new Event('input', {bubbles:true}));
       draft.focus();
     }));
+    const drawnKeys=new Set([...view.querySelectorAll('video')].map(v=>v.dataset.replayKey));
+    const replaySlots=[...videos.values()].filter(v=>v.hasAttribute('data-history-replay')&&!drawnKeys.has(v.dataset.replayKey));
     view.querySelectorAll('video').forEach(video => {
       const previous = videos.get(video.dataset.replayKey);
-      if (previous) {
+      // 11-24 (user: a black flash on every try/attempt pick): another try's replay reuses the replay <video> already on
+      // screen; only its source changes, and its last frame stays up until the new recording has a picture.
+      if (!previous) { if (video.hasAttribute('data-history-replay')) swapReplayVideo(video, replaySlots); return; }
+      {
         if(previous.getAttribute('src')!==video.getAttribute('src')) {
           const time=previous.currentTime, paused=previous.paused, rate=previous.playbackRate;
           const selected=replaySelections.get(previous.dataset.replayKey);
