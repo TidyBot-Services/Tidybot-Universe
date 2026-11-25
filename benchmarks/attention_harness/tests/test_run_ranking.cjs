@@ -76,7 +76,7 @@ test('the viewer\'s wage re-ranks: at $0/h help is free, at $30/h an hour of hel
   }finally{L.setWage(L.DEFAULT_WAGE);}
 });
 test('the wage box sits in the run page top bar, is kept in this browser, and redraws the run list',()=>{
-  assert.match(live,/actions\.append\(wageBox\);\}actions\.append\(themeButton\);/);
+  assert.match(live,/actions\.append\(wageBox\);\}actions\.append\(alertsButton,themeButton\);/);
   const box=live.slice(live.indexOf('  function wageControl(){'),live.indexOf('  let noticeController=null;'));
   assert.match(box,/localStorage\.getItem\(WAGE_KEY\)/);
   assert.match(box,/localStorage\.setItem\(WAGE_KEY,String\(w\)\)/);
