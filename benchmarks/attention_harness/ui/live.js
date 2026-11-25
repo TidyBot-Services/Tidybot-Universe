@@ -780,20 +780,22 @@
     entries.forEach((e,i)=>{e.place=i+1;});
     return entries;
   }
+  // 11-25 (user: "top level should just say how many out of 5, fractional for scene"): tasks solved, each scene a third.
+  const bundleTasksSolved=scenes=>{const whole=Math.floor(scenes/3),rest=scenes%3;return rest?`${whole||''}${rest===1?'⅓':'⅔'}`:String(whole);};
   function bundleEntryHtml(bundle,e,ranksByTask){
     const key=`bundle:${bundle.id}:${e.key}`,open=treeOpen.has(key)?treeOpen.get(key):false,max=bundle.tasks.length*3;
     const money=e.priced?LiteModel.money(e.money)+(e.unpriced?'*':''):'—';
     const who=`${bundlePerson(e.person)}${e.mine?' (you)':''}`;
     const sample=e.all.some(r=>String(r.session_id||'').startsWith('sample-'));
     const label=[sample?'SAMPLE':'',who,e.policy?policyShort(e.policy):'',modelShort(e.model)].filter(Boolean).join(' · ');
-    const why=`${e.scenes} of ${max} scenes solved, ${e.tasks} of ${bundle.tasks.length} tasks tried · ${money}: tokens + time on the page of each task's best run${e.unpriced?' (* some runs have no price)':''}`;
+    const why=`${bundleTasksSolved(e.scenes)} of ${bundle.tasks.length} tasks solved (${e.scenes} of ${max} scenes; each scene is a third of a task), ${e.tasks} of ${bundle.tasks.length} tasks tried · ${money}: tokens + time on the page of each task's best run${e.unpriced?' (* some runs have no price)':''}`;
     const tasks=bundle.tasks.map(t=>{
       const x=e.best.get(t),name=bundleTaskName(t,x?.row);
       if(!x)return `<div class="ab-tr-btask" data-bundle-task="${esc(t)}"><b>${esc(name)}</b><span class="ab-tr-out" data-o="idle">Not run yet</span></div>`;
       const more=e.all.filter(r=>r.task_id===t).length-1;
       return `<div class="ab-tr-btask" data-bundle-task="${esc(t)}"><b>${esc(name)}</b>${more>0?`<small>best of ${more+1}</small>`:''}</div>${treeRow(x.row,ranksByTask.get(t)?.get(x.row)||x)}`;
     }).join('');
-    return `<details class="ab-tr-entry" data-tree-node="${esc(key)}" data-live="${e.live}" ${open?'open':''}><summary title="${esc(why)}"><span class="ab-tr-rank" title="Place ${e.place} in the ${esc(bundle.name.toLowerCase())}">${e.place}</span>${window.Lobby?.avatar?window.Lobby.avatar(e.person,'sm'):''}<span class="ab-tr-elabel">${esc(label)}</span><span class="ab-tr-escore"><b>${e.scenes}/${max}</b> ${esc(money)}</span></summary><div class="ab-tr-ebody">${tasks}</div></details>`;
+    return `<details class="ab-tr-entry" data-tree-node="${esc(key)}" data-live="${e.live}" ${open?'open':''}><summary title="${esc(why)}"><span class="ab-tr-rank" title="Place ${e.place} in the ${esc(bundle.name.toLowerCase())}">${e.place}</span>${window.Lobby?.avatar?window.Lobby.avatar(e.person,'sm'):''}<span class="ab-tr-elabel">${esc(label)}</span><span class="ab-tr-escore"><b>${bundleTasksSolved(e.scenes)}/${bundle.tasks.length}</b> ${esc(money)}</span></summary><div class="ab-tr-ebody">${tasks}</div></details>`;
   }
   function bundlesHtml(rows){
     if(!frankaMode)return '';
