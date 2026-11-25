@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "pack_identical_lunches",
+  "family": "sort_into_containers",
+  "difficulty": "hard",
+  "title": "Pack one mushroom and one steak into each container",
+  "steps": [
+    "Find both containers on the counter and the mushrooms and steaks (look inside the fridge if they are not on the counter).",
+    "Put one mushroom in each container, one at a time.",
+    "Then put one steak in each container, one at a time.",
+    "Look into both containers after each placement to keep the count right."
+  ],
+  "base_placement": "Facing the food when picking and facing the containers when placing; drive the base between the two with the hand lifted clear.",
+  "approach": "From above for every pick and place.",
+  "grasp": "Mushroom: around its cap from above. Steak: across its narrow width from above.",
+  "pitfalls": [
+    "Each container must end with exactly one of each; check the contents before each placement.",
+    "Releasing high makes items bounce out; lower into the container first.",
+    "Inside the fridge, lift fully out before turning the base."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for PackIdenticalLunches: pick each mushroom and steak from the fridge in turn and place one of each in the two containers, driving the base between them."
+    },
+    {
+      "kind": "task_card",
+      "what": "Place one mushroom and one steak in each container."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "wash_fruit_colander",
+  "family": "pick_place_then_faucet",
+  "difficulty": "hard",
+  "title": "Put the fruit in the colander in the sink and run water over it",
+  "steps": [
+    "Put the colander in the sink.",
+    "Put the apple in the colander.",
+    "Turn the faucet on so water runs over the colander."
+  ],
+  "base_placement": "Facing the sink, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From above.",
+  "grasp": "Colander by its rim; apple centred from above.",
+  "pitfalls": [
+    "The demo does not show how the spout is aimed at the colander."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for WashFruitColander: colander into the sink, apple into it, sink handle turned."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put the colander in the sink, the apple in the colander, and run water over it."
+    }
+  ],
+  "review": {
+    "status": "draft",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": null,
+    "reviewed_at": null
+  }
+}

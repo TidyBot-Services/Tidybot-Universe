@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "arrange_tea",
+  "family": "multi_pick_place_then_close",
+  "difficulty": "hard",
+  "title": "Set a kettle and a mug on the tray and close the cabinet",
+  "steps": [
+    "Find the kettle on the counter, the mug in the open cabinet and the tray with yolo and convert the detections to world with yolo.to_world.",
+    "Grasp the kettle by its handle, carry it level to the tray and set it down.",
+    "Reach into the cabinet horizontally, grasp the mug, pull it straight out and place it on the tray beside the kettle.",
+    "Close each cabinet door: push it shut from its outer side near the free edge, following its arc."
+  ],
+  "base_placement": "Facing the counter between the tray and the cabinet; reposition for the doors so their swing clears the robot.",
+  "approach": "Counter items from above; cabinet horizontally from the front; doors from outside along their arc.",
+  "grasp": "Kettle by its handle; mug around its side below the rim.",
+  "pitfalls": [
+    "Leave room on the tray for both items.",
+    "Withdraw the hand from the cabinet fully before closing the doors.",
+    "A double door needs both panels closed; push each one shut."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for ArrangeTea: kettle to the tray, mug from the cabinet to the tray, then both cabinet doors pushed closed."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put the kettle and the mug from the cabinet on the tray, then close the cabinet doors."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

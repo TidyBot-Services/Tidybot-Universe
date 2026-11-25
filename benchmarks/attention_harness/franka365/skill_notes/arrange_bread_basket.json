@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "arrange_bread_basket",
+  "family": "cabinet_pick_then_carry",
+  "difficulty": "hard",
+  "title": "Basket the bread from the cabinet and carry the basket",
+  "steps": [
+    "Open the cabinet door: grasp its handle and pull in short arcs that follow the hinge.",
+    "Find the bread inside, reach in horizontally, grasp it and pull it out.",
+    "Place the bread in the basket on the counter.",
+    "Grasp the basket by its rim or handle, lift it level and carry it to the dining counter; set it down and release."
+  ],
+  "base_placement": "In front of the cabinet, shifted toward its handle side, for the door and the bread; then facing the basket; then facing the dining counter.",
+  "approach": "Door: along its arc. Cabinet: horizontally from the front. Basket: from above.",
+  "grasp": "Bread: across its narrow width. Basket: its rim on the near side, or its handle.",
+  "pitfalls": [
+    "Several short door pulls with re-grasps work better than one big arc.",
+    "Carry the basket level so the bread stays in.",
+    "Move the base only with the hand out of the cabinet."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for ArrangeBreadBasket: open the hinge door in several pulls, take the bread into the basket, carry the basket to the dining counter."
+    },
+    {
+      "kind": "task_card",
+      "what": "Open the cabinet, put the bread in the basket and move the basket to the dining counter."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

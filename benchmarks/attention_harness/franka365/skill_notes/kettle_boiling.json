@@ -1,0 +1,41 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "kettle_boiling",
+  "family": "place_then_knob",
+  "difficulty": "hard",
+  "title": "Put a kettle on a burner and turn it on",
+  "steps": [
+    "Find the kettle on the counter and the stove burners with yolo and convert the detections to world with yolo.to_world.",
+    "Grasp the kettle by its handle (or around its side), lift it clear and carry it over a burner.",
+    "Lower it until it rests on the burner, release and lift the hand away.",
+    "Find the knob that belongs to that burner and turn it on: fully open, straddle, close, turn the wrist in short checked turns, fully open, withdraw."
+  ],
+  "base_placement": "Facing the counter next to the stove so the kettle and the burner are both reachable; then facing the knobs.",
+  "approach": "Kettle: from above or the side of the handle; knob: along its axis.",
+  "grasp": "Kettle by its handle (or around its side below the lid); the knob straddled by the fully open fingers.",
+  "pitfalls": [
+    "The knob you turn must belong to the burner under the kettle; match them before turning.",
+    "Carry the kettle level and slowly; a swinging kettle loses the grasp.",
+    "Release the knob fully before pulling away."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for KettleBoiling: grasp the kettle, lift, carry to a burner, release, then turn the stove knob."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "Earlier stove runs: short checked turns about the knob axis with full open before approach and release."
+    },
+    {
+      "kind": "task_card",
+      "what": "Place the kettle on a burner, then turn that burner on."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

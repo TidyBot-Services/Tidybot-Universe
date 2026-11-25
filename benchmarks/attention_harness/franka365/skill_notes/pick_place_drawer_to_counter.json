@@ -1,0 +1,38 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "pick_place_drawer_to_counter",
+  "family": "pick_from_drawer",
+  "difficulty": "medium",
+  "title": "Take an item out of an open drawer onto the counter",
+  "steps": [
+    "Find the open drawer and the named item inside it; look into the drawer from above with the wrist camera.",
+    "Place the base in front of the drawer with the counter top also in reach.",
+    "Move the open hand above the item, descend straight down into the drawer, close and check the grasp.",
+    "Lift straight up until the hand and item are clear of the drawer walls and the counter edge.",
+    "Lower until the item rests on the surface, open the gripper, then lift the hand straight up before moving away."
+  ],
+  "base_placement": "In front of the open drawer, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "Straight down into the drawer from above; up and out the same way.",
+  "grasp": "Across the narrow part of the item (for a brush, the handle) from above.",
+  "pitfalls": [
+    "Moving sideways while still inside the drawer catches the drawer walls; lift fully out first.",
+    "The counter edge overhangs the drawer; clear it before moving over the counter.",
+    "If the drawer is only partly open, open it further first."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for PickPlaceDrawerToCounter: reach into the drawer, grasp the item, lift, place it on the counter."
+    },
+    {
+      "kind": "task_card",
+      "what": "Pick the named item from the drawer and place it on the counter."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

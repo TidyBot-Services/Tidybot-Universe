@@ -1,0 +1,36 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "garnish_pancake",
+  "family": "fridge_pick_then_place",
+  "difficulty": "hard",
+  "title": "Top the pancake with a strawberry from the fridge",
+  "steps": [
+    "Open the fridge door: grasp its handle and pull in short arcs along the hinge; re-grasp if needed.",
+    "Find the strawberry inside and grasp it from above, gently.",
+    "Lift it out of the fridge, drive to the dining counter and lower it onto the middle of the pancake; release."
+  ],
+  "base_placement": "In front of the fridge, shifted toward the handle side, for the door; then close enough to the shelf for the pick; then facing the dining counter.",
+  "approach": "Door along its arc; strawberry from above.",
+  "grasp": "Centred on the strawberry, gentle close.",
+  "pitfalls": [
+    "Several door pulls are normal; do not give up after the first.",
+    "The strawberry has to end on top of the pancake, not on the plate beside it.",
+    "Lift fully out of the fridge before turning the base."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for GarnishPancake: open the french door in several pulls, take the strawberry, drive to the dining counter, place it on the pancake."
+    },
+    {
+      "kind": "task_card",
+      "what": "Take the strawberry from the fridge and place it on the pancake on the dining counter."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

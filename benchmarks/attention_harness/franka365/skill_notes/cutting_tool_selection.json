@@ -1,0 +1,35 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "cutting_tool_selection",
+  "family": "select_then_place",
+  "difficulty": "medium",
+  "title": "Pick the peeler for potato skin and put it on the board",
+  "steps": [
+    "Look into the open drawer with the wrist camera and identify the tools; for peeling potato skin the right tool is the peeler.",
+    "Grasp the peeler by its handle from above and lift it straight out.",
+    "Lay it on the cutting board and release."
+  ],
+  "base_placement": "In front of the open drawer with the cutting board in reach.",
+  "approach": "Into the drawer from above; out the same way.",
+  "grasp": "Across the peeler handle.",
+  "pitfalls": [
+    "A knife is also there; it is the wrong tool for skin.",
+    "Lift fully out of the drawer before moving sideways."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for CuttingToolSelection: take the peeler from the open drawer to the cutting board."
+    },
+    {
+      "kind": "task_card",
+      "what": "Place the right cutting tool for peeling potato skin on the cutting board."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

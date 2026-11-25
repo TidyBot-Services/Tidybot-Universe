@@ -1,0 +1,38 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "pick_place_sink_to_counter",
+  "family": "pick_from_sink",
+  "difficulty": "medium",
+  "title": "Take an item out of the sink onto a plate",
+  "steps": [
+    "Find the named item in the sink basin and the plate on the counter with yolo and convert the detections to world with yolo.to_world.",
+    "Place the base in front of the sink with the plate also reachable.",
+    "Descend straight down into the basin over the item, close and check the grasp.",
+    "Lift straight up until clear of the sink rim, then carry over the plate.",
+    "Lower until the item rests on the surface, open the gripper, then lift the hand straight up before moving away."
+  ],
+  "base_placement": "Facing the sink, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "Straight down into the basin; up the same way before moving sideways.",
+  "grasp": "Around the middle of the item, low enough to be stable; close fully and check that the item lifts with the hand before moving it.",
+  "pitfalls": [
+    "The sink rim and faucet are obstacles; lift fully above them before carrying sideways.",
+    "Aim for the middle of the plate; items released at its edge roll off.",
+    "Look into the basin with the wrist camera; the overview may not show the item well."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for PickPlaceSinkToCounter: reach into the sink, grasp the item, lift, place it on the plate."
+    },
+    {
+      "kind": "task_card",
+      "what": "Pick the named item from the sink and place it on the plate on the counter."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

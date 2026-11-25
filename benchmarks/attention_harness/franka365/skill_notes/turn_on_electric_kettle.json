@@ -1,0 +1,36 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "turn_on_electric_kettle",
+  "family": "lever_press",
+  "difficulty": "easy",
+  "title": "Press the kettle switch lever down",
+  "steps": [
+    "Find the electric kettle and its switch lever with yolo (usually at the base of the handle).",
+    "Place the base facing the kettle.",
+    "Bring the fingertips together and move above the lever.",
+    "Press down in short pushes, look between pushes, and lift the hand away once it is on."
+  ],
+  "base_placement": "Facing the kettle, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From above the lever, pressing straight down.",
+  "grasp": "No grasp: press with the closed fingertips. Bring the fingertips together first (gripper.move_to with a small width), approach along the direction the button faces, press in short pushes and look between pushes; once it is on, pull the hand well away from the button.",
+  "pitfalls": [
+    "Pressing the kettle itself instead of the lever does nothing; find the lever with the wrist camera.",
+    "Pressing too hard can push the kettle; press in short steps."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for TurnOnElectricKettle: the gripper presses the kettle controls down."
+    },
+    {
+      "kind": "task_card",
+      "what": "Press down the lever to turn on the electric kettle."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

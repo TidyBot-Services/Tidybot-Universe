@@ -1,0 +1,38 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "close_toaster_oven_door",
+  "family": "drop_door_close",
+  "difficulty": "easy",
+  "title": "Lift a toaster oven door shut",
+  "steps": [
+    "Find the toaster oven and its open, downward-hanging door with yolo.",
+    "Place the base facing the toaster oven.",
+    "Put the hand under the free (top) edge of the lowered door.",
+    "Raise the hand along the door arc toward the oven until the door is shut; finish with a short push toward the oven.",
+    "Pull the hand away."
+  ],
+  "base_placement": "Facing the toaster oven front, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From below and in front of the lowered door, moving up and toward the oven along its arc.",
+  "grasp": "No grasp needed: lift with the open hand or the back of the fingers under the door's free edge.",
+  "pitfalls": [
+    "The door hinges at the bottom: lift its free edge, do not push the middle of the door.",
+    "Lifting straight up loses contact as the door turns; follow the arc.",
+    "Check the door stays shut after the hand leaves."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for CloseToasterOvenDoor: arm reaches under the open door and swings it shut."
+    },
+    {
+      "kind": "task_card",
+      "what": "Push the toaster oven's open door closed."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

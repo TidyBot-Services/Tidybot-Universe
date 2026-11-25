@@ -23,9 +23,23 @@
     "Opening the wrong drawer of a row is a common failure: re-read the instruction's left/right."
   ],
   "sources": [
-    {"kind": "robocasa_demo_captions", "what": "RoboCasa human demo for OpenDrawer: drive along the cabinet row, align in front of the drawer, close on the handle, pull back."},
-    {"kind": "own_successful_runs", "what": "An earlier successful drawer opening: short seated pull strokes, orientation re-applied per stroke, no stop after a weak first stroke."},
-    {"kind": "task_card", "what": "Open the named drawer."}
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for OpenDrawer: drive along the cabinet row, align in front of the drawer, close on the handle, pull back."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "An earlier successful drawer opening: short seated pull strokes, orientation re-applied per stroke, no stop after a weak first stroke."
+    },
+    {
+      "kind": "task_card",
+      "what": "Open the named drawer."
+    }
   ],
-  "review": {"status": "draft", "author": "claude (skill-notes, 2026-11-25)", "reviewer": null, "reviewed_at": null}
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
 }

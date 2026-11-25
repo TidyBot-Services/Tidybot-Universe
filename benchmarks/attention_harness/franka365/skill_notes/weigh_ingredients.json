@@ -1,0 +1,41 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "weigh_ingredients",
+  "family": "cabinet_pick_then_close",
+  "difficulty": "hard",
+  "title": "Weigh the honey bottle and close the cabinet",
+  "steps": [
+    "Find the honey bottle in the cabinet and the digital scale with yolo and convert the detections to world with yolo.to_world.",
+    "Reach into the cabinet horizontally, grasp the bottle upright and pull it straight out.",
+    "Lower it onto the middle of the scale platform and release; withdraw.",
+    "Close each cabinet door from its outer side near the free edge, following its arc; check each door stays shut."
+  ],
+  "base_placement": "Facing the cabinet with the scale in reach; reposition for the doors so their swing clears the arm.",
+  "approach": "Cabinet horizontally from the front; scale from above; doors from outside along their arc.",
+  "grasp": "Bottle: around its side below the neck, upright.",
+  "pitfalls": [
+    "A double door needs both panels pushed fully shut.",
+    "Put the bottle upright in the middle of the scale.",
+    "If a direct arm route is refused, try a route through a known safe arm pose instead of forcing it."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for WeighIngredients: honey bottle from the cabinet onto the scale, then the cabinet doors pushed closed."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "An earlier successful weighing run: both doors pushed fully closed, routes through known safe arm poses when a direct one was refused."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put the honey bottle on the digital scale and close the cabinet."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

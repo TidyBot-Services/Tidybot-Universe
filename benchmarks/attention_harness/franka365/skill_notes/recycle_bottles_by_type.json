@@ -1,0 +1,35 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "recycle_bottles_by_type",
+  "family": "sort_by_type",
+  "difficulty": "hard",
+  "title": "Sort the middle bottles into plastic and glass groups",
+  "steps": [
+    "Find all bottles with yolo; the groups at either side show which side is plastic and which is glass.",
+    "For each bottle in the middle, decide plastic or glass by what it is (water bottle: plastic; liquor or wine: glass).",
+    "Grasp it upright from above, carry it to its group and set it down next to the group; release and lift away."
+  ],
+  "base_placement": "Facing the counter with the middle and both groups in reach; reposition if a group is out of reach.",
+  "approach": "From above for every pick and place.",
+  "grasp": "Around the bottle below the neck.",
+  "pitfalls": [
+    "Look at the existing groups first; the sides are not always the same.",
+    "Set each bottle down next to its group without knocking the others over."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for RecycleBottlesByType: each middle bottle moved to the group of its material."
+    },
+    {
+      "kind": "task_card",
+      "what": "Move the plastic bottles in the middle to the plastic group and the glass bottles to the glass group."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

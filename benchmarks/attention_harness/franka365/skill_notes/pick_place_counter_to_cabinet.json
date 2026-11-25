@@ -23,9 +23,23 @@
     "A plan to a goal right against the shelf may be refused for clearance; choose a goal slightly higher or deeper."
   ],
   "sources": [
-    {"kind": "robocasa_demo_captions", "what": "RoboCasa human demo for PickPlaceCounterToCabinet: reach the item, close, lift, carry to the hinge cabinet, release, withdraw."},
-    {"kind": "own_successful_runs", "what": "An earlier successful counter-to-cabinet run: raised insertion height for shelf clearance, deep insertion past the cabinet front, withdraw before moving the base."},
-    {"kind": "task_card", "what": "Pick the named item from the counter and place it in the cabinet."}
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for PickPlaceCounterToCabinet: reach the item, close, lift, carry to the hinge cabinet, release, withdraw."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "An earlier successful counter-to-cabinet run: raised insertion height for shelf clearance, deep insertion past the cabinet front, withdraw before moving the base."
+    },
+    {
+      "kind": "task_card",
+      "what": "Pick the named item from the counter and place it in the cabinet."
+    }
   ],
-  "review": {"status": "draft", "author": "claude (skill-notes, 2026-11-25)", "reviewer": null, "reviewed_at": null}
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
 }

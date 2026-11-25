@@ -45,14 +45,30 @@ def test_steps_and_pitfalls_are_checked_too():
     with pytest.raises(notes.SkillNoteRejected, match=r'pitfalls\[5\]'):notes.check(note)
 
 
+# Sources too thin for a confident note (11-25): kept as drafts, never delivered.
+THIN = {'close_blender_lid', 'open_stand_mixer_head', 'turn_on_microwave', 'rinse_sink_basin', 'wash_lettuce',
+        'gather_tableware', 'separate_freezer_rack', 'wash_fruit_colander'}
+
+
+def test_all_fifty_tasks_have_a_note_and_only_thin_ones_are_drafts():
+    from benchmarks.attention_harness.franka365.registry import TASKS
+    statuses = {t.id: notes.check(sample(t.id))['review']['status'] for t in TASKS}
+    assert len(statuses) == 50
+    assert {t for t, s in statuses.items() if s == 'draft'} == THIN
+    for task in THIN:assert notes.load(task) is None and notes.load(task, reviewed_only=False)
+    for task in set(statuses) - THIN:
+        n = notes.load(task)
+        assert n['review']['reviewer'].startswith('owner') and n['review']['reviewed_at'] == '2026-11-25'
+
+
 def test_only_reviewed_notes_are_delivered():
-    assert notes.load('open_drawer') is None  # draft until the owner reviews it
-    assert notes.load('open_drawer', reviewed_only=False)['review']['status'] == 'draft'
-    note = sample('open_drawer');note['review'] = dict(note['review'], status='reviewed')
+    assert notes.load('close_blender_lid') is None  # draft
+    assert notes.load('open_drawer')['review']['status'] == 'reviewed'
+    note = sample('close_blender_lid');note['review'] = dict(note['review'], status='reviewed')
     with pytest.raises(notes.SkillNoteRejected, match='reviewer'):notes.check(note)
     note['review'].update(reviewer='owner', reviewed_at='2026-11-25')
     assert notes.check(note)
-    assert notes.load('close_fridge') is None
+    assert notes.load('no_such_task') is None
 
 
 def reviewed(monkeypatch, tmp_path):

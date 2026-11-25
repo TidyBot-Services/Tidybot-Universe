@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "pan_transfer",
+  "family": "pour",
+  "difficulty": "hard",
+  "title": "Tip the vegetables from the pan onto the plate and return the pan",
+  "steps": [
+    "Find the pan on the stove and the plate with yolo and convert the detections to world with yolo.to_world.",
+    "Grasp the pan by its handle near the pan, lift it level.",
+    "Carry it over the plate, then tilt it with a wrist rotation (rotation_delta) so the vegetables slide out onto the plate.",
+    "Level the pan again, carry it back to the stove, set it down and release."
+  ],
+  "base_placement": "Facing the stove with the plate in reach. close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "Pan from above its handle; tilt toward the plate side.",
+  "grasp": "Pan handle close to the pan, closed firmly.",
+  "pitfalls": [
+    "Tilt slowly in steps; a fast tilt flings vegetables past the plate.",
+    "Hold the pan over the plate, not beside it, before tilting.",
+    "The pan goes back on the stove at the end."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for PanTransfer: pick the pan from the stove, tilt it to dump the onion onto the plate, return the pan."
+    },
+    {
+      "kind": "task_card",
+      "what": "Dump the vegetables from the pan onto the plate, then return the pan to the stove."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

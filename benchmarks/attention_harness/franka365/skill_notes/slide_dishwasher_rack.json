@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "slide_dishwasher_rack",
+  "family": "rack_slide",
+  "difficulty": "medium",
+  "title": "Pull the top dishwasher rack out",
+  "steps": [
+    "Find the open dishwasher and its top rack with yolo.",
+    "Place the base in front of the dishwasher, back far enough for the rack to slide out toward the robot.",
+    "Hook or grasp the front edge of the top rack.",
+    "Pull straight out toward the robot in short strokes until the rack is fully out, then release."
+  ],
+  "base_placement": "In front of the dishwasher, facing it, with room for the rack to come out; close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "Into the dishwasher at top-rack height, then straight back along the rack rails.",
+  "grasp": "Close on the front wire of the rack, near its middle.",
+  "pitfalls": [
+    "Pulling at an angle binds the rack; pull along its rails.",
+    "Do not stop part way: the rack must come fully out.",
+    "The open door sits below the rack; keep the hand above it."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for SlideDishwasherRack: arm reaches the dishwasher and slides the top rack out."
+    },
+    {
+      "kind": "task_card",
+      "what": "Fully slide the top dishwasher rack out."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

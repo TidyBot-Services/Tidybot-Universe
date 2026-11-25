@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "get_toasted_bread",
+  "family": "appliance_then_place",
+  "difficulty": "hard",
+  "title": "Start the toaster and plate the bread",
+  "steps": [
+    "Find the toaster and its lever with yolo.",
+    "Press the lever down with the closed fingertips and wait; it comes back up when the toast is done.",
+    "Look again: once the lever is up, grasp the bread from above where it sticks out.",
+    "Lift straight up out of the slot, carry it to the plate on the dining counter and release."
+  ],
+  "base_placement": "Facing the toaster for the lever and the pick; then facing the plate on the dining counter. close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "Lever: from above, pressing down. Bread: straight up out of the slot.",
+  "grasp": "Bread: across its thin side near the top edge.",
+  "pitfalls": [
+    "Grasping the bread before the lever pops back up does not work; wait and look again.",
+    "Pulling sideways while the bread is in the slot jams it; lift straight up.",
+    "Release over the middle of the plate."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for GetToastedBread: the gripper pushes the toaster lever down, it rises again, then the bread is taken to the plate."
+    },
+    {
+      "kind": "task_card",
+      "what": "Start the toaster; once the lever pops up, take the bread to the plate on the dining counter."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}
