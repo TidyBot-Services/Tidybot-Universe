@@ -1393,6 +1393,8 @@
     const launching=stage.dataset.opStage==='launch';
     const phase=stage.dataset.opPhase;
     if(phase==='model'||phase==='advisor'){text.textContent=phase==='model'?"The AI is writing the robot's plan…":'The advisor is preparing guidance…';stage.dataset.slow='false';return;}
+    // 11-25 (user): an Agent run says what is happening (waiting for a simulator, a practice run starting) instead of a guess.
+    if(stage.dataset.opNow&&age<=300){text.textContent=stage.dataset.opNow;note(age>15?'The first picture appears once the simulator has started.':'');stage.dataset.slow='false';return;}
     // Environment and planner start-up can take a few minutes the first time; only warn after that.
     const waiting=age>15||/Receiving|Waiting/i.test(fresh);
     note(age>300?'You can keep waiting or stop the run.':waiting?'The simulator can take a few minutes to start.':'');
@@ -5542,9 +5544,13 @@
     const flip=held?held.transform:snapshot.station.camera_image_transform==='flip_y'?'scaleY(-1)':'';
     const frame=src?`<img data-held-frame decoding="sync" ${flip?`style="transform:${esc(flip)}"`:''} src="${esc(src)}" alt="Last camera frame">`
       :recording?`<video data-held-video data-replay-key="${esc('held:'+recording.media_url)}" muted playsinline preload="metadata" src="${esc(recording.media_url)}" aria-label="Last camera frame"></video>`:'';
-    const title=phase==='model'?'The AI is writing its next step':phase==='eval'?'The Eval agent is reviewing the last try':copy?.short||'The AI is working on its next step';
+    // 11-25 (user): say what is happening now (simulator queue, a check, the review) and the Dev agent's latest words.
+    const act=snapshot.rawCell&&typeof LiteModel!=='undefined'&&LiteModel.activityOf?LiteModel.activityOf(snapshot.rawCell):null;
+    const now=act?.now&&act.now!=='The Dev agent is working'?act.now:'';
+    const title=now||(phase==='model'?'The AI is writing its next step':phase==='eval'?'The Eval agent is reviewing the last try':copy?.short||'The AI is working on its next step');
+    const said=act?.said?`<p class="op-held-said">“${esc(act.said)}”</p>`:'';
     const label=(src||recording)&&latest?`<span class="op-held-label">${isFrankaSession(snapshot.dev_session)&&still?.kind==='recording_frame'?'Recorded frame':'Last frame'} · ${esc(attemptName(latest))}</span>`:'';
-    return `<div class="op-stage" data-op-held data-lifecycle="${esc(phase)}">${frame}${label}<div class="op-held-note" role="status"><b>${esc(title)}</b><p>${esc(copy?.text||'The robot is not moving.')}</p></div></div>`;
+    return `<div class="op-stage" data-op-held data-lifecycle="${esc(phase)}">${frame}${label}<div class="op-held-note" role="status"><b>${esc(title)}</b>${said||`<p>${esc(copy?.text||'The robot is not moving.')}</p>`}</div></div>`;
   }
   // 3D view (test): a view-only replay of one attempt drawn in the browser. The frame it opens has no way to send
   // anything to the simulation; it only reads three files of the finished attempt.
@@ -5718,12 +5724,13 @@
     const nowEvent=(liveTrace?.events||[]).filter(e=>e.event_type!=='skill.started').at(-1);
     const prepText={model:"The AI is writing the robot's plan…",advisor:'The advisor is preparing guidance for the next attempt…',start:'Getting the robot ready…'}[prep];
     const tryLive=Boolean(snapshot.agent&&station.camera_monitor_v2),tryBetween=Boolean(snapshot.agent&&!tryLive&&!isTerminal(snapshot));
+    const nowLine=(snapshot.rawCell&&typeof LiteModel!=='undefined'&&LiteModel.activityOf?LiteModel.activityOf(snapshot.rawCell).now:'')||'';
     const strip=tryLive||tryBetween?`<div class="op-live-strip" data-state="${tryLive?'live':'prep'}"><i class="op-live-dot" aria-hidden="true"></i><b>${tryLive?'LIVE':'WORKING'}</b><span>${tryLive?'The robot is moving':'Between tries · the AI is working on its next step'}</span></div>`:`<div class="op-live-strip" data-state="${active?'live':prep?'prep':'idle'}"><i class="op-live-dot" aria-hidden="true"></i><b>${active?'LIVE':prep?'WORKING':'CURRENT VIEW'}</b><span>${active?`Attempt ${(last?.index??0)+1} · Now: <em data-op-now data-events="${nowEvent?1:0}">${esc(nowEvent?plainEvent(nowEvent):'Getting ready')}</em>`:prep?esc(prepText):'The robot is not running right now'}</span>${active&&epoch(last?.started_at)!=null?`<time data-op-since="${epoch(last.started_at)}"></time>`:''}</div>`;
     let live;
     if (lifecycle && lifecycle.phase!=='sdk' && tryBetween) live=`${strip}${operatorHeldStage(snapshot,attempts,lifecycle.phase,lifecycleCopy)}`;
     else if (lifecycle && lifecycle.phase!=='sdk') live=`${strip}<div class="op-idle" data-lifecycle="${esc(lifecycle.phase)}"><b>${esc(lifecycleCopy?.short)}</b><p>${esc(lifecycleCopy?.text)}</p>${lifecycle.phase==='prepared'?'<p>No simulator or camera has been started.</p>':''}</div>`;
-    else if (station.camera_url) live=`${strip}<div class="op-stage" data-op-stage="live" data-op-phase="${prep}" data-op-ended="${busy||tryLive?'false':'true'}" data-op-key="${esc(previewKey(snapshot))}" data-state="loading"><div class="ab-station-camera"><img id="ab-camera-frame" ${station.camera_image_transform==='flip_y'?'style="transform:scaleY(-1)"':''} ${streaming?`hidden data-live-stream-key="${esc(previewKey(snapshot))}" data-preview-url="${esc(station.camera_preview_url)}"`:`src="${esc(station.camera_url)}"`} alt="${esc(cameraSuite)} camera frame"><span>${esc(cameraLabel)}</span></div>${loadingOverlay('live')}</div>${streaming?'<span data-preview-freshness role="status">Connecting to live preview…</span>':''}`;
-    else if (busy) live=`${strip}<div class="op-stage" data-op-stage="live" data-op-phase="${prep}" data-state="loading"><div class="ab-camera-empty" data-camera-empty></div>${loadingOverlay('live')}</div>`;
+    else if (station.camera_url) live=`${strip}<div class="op-stage" data-op-stage="live" data-op-phase="${prep}" data-op-now="${esc(nowLine)}" data-op-ended="${busy||tryLive?'false':'true'}" data-op-key="${esc(previewKey(snapshot))}" data-state="loading"><div class="ab-station-camera"><img id="ab-camera-frame" ${station.camera_image_transform==='flip_y'?'style="transform:scaleY(-1)"':''} ${streaming?`hidden data-live-stream-key="${esc(previewKey(snapshot))}" data-preview-url="${esc(station.camera_preview_url)}"`:`src="${esc(station.camera_url)}"`} alt="${esc(cameraSuite)} camera frame"><span>${esc(cameraLabel)}</span></div>${loadingOverlay('live')}</div>${streaming?'<span data-preview-freshness role="status">Connecting to live preview…</span>':''}`;
+    else if (busy) live=`${strip}<div class="op-stage" data-op-stage="live" data-op-phase="${prep}" data-op-now="${esc(nowLine)}" data-state="loading"><div class="ab-camera-empty" data-camera-empty></div>${loadingOverlay('live')}</div>`;
     else live=`${strip}<div class="op-idle" data-camera-empty><b>Nothing is running right now</b><p>${last?'Pick an attempt above to watch what the robot did.':'Start a new run to see the robot live.'}</p>${last?`<button type="button" data-operator-attempt="${esc(last.attempt_id)}">Watch the last attempt</button>`:''}</div>`;
     const noVideo=neverStarted(snapshot)?'<div class="op-idle"><b>Nothing to replay</b><p>The robot never started, so there is no video and no steps.</p></div>':'<div class="op-idle"><b>No video was recorded for this attempt</b><p>The steps on the right still show what the robot did.</p></div>';
     // 11-18 ui改动 (user: "完全不需要了"): the PLAN line is no longer shown above the steps.
@@ -6914,6 +6921,8 @@
     return true;
   }
   // Sample countdown (the real one is ticked by the reply form's own [data-agent-reply-countdown] code).
+  // 11-25 (user): the live steps' clock counts up between redraws.
+  setInterval(()=>{view.querySelectorAll('[data-c2-since]').forEach(el=>{el.textContent=typeof Chat02!=='undefined'&&Chat02.liveClock?Chat02.liveClock(Number(el.dataset.c2Since)):'';});},1000);
   setInterval(()=>{view.querySelectorAll('[data-c2-deadline]').forEach(el=>{const left=Math.max(0,Math.round(Number(el.dataset.c2Deadline)-Date.now()/1000));const only=currentSnapshot?.agent?.help_mode==='human_only';el.textContent=only?'Waiting for your reply · no AI fallback':left?(only?`${left} s left · no AI fallback`:`${left} s left, then the AI advisor answers`):(only?'No reply · the robot goes on without a hint':'The AI advisor is answering');});},1000);
   // Reverse link: what is at the top of the open conversation lights up on the chart.
   let chatFocusFrame=0;

@@ -190,6 +190,32 @@
     return {attempts, current, info, multiScene: [...attempts.flatMap(x => x.requests), ...current.requests].some(r => r.scenes.length > 1), ordinals};
   }
 
+  // 11-25 (user): what the robot side is doing right now, for the live steps in the chat and the line over the video.
+  // One reader for both. `now` is one plain line; `items` are the Dev agent's latest words and kinds of action in its
+  // running turn (agent.live, sent only while that turn runs); `since` is when that turn started (epoch seconds).
+  const ROBOT_OPS = {ik_check: 'Checking the arm can reach', plan_dry_run: 'Dry-running a motion plan', observe: 'Looking through the robot camera',
+    segment_camera_3d: 'Locating objects in the camera view', run: 'Practice run', submit: 'Submission', ask_help: 'Asking for help', demo: 'Getting a worked example'};
+  function activityOf(view) {
+    const a = (view && view.agent) || {}, phase = a.phase || '', robot = a.robot || {}, live = a.live || null;
+    const rows = (a.timeline || []).filter(r => r && ['accepted', 'running'].includes(r.status) && r.kind !== 'help');
+    const exec = a.executing ? String(a.executing) : '';
+    const submit = rows.some(r => r.kind === 'formal_version' && (!exec || r.execution_id === exec));
+    const tryNo = /^e\d+$/.test(exec) ? Number(exec.slice(1)) : null;
+    const moving = submit ? 'The submission is running in the simulator' : tryNo ? `Practice run ${tryNo} is running in the simulator` : 'Running in the simulator';
+    const probe = rows.map(r => ROBOT_OPS[r.op]).filter(Boolean).filter(t => !['Practice run', 'Submission'].includes(t)).at(-1);
+    const ahead = Number.isFinite(robot.ahead) && robot.ahead > 0 ? ` · ${robot.ahead} ahead` : '';
+    const now = phase === 'waiting for a simulator' ? `${submit ? 'Submission' : tryNo ? `Practice run ${tryNo}` : 'The next run'} is waiting for a simulator${ahead}`
+      : phase === 'waiting for GPU memory' ? 'Waiting for simulator memory to free up'
+      : phase === 'waiting on execution' ? moving
+      : phase === 'Eval' ? 'The Eval agent is reviewing the submission'
+      : phase === 'help' ? 'Getting help'
+      : phase === 'turn running' ? probe || 'The Dev agent is working'
+      : '';
+    const items = live && Array.isArray(live.items) ? live.items.filter(i => i && (i.kind === 'say' ? i.text : i.label)) : [];
+    const said = items.filter(i => i.kind === 'say').at(-1);
+    return {now, phase, items, said: said ? said.text : '', since: live && Number.isFinite(live.started_at) ? live.started_at : null, turn: live ? live.turn : null};
+  }
+
   function build(input) {
     const {session = {}, view, exp = {}, options = {}, now = Date.now() / 1000} = input;
     const a = view.agent || {}, compat = view.dev_v2_compat || {}, sel = exp.selection || {};
@@ -332,7 +358,8 @@
       quota: ownKey && a.quota ? {percent: a.quota.used_percent, runPoints: a.quota.run_points} : null,
       controls: {state: ctl.state || null, canPause: Boolean(ctl.can_pause), canResume: Boolean(ctl.can_resume), blocked: ctl.resume_blocked_reason || ''},
       start, endAt, lastAt, solvedAttempt: attempts.find(x => x.solved) || null, now,
-      live: !status.ended && status.kind !== 'paused' && Boolean(a.executing)
+      live: !status.ended && status.kind !== 'paused' && Boolean(a.executing),
+      activity: activityOf(view)
     };
   }
 
@@ -364,7 +391,7 @@
     return d < 90 ? d + ' s ago' : d < 5400 ? Math.round(d / 60) + ' min ago' : d < 172800 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' days ago';
   }
 
-  const api = {build, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS};
+  const api = {build, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.LiteModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

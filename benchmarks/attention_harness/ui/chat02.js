@@ -151,6 +151,31 @@
   memoryMsg = guard('memory note', memoryMsg);
 
   /* opts: {attemptIds: Map(n -> attempt_id), tryRecordings: Map(tryNumber -> attempt_id), memory: [{version, notes, errors}], memoryFailures: [text]} */
+  const FOLD_MS = 6000;
+  // Seconds since the agent's turn started, as m:ss (h:mm:ss past an hour). live.js ticks the same text every second.
+  function liveClock(since) {
+    const t = Math.max(0, Math.floor(Date.now() / 1000 - since)), h = Math.floor(t / 3600), mm = Math.floor(t % 3600 / 60), ss = String(t % 60).padStart(2, '0');
+    return h ? `${h}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+  }
+  let shownTurn = null, shownCount = 0, folded = null;
+  function liveSteps(m, working) {
+    const act = m.activity || {items: []}, items = working ? act.items || [] : [];
+    const key = working ? act.turn || null : null;
+    // The turn that was on screen has ended (or the run now waits for you): remember it briefly as one folded line.
+    if (shownTurn && shownTurn !== key && shownCount) folded = {count: shownCount, at: Date.now()};
+    shownTurn = key; shownCount = items.filter(i => i.kind === 'act').reduce((n, i) => n + (i.n || 1), 0) + items.filter(i => i.kind === 'say').length;
+    const age = folded ? Date.now() - folded.at : Infinity;
+    // A negative delay keeps the fade where it was when the chat is redrawn.
+    const fold = age < FOLD_MS ? `<div class="c2-live-folded" aria-hidden="true" style="animation-delay:-${(age / 1000).toFixed(2)}s">✓ ${folded.count} step${folded.count === 1 ? '' : 's'} done</div>` : '';
+    if (!working) return fold;
+    const line = act.now || (m.executing ? 'Practice run ' + Number(String(m.executing).slice(1)) + ' is running' : 'Working');
+    const since = Number.isFinite(act.since) ? `<span class="c2-live-time" data-c2-since="${act.since}">${liveClock(act.since)}</span>` : '';
+    const rows = items.map(i => i.kind === 'say'
+      ? `<li class="c2-live-say">${esc(i.text)}</li>`
+      : `<li class="c2-live-act" data-state="${esc(i.state || 'done')}"><i aria-hidden="true"></i>${esc(i.label)}${i.n > 1 ? ` <small>×${i.n}</small>` : ''}</li>`).join('');
+    return `${fold}<div class="c2-live" role="status" aria-live="polite"><div class="c2-live-head"><span class="c2-spin" aria-hidden="true"></span><b>${esc(line)}</b>${since}</div>${rows ? `<ol class="c2-live-steps">${rows}</ol>` : ''}</div>`;
+  }
+
   function feed(m, opts) {
     const ids = opts.attemptIds || new Map(), recs = opts.tryRecordings || new Map();
     const claimed = new Set(), helpNo = new Map(m.helps.map((h, i) => [h, i + 1]));
@@ -184,12 +209,10 @@
       if (!st.ended) html += `<div class="c2-sys" data-feed-attempt="${n}">Attempt ${n} · ${m.executing ? 'running try ' + Number(String(m.executing).slice(1)) + ' now' : m.current.tries.length ? m.current.tries.length + (m.current.tries.length === 1 ? ' try' : ' tries') + ' so far' : 'nothing has run yet'}</div>`;
     }
     m.helps.filter(h => !claimed.has(h)).forEach(h => { claimed.add(h); html += exchange(m, h, helpNo.get(h)); });
-    // 11-18 ui改动 (as the trial page does): while the robot is running and not waiting for you, a spinner row says what it is doing.
-    if (st.kind === 'running' && !m.wait) {
-      // 11-21 (user): no text after Working while it writes code; only a running try is named.
-      const doing = m.executing ? 'Running try ' + Number(String(m.executing).slice(1)) : '';
-      html += `<div class="c2-working" role="status"><span class="c2-spin" aria-hidden="true"></span><b>Working</b><i class="c2-ell" aria-hidden="true"></i>${doing ? `<span>${esc(doing)}</span>` : ''}</div>`;
-    }
+    // 11-25 (user): while the robot side works, live steps appear here (what it is doing now, the Dev agent's latest
+    // words and actions in its running turn); when that turn ends they fold into one line that fades, and what stays is the
+    // conversation. Replaces the 11-18 "Working" spinner row.
+    html += liveSteps(m, st.kind === 'running' && !m.wait);
     (opts.memoryFailures || []).forEach(text => { html += `<div class="c2-sys bad" role="alert">Memory analysis error: ${esc(text)}</div>`; });
     if (m.wait) {
       html += `<div class="c2-msg" data-feed-wait><div class="c2-av">R</div><div class="c2-card ask live"><div class="c2-meta"><b>The robot asks you now</b>${m.wait.demo ? ' · <b class="c2-sample">SAMPLE, not a real request</b>' : ''}</div>${long(m.wait.question || '')}<div class="c2-count" data-c2-deadline="${esc(m.wait.deadline_at)}"></div></div></div>`;
@@ -210,5 +233,5 @@
     return `<div class="c2-composer live"><label>Hint for Attempt ${m.attempts.length + 1} · <b class="c2-sample">SAMPLE</b> · the robot keeps running while you decide</label><div class="c2-row-in"><input type="text" placeholder="Tell it what to do differently" data-c2-demo-input><button type="button" class="c2-send" data-c2-demo-send>Send</button><button type="button" class="c2-alt" data-c2-demo-send>Let the AI advisor decide</button></div><small class="c2-err" data-c2-demo-err></small></div>`;
   }
 
-  global.Chat02 = {scrub, feed, idleComposer, demoComposer, tryId, SEND_ICON};
+  global.Chat02 = {scrub, feed, idleComposer, demoComposer, tryId, SEND_ICON, liveClock};
 })(typeof window !== 'undefined' ? window : globalThis);
