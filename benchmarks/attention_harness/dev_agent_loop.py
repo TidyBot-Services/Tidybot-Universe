@@ -501,7 +501,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                 if capped:stop=capped;break
             jid='turn:t%06d'%(session.turn+1)
             ledger.reserve(jid,'model_turn',{'model_turns':1});ledger.claim(jid)
-            before=len(broker.records);last_sample=last_cap=time.monotonic();failure=None;progress_before=moved(snap)
+            before=len(broker.records);last_sample=last_cap=time.monotonic();failure=None;progress_before=moved(snap);boundary=False
             try:
                 stream=session.resume(session.thread_id,prompt) if session.thread_id else session.start(prompt)
                 for event in stream:
@@ -528,6 +528,12 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                         stop=broker.stop_reason;session.cancel(stop)
                     if broker.quarantined and broker.active is None and stop is None:
                         stop='fatal_error';session.cancel(stop)
+                    if (fresh_session and not boundary and stop is None and broker.stop_reason is None and broker.active is None
+                            and accepted_versions(broker)>(thread_versions or 0)):
+                        # item 10 fix (staging devexp-181758cc: v1-v3 all in ONE turn, so no new thread ever started):
+                        # once an accepted submit is fully handled (response, Eval and help recorded, nothing running),
+                        # end this turn; the version boundary below then starts the new thread.
+                        boundary=True;session.cancel('version_boundary')
             except Exception as exc:
                 failure=str(exc)
             finally:
@@ -537,6 +543,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                     time.sleep(.02)
                 ledger.settle(jid,dict(error=failure),usage=session.usage if isinstance(session.usage,dict) else None)
             if stop is None and broker.stop_reason=='no_progress':stop='no_progress'
+            if boundary:failure=None  # ended by the harness at a version boundary, not a Dev failure
             session_failures=session_failures+1 if failure and stop is None else 0
             if stop:break
             if broker.quarantined or session_failures>=SESSION_FAILURE_LIMIT:stop='fatal_error';break
