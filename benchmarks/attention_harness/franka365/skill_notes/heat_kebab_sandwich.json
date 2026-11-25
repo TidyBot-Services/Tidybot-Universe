@@ -1,0 +1,38 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "heat_kebab_sandwich",
+  "family": "load_oven_then_knob",
+  "difficulty": "hard",
+  "title": "Load the toaster oven, close it and set the timer",
+  "steps": [
+    "Find the kebab skewer, the baguette and the toaster oven with yolo and convert the detections to world with yolo.to_world.",
+    "Pick the baguette from above and place it on the bottom rack of the open toaster oven, moving in horizontally.",
+    "Pick the skewer and place it on the same rack.",
+    "Close the door: lift its free (top) edge along its arc until shut.",
+    "Turn the timer knob with short checked turns, release fully and withdraw."
+  ],
+  "base_placement": "Facing the toaster oven with the food in reach. close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "Into the oven horizontally at rack height; door from below its free edge; knob along its axis.",
+  "grasp": "Baguette and skewer: across their narrow width near the middle.",
+  "pitfalls": [
+    "Withdraw the hand from the oven before closing the door.",
+    "The door hinges at the bottom: lift its free edge.",
+    "Grasping the plate instead of the food moves the plate; look before closing."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for HeatKebabSandwich: baguette and skewer onto the bottom rack, door closed, then the knob turned."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put the skewer and the baguette in the toaster oven, close the door and set the timer."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

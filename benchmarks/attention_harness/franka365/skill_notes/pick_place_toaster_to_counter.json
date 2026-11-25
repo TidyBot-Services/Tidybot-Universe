@@ -1,0 +1,36 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "pick_place_toaster_to_counter",
+  "family": "pick_from_appliance",
+  "difficulty": "easy",
+  "title": "Move a toasted item onto a plate",
+  "steps": [
+    "Find the toasted item and the plate with yolo and convert the detections to world with yolo.to_world.",
+    "Grasp the item from above where it sticks out of the toaster (or from wherever it sits).",
+    "Lift straight up until it is clear of the toaster slot.",
+    "Carry over the plate and release just above it."
+  ],
+  "base_placement": "Facing the counter between the toaster and the plate, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From above, pulling the item straight up out of the slot.",
+  "grasp": "Across the item's thin side near its top edge.",
+  "pitfalls": [
+    "Pulling sideways while the item is still in the slot jams it; lift straight up first.",
+    "Release over the middle of the plate."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for PickPlaceToasterToCounter: grasp the bread, lift, carry, lower onto the plate, release."
+    },
+    {
+      "kind": "task_card",
+      "what": "Place the toasted item on a plate."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

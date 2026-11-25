@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "waffle_reheat",
+  "family": "open_load_close_start",
+  "difficulty": "hard",
+  "title": "Reheat the waffle bowl in the microwave",
+  "steps": [
+    "Open the microwave door: grasp its handle and pull in short arcs along the hinge until it is wide open.",
+    "Grasp the bowl by its rim (not the waffle), lift it level and slide it into the microwave horizontally; release and withdraw.",
+    "Push the door shut from its outer side, following its arc.",
+    "Press the start button with the fingertips in short checked pushes and pull the hand away."
+  ],
+  "base_placement": "In front of the microwave, shifted toward its handle side for the door; the bowl must also be reachable.",
+  "approach": "Door along its arc; bowl horizontally from the front; button along the direction it faces.",
+  "grasp": "Bowl: pinch the rim wall on the near side.",
+  "pitfalls": [
+    "Grasping the waffle instead of the bowl moves only the waffle; the bowl has to go in.",
+    "Withdraw the hand fully before closing the door.",
+    "Press start only after the door is shut."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for WaffleReheat: open the microwave in several pulls, put the waffle bowl inside, close the door."
+    },
+    {
+      "kind": "task_card",
+      "what": "Open the microwave, put the waffle bowl inside, close the door and start it."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

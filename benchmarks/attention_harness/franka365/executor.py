@@ -1,4 +1,5 @@
-"""Single-arm native execution; no OSC, IK fallback, or direct qpos motion."""
+"""Single-arm native execution; no OSC or direct qpos motion. The 11-25 light primitives (move_to: kinematic IK +
+the same joint-position controller) run only when the run's dev_capabilities switch them on."""
 import json
 import math
 from pathlib import Path
@@ -18,6 +19,17 @@ from . import names
 from .base_motion import base_joint_delta, check_path
 from .environment import tcp_pose
 
+# 11-25 motion speed (owner). The arm pause after a planned motion was a fixed 30 control steps (1.5 s) on Franka;
+# with arm_motion long it now ends like OpenArm's: every arm joint slower than 0.01 rad/s for 3 steps and within
+# the unchanged 4 mrad endpoint bound, never before 4 steps, never longer than 30. The gripper hold (also 30)
+# ends once both fingers are still, never before 10 steps. Bounds, contact and grasp checks are unchanged.
+ADAPTIVE_STILL_SPEED = .01      # rad/s
+ADAPTIVE_STILL_STEPS = 3
+ADAPTIVE_MIN_STEPS = 4
+ADAPTIVE_SETTLED_ERROR = .004   # rad
+GRIPPER_STILL_SPEED = .002      # m/s per finger
+GRIPPER_MIN_HOLD_STEPS = 10
+
 
 def vector(value, size):
     raw = np.asarray(value, dtype=object)
@@ -27,6 +39,19 @@ def vector(value, size):
     if not np.isfinite(result).all():
         raise ValueError(f'Expected {size} finite numbers')
     return result
+
+
+class MeasuredVelocityExceeded(RuntimeError):
+    """The measured arm velocity (not position) passed its URDF limit. Same message as before."""
+
+
+class MotionAborted(RuntimeError):
+    """This motion stopped on a measured check; the arm was brought to rest and verified safe, so later calls work."""
+
+
+# A failed move is unlatched only after the arm is held still and every state check passes (see recover()).
+RECOVERY_MAX_STEPS = 60
+RECOVERY_STILL_RAD_S = .01
 
 
 class FrankaExecutor:
@@ -103,8 +128,10 @@ class FrankaExecutor:
         with (self.evidence / name).open('a') as stream:
             stream.write(json.dumps(value, allow_nan=False) + '\n')
 
+    recovering = False
+
     def check_live(self):
-        if self.failed or self.cancel_check() or time.monotonic() >= self.deadline:
+        if (self.failed and not self.recovering) or self.cancel_check() or time.monotonic() >= self.deadline:
             raise RuntimeError('Native executor stopped, cancelled, or deadline expired')
 
     def reject(self, reason, diagnostics=None):
@@ -119,6 +146,17 @@ class FrankaExecutor:
     def gripper_width(self):
         q = self.env.sim.data.qpos[self.finger_addresses]
         return float(q[0] - q[1])
+
+    def arm_speed(self):
+        sim = self.env.sim
+        velocity = np.array([sim.data.qvel[sim.model.get_joint_qvel_addr(n)] for n in names.ARM_JOINTS])
+        return float(np.max(abs(velocity))) if np.isfinite(velocity).all() else math.inf
+
+    def finger_speed(self):
+        sim = self.env.sim
+        velocity = np.array([sim.data.qvel[sim.model.get_joint_qvel_addr(n)] for n in
+                             ('gripper0_right_finger_joint1', 'gripper0_right_finger_joint2')])
+        return float(np.max(abs(velocity))) if np.isfinite(velocity).all() else math.inf
 
     def set_gripper_target(self, width):
         # Official Panda.format_action(0) preserves this normalized target;
@@ -165,9 +203,12 @@ class FrankaExecutor:
         q = self.planner.state()
         velocity = np.array([sim.data.qvel[sim.model.get_joint_qvel_addr(n)] for n in names.ARM_JOINTS])
         if (not np.isfinite(q).all() or not np.isfinite(velocity).all()
-                or np.any(q < self.limits[:, 0]) or np.any(q > self.limits[:, 1])
-                or np.any(abs(velocity) > np.array([self.max_speed[n] for n in self.planner.names]))):
+                or np.any(q < self.limits[:, 0]) or np.any(q > self.limits[:, 1])):
             raise RuntimeError('Measured Panda joint limits or velocity exceeded')
+        if np.any(abs(velocity) > np.array([self.max_speed[n] for n in self.planner.names])):
+            if self.recovering:
+                return  # braking to rest after an aborted move; recover() verifies the final state
+            raise MeasuredVelocityExceeded('Measured Panda joint limits or velocity exceeded')
         if abs(float(sim.data.qpos[self.torso_address]) - self.torso_hold) > .001:
             raise RuntimeError('Uncommanded torso drift exceeded 1mm')
         if not self.base_moving and np.max(abs(self.base_state() - self.base_hold)) > .001:
@@ -198,10 +239,54 @@ class FrankaExecutor:
             self.planner.ledger.invalidate('native_failure')
             self.log('native-actions.jsonl', dict(event='native_failure', sequence=self.sequence,
                      error=f'{type(exc).__name__}: {exc}'))
+            if isinstance(exc, MeasuredVelocityExceeded) and self.recover():
+                raise MotionAborted(f'{exc}; this motion stopped, the arm is held at rest and verified within its '
+                                    'joint limits, so later calls in this execution work') from exc
             raise
         finally:
             self.moving = False
+            self.recovering = False
             self.base_command = np.zeros(3)
+
+    def arm_velocity(self):
+        sim = self.env.sim
+        return np.array([sim.data.qvel[sim.model.get_joint_qvel_addr(n)] for n in names.ARM_JOINTS])
+
+    def recover(self):
+        """After a measured velocity overshoot: hold the arm where it is until it is still, then require every state
+        check (joint limits, velocity within limits, torso/base drift, held-object envelope) to pass. Only then is the
+        executor unlatched; any other failure, or a check failing while braking, keeps it failed."""
+        vmax = np.array([self.max_speed[n] for n in self.planner.names])
+        self.recovering = True
+        try:
+            self.base_command = np.zeros(3)
+            self.goals = self.planner.state().copy()
+            for _ in range(RECOVERY_MAX_STEPS):
+                self.control_step()  # step2 monitor runs: limits, drift and held object stay enforced
+                if np.max(abs(self.arm_velocity())) <= RECOVERY_STILL_RAD_S:
+                    break
+            else:
+                return False
+            self.recovering = False
+            q, velocity = self.planner.state(), self.arm_velocity()
+            if (np.any(q < self.limits[:, 0]) or np.any(q > self.limits[:, 1]) or np.any(abs(velocity) > vmax)
+                    or abs(float(self.env.sim.data.qpos[self.torso_address]) - self.torso_hold) > .001
+                    or np.max(abs(self.base_state() - self.base_hold)) > .001):
+                return False
+            self.planner_attachment()  # raises if a held object was lost
+        except BaseException as exc:
+            self.log('native-actions.jsonl', dict(event='native_recovery_failed', sequence=self.sequence,
+                     error=f'{type(exc).__name__}: {exc}'))
+            return False
+        finally:
+            self.recovering = False
+        self.goals = self.planner.state().copy()
+        self.failed = False
+        self.planner.prepared.clear()
+        self.planner.ledger.invalidate('native_recovered')
+        self.log('native-actions.jsonl', dict(event='native_recovered', sequence=self.sequence,
+                 qpos=self.planner.state().tolist()))
+        return True
 
     def receipt(self, request_id, start, **fields):
         value = dict(status='completed', request_id=request_id, epoch=self.epoch,
@@ -230,13 +315,23 @@ class FrankaExecutor:
             for target in samples[1:]:
                 self.goals = target.copy()
                 self.control_step()
-            for _ in range(settle):
+            still = steps = 0
+            for steps in range(1, settle + 1):
                 self.control_step()
+                if self.arm_motion != 'long':
+                    continue
+                # 11-25 motion speed: arm_motion long ends the pause once the arm is still and has arrived
+                # (the OpenArm rule, openarm365_dev.executor); otherwise the whole 30-step pause runs as before.
+                still = still + 1 if self.arm_speed() < ADAPTIVE_STILL_SPEED else 0
+                if (steps >= ADAPTIVE_MIN_STEPS and still >= ADAPTIVE_STILL_STEPS
+                        and float(np.max(abs(self.planner.state() - samples[-1]))) <= ADAPTIVE_SETTLED_ERROR):
+                    break
             error = float(np.max(abs(self.planner.state() - samples[-1])))
             if error > .004:
                 raise RuntimeError(f'Native joint tracking exceeds 4mrad endpoint bound: {error}')
             return self.receipt(request_id, start, before_qpos=before.tolist(),
-                                after_qpos=self.planner.state().tolist(), maximum_endpoint_joint_error_rad=error)
+                                after_qpos=self.planner.state().tolist(), maximum_endpoint_joint_error_rad=error,
+                                settle_steps=steps)
         return self._motion(execute)
 
     def move_joints(self, q7, *, request_id):
@@ -287,8 +382,15 @@ class FrankaExecutor:
             for value in np.linspace(initial, width, 11)[1:]:
                 self.set_gripper_target(value)
                 self.control_step()
-            for _ in range(30):
+            still = 0
+            for steps in range(1, 31):
                 self.control_step()
+                if self.arm_motion != 'long':
+                    continue
+                # 11-25 motion speed: the hold ends once both fingers have stopped (open, closed or on an object).
+                still = still + 1 if self.finger_speed() < GRIPPER_STILL_SPEED else 0
+                if steps >= GRIPPER_MIN_HOLD_STEPS and still >= ADAPTIVE_STILL_STEPS:
+                    break
             if width <= before:
                 self.register_grasp()
             self.planner.prepared.clear()
@@ -363,6 +465,207 @@ class FrankaExecutor:
             finally:
                 self.base_moving = False
         return self._motion(execute)
+
+    # ---- 11-25 (owner, items 6-7): light primitives; served only when dev_capabilities switches them on ----
+
+    def move_to(self, position, quaternion_xyzw=None, speed=.5, *, request_id, allowed_bodies=None):
+        """One kinematic IK solve, then the robosuite joint-position controller straight to it in joint space.
+        Stops at the first NEW arm/hand contact with the scene; fingers on movable objects never stop it."""
+        from . import motion_tools as tools
+        try:
+            target = tools.finite(position, 3, 'position')
+            self.env.sim.forward()
+            rotation = tools.rotation_of(quaternion_xyzw)
+            if rotation is None:
+                rotation = tcp_pose(self.env)[:3, :3]
+            if type(speed) not in (int, float) or not math.isfinite(speed) or not .1 <= speed <= 1.:
+                raise ValueError('invalid_speed')
+        except (ValueError, TypeError):
+            return self.reject('invalid_move_to')
+        self.check_live()
+        solved = tools.simple_ik(self.env, self, target, rotation)
+        if not solved['reachable']:
+            return self.reject(solved['reason'] or 'ik_unreachable', dict(goal_margin=dict(
+                minimum_joint_margin_rad=solved['minimum_joint_margin_rad'],
+                joint_margin_limit_rad=solved['joint_margin_limit_rad'])))
+        goal = np.asarray(solved['qpos'], float)
+        start, before = self.sequence, self.planner.state().copy()
+        allowed = tools.movable_bodies(self.env) if allowed_bodies is None else allowed_bodies
+        dt = float(self.env.control_timestep)
+        vmax = np.array([self.max_speed[n] for n in self.planner.names])
+        # Cosine profile: peak commanded joint speed = pi/2 * mean speed; keep it at speed x HALF the URDF limit,
+        # so the measured velocity (tracking overshoot included) stays inside the step2 monitor's bound.
+        duration = max(.3, float(np.max(abs(goal - before) / (.5 * speed * vmax))) * math.pi / 2)
+        count = max(3, math.ceil(duration / dt))
+        self.log('native-actions.jsonl', dict(event='primitive_intent', request_id=request_id, primitive='move_to',
+                 before_qpos=before.tolist(), goal_qpos=goal.tolist(), steps=count,
+                 ik_minimum_joint_margin_rad=solved['minimum_joint_margin_rad']))
+
+        def execute():
+            existing = tools.robot_scene_contacts(self.env, allowed)
+            status, reason = 'reached', None
+            for i in range(1, count + 1):
+                s = .5 - .5 * math.cos(math.pi * i / count)
+                self.goals = before + s * (goal - before)
+                self.control_step()
+                if tools.robot_scene_contacts(self.env, allowed) - existing:
+                    status, reason = 'stopped', 'arm_contact'
+                    self.goals = self.planner.state().copy()
+                    break
+            sim = self.env.sim
+            velocity_addresses = [sim.model.get_joint_qvel_addr(n) for n in names.ARM_JOINTS]
+            for _ in range(40):
+                self.control_step()
+                # Still = on target and not moving, so a following planned trajectory starts from rest.
+                if (np.max(abs(self.planner.state() - self.goals)) <= .002
+                        and np.max(abs(sim.data.qvel[velocity_addresses])) <= .02):
+                    break
+            error = float(np.max(abs(self.planner.state() - self.goals)))
+            if status == 'reached' and error > .004:
+                raise RuntimeError(f'Native joint tracking exceeds 4mrad endpoint bound: {error}')
+            self.planner.ledger.invalidate('primitive_moved')
+            receipt = self.receipt(request_id, start, before_qpos=before.tolist(), after_qpos=self.planner.state().tolist(),
+                                   primitive='move_to', primitive_status=status, primitive_reason=reason,
+                                   maximum_endpoint_joint_error_rad=error)
+            return dict(ok=status == 'reached', rejected=False, status=status, reason=reason, receipt=receipt)
+        return self._motion(execute)
+
+    def placements(self, position, quaternion_xyzw=None, top=5):
+        from . import motion_tools as tools
+        try:
+            return tools.placements(self.env, self, position, quaternion_xyzw, top=top, goal_check=True)['placements']
+        except (ValueError, TypeError) as exc:
+            raise ValueError(str(exc)) from None
+
+    def navigate_to(self, position, quaternion_xyzw=None, *, request_id):
+        from . import motion_tools as tools
+        from openarm365_dev_v2.agent_rejection import RecoverablePlanRejection
+        try:
+            found = tools.placements(self.env, self, position, quaternion_xyzw, top=1)['placements']
+        except (ValueError, TypeError):
+            return self.reject('invalid_navigate_target')
+        if not found:
+            return self.reject('no_feasible_base_placement')
+        pose = found[0]['base_pose']
+        goal = np.array([pose['x'], pose['y'], pose['yaw']])
+        moves = 0
+        while not tools.reached(tools.base_world(self.env), goal):
+            if moves >= tools.MAX_BASE_STEPS:
+                return dict(ok=False, rejected=False, status='stopped', reason='base_path_too_long')
+            delta = tools.step_toward(tools.base_world(self.env), goal, self.base_limits)
+            try:
+                self.base_move(*map(float, delta), request_id=request_id)
+            except RecoverablePlanRejection as exc:
+                if moves == 0:
+                    raise
+                return dict(ok=False, rejected=False, status='stopped', reason=exc.public().get('reason'))
+            moves += 1
+        return dict(ok=True, rejected=False, status='reached', reason=None)
+
+    def measure(self, text_prompt, camera_id=None, near=None):
+        from . import motion_tools as tools
+        return tools.measure(self.env, self, text_prompt, camera_id, near)
+
+    def grasp(self, position, yaw=None, side=False, text_prompt=None, *, request_id):
+        """Perception-derived grasp: top-down (default) or side (handles/knobs)."""
+        from . import motion_tools as tools
+        from openarm365_dev_v2.agent_rejection import RecoverablePlanRejection
+        try:
+            target = tools.finite(position, 3, 'position')
+            if yaw is not None and (type(yaw) not in (int, float) or not math.isfinite(yaw)):
+                raise ValueError('invalid_yaw')
+            if type(side) is not bool or (text_prompt is not None and not isinstance(text_prompt, str)):
+                raise ValueError('invalid_grasp')
+        except (ValueError, TypeError):
+            return self.reject('invalid_grasp')
+        measured = None
+        if yaw is None or side:
+            prompt = text_prompt or ', '.join(sorted({t.label for t in self.perception._provider._targets()}))
+            for camera in ('right_wrist', 'overview'):
+                measured = tools.measure(self.env, self, prompt, camera, target)
+                if measured is not None and np.linalg.norm(np.asarray(measured['position']) - target) < .15:
+                    break
+                measured = None
+            if measured is None:
+                return self.reject('object_not_visible')
+        if side:
+            base = tools.base_world(self.env)
+            approach = np.r_[target[:2] - base[:2], 0.]
+            approach /= max(np.linalg.norm(approach), 1e-9)
+            closing = np.cross(np.asarray(measured['axis']), approach)
+            if np.linalg.norm(closing) < .3:
+                closing = np.array([0., 0., 1.])
+            closing /= np.linalg.norm(closing)
+            rotation = np.stack([closing, np.cross(approach, closing), approach], axis=1)
+            point = np.asarray(measured['position'])
+            pre, contact, lift = point - tools.GRASP_APPROACH_M * approach, point, None
+            heading = math.atan2(approach[1], approach[0])
+        else:
+            heading = float(measured['grasp_yaw_rad'] if yaw is None else yaw)
+            # A parallel gripper grasps the same at yaw and yaw + pi: take the one nearer the current
+            # fingers' closing direction, so the wrist turns least.
+            self.env.sim.forward()
+            closing = tcp_pose(self.env)[:3, 0]
+            now = math.atan2(closing[1], closing[0])
+            heading = min((tools.wrap(heading), tools.wrap(heading + math.pi)), key=lambda h: abs(tools.wrap(h - now)))
+            rotation = tools.top_down_rotation(heading)
+            if measured is not None:
+                x, y = measured['position'][:2]
+                # TCP at the visible centre height (at most 4 cm below the top), and the finger pads (which reach
+                # ~0.5 cm past the TCP; the finger tips ~1.3 cm) clear of the support. 11-25 sim: bottom + 2 cm put the
+                # TCP 4 mm under a drumstick's top, pads mostly above it, and the object slipped on lift.
+                z = max(min(measured['position'][2], measured['top_z'] - .04), measured['bottom_z'] + .008)
+            else:
+                x, y, z = target
+            contact = np.array([x, y, z])
+            pre = contact + [0., 0., tools.GRASP_APPROACH_M]
+            lift = contact + [0., 0., tools.GRASP_LIFT_M]
+        quaternion = tools.quaternion_xyzw(rotation)
+        self.log('native-actions.jsonl', dict(event='primitive_intent', request_id=request_id, primitive='grasp',
+                 side=side, heading_rad=heading, contact=contact.tolist(), measured=measured))
+        moved = False
+
+        def stopped(reason):
+            return dict(ok=False, rejected=False, status='stopped', reason=reason, heading_used_rad=heading)
+        if self.gripper_width() < .075:
+            self.gripper_move_to(.08, request_id=request_id);moved = True
+        try:
+            # The approach is cuRobo-planned (collision-avoiding); if cuRobo refuses it (e.g. ik_path_joint_jump
+            # on a large wrist turn), fall back to the straight IK move, which stops at the first new contact.
+            try:
+                self.move_to_pose(pre.tolist(), quaternion, request_id=request_id);moved = True
+            except RecoverablePlanRejection as exc:
+                self.log('native-actions.jsonl', dict(event='primitive_fallback', request_id=request_id,
+                         primitive='grasp', planned_rejection=exc.public().get('reason')))
+                approach = self.move_to(pre.tolist(), quaternion, .5, request_id=request_id);moved = True
+                if approach.get('status') != 'reached':
+                    return stopped(approach.get('reason'))
+        except RecoverablePlanRejection as exc:
+            if not moved:
+                raise
+            return stopped(exc.public().get('reason'))
+        try:
+            descent = self.move_to(contact.tolist(), quaternion, .3, request_id=request_id)
+        except RecoverablePlanRejection as exc:
+            return stopped(exc.public().get('reason'))
+        self.gripper_move_to(0., request_id=request_id)
+        if side:
+            model = self.env.sim.model
+            fingers = {model.geom_name2id(g) for pair in names.FINGER_GEOMS.values() for g in pair}
+            touching = any(robot in fingers for robot, _ in tools.robot_scene_contacts(self.env)) or self.held is not None
+            return dict(ok=touching, rejected=False, status='contact' if touching else 'missed',
+                        reason=None if touching else descent.get('reason'), heading_used_rad=heading)
+        if self.held is None:
+            return dict(ok=False, rejected=False, status='missed', reason=descent.get('reason'), heading_used_rad=heading)
+        try:
+            # Lift gently first (2 cm at low speed) so the grasp settles under load, then the rest.
+            self.move_to((contact + [0., 0., .02]).tolist(), quaternion, .1, request_id=request_id)
+            self.move_to(lift.tolist(), quaternion, .3, request_id=request_id)
+        except RecoverablePlanRejection as exc:
+            return dict(ok=True, rejected=False, status='grasped', reason='lift_' + str(exc.public().get('reason')),
+                        heading_used_rad=heading)
+        return dict(ok=self.held is not None, rejected=False, status='grasped' if self.held is not None else 'missed',
+                    reason=None, heading_used_rad=heading)
 
     def close(self):
         self.env.sim.step2 = self._step2

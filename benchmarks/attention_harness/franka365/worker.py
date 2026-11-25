@@ -105,9 +105,11 @@ def observe(env, executor, episode, instruction=None):
     return value
 
 
-def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=None):
+def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=None, config=None):
     from . import sensors
-    from .sdk import OPERATIONS
+    from .sdk import operations
+    # 11-25: switched-on motion tools (dev_capabilities) extend the frozen table; no config = frozen table.
+    OPERATIONS = operations(config)
     group, operation = request['group'], request['operation']
     args, kwargs = request.get('args', []), request.get('kwargs', {})
     rid = request['request_id']
@@ -115,6 +117,8 @@ def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=N
         op = operation[5:] if group == 'owner' else operation
         if op not in OPERATIONS['yolo']:
             raise ValueError('Unauthorized public SDK operation')
+        if op == 'measure':
+            return executor.measure(*args, **kwargs)
         from openarm365_dev_v2.worker import perception_call
         return perception_call(executor.perception, op, args, kwargs)
     if group == 'owner':
@@ -122,7 +126,7 @@ def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=N
             if args or not {'op','payload'}<=set(kwargs) or set(kwargs)-{'op','payload','vision'}:
                 raise ValueError('Invalid agent probe arguments')
             from .agent_probe import probe
-            return probe(env, executor, lambda: observe(env, executor, episode, instruction), **kwargs)
+            return probe(env, executor, lambda: observe(env, executor, episode, instruction), **kwargs, config=config)
         if args or kwargs:
             raise ValueError('Owner reads take no arguments')
         if operation == 'evaluate':
@@ -134,6 +138,12 @@ def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=N
         raise ValueError('Unauthorized native SDK operation')
     if group == 'sensors':
         return sensors.call(env, executor, operation, *args, **kwargs)
+    # Light primitives answer {ok, status, reason}; base.placements is a read (ranked poses).
+    if (group, operation) == ('base', 'placements'):
+        return executor.placements(*args, **kwargs)
+    if (group, operation) in (('arm', 'move_to'), ('base', 'navigate_to'), ('gripper', 'grasp')):
+        value = getattr(executor, operation)(*args, **kwargs, request_id=rid)
+        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason', 'heading_used_rad') if k in value}
     if group == 'arm':
         getattr(executor, operation)(*args, **kwargs, request_id=rid)
     elif group == 'base':
@@ -150,7 +160,7 @@ def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=N
 
 
 def serve_requests(stream, send, env, executor, episode, evidence, stop, deadline, capture,
-                   *, agent_mode=False, instruction=None):
+                   *, agent_mode=False, instruction=None, config=None):
     import numpy as np
     from openarm365_dev_v2.agent_rejection import RecoverablePlanRejection
     cache = {}
@@ -175,7 +185,7 @@ def serve_requests(stream, send, env, executor, episode, evidence, stop, deadlin
         state = env.sim.get_state().flatten().copy()
         try:
             executor.active_request_id = rid
-            value = dispatch(env, executor, request, episode, agent_mode=agent_mode, instruction=instruction)
+            value = dispatch(env, executor, request, episode, agent_mode=agent_mode, instruction=instruction, config=config)
             response = dict(kind='response', request_id=rid, ok=True, value=value)
         except Exception as exc:
             response = dict(kind='response', request_id=rid, ok=False,
@@ -280,7 +290,8 @@ def main(argv=None):
         (args.evidence / 'reset_receipt.json').write_text(json.dumps(ready, indent=2) + '\n')
         send(ready)
         serve_requests(sys.stdin, send, env, executor, episode, args.evidence,
-                       stop, args.deadline, capture, agent_mode=args.agent_mode, instruction=record['instruction'])
+                       stop, args.deadline, capture, agent_mode=args.agent_mode, instruction=record['instruction'],
+                       config=config)
     except BaseException as exc:
         failed = True
         send(dict(kind='fatal', error=f'{type(exc).__name__}: {exc}'[:1200]))

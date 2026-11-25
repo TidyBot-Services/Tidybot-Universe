@@ -1,0 +1,65 @@
+"""Switchable Dev capabilities (11-25, owner-approved optimization items 5-9).
+
+Research framing: human attention unlocks (A) and accelerates (B) a run, so every capability that raises the
+unaided baseline must be switchable and recorded. Each one is a key of `dev_capabilities` in the run's
+selection, manifest and every config (own scene and cross-seed scenes). New Agent v2 runs get the default
+(all applicable ON); a selection may switch any of them off. Configs without the key (every run created before
+11-25, forks of them) have every capability OFF, so their behaviour and sealed docs stay as they were.
+"""
+import copy
+
+# name -> (embodiments it applies to, one-line description for the manifest/report)
+CAPABILITIES = {
+    'motion_probes': (('franka',), 'ik_check and plan_dry_run probes served by the Franka broker (item 5)'),
+    'base_placement': (('franka',), 'base_placement probe and SDK call: ranked feasible base poses for a target (item 6)'),
+    'motion_primitives': (('franka',), 'arm.move_to / base.navigate_to / gripper.grasp light primitives (item 7)'),
+    'python_extras': (('franka', 'openarm'), 'math module, common list/str methods in policies (item 8)'),
+    'skill_notes': (('franka',), 'reviewed per-task-family skill notes in Memory (item 9)'),
+    # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
+    'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
+                                  'seeded with the brief, notes.md and a harness summary of that version (item 10)'),
+}
+
+
+def applicable(embodiment):
+    return tuple(name for name, (where, _) in CAPABILITIES.items() if embodiment in where)
+
+
+def default(embodiment):
+    return {name: True for name in applicable(embodiment)}
+
+
+def normalize(value, embodiment):
+    """Selection value -> the full block for a new run. None/absent = defaults; {name: bool} overrides."""
+    block = default(embodiment)
+    if value is None:return block
+    if not isinstance(value, dict):raise ValueError('dev_capabilities must be an object of booleans')
+    unknown = set(value) - set(CAPABILITIES)
+    if unknown:raise ValueError('unknown dev_capabilities: ' + ', '.join(sorted(unknown)))
+    for name, on in value.items():
+        if type(on) is not bool:raise ValueError('dev_capabilities values must be true or false')
+        if name not in block:
+            if on:raise ValueError(f'dev_capabilities.{name} does not apply to {embodiment}')
+            continue
+        block[name] = on
+    return block
+
+
+def validate(block, embodiment):
+    """A stored config/manifest block: exactly the applicable names, each a bool."""
+    if not isinstance(block, dict) or set(block) != set(applicable(embodiment)) or any(type(v) is not bool for v in block.values()):
+        raise ValueError('invalid dev_capabilities block')
+    return copy.deepcopy(block)
+
+
+def enabled(config, name):
+    if name not in CAPABILITIES:raise KeyError(name)
+    return bool(((config or {}).get('dev_capabilities') or {}).get(name, False))
+
+
+def embodiment_of(config):
+    return 'franka' if (config or {}).get('embodiment') == 'franka' else 'openarm'
+
+
+def manifest_record(block):
+    return dict(switches=copy.deepcopy(block), descriptions={k: CAPABILITIES[k][1] for k in block})

@@ -1,0 +1,38 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "deliver_straw",
+  "family": "drawer_then_place",
+  "difficulty": "hard",
+  "title": "Take a straw from a drawer into a glass",
+  "steps": [
+    "Find the drawer in front of the robot and open it (pull its handle straight out in short strokes).",
+    "Look into the drawer and grasp the straw from above, across its middle.",
+    "Lift straight out of the drawer.",
+    "Drive or turn the base to the dining counter while keeping the straw held and level.",
+    "Turn the hand so the straw points down, hold it over the glass and lower it in, then release."
+  ],
+  "base_placement": "First square in front of the drawer; then a second base pose facing the glass on the dining counter. Move the base only with the straw lifted clear.",
+  "approach": "Into the drawer from above; above the glass, lowering straight down.",
+  "grasp": "Across the straw near one end, so most of it can go into the glass.",
+  "pitfalls": [
+    "A straw held flat will not go into the glass; rotate it upright above the glass.",
+    "Small corrections above the glass help: line the straw up with the opening before lowering.",
+    "The drawer must be open far enough to reach the straw; open it first."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for DeliverStraw: open the drawer, pick the straw, drive to the dining counter, place the straw in the glass with several small adjustments."
+    },
+    {
+      "kind": "task_card",
+      "what": "Take a straw from the drawer and place it in the glass on the dining counter."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

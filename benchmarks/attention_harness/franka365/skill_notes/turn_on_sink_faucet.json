@@ -1,0 +1,36 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "turn_on_sink_faucet",
+  "family": "faucet_turn",
+  "difficulty": "easy",
+  "title": "Turn the sink faucet on",
+  "steps": [
+    "Find the faucet and its handle with yolo.",
+    "Place the base in front of the sink.",
+    "Grasp the faucet handle (or push it with the closed fingers) and turn it in short steps, looking between steps.",
+    "Stop once water runs, release fully and pull the hand away."
+  ],
+  "base_placement": "Facing the sink, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From above or the front of the faucet handle.",
+  "grasp": "Close on the handle lever, or push it with the closed fingertips. Open the gripper fully so the fingers straddle the knob, close on it, then turn the wrist about the knob axis in short turns, checking the knob between turns. Open fully again before pulling the hand away.",
+  "pitfalls": [
+    "Turning the spout instead of the handle does not start the water.",
+    "Pulling away while still clamped can turn the water back off; release first."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for TurnOnSinkFaucet: the gripper turns the sink handle until the water runs."
+    },
+    {
+      "kind": "task_card",
+      "what": "Turn on the sink faucet."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

@@ -69,7 +69,7 @@ LIVE_ITEMS=8
 LIVE_TEXT=320
 LIVE_TOOL={'run':'Started a practice','submit':'Made a submission','observe':'Looked through the robot camera',
            'segment_camera_3d':'Located objects in the camera view','ik_check':'Checked the arm can reach',
-           'plan_dry_run':'Dry-ran a motion plan','diagnose':'Diagnosed the last run','status':'Checked on the robot',
+           'plan_dry_run':'Dry-ran a motion plan','base_placement':'Looked for a base position','diagnose':'Diagnosed the last run','status':'Checked on the robot',
            'wait':'Waited for the robot','ask_help':'Asked for help','notes':'Read its notes'}
 _LIVE_DEVTOOL=re.compile(r'devtool\.py\s+([a-z0-9_]+)')
 _LIVE_WRITE=re.compile(r'(?:\bcat\s*>|\bsed\s+-i|\bcp\b|\bmv\b|\btee\b|>>?\s*[\w./-]+\.(?:py|json|md|txt))')

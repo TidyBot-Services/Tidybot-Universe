@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "scrub_cutting_board",
+  "family": "tool_use_scrub",
+  "difficulty": "medium",
+  "title": "Scrub a cutting board with a sponge",
+  "steps": [
+    "Find the sponge and the cutting board with yolo and convert the detections to world with yolo.to_world.",
+    "Grasp the sponge from above and lift it.",
+    "Lower it onto the cutting board until it touches, then move it back and forth across the board a few times, pressing lightly.",
+    "Lift slightly, release the sponge and pull the hand away."
+  ],
+  "base_placement": "Facing the counter with the sponge and the whole cutting board in reach. close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From above onto the board surface.",
+  "grasp": "Across the sponge's narrow width, near its top so it sticks out below the fingers.",
+  "pitfalls": [
+    "The sponge must actually touch the board; hovering above it does nothing.",
+    "Pressing hard stalls the arm; press lightly and keep moving.",
+    "The task ends with the sponge released."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for ScrubCuttingBoard: grasp the sponge, then repeated lower-and-carry strokes over the board, then release."
+    },
+    {
+      "kind": "task_card",
+      "what": "Pick up the sponge, scrub or press it on the cutting board, then release it."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

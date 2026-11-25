@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "load_dishwasher",
+  "family": "pick_place_then_close",
+  "difficulty": "hard",
+  "title": "Load a cup and a bowl, then close the dishwasher",
+  "steps": [
+    "Find the cup and the bowl on the counter and the open dishwasher with yolo and convert the detections to world with yolo.to_world.",
+    "Pick the cup, carry it over the dishwasher rack, lower it in and release.",
+    "Pick the bowl the same way and place it in the rack.",
+    "Close the dishwasher door: put the hand under the free (top) edge of the lowered door and lift it shut along its arc."
+  ],
+  "base_placement": "Beside the dishwasher, not in front of the lowered door, with the counter items in reach; reposition between the pick and the place if needed.",
+  "approach": "From above for the picks and for lowering into the rack; door closing from below its free edge.",
+  "grasp": "Cup: around its side below the rim. Bowl: pinch the rim wall on the near side.",
+  "pitfalls": [
+    "Standing in front of the lowered door blocks it from closing; stand beside it.",
+    "Lift the hand fully out of the dishwasher before closing the door.",
+    "Release items low over the rack so they do not bounce out."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for LoadDishwasher: grasp the cup, place it in the dishwasher, then the bowl, then close the door."
+    },
+    {
+      "kind": "task_card",
+      "what": "Place the cup and the bowl in the dishwasher and close its door."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

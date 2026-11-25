@@ -1,12 +1,24 @@
 """Franka worker with the shared durable owner RPC and lifetime protocol."""
+import json
+
 from openarm365_dev.owner import NativeOwner
 from openarm365_dev_v2.owner import NativeOwnerV2
-from .sdk import OPERATIONS
+from .sdk import OPERATIONS, operations
 
 
 class FrankaOwner(NativeOwnerV2):
     worker_module = 'benchmarks.attention_harness.franka365.worker'
-    public_operations = OPERATIONS
+
+    @property
+    def public_operations(self):
+        # 11-25: the run's config decides which switched-on motion tools exist; without it, the frozen table.
+        cached = self.__dict__.get('_public_operations')
+        if cached is None:
+            try:config = json.loads(self.config.read_bytes())
+            except (AttributeError, OSError, ValueError, TypeError):config = None
+            cached = operations(config) if isinstance(config, dict) else OPERATIONS
+            self.__dict__['_public_operations'] = cached
+        return cached
 
     def rpc(self, group, operation, args=(), kwargs=None, *, request_id=None):
         if group == 'yolo':

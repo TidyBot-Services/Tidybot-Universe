@@ -1,0 +1,45 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "pick_place_counter_to_cabinet",
+  "family": "pick_place_into_cabinet",
+  "difficulty": "medium",
+  "title": "Pick an item from the counter and shelve it in the cabinet",
+  "steps": [
+    "Locate the named item on the counter and the open cabinet with yolo; convert both to world with yolo.to_world.",
+    "Place the base so the item and the cabinet opening are both inside arm reach; if not, plan two base positions (one for the grasp, one for the place).",
+    "Open the gripper, move above the item, descend straight down, close and confirm the grasp.",
+    "Lift well clear of the counter before any sideways move.",
+    "Raise the hand to shelf height outside the cabinet, then move straight in, deep enough that the item is clearly past the cabinet front.",
+    "Lower gently onto the shelf, open the gripper, withdraw straight out the way the hand came in, then move the base if needed."
+  ],
+  "base_placement": "Facing the counter between the item and the cabinet, so that neither needs a fully stretched arm. Move the base only with the hand empty or with the item lifted clear, never while the hand is inside the cabinet.",
+  "approach": "Grasp from above (top-down) for upright bottles, cans and boxes; enter the cabinet horizontally from the front at shelf height, with the hand a little above the shelf so the fingers clear it.",
+  "grasp": "Around the middle of the item's narrow side, low enough to be stable; for bottles, below the neck. Close fully and check that the item lifts with the hand before transferring.",
+  "pitfalls": [
+    "Entering the cabinet too low catches the fingers or the item on the shelf edge; raise the hand first.",
+    "Releasing just inside the cabinet front leaves the item on the edge; push it fully inside before releasing.",
+    "Withdrawing diagonally after release can hit the cabinet frame; back straight out, then move.",
+    "Moving the base while the hand is in the cabinet is refused or collides; withdraw first.",
+    "A plan to a goal right against the shelf may be refused for clearance; choose a goal slightly higher or deeper."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for PickPlaceCounterToCabinet: reach the item, close, lift, carry to the hinge cabinet, release, withdraw."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "An earlier successful counter-to-cabinet run: raised insertion height for shelf clearance, deep insertion past the cabinet front, withdraw before moving the base."
+    },
+    {
+      "kind": "task_card",
+      "what": "Pick the named item from the counter and place it in the cabinet."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

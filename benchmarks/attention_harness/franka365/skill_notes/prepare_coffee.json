@@ -1,0 +1,41 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "prepare_coffee",
+  "family": "pick_place_then_button",
+  "difficulty": "hard",
+  "title": "Move a mug from the cabinet to the dispenser and start the machine",
+  "steps": [
+    "Find the mug in the cabinet and the coffee machine with yolo and convert the detections to world with yolo.to_world.",
+    "Reach into the cabinet horizontally at shelf height, grasp the mug and pull it straight out.",
+    "Carry the mug low and upright to the machine and slide it in under the dispenser; release just above the tray and withdraw the hand horizontally.",
+    "Bring the fingertips together, move to the start button and press it in short checked pushes, then pull the hand away."
+  ],
+  "base_placement": "Facing the cabinet for the pick, then facing the coffee machine; move the base only with the hand out of the cabinet.",
+  "approach": "Cabinet: horizontally from the front. Dispenser: horizontally from the front. Button: along the direction it faces.",
+  "grasp": "Mug: around its side below the rim, upright.",
+  "pitfalls": [
+    "A fast direct transfer loses the grasp; carry the mug low and upright through short moves.",
+    "Do not press the button before the mug is in place; a press can nudge the mug, so check it after pressing.",
+    "Withdraw horizontally after releasing the mug before raising the hand."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for PrepareCoffee: grasp the mug from the cabinet, place it under the dispenser, press the machine control."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "An earlier successful coffee run: low upright carry, release near the tray, horizontal withdraw, then fingertip presses on the start button."
+    },
+    {
+      "kind": "task_card",
+      "what": "Pick the mug from the cabinet, place it under the dispenser and press the start button."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

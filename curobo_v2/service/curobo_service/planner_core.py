@@ -16,6 +16,15 @@ import numpy as np
 import torch
 import yaml
 
+# 11-25 motion speed (owner): PandaOmron plans lock only its two measured finger widths. Keying the model cache by
+# their values rebuilt and re-warmed the whole MotionPlanner (median 3.5 s) on almost every motion request, because
+# the fingers move by micrometres between plans; 67% of a Franka request's wall time on live was /warmup. These
+# locks are refreshed in place through the official measured-kinematics update instead (same topology, same
+# measured values, checked by _refresh_measured_model), exactly as the pose_search profiles already do.
+MEASURED_REFRESH_LOCKS = frozenset({'panda_finger_joint1', 'panda_finger_joint2'})
+# Fraction of the URDF joint-velocity limit a Panda ik_path is timed against (see plan_ik_path).
+PANDA_PLANNING_SPEED_FRACTION = .85
+
 
 def lock_propagated(names, positions, expected):
     """Exact lock check in the tensor's own precision.
@@ -225,7 +234,8 @@ class CuroboPlanner:
         # Batch capacity belongs to the explicit heading query, not the profile.
         # Ordinary R4 IK must use exactly the same singleton model as R3.
         heading_search = heading_batch
-        key = (tuple(sorted(locks)) if search is not None else tuple(sorted(locks.items())),
+        refresh_locks = search is not None or set(locks) == MEASURED_REFRESH_LOCKS
+        key = (tuple(sorted(locks)) if refresh_locks else tuple(sorted(locks.items())),
                tools, capacity, self._attachment_key, heading_search)
         carried_supports = self.attachment is not None and bool(self.attachment.supports)
         if carried_supports:
@@ -871,9 +881,16 @@ class CuroboPlanner:
                   'acceleration': np.full(len(self.joint_names), float(self._config['kinematics']['cspace']['max_acceleration'])),
                   'jerk': np.full(len(self.joint_names), float(self._config['kinematics']['cspace']['max_jerk']))}
         path_started = time.monotonic()
+        # 11-25 (owner, franka-long-move-fix): quintic_path times the path so the COMMANDED peak joint speed equals
+        # the speed it is given. With the full URDF limit a 15 cm Panda move commanded joint 4 at 98% of 2.175 rad/s;
+        # the joint-position controller's tracking overshoot then MEASURED 102% and the executor's (unchanged) velocity
+        # check stopped the execution. Panda paths are timed against PANDA_PLANNING_SPEED_FRACTION of the limit; the
+        # derivative evidence below is still checked against the full limits, and no check is loosened.
+        speed = bounds['velocity'] * (PANDA_PLANNING_SPEED_FRACTION if all(
+            n.startswith('panda_joint') for n in self.joint_names) else 1.)
         trajectory, times, derivatives = quintic_path(
             current, solution, dt=self.interpolation_dt, minimum_duration=minimum_duration,
-            speed=bounds['velocity'], acceleration=float(bounds['acceleration'][0]),
+            speed=speed, acceleration=float(bounds['acceleration'][0]),
             jerk=float(bounds['jerk'][0]))
         self.last_ik_path_metrics['trajectory_generation_seconds'] = time.monotonic() - path_started
         if not self.validate(trajectory, planner, checker):

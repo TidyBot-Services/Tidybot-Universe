@@ -175,7 +175,9 @@ def public_probe_reply(op, reply):
     from benchmarks.attention_harness.dev_agent_diagnostics import project_planner_result
     value = {k: screen(v) for k, v in reply.items() if k in {
         'state_basis', 'physics_steps', 'planning_accepted', 'rejected', 'reason',
-        'unsupported_scope', 'base_offset', 'base_clearance'}}
+        'unsupported_scope', 'base_offset', 'base_clearance',
+        # 11-25 Franka motion tools: ranked base poses and the IK goal's joint margin (numbers only).
+        'placements', 'goal_margin', 'evaluated', 'elapsed_seconds'}}
     if 'diagnostics' in reply: value['diagnostics'] = project_planner_result(reply['diagnostics'])
     return value
 

@@ -87,6 +87,8 @@ def latest_probe_failure(root, *, since=0):
 # User 11-11: the points are the run's OWN use. Runs open at the same time share the one weekly counter, so its rise
 # says nothing about one run (three runs open together were each stopped for the 5 points the three used together).
 # A run's own use is counted in tokens and turned into points at a fixed rate.
+# 11-25 (owner): runs no longer use this point cap; dev_agent_token_caps (50M tokens without a new version, 200M per
+# run, every provider) replaces it and the loop passes run_cap_points=None. Kept for QuotaMonitor's own tests.
 RUN_CAP_POINTS = 5
 # Measured on the lab account: 133 M tokens = 5 points (11-11, three runs), 170 M = 5 points (11-10), 31 M = 1 point.
 # That is 27-34 M tokens a point; 25 M counts a run's use a little high, so the cap stops early rather than late.

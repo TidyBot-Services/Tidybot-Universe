@@ -1,0 +1,33 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "separate_freezer_rack",
+  "family": "freezer_racks",
+  "difficulty": "hard",
+  "title": "Put two containers on the named freezer racks",
+  "steps": [
+    "Pick the meat container and place it on the second highest freezer rack.",
+    "Pick the vegetable container and place it on the highest rack."
+  ],
+  "base_placement": "In front of the freezer.",
+  "approach": "Horizontally into the freezer.",
+  "grasp": "Around the container.",
+  "pitfalls": [
+    "The demo does not show the freezer door state or the rack heights, and its captions name a lemon rather than the container."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for SeparateFreezerRack: captions show a container and then a lemon moved to the side-by-side fridge."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put the meat container on the second highest freezer rack and the vegetable container on the highest rack."
+    }
+  ],
+  "review": {
+    "status": "draft",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": null,
+    "reviewed_at": null
+  }
+}

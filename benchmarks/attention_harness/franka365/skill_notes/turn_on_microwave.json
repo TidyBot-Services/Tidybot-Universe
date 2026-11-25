@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "turn_on_microwave",
+  "family": "button_press",
+  "difficulty": "easy",
+  "title": "Press the microwave start button",
+  "steps": [
+    "Find the microwave and its start button with yolo.",
+    "Press the button with closed fingertips."
+  ],
+  "base_placement": "Facing the microwave, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "Along the direction the button faces.",
+  "grasp": "No grasp. Bring the fingertips together first (gripper.move_to with a small width), approach along the direction the button faces, press in short pushes and look between pushes; once it is on, pull the hand well away from the button.",
+  "pitfalls": [
+    "The demo captions do not show the button or the press; observe the panel first."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for TurnOnMicrowave: the captions only say the arm is near the microwave."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "An earlier successful microwave run: fingertips together, approach along the button face, short checked presses, retreat."
+    },
+    {
+      "kind": "task_card",
+      "what": "Press the start button on the microwave."
+    }
+  ],
+  "review": {
+    "status": "draft",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": null,
+    "reviewed_at": null
+  }
+}

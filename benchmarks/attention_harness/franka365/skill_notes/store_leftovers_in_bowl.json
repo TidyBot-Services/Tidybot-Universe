@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "store_leftovers_in_bowl",
+  "family": "pick_place_then_fridge",
+  "difficulty": "hard",
+  "title": "Collect leftovers in a bowl and put the bowl in the fridge",
+  "steps": [
+    "Find the two food items on their plates, the bowl and the fridge with yolo and convert the detections to world with yolo.to_world.",
+    "Pick each food item from above and place it in the bowl.",
+    "Grasp the bowl by its rim, lift it level and carry it to the open fridge.",
+    "Slide it onto a fridge shelf horizontally, release and withdraw."
+  ],
+  "base_placement": "Facing the counter with the plates and the bowl in reach; then in front of the open fridge. Move the base only with the hand clear.",
+  "approach": "From above for the food; into the fridge horizontally at shelf height.",
+  "grasp": "Food: across the narrow width. Bowl: pinch the rim wall on the near side.",
+  "pitfalls": [
+    "Carry the bowl level; tilting spills the food.",
+    "Choose a fridge shelf with room in front; withdraw straight out after release.",
+    "Grasping the food instead of the bowl rim when lifting the bowl is a common slip; look before closing."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for StoreLeftoversInBowl: onion and drumstick into the bowl, then the bowl carried into the fridge."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put both food items in the bowl, then put the bowl in the fridge."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

@@ -16,7 +16,7 @@ from openarm365_dev_v2.diag_budget import DEV_TIER_BUDGET_SCALE,task_limits
 # connectivity retries are declared separately in the manifest and request.
 MODEL={'model':'parcc/GLM','temperature':0,'max_tokens':8192,'reasoning_effort':'low','provider_retries':0}
 CELL_BUDGET=dict(LIMITS,dev_calls=2,advisor_calls=1,executions=2,provider_tokens=60000,input_tokens=60000,output_tokens=20480,sdk_calls=160,control_steps=4800,help_credits=1,help_count=1,execution_seconds=1000,model_seconds=360,help_wait_seconds=180)
-ALLOWED_SELECTION_FIELDS={'embodiment','request_key','tasks','seeds','policies','help_budget','mode','policy_parameters','trace_visible','configuration','name_suffix','eval_agent','advisor_proxy','human_proxy','budget_tier','model_source','fork','planner_source','dev_mode','dev_model','dev_reasoning_effort','eval_model','quota_stop_percent','advisor_model','agent_policy_version','agent_provider','agent_limits','human_reply_seconds','help_mode','bimanual_collaboration','rules_profile','arm_motion','dev_context_profile','cross_seed'}|FIELDS
+ALLOWED_SELECTION_FIELDS={'embodiment','request_key','tasks','seeds','policies','help_budget','mode','policy_parameters','trace_visible','configuration','name_suffix','eval_agent','advisor_proxy','human_proxy','budget_tier','model_source','fork','planner_source','dev_mode','dev_model','dev_reasoning_effort','eval_model','quota_stop_percent','advisor_model','agent_policy_version','agent_provider','agent_limits','human_reply_seconds','help_mode','bimanual_collaboration','rules_profile','arm_motion','dev_context_profile','cross_seed','dev_capabilities'}|FIELDS
 def validate_selection_fields(selection):
     if isinstance(selection,dict):
         from .franka365.selection import normalize as normalize_embodiment
@@ -214,6 +214,12 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
     if 'run_notes' in selection:normalized['run_notes']=selection['run_notes']
     if 'memory_family' in selection:normalized['memory_family']=selection['memory_family']
     if fork_record is not None:normalized['fork']=dict(selection['fork'])
+    if 'dev_capabilities' in selection:
+        # 11-25 (owner): Group B capabilities are switchable; absent = all applicable ON for a new Agent v2 run.
+        from .dev_capability_switches import normalize as capability_block
+        if not agent_v2 or fork_record is not None or validation_origin is not None:raise ValueError('dev_capabilities requires a new agent v2 run')
+        capability_block(selection['dev_capabilities'],'franka' if franka else 'openarm')
+        normalized['dev_capabilities']=dict(selection['dev_capabilities'])
     if budget_tier=='dev':normalized['budget_tier']='dev'
     if source=='codex':normalized['model_source']='codex'
     if v3:
@@ -420,6 +426,16 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
             if visibility:
                 for row in (manifest,*cells):row['memory_visibility']=visibility
         for config in configs.values():config['dev_mode']='agent'
+        if agent_v2 and validation_origin is None and fork_record is None:
+            # 11-25 (owner): new runs get the corrected sdk.md text; a fork keeps its source run's sealed text.
+            from .dev_tasks import SDK_DOCS_REVISION,SDK_SEAL_KEYS,dev_sdk_seal
+            from .dev_capability_switches import normalize as capability_block,manifest_record
+            capabilities=capability_block(selection.get('dev_capabilities'),'franka' if franka else 'openarm')
+            manifest['dev_capabilities']=manifest_record(capabilities)
+            for config in configs.values():
+                config['sdk_docs_revision']=SDK_DOCS_REVISION
+                config['dev_capabilities']=copy.deepcopy(capabilities)
+                if any(k in config for k in SDK_SEAL_KEYS):config.update(dev_sdk_seal(config))
         if agent_v2 and validation_origin is None and selection.get('cross_seed',{'extra':2}) is not None:
             # Default ON for new Agent v2 runs (11-20). The candidates are drawn now and frozen with the policy.
             from .dev_agent_cross_seed import build_block

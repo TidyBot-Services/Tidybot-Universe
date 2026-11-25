@@ -1,0 +1,43 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "open_cabinet",
+  "family": "hinge_door_open",
+  "difficulty": "medium",
+  "title": "Swing a cabinet door open by its handle",
+  "steps": [
+    "Find the cabinet door and its handle with yolo; work out which side the hinge is on (the side away from the handle).",
+    "Place the base in front of the door, shifted toward the handle side, so the swinging door does not hit the robot.",
+    "Grasp the handle, then pull in short arcs that follow the door around its hinge.",
+    "When the hand runs out of reach, release, move the hand (or the base) and continue pushing the door open from its inside edge.",
+    "Open the door wide, then release and back the hand away without hitting the open door."
+  ],
+  "base_placement": "In front of the door, shifted toward the handle side and back far enough that the door sweeps past the arm; close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "Straight in to the handle, then outward along the door arc.",
+  "grasp": "Grasp the handle, then pull in short arcs that follow the door around its hinge (not straight back); re-grasp nearer the hinge when the hand runs out of reach.",
+  "pitfalls": [
+    "Pulling straight back makes the gripper slip off the handle; follow the arc.",
+    "Large arc steps lose the grip; use small steps and look between them.",
+    "With a double door, the arm can touch the other open panel; keep the free arm parts clear.",
+    "Retreat the hand along the open door, not through it."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for OpenCabinet: arm reaches the handle and swings the single door open in several pulls."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "An earlier successful cabinet opening: short arc pulls following the hinge, re-grasp when the arm runs out of reach, retreat clear of the open panel."
+    },
+    {
+      "kind": "task_card",
+      "what": "Open the cabinet door."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

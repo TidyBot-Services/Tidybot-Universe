@@ -1,0 +1,43 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "turn_off_stove",
+  "family": "knob_turn",
+  "difficulty": "medium",
+  "title": "Turn a stove burner knob off",
+  "steps": [
+    "Find the stove knobs with yolo and pick the knob for the named burner (front/back, left/right).",
+    "Place the base in front of the knobs.",
+    "Approach the knob along its axis with the gripper fully open.",
+    "Open the gripper fully so the fingers straddle the knob, close on it, then turn the wrist about the knob axis in short turns, checking the knob between turns. Open fully again before pulling the hand away.",
+    "Pull the hand away and check that the burner is off."
+  ],
+  "base_placement": "Facing the stove knobs, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "Along the knob axis, straight onto the knob face.",
+  "grasp": "Fully open, straddle the knob bar, then close on it.",
+  "pitfalls": [
+    "A partly open gripper often closes on nothing; open fully before the approach and before letting go.",
+    "Turning in the wrong direction turns the burner up; check the knob after the first short turn.",
+    "Pulling away while still clamped turns the knob back; release fully first.",
+    "Match the knob to the named burner; the knob row is not always in the burner order."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for TurnOffStove: the gripper grasps the stovetop knob and turns it."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "An earlier successful stove run: fully open before approach and release, short checked turns about the knob axis, release before withdrawing."
+    },
+    {
+      "kind": "task_card",
+      "what": "Turn off the named burner of the stove."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

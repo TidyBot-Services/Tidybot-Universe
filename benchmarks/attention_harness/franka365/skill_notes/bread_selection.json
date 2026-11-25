@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "bread_selection",
+  "family": "select_then_place",
+  "difficulty": "hard",
+  "title": "Pick the right pastry and a jam jar onto the cutting board",
+  "steps": [
+    "Look at all pastries on the counter with yolo and pick out the croissant by name.",
+    "Grasp the croissant from above and place it on the cutting board.",
+    "Find the jam jar in the cabinet; reach in horizontally, grasp it and pull it straight out.",
+    "Place the jar on the cutting board next to the croissant."
+  ],
+  "base_placement": "Facing the counter with the pastries and the cutting board in reach; then facing the cabinet.",
+  "approach": "Pastries from above; cabinet horizontally from the front.",
+  "grasp": "Croissant: across its middle. Jar: around its side below the lid.",
+  "pitfalls": [
+    "Several pastries look alike; confirm the class name before grasping.",
+    "Leave room on the board for the jar.",
+    "Move the base only with the hand out of the cabinet."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for BreadSelection: croissant onto the cutting board, then the jam from the cabinet beside it."
+    },
+    {
+      "kind": "task_card",
+      "what": "Select the croissant and put it on the cutting board, then the jam from the cabinet beside it."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

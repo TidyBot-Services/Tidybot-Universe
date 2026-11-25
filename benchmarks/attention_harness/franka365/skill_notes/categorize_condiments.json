@@ -1,0 +1,41 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "categorize_condiments",
+  "family": "match_into_cabinet",
+  "difficulty": "hard",
+  "title": "Shelve each condiment next to its match",
+  "steps": [
+    "Find the shaker and the condiment bottle on the counter, and their counterparts in the cabinet with yolo and convert the detections to world with yolo.to_world.",
+    "Grasp the first item from above, lift it high (to shelf height) before any transfer.",
+    "Move it into the cabinet horizontally and set it down right next to its counterpart; release and withdraw straight out.",
+    "Do the same for the second item."
+  ],
+  "base_placement": "Facing the counter with the cabinet opening in reach; choose the base pose before the grasp so both the pick and the place are reachable.",
+  "approach": "Counter: top-down grasp. Cabinet: horizontally at shelf height.",
+  "grasp": "Around the item's middle from above; keep it upright.",
+  "pitfalls": [
+    "Rotating the held item on the way often leads to refused moves; carry it upright with a raised transfer.",
+    "Each item goes next to the matching one, not just anywhere in the cabinet.",
+    "If a transfer is refused while holding, put the item back down safely before trying another route."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for CategorizeCondiments: condiment bottle next to the syrup bottle in the cabinet, then the shaker next to the other shaker."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "An earlier successful condiment run: top-down grasps, lift high before transfer, raised placement into the cabinet, no in-hand rotation."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put the shaker and the condiment bottle next to their counterparts in the cabinet."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

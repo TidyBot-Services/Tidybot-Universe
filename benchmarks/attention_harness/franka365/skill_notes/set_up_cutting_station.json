@@ -1,0 +1,36 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "set_up_cutting_station",
+  "family": "drawer_then_place",
+  "difficulty": "hard",
+  "title": "Lay out a knife and the meat on the cutting board",
+  "steps": [
+    "Open the named drawer (pull its handle straight out in short strokes) and look inside.",
+    "Grasp the knife by its handle from above, lift it out and lay it flat on the cutting board.",
+    "Pick the meat from its plate from above and place it on the cutting board beside the knife."
+  ],
+  "base_placement": "In front of the drawer first, then facing the counter with the plate and the cutting board in reach.",
+  "approach": "Drawer: straight in to the handle. Knife and meat: from above.",
+  "grasp": "Knife: across its handle, away from the blade. Meat: across its narrow width.",
+  "pitfalls": [
+    "Lift the knife fully out of the drawer before moving sideways.",
+    "Leave room on the board for both items; do not drop the meat on the knife.",
+    "Open the drawer far enough to reach the knife."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for SetUpCuttingStation: open the right drawer, take the knife to the cutting board, then the meat from the plate."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put the knife from the drawer and the meat from the plate on the cutting board."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}
