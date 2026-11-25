@@ -1050,6 +1050,8 @@ html body #attentionbench-clear.c2-left [data-sidebar-toggle]{display:none!impor
 #attentionbench-clear.c2-left[data-lc="runs"] .lc-crumb{flex-direction:row!important}
 /* 11-20 (user): "← Back to run" is the same small pill as "← All runs". */
 html body #attentionbench-clear.c2-left[data-lc="runs"] .lc-crumb button{flex:none!important;white-space:nowrap}
+/* 11-25 (user): "Back to run →" at the column's right edge, "← All runs" at its left. */
+html body #attentionbench-clear .lc-crumb button[data-dir="forward"]{margin-left:auto!important}
 /* 11-18 (user): whose run it is sits as a small bubble in the top bar, not a full-width line above the title */
 @media (min-width:761px){
 html body #attentionbench-clear .lb-readonly.lb-readonly-line{position:fixed!important;top:calc((var(--sh-bar,68px) - 34px)/2);left:50%;transform:translateX(-50%);z-index:60;max-width:min(560px,40vw);height:34px;margin:0!important;padding:0 12px 0 4px!important;border-radius:999px!important;box-shadow:0 2px 8px -4px #0004}
