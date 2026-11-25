@@ -927,6 +927,7 @@
     const renameDrafts=new Map([...sidebar.querySelectorAll('[data-run-name-editor][open] input')].map(e=>[e.closest('[data-run-rename]').dataset.runRename,{value:e.value,range:[e.selectionStart,e.selectionEnd,e.selectionDirection],focused:document.activeElement===e}]));
     const opened=[...sidebar.querySelectorAll('details[open]')].map(d=>d.dataset.taskGroup||d.dataset.runPath||d.dataset.runNameEditor||d.dataset.recordMore||(d.hasAttribute('data-deleted-history')?'trash':d.classList.contains('ab-record-jump')?'jump':null));
     const records=navigationRecords();
+    helpWatch(records);
     // 11-11 (user): no "Archived · unlinked records" fold; a run whose task has no known title stays in the list under its task id.
     const linked=records;
     const deleted=deletedNavigationRecords();
@@ -1503,7 +1504,8 @@
   // ---- operator enhancements: tone, title, loading stages, counters, alerts, shortcuts ----
   const animatedRuns=new Set(), lastOperatorState=new Map(), framesSeen=new Set();
   let loadingTicker=null, keysBound=false, audioContext=null;
-  const alertsOn=()=>preference('attention.alerts')==='on';
+  // 11-25 (user): play a sound when help is needed: alerts are on unless the person turned them off with the bell.
+  const alertsOn=()=>preference('attention.alerts')!=='off';
   function paintAlertsButton(){const on=alertsOn();alertsButton.setAttribute('aria-pressed',String(on));alertsButton.setAttribute('aria-label',on?'Alerts on':'Alerts off');alertsButton.title=(on?'Alerts on':'Alerts off')+': play a sound and show a notification when the robot needs your help';alertsButton.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'+(on?'':'<path d="M3 3l18 18"/>')+'</svg>'+(alertsButton.classList.contains('op-sound-toggle')?`<span>${on?'Sound on':'Sound off'}</span>`:'');}
   alertsButton.addEventListener('click',async()=>{
     if(alertsOn()){preference('attention.alerts','off');paintAlertsButton();toast('Alerts turned off');return;}
@@ -1511,10 +1513,35 @@
     preference('attention.alerts','on');paintAlertsButton();beep();toast('Alerts on · you will hear a sound when the robot needs help');
   });
   paintAlertsButton();
+  // Browsers start sound only after the person has touched the page; the first click or key readies it for later chimes.
+  const readyAudio=()=>{try{audioContext=audioContext||new (window.AudioContext||window.webkitAudioContext)();if(audioContext.state==='suspended')audioContext.resume();}catch(_){}};
+  for(const kind of ['pointerdown','keydown'])document.addEventListener(kind,readyAudio,{once:true,capture:true});
   function beep(){
-    try{audioContext=audioContext||new (window.AudioContext||window.webkitAudioContext)();const o=audioContext.createOscillator(),g=audioContext.createGain();
-      o.type='sine';o.frequency.value=660;g.gain.setValueAtTime(.0001,audioContext.currentTime);g.gain.exponentialRampToValueAtTime(.18,audioContext.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+.45);
-      o.connect(g);g.connect(audioContext.destination);o.start();o.stop(audioContext.currentTime+.5);}catch(_){}
+    try{readyAudio();const t=audioContext.currentTime;
+      [[660,0],[880,.18]].forEach(([hz,at])=>{const o=audioContext.createOscillator(),g=audioContext.createGain();
+        o.type='sine';o.frequency.value=hz;g.gain.setValueAtTime(.0001,t+at);g.gain.exponentialRampToValueAtTime(.2,t+at+.02);g.gain.exponentialRampToValueAtTime(.0001,t+at+.4);
+        o.connect(g);g.connect(audioContext.destination);o.start(t+at);o.stop(t+at+.45);});}catch(_){}
+  }
+  // One alert per help request: a sound, a toast, and a system notification while the tab is hidden. Both the open run
+  // page and the run list (every run of yours) call it; a second call within 5 s (the same request seen twice) is quiet.
+  let lastHelpChime=0;
+  function helpChime(run,name){
+    if(!alertsOn()||Date.now()-lastHelpChime<5000)return;
+    lastHelpChime=Date.now();beep();toast(name?`${name} needs your help`:'The robot needs your help','warn');
+    // 11-23: attention_log.js records each alert and a click on the system notification (raw human-attention data).
+    const mark=(kind,system)=>{try{document.dispatchEvent(new CustomEvent('hail:attention',{detail:{kind,run,sound:true,system}}));}catch(_){}};
+    let shown=false;
+    try{if('Notification' in window&&Notification.permission==='granted'&&document.hidden){const n=new Notification('Robot needs your help',{body:name||''});shown=true;n.onclick=()=>{mark('notification_click',true);try{window.focus();}catch(_){}n.close();};}}catch(_){}
+    mark('help',shown);
+  }
+  // 11-25 (user): any of your runs that starts needing help chimes, not only the open one. Runs already waiting when the
+  // page loads do not (the list shows them).
+  let helpWaiting=null;
+  function helpWatch(records){
+    const now=new Set(records.filter(r=>recordIsActive(r)&&recordTone(r)==='waiting'&&window.Lobby.isMine(r)).map(r=>r.run_id||r.session_id));
+    const fresh=helpWaiting?[...now].filter(id=>!helpWaiting.has(id)):[];
+    helpWaiting=now;
+    if(fresh.length){const r=records.find(x=>(x.run_id||x.session_id)===fresh[0]);helpChime(fresh[0],r?displayRun(r):'');}
   }
   // A newly drawn replay <video> (another try or attempt) takes the place of a replay <video> already on screen: the old
   // element is kept, given the new element's attributes and source, and shows its last frame as the poster meanwhile.
@@ -1605,14 +1632,7 @@
     view.dataset.tone=state;
     document.title=operatorPageTitle(snapshot,name);
     const before=lastOperatorState.get(snapshot.run.run_id);lastOperatorState.set(snapshot.run.run_id,state);
-    if(state==='waiting'&&before&&before!=='waiting'&&alertsOn()){
-      beep();toast('The robot needs your help','warn');
-      // 11-23: attention_log.js records each alert and a click on the system notification (raw human-attention data).
-      const run=snapshot.run.run_id,mark=(kind,system)=>{try{document.dispatchEvent(new CustomEvent('hail:attention',{detail:{kind,run,sound:true,system}}));}catch(_){}};
-      let shown=false;
-      try{if('Notification' in window&&Notification.permission==='granted'&&document.hidden){const n=new Notification('Robot needs your help',{body:name});shown=true;n.onclick=()=>{mark('notification_click',true);try{window.focus();}catch(_){}n.close();};}}catch(_){}
-      mark('help',shown);
-    }
+    if(state==="waiting"&&before&&before!=="waiting")helpChime(snapshot.run.run_id,name);
     initStages();
     view.querySelectorAll('[data-op-follow]').forEach(list=>{list.scrollTop=list.scrollHeight;});
     view.querySelectorAll('.ab-history-events:not([data-op-follow])').forEach(list=>{const bad=list.querySelector('.op-step.failed');if(bad)list.scrollTop=Math.max(0,bad.offsetTop-list.offsetTop-90);});
