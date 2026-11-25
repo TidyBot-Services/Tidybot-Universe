@@ -918,7 +918,7 @@ def test_login_name_is_optional_unique_and_becomes_the_public_name(world):
     assert Browser(world.port).login(ada, name='Ada')[1].getheader('Location') == '/ui/home.html' and store.nicknames()[ada_id] == 'Ada'
     assert any(r['nickname'] == 'Ada' for r in store.emails()), 'the operator email list shows the chosen name'
     status, content, _ = Browser(world.port).send('GET', '/login?failed=name_taken')
-    assert b'Someone else already uses that name.' in content
+    assert b'Someone else already uses that nickname.' in content
 
 
 def test_the_owner_can_resume_their_own_paused_run(world):

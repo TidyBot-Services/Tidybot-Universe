@@ -598,8 +598,8 @@ class Handler(BaseHTTPRequestHandler):
             google = GOOGLE_FORM.replace('__SUFFIXES__', escape(' or '.join(suffixes))) if self.gateway.google() and mode != 'invite' else None
             form = ADMIN_FORM if mode == 'admin' else google or INVITE_FORM
             message = {'1': 'That code is not valid.', 'admin': 'That administrator code is not valid.', 'email': 'Enter a valid email address.',
-                       'name': 'Use up to 32 letters, numbers, spaces and . _ \' - for your name.',
-                       'name_taken': 'Someone else already uses that name. Pick another.',
+                       'name': 'Use up to 32 letters, numbers, spaces and . _ \' - for your nickname.',
+                       'name_taken': 'Someone else already uses that nickname. Pick another.',
                        'live_first': 'Stage 2 uses your live account. This invite has not been used yet: sign in with it on the live site once, then here.',
                        'google': 'Google sign-in did not finish. Try again.',
                        'google_domain': f"Use a Google account with an email at {' or '.join(self.gateway.config.google_email_suffixes) or 'an allowed school'}.",
@@ -696,7 +696,7 @@ class Handler(BaseHTTPRequestHandler):
         if session is None or session['admin']:return self.redirect('/login')
         if self.command == 'GET':
             failed = parse_qs(urlsplit(self.path).query).get('failed', [''])[0]
-            message = {'name': 'Use up to 32 letters, numbers, spaces and . _ \' - for your name.', 'name_taken': 'Someone else already uses that name. Pick another.'}.get(failed, '')
+            message = {'name': 'Use up to 32 letters, numbers, spaces and . _ \' - for your nickname.', 'name_taken': 'Someone else already uses that nickname. Pick another.'}.get(failed, '')
             page = LOGIN_PAGE.replace('__FORM__', WELCOME_FORM).replace('__CSRF__', escape(session['csrf'])).replace('__MESSAGE__', message)
             return self.send_bytes(page.encode(), 'text/html; charset=utf-8', headers={'Content-Security-Policy':
                 "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
@@ -706,7 +706,6 @@ class Handler(BaseHTTPRequestHandler):
         name = valid_name(form.get('name', [''])[0])
         if name is None:return self.redirect('/login/welcome?failed=name')
         if name and not self.gateway.store.set_name(self.user, name):return self.redirect('/login/welcome?failed=name_taken')
-        self.gateway.store.set_contact(self.user, form.get('contact', [''])[0] == 'yes')
         return self.redirect('/ui/home.html')
 
     def page(self, session, name='index.html'):
