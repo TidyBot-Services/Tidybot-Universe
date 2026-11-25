@@ -2724,9 +2724,8 @@
   // Demo first). A stop whose backend is not built is shown greyed out as Under construction. The gateway enforces the split.
   const POLICY_STOPS=[
     ['autonomous','The agent works alone from the start: no example, no help.',{insider:true}],
-    // 11-25 (user): under construction until TruAres's demo-first-sample (the task's own RoboCasa demonstration) is on main;
-    // then drop soon:true here.
-    ['demo_first','The agent gets one worked example before its first submission, then works alone.',{insider:true,soon:true}],
+    // 11-25: open again now that TruAres's demo-first-sample (the task's own RoboCasa demonstration) is on main (638dc96).
+    ['demo_first','The agent gets one worked example before its first submission, then works alone.',{insider:true}],
     ['retry_k_then_ask','Each submission is scored in the simulator by the ground-truth checker. After 2 failed submissions in a row, the agent must ask for help.'],
     ['reactive_help','Each submission is scored in the simulator by the ground-truth checker. After every failed one, the agent must ask for help.'],
     ['agent_initiated_help','The agent decides when it is stuck and asks, after any practice or submission. It may also never ask.'],
