@@ -46,7 +46,10 @@ def test_provider_only_uses_robocasa_demo_for_franka_demo_first(tmp_path, monkey
     # no robocasa flag (another policy) or no demo for the task: the generic demo from before
     got = DemoProvider().freeze('stack_bowls_cabinet', config=franka)
     assert got.get('kind') != demo_first.KIND and got['provider'] == 'demo' and 'source' in got
-    assert DemoProvider().freeze('open_drawer', config=franka, robocasa=True).get('kind') != demo_first.KIND
+    missing = DemoProvider().freeze('open_drawer', config=franka, robocasa=True)  # no demo files for this task
+    assert missing.get('kind') != demo_first.KIND and 'robocasa_demo_unavailable: demo_missing' in missing['note']
+    public_screen(missing)
+    assert 'note' not in got  # without the flag the generic demo is byte-for-byte what it was
 
 
 def test_changed_demo_file_is_a_drift_error(tmp_path):

@@ -69,13 +69,17 @@ class DemoProvider(HelpProvider):
             # Franka demo_first: the task's RoboCasa human demo. A task without one keeps the generic demo below.
             from . import demo_first
             try:return demo_first.freeze(task)
-            except demo_first.DemoUnavailable:pass
+            except demo_first.DemoUnavailable as exc:
+                # No usable RoboCasa demo for this task: say so in the manifest and fall back to the generic demo below.
+                unavailable=f'robocasa_demo_unavailable: {exc}; generic demo used'
+                __import__('logging').getLogger(__name__).warning('demo_first: no RoboCasa demo for %s (%s); using the generic demo',task,exc)
+        else:unavailable=None
         t=get_task(task,embodiment=(config or {}).get("embodiment","openarm")) if task_record is None else task_record;source=Path(t.initial_policy).read_text();public_screen(source)
         from openarm365_dev_v2.policy_validation import validate_generated_policy
         validate_generated_policy(source,**({} if config is None else dict(config=config)))
         return {'provider':'demo','content':source,'source':{'uri':t.initial_policy,'sha256':sha(t.initial_policy)},
                 'provenance':'public SDK documentation and task prompt; authored before new real runs; no success claim',
-                'authored_before_real_runs':__import__('datetime').datetime.fromtimestamp(Path(t.initial_policy).stat().st_mtime,__import__('datetime').timezone.utc).isoformat(),'visibility':'public task/robot-compatible bounded SDK example'}
+                'authored_before_real_runs':__import__('datetime').datetime.fromtimestamp(Path(t.initial_policy).stat().st_mtime,__import__('datetime').timezone.utc).isoformat(),'visibility':'public task/robot-compatible bounded SDK example',**({'note':unavailable} if unavailable else {})}
     def result(self,frozen):
         public_screen(frozen)
         if frozen.get('kind')=='robocasa_human_demo':
