@@ -638,10 +638,12 @@ function replayAfterLive(base) {
   return true;
 }
 const fromLiveParam = () => { const f = new URLSearchParams(location.search).get('from') || ''; return LIVE_BASE.test(f) ? f : ''; };
-async function liveTick(base) {
+async function liveTick(base, g = gen) {
+  if (g !== gen) return;   // the page was told to show another bundle
   let wait = 900;
   try {
     const st = await liveStatus(base);
+    if (g !== gen) return;
     if (!st || st.attempt !== liveAttempt) {
       // The attempt shown has ended. Keep its last frame; when the next attempt starts, load that one.
       if (replayAfterLive(base)) return;
@@ -662,11 +664,13 @@ async function liveTick(base) {
       }
     }
   } catch (e) { wait = 3000; }
-  setTimeout(() => liveTick(base), wait);
+  setTimeout(() => liveTick(base, g), wait);
 }
 
 /* ---------- load (three GETs, then the page is on its own) ---------- */
-async function load() {
+let gen = 0, meshBufs = [];
+async function load(swap = false) {
+  const g = ++gen;
   // Only this site's own attempt route is ever read; anything else in ?data= is refused.
   const base = new URLSearchParams(location.search).get('data') || '';
   if (!/^\/api\/dev-v2\/experiments\/devexp-[a-f0-9]{24}\/cells\/[a-f0-9]{64}\/agent\/files\/free-view\/(e\d+|live|v[0-9]{4}\/scene-(?:[2-9]|[1-9][0-9]+))$/.test(base)) throw new Error('this link does not name an attempt');
@@ -683,20 +687,27 @@ async function load() {
   const [sc, geom, pose] = live
     ? await Promise.all([get('scene.json', 'json'), get('geom.bin.gz', 'arrayBuffer'), new ArrayBuffer(0)])
     : await Promise.all([get('scene.json', 'json'), get('geom.bin.gz', 'arrayBuffer'), get('poses.bin.gz', 'arrayBuffer')]);
+  if (g !== gen) return;
+  // 11-24 (user: no black flash between tries): a swap keeps the old picture up (nothing is drawn while scene is null) and
+  // then replaces the buffers; the old scene's GPU memory is given back.
+  if (swap) { scene = null; if (meshVao) gl.deleteVertexArray(meshVao); meshBufs.forEach(b => gl.deleteBuffer(b)); meshBufs = []; }
   const vao = gl.createVertexArray(); meshVao = vao; gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  const vbo = gl.createBuffer(), ibo = gl.createBuffer(); meshBufs = [vbo, ibo];
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
   gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(geom, 0, sc.vertex_bytes), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 20, 12);
   gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 20, 16);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(geom, sc.vertex_bytes), gl.STATIC_DRAW);
   nMoving = sc.moving_bodies.length; dt = sc.motion.seconds_per_frame; holds = sc.motion.holds || [];
   if (live) {
     // Live: poses arrive while the attempt runs (see liveTick); start with the frames written so far.
     liveAttempt = sc.source.attempt || ''; poses = new Float32Array(0); frames = 0;
     const st = await liveStatus(base); if (!st) throw new Error('This attempt has ended.');
+    if (g !== gen) return;
     await livePoses(base, st);
+    if (g !== gen) return;
     if (!frames) throw new Error('no frames yet');
   } else {
     poses = new Float32Array(pose); frames = sc.motion.frames;
@@ -719,6 +730,7 @@ async function load() {
   $('src').textContent = 'Seed ' + sc.source.seed + ' · ' + sc.source.execution + (live ? ' · running now' : ' · ' + clockText((frames - 1) * dt)) + ' · ' + (sc.indices / 3).toLocaleString() + ' triangles';
   drawTimeline();
   const labels = {robot: 'Robot', fixtures: 'Doors and drawers', objects: 'Objects', colours: 'Look', live: 'Live'};
+  $('noteList').replaceChildren();
   for (const k of Object.keys(sc.notes)) { const li = document.createElement('li'); const b = document.createElement('b'); b.textContent = (labels[k] || k) + ': '; li.append(b, sc.notes[k]); $('noteList').append(li); }
   // optional start state for checks: ?t=<seconds>&paused=1&yaw=&pitch=&dist=
   const qs = new URLSearchParams(location.search);
@@ -726,7 +738,7 @@ async function load() {
   for (const k of ['yaw', 'pitch', 'dist']) if (qs.has(k) && isFinite(+qs.get(k))) cam[k] = +qs.get(k);
   $('seek').value = time;
   if (qs.get('paused') === '1') setPlaying(false);
-  introDist = cam.dist; if (!qs.has('dist') && !matchMedia('(prefers-reduced-motion:reduce)').matches) intro = 1;
+  introDist = cam.dist; if (!swap && !qs.has('dist') && !matchMedia('(prefers-reduced-motion:reduce)').matches) intro = 1;
   if (live) { $('live').hidden = false; time = frames - 1; setLiveFollow(true); setTimeout(() => liveTick(base), 700); }
   else if (fromLiveParam()) {
     // A replay we turned into after the live attempt ended: keep playing it; a way back is offered, never forced.
@@ -752,6 +764,20 @@ function waitForReplay() {
 }
 if (gl) load().catch(e => { if (waitForReplay()) return; fail((live ? '' : 'Could not load the scene: ') + e.message); if (live) $('word').textContent = 'WAITING'; retryLive(); });
 if (gl) requestAnimationFrame(draw);
+/* 11-24: the run page picks another try or attempt by message, so this frame (and its last picture) stays */
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.source !== 'attentionbench-run-page' || e.data.type !== 'load') return;
+  const q = new URLSearchParams(location.search);
+  q.set('data', String(e.data.data || '')); q.set('attempt', String(e.data.attempt || '')); if (e.data.title) q.set('title', String(e.data.title));
+  for (const k of ['from', 'retry', 't']) q.delete(k);
+  const url = location.pathname + '?' + q.toString();
+  if (!gl || document.body.dataset.state !== 'ready') { location.replace(url); return; }
+  history.replaceState(null, '', url);
+  time = 0; liveFollow = true; liveEnded = false; lastMoveAt = 0;
+  $('live').hidden = true; $('golive').hidden = true; $('golive').onclick = () => setLiveFollow(true); $('livemsg').hidden = true;
+  load(true).then(() => { if (!new URLSearchParams(location.search).has('paused')) setPlaying(true); })
+    .catch(err => { $('loading').hidden = false; fail((live ? '' : 'Could not load the scene: ') + err.message); if (live) { $('word').textContent = 'WAITING'; retryLive(); } });
+});
 </script>
 </body>
 </html>
