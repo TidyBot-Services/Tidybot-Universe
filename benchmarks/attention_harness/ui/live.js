@@ -43,8 +43,28 @@
     badge.hidden=count===0;badge.textContent=count||'';
   }
 
+  // 11-25 (user: "they should set their wage ... adjustable just on top of the run page and the leaderboard should change
+  // accordingly"): a wage box in the top bar. It is the viewer's own (kept in this browser); the run list's places and money,
+  // the bundle leaderboards and the score explanations use it at once. Nobody else's view changes.
+  const WAGE_KEY='attention.wage';
+  function wageControl(){
+    let saved=null;try{saved=localStorage.getItem(WAGE_KEY);}catch{}
+    if(saved!=null&&saved!=='')LiteModel.setWage(saved);
+    const box=document.createElement('label');box.className='op-wage';
+    box.title=`What an hour of a person's time is worth when runs are scored: (tokens + time on the run's page × this wage) ÷ scenes solved. It changes only your own view of the rankings; the default is $${LiteModel.DEFAULT_WAGE}/h.`;
+    box.innerHTML=`<span class="op-wage-word">Your time is worth</span><span class="op-wage-field"><b>$</b><input type="number" inputmode="decimal" min="0" max="${LiteModel.MAX_WAGE}" step="5" data-wage aria-label="Your time is worth, in dollars per hour"><b>/h</b></span>`;
+    const input=box.querySelector('input');input.value=String(LiteModel.WAGE);
+    let timer=null;
+    input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{
+      if(input.value===''||!(Number(input.value)>=0))return;
+      const w=LiteModel.setWage(input.value);try{localStorage.setItem(WAGE_KEY,String(w));}catch{}
+      renderSidebar();
+    },150);});
+    input.addEventListener('change',()=>{input.value=String(LiteModel.WAGE);});  // an empty or bad entry shows the wage in use
+    return box;
+  }
   let noticeController=null;
-  if (!DEBUG_VIEW && root.querySelector('.top')) {const top=root.querySelector('.top'),actions=document.createElement('div');actions.className='op-top-actions';const noticeHost=document.createElement('div');noticeHost.className='ab-notices-host';top.classList.add('ab-shell-top');sidebarToggle.classList.add('ab-shell-ctx');devTag.classList.add('ab-shell-flag');actions.classList.add('ab-shell-actions');actions.append(themeButton);top.prepend(sidebarToggle);const brand=top.querySelector('.brand'),spacer=document.createElement('span');spacer.className='ab-shell-sp';if(brand){brand.after(pages,spacer);const logo=brand.querySelector('b');logo.classList.add('ab-shell-logo');shell?.turnLogo(logo,frankaMode?'franka':'run');const toCover=()=>{location.href='/ui/home.html'};brand.style.cursor='pointer';brand.title='Back to the cover';brand.setAttribute('role','link');brand.tabIndex=0;brand.addEventListener('click',toCover);brand.addEventListener('keydown',e=>{if(e.key==='Enter')toCover();});}else top.append(pages,spacer);top.append(actions);const banner=document.createElement('div');banner.className='ab-run-notice-banner';banner.hidden=true;top.after(banner);noticeController=window.AttentionNotices.createNotices({mount:noticeHost,banner,experiment:()=>currentSnapshot?currentSnapshot.dev_v2?.experiment_id:initialExperiment,run:()=>currentSnapshot?.run?.run_id,canRunAgain:()=>!!currentSnapshot?.dev_v2&&isTerminal(currentSnapshot),onRunAgain:()=>{const button=view.querySelector('[data-open-run-again]');button?.click()}});window.AttentionNotices.installFetchCapture(noticeController);/* 11-18 ui改动: no Notices button; the sound toggle lives in 02 Progress & help while a run is live */alertsButton.className='op-alerts op-sound-toggle';}
+  if (!DEBUG_VIEW && root.querySelector('.top')) {const top=root.querySelector('.top'),actions=document.createElement('div');actions.className='op-top-actions';const noticeHost=document.createElement('div');noticeHost.className='ab-notices-host';top.classList.add('ab-shell-top');sidebarToggle.classList.add('ab-shell-ctx');devTag.classList.add('ab-shell-flag');actions.classList.add('ab-shell-actions');{const wageBox=typeof LiteModel!=='undefined'&&LiteModel.setWage?wageControl():null;if(wageBox)actions.append(wageBox);}actions.append(themeButton);top.prepend(sidebarToggle);const brand=top.querySelector('.brand'),spacer=document.createElement('span');spacer.className='ab-shell-sp';if(brand){brand.after(pages,spacer);const logo=brand.querySelector('b');logo.classList.add('ab-shell-logo');shell?.turnLogo(logo,frankaMode?'franka':'run');const toCover=()=>{location.href='/ui/home.html'};brand.style.cursor='pointer';brand.title='Back to the cover';brand.setAttribute('role','link');brand.tabIndex=0;brand.addEventListener('click',toCover);brand.addEventListener('keydown',e=>{if(e.key==='Enter')toCover();});}else top.append(pages,spacer);top.append(actions);const banner=document.createElement('div');banner.className='ab-run-notice-banner';banner.hidden=true;top.after(banner);noticeController=window.AttentionNotices.createNotices({mount:noticeHost,banner,experiment:()=>currentSnapshot?currentSnapshot.dev_v2?.experiment_id:initialExperiment,run:()=>currentSnapshot?.run?.run_id,canRunAgain:()=>!!currentSnapshot?.dev_v2&&isTerminal(currentSnapshot),onRunAgain:()=>{const button=view.querySelector('[data-open-run-again]');button?.click()}});window.AttentionNotices.installFetchCapture(noticeController);/* 11-18 ui改动: no Notices button; the sound toggle lives in 02 Progress & help while a run is live */alertsButton.className='op-alerts op-sound-toggle';}
   let runs = [];
   let launches = [];
   let devSessions = [];
