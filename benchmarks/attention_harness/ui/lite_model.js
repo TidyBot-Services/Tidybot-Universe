@@ -399,6 +399,8 @@
   // $ per 1M tokens: [new input, cached input, output]. OpenRouter list prices read 2026-11-23.
   const PRICES = {
     'gpt-6.1-sol': {label: 'gpt-6.1-sol', p: [2, 0.10, 10]},
+    'gpt-6.2-sol': {label: 'gpt-6.2-sol', p: [2, 0.10, 10]},  // 11-25: OpenRouter openai/gpt-6.2-sol list price, read 2026-11-25
+    'gpt-6.2-astra': {label: 'gpt-6.2-astra', p: [8, 0.40, 40]},  // 11-25: OpenRouter openai/gpt-6.2-astra list price, read 2026-11-25
     'parcc/GLM': {label: 'GLM-5.3', p: [0.07, 0.0689, 1.40]},
     'parcc/Qwen': {label: 'Qwen3.6-35B-A3B', p: [0.05, 0.025, 0.70]},
     'openai/gpt-oss-120b': {label: 'gpt-oss-120b', p: [0.05, 0.05, 0.25]}
