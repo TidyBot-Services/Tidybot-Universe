@@ -137,6 +137,20 @@ def test_the_gateway_calls_a_run_ended_once_every_row_is_in_an_ended_state():
     listing['dev_sessions'][0].update(state='running', experiment_state='cancelled');assert ended(OWN) is True
 
 
+def test_a_zero_shot_run_counts_no_owner_time():
+    """11-25 (user): a Zero shot run gets no help, so watching it is not counted; a run that changed to a help mode is."""
+    from remote_gateway import server
+    listing = {'dev_sessions': [{'experiment_id': OWN, 'state': 'running', 'policy_segments': ['autonomous']},
+                                {'experiment_id': OTHER, 'state': 'running', 'policy_segments': ['autonomous', 'reactive_help']}]}
+    gw = type('G', (), {'listing': lambda self: listing})()
+    gw.run_ended = lambda eid: server.Gateway.run_ended(gw, eid)
+    uncounted = lambda eid: server.Gateway.run_uncounted(gw, eid)
+    assert uncounted(OWN) is True and uncounted(OTHER) is False
+    listing['dev_sessions'][0] = {'experiment_id': OWN, 'state': 'running', 'policy_id': 'autonomous'};assert uncounted(OWN) is True
+    listing['dev_sessions'][0] = {'experiment_id': OWN, 'state': 'running', 'policy_id': 'reactive_help'};assert uncounted(OWN) is False
+    listing['dev_sessions'][0] = {'experiment_id': OWN, 'state': 'failed', 'policy_id': 'reactive_help'};assert uncounted(OWN) is True
+
+
 def test_a_batch_sent_twice_counts_once_and_totals_survive_a_restart(tmp_path):
     path = tmp_path / 'active-time.json'
     clock = ActiveClock(path)

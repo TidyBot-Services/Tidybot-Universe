@@ -6387,7 +6387,8 @@
     const forkWhen = forkSource ? relativeTime(forkSource.created_at) : '';
     const lineage = fork ? `<a class="op-lineage" href="${snapshot.dev_v2_selection?.embodiment==='franka'?'/ui/franka':'/ui/'}?dev=v2-${esc(fork.cell)}#exp=${esc(fork.experiment_id)}" title="Open the source run">${forkIcon(13)}Continued from Submission ${esc(fork.version)}${forkWhen ? ` · ${esc(forkWhen)}` : ''}</a><span class="op-excluded">Excluded from comparison</span>` : '';
     // 11-25 (user: "put a timer on the page for attention time"): the owner sees the time counted on this run's page.
-    const clock = record && globalThis.HailActive && globalThis.Lobby?.isMine?.(record) ? attnClockHtml() : '';
+    // A Zero shot run counts no human time, so it has no clock.
+    const clock = record && globalThis.HailActive && globalThis.Lobby?.isMine?.(record) && !globalThis.LiteModel?.zeroShot?.(record) ? attnClockHtml() : '';
     return `<header class="op-page-title" data-page-title><div><p>${snapshot.lobby&&!snapshot.lobby.mine?`<span class="lb-owner">${window.Lobby.avatar(snapshot.lobby,'sm')}${esc(window.Lobby.personOf(snapshot.lobby))}'s</span> `:''}${lineage}${hostNotice}${hostSummary}</p><h1>${head}</h1></div><div class="op-title-actions">${devNote}${status}${clock}${newRun}${more}</div></header>`;
   }
 

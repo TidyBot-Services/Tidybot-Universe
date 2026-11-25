@@ -433,8 +433,16 @@
     return s && (s.first_success || s.reason === 'native_success') ? 1 : 0;
   }
   // {score, tokens, help, helpSeconds, scenes} in dollars; score is null when the run's token cost is unknown.
+  // 11-25 (user): a Zero shot run gets no help, so its owner's time watching it is not counted ("the AI alone" stays the AI
+  // alone). A run that changed to a help mode part way counts its time.
+  function policiesOf(s) {
+    const seg = s && (s.policy_ids || s.policy_segments);
+    const list = Array.isArray(seg) && seg.length ? seg : s && s.policy_id ? [s.policy_id] : [];
+    return list.map(x => typeof x === 'string' ? x : x && x.policy_id).filter(Boolean);
+  }
+  function zeroShot(s) { const ids = policiesOf(s); return ids.length > 0 && ids.every(id => id === 'autonomous'); }
   function runScore(s) {
-    return atWage({tokens: tokenCost(s), helpSeconds: num0(s && s.owner_active_seconds), scenes: scenesSolved(s)});
+    return atWage({tokens: tokenCost(s), helpSeconds: zeroShot(s) ? 0 : num0(s && s.owner_active_seconds), scenes: scenesSolved(s)});
   }
   // The score from its wage-free parts at the current wage. A run list record keeps its parts (record.cost), so a new wage
   // re-ranks without re-reading the runs.
@@ -452,7 +460,7 @@
     return scored.map((x, i) => ({row: x.r, place: i + 1, ...x.s}));
   }
   function money(v) { return v == null ? '—' : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US') : '$' + v.toFixed(2); }
-  const api = {build, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS, PRICES, STANDARD_WAGES, DEFAULT_WAGE, MAX_WAGE, setWage, atWage, setPrices, priceOf, tokenCost, scenesSolved, runScore, rankRuns, money};
+  const api = {build, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS, PRICES, STANDARD_WAGES, DEFAULT_WAGE, MAX_WAGE, setWage, atWage, zeroShot, setPrices, priceOf, tokenCost, scenesSolved, runScore, rankRuns, money};
   Object.defineProperty(api, 'WAGE', {get: () => wage, enumerable: true});  // the current wage
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.LiteModel = api;

@@ -232,6 +232,19 @@ class Gateway:
         except Exception:return False
         return bool(rows) and all((row.get('experiment_state') or row.get('state')) in policy.ENDED_STATES | {'timed_out'} for row in rows)
 
+    def run_uncounted(self, experiment_id):
+        """No owner time counts on this run: it has ended, or it is Zero shot throughout (11-25, user: a Zero shot run gets
+        no help, so watching it is not help)."""
+        if self.run_ended(experiment_id):return True
+        try:rows = [row for row in self.listing().get('dev_sessions', []) if row.get('experiment_id') == experiment_id]
+        except Exception:return False
+        def policies(row):
+            seg = row.get('policy_ids') or row.get('policy_segments')
+            seg = seg if isinstance(seg, list) and seg else [row.get('policy_id')] if row.get('policy_id') else []
+            return [x if isinstance(x, str) else (x or {}).get('policy_id') for x in seg]
+        ids = [p for row in rows for p in policies(row)]
+        return bool(ids) and all(p == 'autonomous' for p in ids)
+
     def own_listing(self, listing):
         """The runs this gateway starts and counts slots for: on stage 2 only its own."""
         if not self.stage2:return listing
@@ -464,7 +477,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:raise policy.Refused('invalid_body', 'JSON required.', 400) from None
         try:result = self.gateway.attention_log.append(batch, user=self.user, session=self.session_tag, admin=self.admin, ua=self.headers.get('User-Agent'))
         except attention_log.Refused as refused:raise policy.Refused(refused.code, 'Not recorded.', refused.status) from None
-        try:self.gateway.active_clock.observe(batch, user=self.user, resolve=self.gateway.run_of_page, owner_of=self.gateway.store.owner, ended=self.gateway.run_ended)
+        try:self.gateway.active_clock.observe(batch, user=self.user, resolve=self.gateway.run_of_page, owner_of=self.gateway.store.owner, ended=self.gateway.run_uncounted)
         except Exception as error:print('active clock:', type(error).__name__, file=sys.stderr, flush=True)  # the log line is kept either way
         return self.send_json(result)
 

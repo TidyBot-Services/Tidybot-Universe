@@ -35,7 +35,7 @@ test('a long gap (sleeping laptop) adds at most 2 s per tick; another run starts
   c.ctx.selectedDev='s2';c.ctx.t+=1000;c.tick();assert.equal(c.time(),'0:10');
 });
 test('only the run\'s owner sees it, on the signed-in site; the header holds no number (no redraw each second)',()=>{
-  assert.match(live,/const clock = record && globalThis\.HailActive && globalThis\.Lobby\?\.isMine\?\.\(record\) \? attnClockHtml\(\) : '';/);
+  assert.match(live,/const clock = record && globalThis\.HailActive && globalThis\.Lobby\?\.isMine\?\.\(record\) && !globalThis\.LiteModel\?\.zeroShot\?\.\(record\) \? attnClockHtml\(\) : '';/);
   assert.match(live,/\$\{devNote\}\$\{status\}\$\{clock\}\$\{newRun\}/);
   const html=clock({records:()=>[]}).ctx.html();
   assert.doesNotMatch(html.replace(/title="[^"]*"/,''),/\d/);

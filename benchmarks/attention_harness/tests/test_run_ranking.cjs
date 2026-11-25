@@ -91,3 +91,13 @@ test('standard wages $15, $50, $100 are one click in the wage box; $50 is the st
   assert.match(box,/input\.value=b\.dataset\.wagePreset;apply\(b\.dataset\.wagePreset\);/);
   assert.match(box,/Number\(b\.dataset\.wagePreset\)===LiteModel\.WAGE/);  // the chosen standard is pressed; a custom wage presses none
 });
+
+test('a Zero shot run counts no human time in its score, and its page has no clock (user 11-25)',()=>{
+  const watched={...glm({owner_active_seconds:3600}),policy_segments:['autonomous']};
+  assert.equal(L.zeroShot(watched),true);assert.equal(L.runScore(watched).helpSeconds,0);assert.equal(L.runScore(watched).help,0);
+  const switched={...watched,policy_segments:['autonomous','reactive_help']};
+  assert.equal(L.zeroShot(switched),false);assert.equal(L.runScore(switched).helpSeconds,3600);
+  assert.equal(L.zeroShot({policy_ids:['autonomous']}),true);assert.equal(L.zeroShot({policy_id:'autonomous'}),true);
+  assert.equal(L.zeroShot({policy_id:'reactive_help'}),false);assert.equal(L.zeroShot({}),false);
+  assert.match(live,/&& !globalThis\.LiteModel\?\.zeroShot\?\.\(record\) \? attnClockHtml\(\) : ''/);
+});
