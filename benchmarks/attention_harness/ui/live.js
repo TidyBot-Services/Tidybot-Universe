@@ -43,8 +43,32 @@
     badge.hidden=count===0;badge.textContent=count||'';
   }
 
+  // 11-25 (user: "they should set their wage ... adjustable just on top of the run page and the leaderboard should change
+  // accordingly"): a wage box in the top bar. It is the viewer's own (kept in this browser); the run list's places and money,
+  // the bundle leaderboards and the score explanations use it at once. Nobody else's view changes.
+  const WAGE_KEY='attention.wage';
+  function wageControl(){
+    let saved=null;try{saved=localStorage.getItem(WAGE_KEY);}catch{}
+    if(saved!=null&&saved!=='')LiteModel.setWage(saved);
+    const box=document.createElement('label');box.className='op-wage';
+    box.title=`What an hour of a person's time is worth when runs are scored: (tokens + time on the run's page × this wage) ÷ scenes solved. It changes only your own view of the rankings; the default is $${LiteModel.DEFAULT_WAGE}/h.`;
+    // 11-25 (user): the standard wages ($15, $50, $100) are one click; the field takes any other.
+    box.innerHTML=`<span class="op-wage-word">Your time is worth</span><span class="op-wage-presets" role="group" aria-label="Standard wages">${LiteModel.STANDARD_WAGES.map(w=>`<button type="button" data-wage-preset="${w}" aria-pressed="false">$${w}</button>`).join('')}<span class="op-wage-field"><b>$</b><input type="number" inputmode="decimal" min="0" max="${LiteModel.MAX_WAGE}" step="5" data-wage aria-label="Your time is worth, in dollars per hour"></span></span><span class="op-wage-unit">/h</span>`;
+    const input=box.querySelector('input');input.value=String(LiteModel.WAGE);
+    const pressed=()=>box.querySelectorAll('[data-wage-preset]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.wagePreset)===LiteModel.WAGE)));
+    const apply=value=>{const w=LiteModel.setWage(value);try{localStorage.setItem(WAGE_KEY,String(w));}catch{}pressed();renderSidebar();};
+    pressed();
+    let timer=null;
+    input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{
+      if(input.value===''||!(Number(input.value)>=0))return;
+      apply(input.value);
+    },150);});
+    box.addEventListener('click',event=>{const b=event.target.closest?.('[data-wage-preset]');if(!b)return;event.preventDefault();input.value=b.dataset.wagePreset;apply(b.dataset.wagePreset);});
+    input.addEventListener('change',()=>{input.value=String(LiteModel.WAGE);});  // an empty or bad entry shows the wage in use
+    return box;
+  }
   let noticeController=null;
-  if (!DEBUG_VIEW && root.querySelector('.top')) {const top=root.querySelector('.top'),actions=document.createElement('div');actions.className='op-top-actions';const noticeHost=document.createElement('div');noticeHost.className='ab-notices-host';top.classList.add('ab-shell-top');sidebarToggle.classList.add('ab-shell-ctx');devTag.classList.add('ab-shell-flag');actions.classList.add('ab-shell-actions');actions.append(themeButton);top.prepend(sidebarToggle);const brand=top.querySelector('.brand'),spacer=document.createElement('span');spacer.className='ab-shell-sp';if(brand){brand.after(pages,spacer);const logo=brand.querySelector('b');logo.classList.add('ab-shell-logo');shell?.turnLogo(logo,frankaMode?'franka':'run');const toCover=()=>{location.href='/ui/home.html'};brand.style.cursor='pointer';brand.title='Back to the cover';brand.setAttribute('role','link');brand.tabIndex=0;brand.addEventListener('click',toCover);brand.addEventListener('keydown',e=>{if(e.key==='Enter')toCover();});}else top.append(pages,spacer);top.append(actions);const banner=document.createElement('div');banner.className='ab-run-notice-banner';banner.hidden=true;top.after(banner);noticeController=window.AttentionNotices.createNotices({mount:noticeHost,banner,experiment:()=>currentSnapshot?currentSnapshot.dev_v2?.experiment_id:initialExperiment,run:()=>currentSnapshot?.run?.run_id,canRunAgain:()=>!!currentSnapshot?.dev_v2&&isTerminal(currentSnapshot),onRunAgain:()=>{const button=view.querySelector('[data-open-run-again]');button?.click()}});window.AttentionNotices.installFetchCapture(noticeController);/* 11-18 ui改动: no Notices button; the sound toggle lives in 02 Progress & help while a run is live */alertsButton.className='op-alerts op-sound-toggle';}
+  if (!DEBUG_VIEW && root.querySelector('.top')) {const top=root.querySelector('.top'),actions=document.createElement('div');actions.className='op-top-actions';const noticeHost=document.createElement('div');noticeHost.className='ab-notices-host';top.classList.add('ab-shell-top');sidebarToggle.classList.add('ab-shell-ctx');devTag.classList.add('ab-shell-flag');actions.classList.add('ab-shell-actions');{const wageBox=typeof LiteModel!=='undefined'&&LiteModel.setWage?wageControl():null;if(wageBox)actions.append(wageBox);}actions.append(themeButton);top.prepend(sidebarToggle);const brand=top.querySelector('.brand'),spacer=document.createElement('span');spacer.className='ab-shell-sp';if(brand){brand.after(pages,spacer);const logo=brand.querySelector('b');logo.classList.add('ab-shell-logo');shell?.turnLogo(logo,frankaMode?'franka':'run');const toCover=()=>{location.href='/ui/home.html'};brand.style.cursor='pointer';brand.title='Back to the cover';brand.setAttribute('role','link');brand.tabIndex=0;brand.addEventListener('click',toCover);brand.addEventListener('keydown',e=>{if(e.key==='Enter')toCover();});}else top.append(pages,spacer);top.append(actions);const banner=document.createElement('div');banner.className='ab-run-notice-banner';banner.hidden=true;top.after(banner);noticeController=window.AttentionNotices.createNotices({mount:noticeHost,banner,experiment:()=>currentSnapshot?currentSnapshot.dev_v2?.experiment_id:initialExperiment,run:()=>currentSnapshot?.run?.run_id,canRunAgain:()=>!!currentSnapshot?.dev_v2&&isTerminal(currentSnapshot),onRunAgain:()=>{const button=view.querySelector('[data-open-run-again]');button?.click()}});window.AttentionNotices.installFetchCapture(noticeController);/* 11-18 ui改动: no Notices button; the sound toggle lives in 02 Progress & help while a run is live */alertsButton.className='op-alerts op-sound-toggle';}
   let runs = [];
   let launches = [];
   let devSessions = [];
@@ -6363,7 +6387,8 @@
     const forkWhen = forkSource ? relativeTime(forkSource.created_at) : '';
     const lineage = fork ? `<a class="op-lineage" href="${snapshot.dev_v2_selection?.embodiment==='franka'?'/ui/franka':'/ui/'}?dev=v2-${esc(fork.cell)}#exp=${esc(fork.experiment_id)}" title="Open the source run">${forkIcon(13)}Continued from Submission ${esc(fork.version)}${forkWhen ? ` · ${esc(forkWhen)}` : ''}</a><span class="op-excluded">Excluded from comparison</span>` : '';
     // 11-25 (user: "put a timer on the page for attention time"): the owner sees the time counted on this run's page.
-    const clock = record && globalThis.HailActive && globalThis.Lobby?.isMine?.(record) ? attnClockHtml() : '';
+    // A Zero shot run counts no human time, so it has no clock.
+    const clock = record && globalThis.HailActive && globalThis.Lobby?.isMine?.(record) && !globalThis.LiteModel?.zeroShot?.(record) ? attnClockHtml() : '';
     return `<header class="op-page-title" data-page-title><div><p>${snapshot.lobby&&!snapshot.lobby.mine?`<span class="lb-owner">${window.Lobby.avatar(snapshot.lobby,'sm')}${esc(window.Lobby.personOf(snapshot.lobby))}'s</span> `:''}${lineage}${hostNotice}${hostSummary}</p><h1>${head}</h1></div><div class="op-title-actions">${devNote}${status}${clock}${newRun}${more}</div></header>`;
   }
 

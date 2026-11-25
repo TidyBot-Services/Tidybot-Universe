@@ -10,7 +10,7 @@ const glm=(over={})=>({model:'parcc/GLM',token_usage:{dev:{input:2e6,cached_inpu
 
 test('the score is tokens plus the owner\'s page time at $30/h, divided by scenes solved (1 when none)',()=>{
   const tokens=(1e6*0.07+1e6*0.0689+1e5*1.40)/1e6;
-  const s=L.runScore(glm({owner_active_seconds:600,best_scene:{passed_of:2,total:3}}));
+  L.setWage(30);const s=L.runScore(glm({owner_active_seconds:600,best_scene:{passed_of:2,total:3}}));L.setWage(L.DEFAULT_WAGE);
   assert.ok(Math.abs(s.tokens-tokens)<1e-9);
   assert.equal(s.help,5);assert.equal(s.scenes,2);
   assert.ok(Math.abs(s.score-(tokens+5)/2)<1e-9);
@@ -28,8 +28,8 @@ test('runs are ranked by scenes solved first, then lowest score; unscored runs a
   const order=L.rankRuns(rows).map(x=>x.row.id);
   assert.deepEqual(order,['solved','cheap','slow','new','old']);
   // 11-25 (user): a solved run is ahead of a cheaper one that solved less, even an unpriced one
-  assert.deepEqual(L.rankRuns([{id:'cheap0',cost:{score:1,scenes:0}},{id:'pricey3',cost:{score:9,scenes:3}},{id:'unpriced2',cost:{score:null,scenes:2}}]).map(x=>x.row.id),['pricey3','unpriced2','cheap0']);
-  assert.deepEqual(L.rankRuns([{id:'a',cost:{score:3,scenes:0}},{id:'b',cost:{score:1,scenes:0}}]).map(x=>x.row.id),['b','a'],'a run list record carries its cost');
+  assert.deepEqual(L.rankRuns([{id:'cheap0',cost:{tokens:1,helpSeconds:0,scenes:0}},{id:'pricey3',cost:{tokens:27,helpSeconds:0,scenes:3}},{id:'unpriced2',cost:{tokens:null,helpSeconds:0,scenes:2}}]).map(x=>x.row.id),['pricey3','unpriced2','cheap0']);
+  assert.deepEqual(L.rankRuns([{id:'a',cost:{tokens:3,helpSeconds:0,scenes:0}},{id:'b',cost:{tokens:1,helpSeconds:0,scenes:0}}]).map(x=>x.row.id),['b','a'],'a run list record carries its cost parts (scored at the current wage)');
 });
 
 test('the run list is one ranked list per task with place, avatar and score, and a Mine toggle with your place',()=>{
@@ -59,4 +59,45 @@ test('every run is priced at the OpenRouter price the server sends; the built-in
     assert.deepEqual(L.priceOf('parcc/GLM').p,[1,1,1],'the server price wins over the built-in copy');
   }finally{L.setPrices({});}
   assert.deepEqual(L.priceOf('parcc/GLM').p,L.PRICES['parcc/GLM'].p);
+});
+
+test('the viewer\'s wage re-ranks: at $0/h help is free, at $30/h an hour of help costs $30 (user 11-25)',()=>{
+  // helper: $1 of tokens and an hour on the page; agent alone: $10 of tokens and no help; both solved 1 scene
+  const helper={created_at:1,cost:{tokens:1,helpSeconds:3600,scenes:1}},alone={created_at:2,cost:{tokens:10,helpSeconds:0,scenes:1}};
+  try{
+    assert.equal(L.setWage(30),30);assert.equal(L.WAGE,30);
+    assert.deepEqual(L.rankRuns([helper,alone]).map(x=>[x.row===helper?'helper':'alone',x.score]),[['alone',10],['helper',31]]);
+    L.setWage(0);
+    assert.deepEqual(L.rankRuns([helper,alone]).map(x=>[x.row===helper?'helper':'alone',x.score]),[['helper',1],['alone',10]]);
+    L.setWage(9);  // the crossover: $1 + $9 = $10
+    assert.equal(L.rankRuns([helper])[0].score,10);
+    // bad values keep the wage in use; very large ones are capped
+    assert.equal(L.setWage(-5),9);assert.equal(L.setWage('x'),9);assert.equal(L.setWage(1e9),L.MAX_WAGE);
+  }finally{L.setWage(L.DEFAULT_WAGE);}
+});
+test('the wage box sits in the run page top bar, is kept in this browser, and redraws the run list',()=>{
+  assert.match(live,/actions\.append\(wageBox\);\}actions\.append\(themeButton\);/);
+  const box=live.slice(live.indexOf('  function wageControl(){'),live.indexOf('  let noticeController=null;'));
+  assert.match(box,/localStorage\.getItem\(WAGE_KEY\)/);
+  assert.match(box,/localStorage\.setItem\(WAGE_KEY,String\(w\)\)/);
+  assert.match(box,/renderSidebar\(\);/);
+  assert.match(box,/changes only your own view of the rankings/);
+});
+
+test('standard wages $15, $50, $100 are one click in the wage box; $50 is the starting wage (user 11-25)',()=>{
+  assert.deepEqual([...L.STANDARD_WAGES],[15,50,100]);assert.equal(L.DEFAULT_WAGE,50);assert.equal(L.WAGE,50);
+  const box=live.slice(live.indexOf('  function wageControl(){'),live.indexOf('  let noticeController=null;'));
+  assert.match(box,/LiteModel\.STANDARD_WAGES\.map\(w=>`<button type="button" data-wage-preset="\$\{w\}"/);
+  assert.match(box,/input\.value=b\.dataset\.wagePreset;apply\(b\.dataset\.wagePreset\);/);
+  assert.match(box,/Number\(b\.dataset\.wagePreset\)===LiteModel\.WAGE/);  // the chosen standard is pressed; a custom wage presses none
+});
+
+test('a Zero shot run counts no human time in its score, and its page has no clock (user 11-25)',()=>{
+  const watched={...glm({owner_active_seconds:3600}),policy_segments:['autonomous']};
+  assert.equal(L.zeroShot(watched),true);assert.equal(L.runScore(watched).helpSeconds,0);assert.equal(L.runScore(watched).help,0);
+  const switched={...watched,policy_segments:['autonomous','reactive_help']};
+  assert.equal(L.zeroShot(switched),false);assert.equal(L.runScore(switched).helpSeconds,3600);
+  assert.equal(L.zeroShot({policy_ids:['autonomous']}),true);assert.equal(L.zeroShot({policy_id:'autonomous'}),true);
+  assert.equal(L.zeroShot({policy_id:'reactive_help'}),false);assert.equal(L.zeroShot({}),false);
+  assert.match(live,/&& !globalThis\.LiteModel\?\.zeroShot\?\.\(record\) \? attnClockHtml\(\) : ''/);
 });

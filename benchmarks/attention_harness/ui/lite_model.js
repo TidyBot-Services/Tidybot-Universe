@@ -405,7 +405,12 @@
     'parcc/Qwen': {label: 'Qwen3.6-35B-A3B', p: [0.05, 0.025, 0.70]},
     'openai/gpt-oss-120b': {label: 'gpt-oss-120b', p: [0.05, 0.05, 0.25]}
   };
-  const WAGE = 30;
+  // 11-25 (user: "they should set their wage ... adjustable just on top of the run page and the leaderboard should change
+  // accordingly"): the wage is the viewer's own (run page top bar, kept in their browser); it changes only what they see.
+  // 11-25 (user: "at some standard price public leaderboard, at $15 $50 or $100"): three standard wages; $50 to start.
+  const STANDARD_WAGES = [15, 50, 100], DEFAULT_WAGE = 50, MAX_WAGE = 1000;
+  let wage = DEFAULT_WAGE;
+  function setWage(v) { const n = Number(v); if (Number.isFinite(n) && n >= 0) wage = Math.min(MAX_WAGE, Math.round(n * 100) / 100); return wage; }
   // 11-25 (user: "no matter where the price are coming from they should use openrouter price"): the server reads OpenRouter's
   // list once a day and sends the price of every model in the run list (/api/runs prices.models, remote_gateway/prices.py);
   // the table above is only used until it has.
@@ -428,21 +433,35 @@
     return s && (s.first_success || s.reason === 'native_success') ? 1 : 0;
   }
   // {score, tokens, help, helpSeconds, scenes} in dollars; score is null when the run's token cost is unknown.
+  // 11-25 (user): a Zero shot run gets no help, so its owner's time watching it is not counted ("the AI alone" stays the AI
+  // alone). A run that changed to a help mode part way counts its time.
+  function policiesOf(s) {
+    const seg = s && (s.policy_ids || s.policy_segments);
+    const list = Array.isArray(seg) && seg.length ? seg : s && s.policy_id ? [s.policy_id] : [];
+    return list.map(x => typeof x === 'string' ? x : x && x.policy_id).filter(Boolean);
+  }
+  function zeroShot(s) { const ids = policiesOf(s); return ids.length > 0 && ids.every(id => id === 'autonomous'); }
   function runScore(s) {
-    const tokens = tokenCost(s), helpSeconds = num0(s && s.owner_active_seconds), help = helpSeconds / 3600 * WAGE, scenes = scenesSolved(s);
+    return atWage({tokens: tokenCost(s), helpSeconds: zeroShot(s) ? 0 : num0(s && s.owner_active_seconds), scenes: scenesSolved(s)});
+  }
+  // The score from its wage-free parts at the current wage. A run list record keeps its parts (record.cost), so a new wage
+  // re-ranks without re-reading the runs.
+  function atWage(c) {
+    const help = num0(c.helpSeconds) / 3600 * wage;
     // A run that has used no tokens has not worked yet (cancelled before it began, or still starting): no score, not first place.
-    return {score: tokens == null || tokens === 0 ? null : (tokens + help) / Math.max(1, scenes), tokens, help, helpSeconds, scenes};
+    return {score: c.tokens == null || c.tokens === 0 ? null : (c.tokens + help) / Math.max(1, c.scenes), tokens: c.tokens, help, helpSeconds: num0(c.helpSeconds), scenes: c.scenes};
   }
   // 11-25 (user: "solved def ranked first. so first rank by how many solved, then by price"): more scenes solved first;
   // among the same number, priced runs by score (lower first, then earlier), then unpriced runs, newest first.
   function rankRuns(rows) {
-    const scored = rows.map(r => ({r, s: r.cost || runScore(r)}));  // a run list record carries its cost, worked out from the raw run
+    const scored = rows.map(r => ({r, s: r.cost ? atWage(r.cost) : runScore(r)}));  // a run list record carries its cost parts
     scored.sort((a, b) => b.s.scenes - a.s.scenes || (a.s.score == null) - (b.s.score == null) || (a.s.score == null ? 0 : a.s.score - b.s.score)
       || (a.s.score == null ? num0(b.r.created_at) - num0(a.r.created_at) : num0(a.r.created_at) - num0(b.r.created_at)));
     return scored.map((x, i) => ({row: x.r, place: i + 1, ...x.s}));
   }
   function money(v) { return v == null ? '—' : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US') : '$' + v.toFixed(2); }
-  const api = {build, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS, PRICES, WAGE, setPrices, priceOf, tokenCost, scenesSolved, runScore, rankRuns, money};
+  const api = {build, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS, PRICES, STANDARD_WAGES, DEFAULT_WAGE, MAX_WAGE, setWage, atWage, zeroShot, setPrices, priceOf, tokenCost, scenesSolved, runScore, rankRuns, money};
+  Object.defineProperty(api, 'WAGE', {get: () => wage, enumerable: true});  // the current wage
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.LiteModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);
