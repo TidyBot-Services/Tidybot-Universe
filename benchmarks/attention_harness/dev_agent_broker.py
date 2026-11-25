@@ -25,6 +25,35 @@ from .planner_slots import PlannerSlotsBusy
 SCHEMA = 'attentionbench.dev-agent-request.v1'
 OPS = {'submit', 'run', 'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run', 'base_placement', 'ask_help', 'status'}
 PROBES = {'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run', 'base_placement'}  # each prober validates its own
+# Probes that take --scene K (one scene of a cross-seed run). 11-25: base_placement was missing from these tables,
+# so the broker rejected every base_placement request as invalid_payload before the prober saw it.
+SCENE_PROBES = ('observe', 'segment_camera_3d', 'ik_check', 'plan_dry_run', 'base_placement')
+PAYLOAD_FIELDS = {
+    'submit': {'entry', 'reason', 'summary'}, 'run': {'entry', 'reason', 'scene'}, 'ask_help': {'question'},
+    'segment_camera_3d': {'text_prompt', 'camera_id'},
+    'ik_check': {'target', 'start_joints', 'base_offset', 'held_object', 'attachment'},
+    'plan_dry_run': {'action', 'start_joints', 'base_offset', 'held_object', 'attachment'},
+    'base_placement': {'target', 'top'},
+}
+PAYLOAD_FORMS = {
+    'ik_check': '--target JSON [--base-offset JSON] [--scene K]',
+    'plan_dry_run': '--action JSON [--base-offset JSON] [--scene K]',
+    'base_placement': '--target JSON [--top N] [--scene K]',
+    'segment_camera_3d': '--text-prompt TEXT [--camera-id NAME] [--scene K]',
+}
+
+
+def payload_fields(op):
+    fields = set(PAYLOAD_FIELDS.get(op, ()))
+    return fields | {'scene'} if op in SCENE_PROBES else fields
+
+
+def invalid_payload_detail(op, unexpected, allowed):
+    form = PAYLOAD_FORMS.get(op)
+    text = ('unexpected field(s) ' + ', '.join(sorted(map(str, unexpected))) + ' for ' + str(op)
+            + '; accepted fields: ' + (', '.join(sorted(allowed)) or 'none')
+            + ('; devtool form: devtool.py ' + str(op) + ' ' + form if form else ''))
+    return redact_text(text)[:500]
 TIMEOUTS = dict(validation=5., observe=10., segment_camera_3d=10., ik_check=240.,
                 plan_dry_run=240., base_placement=240., run=1920., submit=1920., evaluate=900., ask_help=120.,
                 # A cold probe owner builds the simulator scene first (~55 s measured).
@@ -259,18 +288,17 @@ class Broker:
             if op in ('submit','run') and not self.before_step('execute'):
                 self.stop_reason='operator_paused'
                 return reject('operator_paused')
-            allowed = ({'entry', 'reason', 'summary'} if op == 'submit' else {'entry', 'reason', 'scene'} if op == 'run' else
-                       {'question'} if op == 'ask_help' else {'text_prompt', 'camera_id'} if op == 'segment_camera_3d' else
-                       {'target', 'start_joints', 'base_offset', 'held_object', 'attachment'} if op == 'ik_check' else
-                       {'action', 'start_joints', 'base_offset', 'held_object', 'attachment'} if op == 'plan_dry_run' else set())
-            if op in ('observe','segment_camera_3d','ik_check','plan_dry_run'):allowed=allowed|{'scene'}
-            if set(payload) - allowed: return reject('invalid_payload')
+            allowed = payload_fields(op)
+            if set(payload) - allowed:
+                # 11-25 (owner: surface every error): name the field and the accepted form.
+                response['validation_error']=invalid_payload_detail(op,set(payload)-allowed,allowed)
+                return reject('invalid_payload')
             scenes=payload.get('scene',[1] if op=='run' else 1)
             if op=='run' and (not isinstance(scenes,list) or not scenes or any(type(k) is not int or k not in (1,2,3) for k in scenes)):
                 return reject('invalid_request')
-            if op in ('observe','segment_camera_3d','ik_check','plan_dry_run') and (type(scenes) is not int or scenes not in (1,2,3)):
+            if op in SCENE_PROBES and (type(scenes) is not int or scenes not in (1,2,3)):
                 return reject('invalid_request')
-            if (op=='run' or op in ('observe','segment_camera_3d','ik_check','plan_dry_run')) and (scenes!=[1] if op=='run' else scenes!=1) and not (self.cross_seed and self.cross_seed.v3):
+            if (op=='run' or op in SCENE_PROBES) and (scenes!=[1] if op=='run' else scenes!=1) and not (self.cross_seed and self.cross_seed.v3):
                 return reject('invalid_request')
             if op == 'submit':
                 summary = payload.get('summary')
@@ -338,7 +366,8 @@ class Broker:
                 # Any validation failure (e.g. PlanningRejected from validate_delta, r4)
                 # rejects this request only; it never reaches the controller loop.
                 if str(exc) in {'budget_exhausted','wall_stop'}:return reject(str(exc))
-                if op in PROBES:response['validation_error']=screen_text(type(exc).__name__+': '+str(exc))[:500]
+                # 11-25: redact paths and reserved words only, so the named reason (e.g. "top must be an integer 1..8") survives.
+                if op in PROBES:response['validation_error']=redact_text(type(exc).__name__+': '+str(exc))[:500]
                 return reject('invalid_request')
             self.active = rid
             try:
