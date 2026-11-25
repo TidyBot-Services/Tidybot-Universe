@@ -84,10 +84,33 @@ pixel count, and loops over rows. bbox, pixel_center and position_3d are usually
 '''
 
 
+UNCAPPED_RULE = ('No per-call size cap: a move is refused only by a physical check, with a named reason '
+                 '(official_ik_non_success / ik_joint_margin_below_execution_limit / ik_path_joint_jump = unreachable '
+                 'goal, base_path_rejected = base sweep collision, a collision or derivative-limit planner reason), '
+                 'or stops on a measured joint-velocity / limit check (MotionAborted). Inputs must be finite; '
+                 'numeric sanity bounds: arm 2 m / pi rad, base 10 m / 2 pi rad.')
+UNCAPPED_TEXT = (
+    ('(each component at most 0.30 m); rotation_delta is a world rotation vector in\n'
+     'radians (each component at most 0.5). Omit it to keep the current orientation.\n',
+     '(any size; one move is planned and executed as one collision-checked motion); rotation_delta is a\n'
+     'world rotation vector in radians (any size). Omit it to keep the current orientation.\n'),
+    ('radians; maximum translation 0.60 m and yaw 0.60 rad per call. The whole robot\n'
+     'path is checked, including the Omron offset yaw pivot. The arm and torso hold.\n',
+     'radians, any size per call. The whole robot path is checked, including the Omron offset\n'
+     'yaw pivot. The arm and torso hold.\n' + UNCAPPED_RULE + '\n'),
+)
+
+
 def prompt(config):
     """Document the frozen motion envelope, including explicitly short runs."""
     text = SDK_PROMPT
-    if config.get('arm_motion', 'short') != 'long':
+    from ..dev_capability_switches import enabled as capability_enabled
+    if capability_enabled(config, 'uncapped_moves'):
+        # 11-25 (owner in person, item 13): no per-call size cap; the physical checks bound each move.
+        for old, new in UNCAPPED_TEXT:
+            if old not in text:raise ValueError('uncapped_moves: SDK text changed')
+            text = text.replace(old, new)
+    elif config.get('arm_motion', 'short') != 'long':
         text = text.replace('0.30 m)', '0.05 m)').replace(
             'maximum translation 0.60 m and yaw 0.60 rad',
             'maximum translation 0.20 m and yaw 0.30 rad')

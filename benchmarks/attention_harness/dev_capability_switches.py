@@ -15,6 +15,8 @@ CAPABILITIES = {
     'motion_primitives': (('franka',), 'arm.move_to / base.navigate_to / gripper.grasp light primitives (item 7)'),
     'python_extras': (('franka', 'openarm'), 'math module, common list/str methods in policies (item 8)'),
     'skill_notes': (('franka',), 'reviewed per-task-family skill notes in Memory (item 9)'),
+    'uncapped_moves': (('franka', 'openarm'), 'no per-call arm/base move_delta size cap; collision, joint, velocity, '
+                       'path and budget checks still bound each move (item 13)'),
     # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
     'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
                                   'seeded with the brief, notes.md and a harness summary of that version (item 10)'),
@@ -45,9 +47,18 @@ def normalize(value, embodiment):
     return block
 
 
+# Capabilities added after runs with a dev_capabilities block already existed: a stored block may lack them
+# (that run was created without them, so they are OFF there) and still validates. One name per line.
+ADDED_LATER = frozenset({
+    'uncapped_moves',
+})
+
+
 def validate(block, embodiment):
-    """A stored config/manifest block: exactly the applicable names, each a bool."""
-    if not isinstance(block, dict) or set(block) != set(applicable(embodiment)) or any(type(v) is not bool for v in block.values()):
+    """A stored config/manifest block: every applicable name (except ones added later) and nothing else, each a bool."""
+    names = set(applicable(embodiment))
+    if (not isinstance(block, dict) or not names - ADDED_LATER <= set(block) <= names
+            or any(type(v) is not bool for v in block.values())):
         raise ValueError('invalid dev_capabilities block')
     return copy.deepcopy(block)
 

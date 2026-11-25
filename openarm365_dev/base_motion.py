@@ -14,6 +14,23 @@ LONG_BASE_TRANSLATION_LIMIT_M = 0.60
 LONG_BASE_YAW_LIMIT_RAD = 0.60
 
 
+# 11-25 (owner in person, item 13, dev_capabilities.uncapped_moves): no per-call size cap on arm/base deltas. These are
+# only numeric sanity bounds (nothing past them is reachable in a kitchen / a rotation past pi is the same as a
+# smaller one); every collision, joint, velocity, base-path, timing and budget check still bounds each move.
+UNCAPPED_ARM_TRANSLATION_M = 2.0
+UNCAPPED_ARM_ROTATION_RAD = 3.141592653589793
+UNCAPPED_BASE_LIMITS = (10.0, 2 * 3.141592653589793)
+
+
+def uncap(executor):
+    """Switch an executor (OpenArm NativeExecutor/AgentExecutor or FrankaExecutor) to uncapped deltas."""
+    executor.uncapped_moves = True
+    executor.arm_delta_limit = UNCAPPED_ARM_TRANSLATION_M
+    executor.arm_rotation_limit = UNCAPPED_ARM_ROTATION_RAD
+    executor.base_limits = UNCAPPED_BASE_LIMITS
+    return executor
+
+
 def base_limits(arm_motion='short'):
     return (LONG_BASE_TRANSLATION_LIMIT_M, LONG_BASE_YAW_LIMIT_RAD) if arm_motion == 'long' else (BASE_TRANSLATION_LIMIT_M, BASE_YAW_LIMIT_RAD)
 BASE_CLEARANCE_M = 0.02

@@ -260,6 +260,7 @@ class NativeExecutor:
         # 2026-11-12: long = up to 0.30 m per coordinate in one planned motion, pause ends once the arm is still,
         # endpoint checked at 8 mrad. short = the earlier fixed values. All other checks are the same in both.
         self.arm_motion=arm_motion;self.arm_delta_limit=.30 if arm_motion=='long' else .05
+        self.arm_rotation_limit=.5  # 11-25 uncapped_moves: base_motion.uncap() lifts both
         from .base_motion import base_limits as _base_limits
         self.base_limits=_base_limits(arm_motion)
         if arm_motion=='long' and execution_settings is not None:
@@ -869,7 +870,7 @@ class NativeExecutor:
     def base_move(self,dx,dy,dyaw,*,request_id):
         self.check_live()
         NativeExecutor.handoff_motion_gate(self)
-        limits=getattr(self,'base_limits',None) if getattr(self,'arm_motion','short')=='long' else None
+        limits=getattr(self,'base_limits',None) if getattr(self,'arm_motion','short')=='long' or getattr(self,'uncapped_moves',False) else None
         delta=validate_delta(dx,dy,dyaw,limits)
         NativeExecutor.rebase_held_references(self,request_id)
         from .world import snapshot
@@ -999,7 +1000,7 @@ class NativeExecutor:
         from scipy.spatial.transform import Rotation
         delta=np.array([dx,dy,dz],float);rotation=np.array(rotation_delta if rotation_delta is not None else [0,0,0],float)
         if (delta.shape!=(3,) or rotation.shape!=(3,) or not np.isfinite(np.r_[delta,rotation]).all()
-                or np.any(abs(delta)>getattr(self,'arm_delta_limit',.05)) or np.any(abs(rotation)>.5)):
+                or np.any(abs(delta)>getattr(self,'arm_delta_limit',.05)) or np.any(abs(rotation)>getattr(self,'arm_rotation_limit',.5))):
             raise ValueError(f"World-frame deltas limited to {getattr(self,'arm_delta_limit',.05):.2f}m/.5rad per coordinate".replace('0.','.',1))
         if getattr(self,'bimanual_collaboration','none') in ('c1','handoff'):
             if self.unheld_object_contact(side):raise PlanningRejected('Object contact requires confirmed bilateral grasp before arm motion')

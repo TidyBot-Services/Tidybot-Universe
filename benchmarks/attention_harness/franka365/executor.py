@@ -61,6 +61,7 @@ class FrankaExecutor:
             raise ValueError('arm_motion must be short or long')
         self.arm_motion = arm_motion
         self.arm_delta_limit = .30 if arm_motion == 'long' else .05
+        self.arm_rotation_limit = .5  # 11-25 uncapped_moves: base_motion.uncap() lifts both
         self.base_limits = base_limits(arm_motion)
         self.held = self.held_transform = None
         self.env, self.planner = env, planner
@@ -359,7 +360,7 @@ class FrankaExecutor:
             rotation = vector([0., 0., 0.] if rotation_delta is None else rotation_delta, 3)
         except (ValueError, TypeError):
             return self.reject('invalid_delta')
-        if np.any(abs(delta) > self.arm_delta_limit) or np.any(abs(rotation) > .5):
+        if np.any(abs(delta) > self.arm_delta_limit) or np.any(abs(rotation) > self.arm_rotation_limit):
             return self.reject('action_delta_limit')
         self.env.sim.forward()
         pose = tcp_pose(self.env)

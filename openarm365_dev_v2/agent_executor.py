@@ -18,7 +18,7 @@ class AgentExecutor(NativeExecutor):
         if (not isinstance(rotation,(tuple,list)) or len(rotation)!=3
                 or any(type(x) not in (int,float) or not math.isfinite(x) for x in [dx,dy,dz,*rotation])):
             return self.reject('invalid_delta')
-        if any(abs(v)>getattr(self,'arm_delta_limit',.05) for v in (dx,dy,dz)) or any(abs(v)>.5 for v in rotation):
+        if any(abs(v)>getattr(self,'arm_delta_limit',.05) for v in (dx,dy,dz)) or any(abs(v)>getattr(self,'arm_rotation_limit',.5) for v in rotation):
             return self.reject('action_delta_limit')
         if speed!=1 and (getattr(self,'arm_motion','short')!='long' or type(speed) not in (int,float) or not math.isfinite(speed) or not .25<=speed<=1):
             return self.reject('invalid_speed')
