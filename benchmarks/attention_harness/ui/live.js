@@ -585,7 +585,7 @@
     return visible.map(r=>sidebarRunCard(r,true)).join('')+(rows.length>5?`<button type="button" class="ab-history-more" data-history-more="${esc(group)}" aria-expanded="${expanded}">${expanded?(DEBUG_VIEW?'Show fewer records':'Show fewer runs'):DEBUG_VIEW?`Show ${rows.length-visible.length} more records`:`${rows.length-visible.length} more runs`}</button>`:'');
   }
   function devPolicyDescription(id){
-    if(currentSnapshot?.dev_v2)return ({autonomous:'Continue without requesting help.',demo_first:'Use the frozen public SDK example before v1.',reactive_help:'Ask the Advisor after a public execution failure.',retry_k_then_ask:'Ask the Advisor after 2 consecutive public failures.',budget_matched_random_escalation:'Use preregistered random failure slots within the help budget.',trace_aware_hint_only:'Use the public action trace to choose repair hints.',full_trace_aware_attention_planner:'Uses saved notes, requests human approval for motion and prepares public work while waiting.'})[id]||'';
+    if(currentSnapshot?.dev_v2)return ({autonomous:'Continue without requesting help.',demo_first:'Watches one human demonstration of this task before starting, then works without help.',reactive_help:'Ask the Advisor after a public execution failure.',retry_k_then_ask:'Ask the Advisor after 2 consecutive public failures.',budget_matched_random_escalation:'Use preregistered random failure slots within the help budget.',trace_aware_hint_only:'Use the public action trace to choose repair hints.',full_trace_aware_attention_planner:'Uses saved notes, requests human approval for motion and prepares public work while waiting.'})[id]||'';
     return ({
     autonomous:'Continue automatically without asking for human guidance.',
     reactive_help:'Ask for your guidance after each failed iteration.',
@@ -2836,9 +2836,9 @@
   // happens. Visitors see the help-based choices; admins (and local hubs) also see what only we run (AI only, Zero shot,
   // Demo first). A stop whose backend is not built is shown greyed out as Under construction. The gateway enforces the split.
   const POLICY_STOPS=[
-    ['autonomous','The agent works alone from the start: no example, no help.',{insider:true}],
+    ['autonomous','The agent works alone from the start: no demonstration, no help.',{insider:true}],
     // 11-25: open again now that TruAres's demo-first-sample (the task's own RoboCasa demonstration) is on main (638dc96).
-    ['demo_first','The agent gets one worked example before its first submission, then works alone.',{insider:true}],
+    ['demo_first','The agent watches one human demonstration of this task (video and keyframes) before it starts, then works alone.',{insider:true}],
     ['retry_k_then_ask','Each submission is scored in the simulator by the ground-truth checker. After 2 failed submissions in a row, the agent must ask for help.'],
     ['reactive_help','Each submission is scored in the simulator by the ground-truth checker. After every failed one, the agent must ask for help.'],
     ['agent_initiated_help','The agent decides when it is stuck and asks, after any practice or submission. It may also never ask.'],
@@ -5419,7 +5419,7 @@
   }
   function operatorPolicyChoice(id) {
     return ({autonomous:['Never asks for help','The robot works on its own.'],
-      demo_first:['Starts from a worked example','Begins with the standard example solution.'],
+      demo_first:['Starts from a human demo','Watches a human demonstration of this task first, then works alone.'],
       reactive_help:['Asks for help after each failed submission','An advisor reviews every failure and suggests a fix.'],
       retry_k_then_ask:['Asks after repeated failures','Asks only after several failures in a row.'],
       budget_matched_random_escalation:['Asks at random moments','A test control that spends the same help budget at random.'],
@@ -5506,7 +5506,7 @@
     const id = snapshot.attention_control?.active_policy || snapshot.run.policy_id;
     const config = snapshot.attention_control?.binding || snapshot.dev_session?.locked?.config || {};
     const retry = config.retry_k ?? config.policy_config?.retry_k ?? config.policy_parameters?.retry_k ?? snapshot.task_plan?.retry_k;
-    return ({autonomous:'Never asks for help',demo_first:'Starts from a worked example',reactive_help:'Ask for help after each failed submission',retry_k_then_ask:retry == null ? 'Ask for help after repeated failures' : `Ask for help after ${retry} failures in a row`,budget_matched_random_escalation:'Asks for help at random moments (test control)',trace_aware_hint_only:'Asks for help using what the robot just did',full_trace_aware_attention_planner:'Plans help using the full action history'})[id] || 'Recorded help strategy';
+    return ({autonomous:'Never asks for help',demo_first:'Starts from a human demo',reactive_help:'Ask for help after each failed submission',retry_k_then_ask:retry == null ? 'Ask for help after repeated failures' : `Ask for help after ${retry} failures in a row`,budget_matched_random_escalation:'Asks for help at random moments (test control)',trace_aware_hint_only:'Asks for help using what the robot just did',full_trace_aware_attention_planner:'Plans help using the full action history'})[id] || 'Recorded help strategy';
   }
   // Work in progress keeps the moving bar every running status shows; a wait for a person or the robot keeps the waiting tone.
   const LIFECYCLE_TONE={model:'running',advisor:'running',sdk:'running',preparing:'running',approval:'waiting',robot_wait:'waiting'};
