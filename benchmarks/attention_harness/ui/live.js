@@ -188,7 +188,7 @@
       : state === 'paused_saved' ? 'Camera sampling paused · saved / non-live frame'
       : state === 'terminal_saved' ? frame.naturalWidth ? 'Last frame · saved / non-live' : 'Execution ended · no saved frame in this viewer; open historical recording'
       : ['waiting','waiting_first_frame','initializing','starting','connecting'].includes(state)
-        ? `Waiting for the first real camera frame · phase: ${phase}${waited}`
+        ? (DEBUG_VIEW ? `Waiting for the first real camera frame · phase: ${phase}${waited}` : `${phase==='Preparing'?'Starting the camera':phase}${waited.replace(' · waiting',' ·')}`)  // 11-25: no debug words on the public page
       : state === 'error' ? `Preview error · ${DEBUG_VIEW ? rendered?.error || meta.error || meta.code || 'unknown' : plainError(rendered?.error || meta.error || meta.code)}; retrying`
       : state === 'offline' ? 'Preview disconnected · retrying; last frame is non-live'
       : 'Live preview unavailable · frame freshness unconfirmed';
@@ -704,7 +704,7 @@
     const tag=last?`<span class="ab-tr-pol" data-pol="${esc(POLICY_TONE[last]||'other')}" title="${esc('Help policy: '+ids.map(policyTitle).join(' → '))}">${esc(ids.length>1?`${policyShort(ids[0],true)} → ${policyShort(last,true)}`:policyShort(last))}</span>`:'';
     // 11-25 (user: "53 min" read like the run's length): the card says when the run started, "53 min ago".
     const when=recordIsActive(r)?'now':relativeTime(r.created_at??r.started_at,shortRecordTime(r)).split(' · ')[0];
-    const meta=[runOwnName(r),modelShort(r.model),when].filter(Boolean).join(' · ');
+    const meta=[String(r.session_id||'').startsWith('sample-')?'SAMPLE':'',runOwnName(r),modelShort(r.model),when].filter(Boolean).join(' · ');
     return `<article class="ab-tr-run" data-run-entry="${esc(r.run_id)}" data-viewing="${viewing}" data-tone="${recordTone(r)}"><button type="button" class="ab-tr-main" ${target} aria-current="${viewing?'page':'false'}" title="${esc(`${displayRun(r)}\nStarted ${dateTime(r.created_at??r.started_at)}${r.seed!=null?` · seed ${r.seed}`:''}`)}">${rank?treeRank(r,rank):''}${tag}<span class="ab-tr-meta">${esc(meta)}</span>${rank?treeScore(rank):''}${treeOutcome(r)}</button></article>`;
   }
   // 11-25 (user): "in each task, it should be ranked by who did the best ... put a user logo on left of every run ... a score
@@ -909,7 +909,28 @@
       view.querySelector('[data-open-launch]')?.click();
     }catch(e){sidebarMessage=e.message;renderSidebar();}
   }
+  // Sample runs for ?demo=ranking: copies of a real run's row with made-up owners, results, tokens and time on the page.
+  // They live only in this page (nothing is stored or sent) and open nothing.
+  function sampleRankingRuns(list){
+    const tasks=[...new Set(list.filter(d=>d.lobby).map(d=>d.task_id))].slice(0,3);if(!tasks.length)return [];
+    const people=['Alice','Bruno','Chen','Dana','Eli'],now=Date.now()/1000;
+    // [scenes solved, input tokens (M), output tokens (k), minutes on the page, ended]
+    const plans=[[3,6,90,4,1],[3,14,200,25,1],[2,3,60,2,1],[1,9,150,40,1],[0,2,30,1,1],[0,0.5,8,0,0]];
+    const out=[];
+    tasks.forEach((task,ti)=>{const base=list.find(d=>d.lobby&&d.task_id===task);plans.forEach(([k,inM,outK,mins,ended],i)=>{  // a copy of this task's own run keeps it in this task
+      const who=people[(i+ti)%people.length],id=`sample-${task}-${i}`,exp=`devexp-sample-${ti}${i}`;
+      const solved=k===3,state=!ended?'running':solved?'completed':'failed',reason=!ended?null:solved?'native_success':'budget_exhausted';
+      out.push({...base,session_id:id,experiment_id:exp,key:id,task_id:task,state,reason,created_at:now-3600*(2+i+ti*3),updated_at:now-600,
+        model:'parcc/GLM',versions:[{version:1,scenes_total:3,scenes_passed:k,native_success:solved}],jobs:[],history_deleted_at:null,attempts_limit:5,
+        best_scene:{passed_of:k,total:3,version_id:'v0001'},first_success:solved?{version:1}:null,scenes_v3:true,
+        token_usage:{dev:{input:inM*1e6,cached_input:inM*0.6e6,output:outK*1e3,unsplit:0},calls:0},owner_active_seconds:mins*60,
+        lobby:{...base.lobby,run_id:exp,experiment_id:exp,nickname:`SAMPLE · ${who}`,person:who,task_key:task,task_title:task,state:ended?'finished':'running',
+          result:solved?'solved':ended?'unsolved':null,mine:i===2,real:false,manage:false,started_at:now-3600*(2+i+ti*3),ended_at:ended?now-600:null,robot:null}});
+    });});
+    return out;
+  }
   function navigateRecord(id){
+    if(String(id).startsWith('sample-')){toast('This is a sample run (?demo=ranking): it has no page.');return;}
     if(!devSessions.some(d=>d.session_id===id)){navigateRun(id);return;}
     if(runSwitch?.id===id&&!runSwitch.hidden&&!runSwitch.failed)return;  // 11-11: a second press on the run that is already opening does nothing
     const switching=id!==selectedDev||!currentSnapshot;
@@ -8661,6 +8682,8 @@
       if (root.dataset.remote === '1') { runs = []; devSessions = devSessions.filter(d => d.lobby); }
       else devSessions = devSessions.filter(d => !d.lobby);
       devSessions = devSessions.filter(d => isFrankaSession(d) === frankaMode);
+      // 11-25 (user: nothing is solved yet, show the ranking with some): ?demo=ranking adds made-up runs, marked SAMPLE, only in this page.
+      if (typeof location !== 'undefined' && /[?&]demo=ranking(&|$)/.test(location.search)) devSessions = devSessions.concat(sampleRankingRuns(devSessions));
       if(frankaMode)runs=[];
       // Replay: only the recorded runs are listed; fixed runs and launches stay out of the page.
       if(!experimentRestored){

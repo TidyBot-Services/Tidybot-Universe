@@ -1417,3 +1417,11 @@ html #attentionbench-clear[data-operator-view="true"] .op-held-note .op-held-sai
 #attentionbench-clear .ab-sidebar .ab-tr-score[data-scored="false"]{color:var(--sh-mut);font-weight:500}
 #attentionbench-clear .ab-sidebar .ab-tr-place{margin:4px 6px 4px;font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut)}
 #attentionbench-clear .ab-sidebar .ab-tr-place b{color:var(--sh-ink)}
+/* 11-25: while a practice or submission starts, the stage says what is happening (data-op-now) in place of the big "LOADING" word. */
+#attentionbench-clear [data-op-now]:not([data-op-now=""]) .op-loading-word{display:none}
+#attentionbench-clear [data-op-now]:not([data-op-now=""]) .op-loading-text{font-size:18px;font-weight:600}
+/* 11-25: at about 1000 px the buttons (667 px) squeezed the run's name to 0 px and lay over it. The name keeps at least
+   200 px; when the buttons do not fit next to it they move to a second line, right-aligned. */
+html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] .view>.op-page-title{flex-wrap:wrap!important}
+html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] .view>.op-page-title>div:first-child{flex:1 1 200px;min-width:200px}
+html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] .view>.op-page-title>.op-title-actions{flex-wrap:wrap;justify-content:flex-end;margin-left:auto;max-width:100%}
