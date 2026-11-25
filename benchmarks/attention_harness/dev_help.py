@@ -64,7 +64,12 @@ class AdvisorProvider(HelpProvider):
         public_screen(text);return {'provider':'advisor','content':text,'scope':'public repair hint, no approval'}
 class DemoProvider(HelpProvider):
     provider_id='demo'
-    def freeze(self,task,*,task_record=None,config=None):
+    def freeze(self,task,*,task_record=None,config=None,robocasa=False):
+        if robocasa and (config or {}).get('embodiment')=='franka':
+            # Franka demo_first: the task's RoboCasa human demo. A task without one keeps the generic demo below.
+            from . import demo_first
+            try:return demo_first.freeze(task)
+            except demo_first.DemoUnavailable:pass
         t=get_task(task,embodiment=(config or {}).get("embodiment","openarm")) if task_record is None else task_record;source=Path(t.initial_policy).read_text();public_screen(source)
         from openarm365_dev_v2.policy_validation import validate_generated_policy
         validate_generated_policy(source,**({} if config is None else dict(config=config)))
@@ -73,6 +78,9 @@ class DemoProvider(HelpProvider):
                 'authored_before_real_runs':__import__('datetime').datetime.fromtimestamp(Path(t.initial_policy).stat().st_mtime,__import__('datetime').timezone.utc).isoformat(),'visibility':'public task/robot-compatible bounded SDK example'}
     def result(self,frozen):
         public_screen(frozen)
+        if frozen.get('kind')=='robocasa_human_demo':
+            from . import demo_first
+            return copy.deepcopy(demo_first.check(frozen))
         if sha(frozen['source']['uri'])!=frozen['source']['sha256']:raise ValueError('demo drift')
         return copy.deepcopy(frozen)
 class HumanProvider(HelpProvider):
