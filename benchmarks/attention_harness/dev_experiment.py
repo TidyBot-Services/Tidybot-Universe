@@ -420,6 +420,12 @@ def create(store,artifact_root,selection,*,validation_origin=None,agent_policy_v
             if visibility:
                 for row in (manifest,*cells):row['memory_visibility']=visibility
         for config in configs.values():config['dev_mode']='agent'
+        if agent_v2 and validation_origin is None and fork_record is None:
+            # 11-25 (owner): new runs get the corrected sdk.md text; a fork keeps its source run's sealed text.
+            from .dev_tasks import SDK_DOCS_REVISION,SDK_SEAL_KEYS,dev_sdk_seal
+            for config in configs.values():
+                config['sdk_docs_revision']=SDK_DOCS_REVISION
+                if any(k in config for k in SDK_SEAL_KEYS):config.update(dev_sdk_seal(config))
         if agent_v2 and validation_origin is None and selection.get('cross_seed',{'extra':2}) is not None:
             # Default ON for new Agent v2 runs (11-20). The candidates are drawn now and frozen with the policy.
             from .dev_agent_cross_seed import build_block

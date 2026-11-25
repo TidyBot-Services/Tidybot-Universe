@@ -71,10 +71,28 @@ fatal execution or transport errors raise. Never bypass a rejected motion.
 '''
 
 
+MASK_TEXT = '''Masks use mask_format="npz", "raw" or "none"; decoded masks are (480,640)
+float32 arrays, combined masks are uint8, and missing masks return None.
+'''
+# 11-25 (owner): the old sentence promised numpy arrays, but every array method is rejected by the validator.
+MASK_TEXT_20261125 = '''Masks use mask_format="npz", "raw" or "none"; a decoded mask is a 480x640 grid
+(row = pixel y, column = pixel x; 1.0 inside the object), combined masks hold 0/1,
+and missing masks return None. Array methods (.sum(), .nonzero(), .tolist(), ...)
+are rejected like any other method call. What works: m.shape, m[y][x] or m[y, x],
+comparisons such as m[y][x] > 0.5, max(m[y]) for one row, sum(sum(m > 0.5)) for the
+pixel count, and loops over rows. bbox, pixel_center and position_3d are usually enough.
+'''
+
+
 def prompt(config):
     """Document the frozen motion envelope, including explicitly short runs."""
-    if config.get('arm_motion', 'short') == 'long':
-        return SDK_PROMPT
-    return SDK_PROMPT.replace('0.30 m)', '0.05 m)').replace(
-        'maximum translation 0.60 m and yaw 0.60 rad',
-        'maximum translation 0.20 m and yaw 0.30 rad')
+    text = SDK_PROMPT
+    if config.get('arm_motion', 'short') != 'long':
+        text = text.replace('0.30 m)', '0.05 m)').replace(
+            'maximum translation 0.60 m and yaw 0.60 rad',
+            'maximum translation 0.20 m and yaw 0.30 rad')
+    from ..dev_tasks import sdk_docs_revised
+    if sdk_docs_revised(config):
+        if MASK_TEXT not in text:raise ValueError('sdk_docs_revision: mask text changed')
+        text = text.replace(MASK_TEXT, MASK_TEXT_20261125)
+    return text
