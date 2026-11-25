@@ -449,6 +449,8 @@
       policy_ids:session.policy_segments?.length?session.policy_segments:session.policy_id?[session.policy_id]:(session.attention_control?.segments||[]).map(s=>s.policy_id),
       attempts_used:agent?(()=>{const value=Number(counts?.formal_versions??versions.length)||0,high=Math.max(value,versionsSeen.get(session.session_id)||0);versionsSeen.set(session.session_id,high);return high;})():session.used?.executions,attempts_limit:agent?(session.agent?.limits?.formal_versions??session.agent_resources?.limits?.formal_versions??session.agent_versions_limit??10):session.budget?.executions,
       first_success:session.first_success||null,best_scene:session.best_scene||null,
+      // 11-25 (user): the money score the run list ranks by (tokens + the owner's time on the run's page, ÷ scenes solved)
+      cost:typeof LiteModel!=='undefined'&&LiteModel.runScore?LiteModel.runScore(session):null,
       scenes_v3:versions.some(v=>v.scenes_total===3),
       pending_seed_drawn:!!session.pending_seed_drawn,tiers_unknown:!!session.tiers_unknown,
       agent_solved:agent&&(versions.some(v=>v.scenes_total===3)?!!session.first_success:(versions.some(v=>v.native_success===true)||session.reason==='native_success')),
@@ -695,7 +697,7 @@
     const word=recordStatus(r);
     return `<span class="ab-tr-out" data-o="${tone==='failed'?'no':'idle'}">${esc(/^paused/i.test(word)?'Paused':tone==='failed'?'Not solved':tone==='waiting'?'Stopped':/^(planned|not_started|ready)$/i.test(word)?'Not started':word)}</span>`;
   }
-  function treeRow(r){
+  function treeRow(r,rank=null){
     const viewing=r.development?r.session_id===selectedDev:!selectedDev&&r.run_id===selectedRun;
     const target=r.development?`data-dev-session="${esc(r.session_id)}"`:`data-view-run="${esc(r.run_id)}"`;
     const ids=runPolicy(r),last=ids.at(-1);
@@ -703,9 +705,32 @@
     // 11-25 (user: "53 min" read like the run's length): the card says when the run started, "53 min ago".
     const when=recordIsActive(r)?'now':relativeTime(r.created_at??r.started_at,shortRecordTime(r)).split(' · ')[0];
     const meta=[runOwnName(r),modelShort(r.model),when].filter(Boolean).join(' · ');
-    return `<article class="ab-tr-run" data-run-entry="${esc(r.run_id)}" data-viewing="${viewing}" data-tone="${recordTone(r)}"><button type="button" class="ab-tr-main" ${target} aria-current="${viewing?'page':'false'}" title="${esc(`${displayRun(r)}\nStarted ${dateTime(r.created_at??r.started_at)}${r.seed!=null?` · seed ${r.seed}`:''}`)}">${tag}<span class="ab-tr-meta">${esc(meta)}</span>${treeOutcome(r)}</button></article>`;
+    return `<article class="ab-tr-run" data-run-entry="${esc(r.run_id)}" data-viewing="${viewing}" data-tone="${recordTone(r)}"><button type="button" class="ab-tr-main" ${target} aria-current="${viewing?'page':'false'}" title="${esc(`${displayRun(r)}\nStarted ${dateTime(r.created_at??r.started_at)}${r.seed!=null?` · seed ${r.seed}`:''}`)}">${rank?treeRank(r,rank):''}${tag}<span class="ab-tr-meta">${esc(meta)}</span>${rank?treeScore(rank):''}${treeOutcome(r)}</button></article>`;
   }
-  function treeRuns(key,rows){
+  // 11-25 (user): "in each task, it should be ranked by who did the best ... put a user logo on left of every run ... a score
+  // (simply money ... lowest get ranked first)". The place, the owner's avatar and the money score (lite_model.js runScore).
+  function treeRank(r,rank){
+    const c=personOfRun(r);
+    return `<span class="ab-tr-rank" title="Place ${rank.place} in this task">${rank.place}</span>${c?window.Lobby.avatar(c,'sm'):''}`;
+  }
+  function treeScore(rank){
+    const L=LiteModel,mins=Math.round(rank.helpSeconds/60);
+    const why=rank.score==null?(rank.tokens===0?'This run has not used any tokens yet, so it has no score; it is listed after the scored runs.':'Token use not recorded for this run (or its model has no list price), so it has no score; it is listed after the scored runs.')
+      :`Tokens ${L.money(rank.tokens)} + time on its page ${mins} min (${L.money(rank.help)} at $${L.WAGE}/h) ÷ ${Math.max(1,rank.scenes)} scene${Math.max(1,rank.scenes)===1?'':'s'} solved${rank.scenes?'':' (none solved, divided by 1)'} = ${L.money(rank.score)}. Lower is better.`;
+    return `<span class="ab-tr-score" data-scored="${rank.score!=null}" title="${esc(why)}">${esc(L.money(rank.score))}</span>`;
+  }
+  // 11-25 (user): "a toggle to show just your run and your place for the task". Remembered in this browser.
+  let treeMine=(()=>{try{return localStorage.getItem('attention.runs.mine')==='1';}catch(_){return false;}})();
+  const treeCanMine=()=>Boolean(window.Lobby?.enabled)&&root.dataset.guest!=='1';
+  function treeWhoHtml(){
+    if(!treeCanMine())return '';
+    return `<div class="ab-tr-who" role="group" aria-label="Whose runs"><button type="button" data-tree-mine="0" aria-pressed="${!treeMine}">All runs</button><button type="button" data-tree-mine="1" aria-pressed="${treeMine}">Mine</button></div>`;
+  }
+  function treeRuns(key,rows,ranks=null){
+    if(ranks){
+      const all=expandedHistory.has(key)||Boolean(sidebarQuery),shown=all?rows:rows.slice(0,5);
+      return shown.map(r=>treeRow(r,ranks.get(r))).join('')+(rows.length>5&&!sidebarQuery?`<button type="button" class="ab-tr-more" data-history-more="${esc(key)}">${all?'Show fewer':`Show ${rows.length-5} more`}</button>`:'');
+    }
     const sorted=[...rows].sort((a,b)=>Number(recordIsActive(b))-Number(recordIsActive(a))||Number(b.created_at||b.started_at||0)-Number(a.created_at||a.started_at||0));
     const all=expandedHistory.has(key)||Boolean(sidebarQuery),shown=all?sorted:sorted.slice(0,5);
     return shown.map(treeRow).join('')+(sorted.length>5&&!sidebarQuery?`<button type="button" class="ab-tr-more" data-history-more="${esc(key)}">${all?'Show fewer':`Show ${sorted.length-5} more`}</button>`:'');
@@ -725,18 +750,14 @@
       const byPol=new Map();for(const r of list){const p=runPolicy(r).at(-1)||'';if(!byPol.has(p))byPol.set(p,{n:0,ok:0});const e=byPol.get(p);e.n++;if(recordTone(r)==='success')e.ok++;}
       let pick=treePolicy.get(task)||'';if(pick&&!byPol.has(pick)){pick='';treePolicy.delete(task);}
       const chips=byPol.size>1||pick?`<div class="ab-tr-pols" role="group" aria-label="Filter by help policy"><button type="button" data-tree-policy="" data-tree-task="${esc(task)}" aria-pressed="${!pick}">All</button>${[...byPol].filter(([p])=>p).sort((a,b)=>b[1].n-a[1].n).map(([p,e])=>`<button type="button" data-tree-policy="${esc(p)}" data-tree-task="${esc(task)}" data-pol="${esc(POLICY_TONE[p]||'other')}" aria-pressed="${pick===p}" title="${esc(`${policyTitle(p)}: ${e.ok} solved of ${e.n} runs`)}">${esc(policyShort(p))} <i>${e.ok}/${e.n}</i></button>`).join('')}</div>`:'';
-      const shown=pick?list.filter(r=>(runPolicy(r).at(-1)||'')===pick):list;
-      let body;
-      if(lobby){
-        const people=new Map();for(const r of shown){const c=personOfRun(r),k=c?(c.mine?'0me':`1${window.Lobby.personOf(c)}`):'0me';if(!people.has(k))people.set(k,[]);people.get(k).push(r);}
-        body=[...people].sort((a,b)=>a[0].startsWith('0')?-1:b[0].startsWith('0')?1:recentOf(b[1])-recentOf(a[1])).map(([pk,prs])=>{
-          const c=personOfRun(prs[0])||{mine:true,nickname:'You'},name=c.mine?`${window.Lobby.personOf(c)} (you)`:window.Lobby.personOf(c);
-          const key=`${tkey}|${pk}`,pHas=prs.some(r=>r.run_id===current||r.session_id===current);
-          const pOpen=sidebarQuery?true:treeOpen.has(key)?treeOpen.get(key):(pHas||c.mine||prs.some(recordIsActive));
-          const ok=prs.filter(r=>recordTone(r)==='success').length,pw=prs.filter(r=>recordTone(r)==='waiting'&&recordIsActive(r)).length;
-          return `<details class="ab-tr-person" data-tree-node="${esc(key)}" ${pOpen?'open':''}><summary>${window.Lobby.avatar(c,'sm')}<b>${esc(name)}</b>${pw?`<span class="ab-tr-flag" data-o="wait">${c.mine?'Needs you':'Needs a person'}</span>`:''}<small>${prs.length} · ${ok} solved</small></summary><div class="ab-tr-runs">${treeRuns(key,prs)}</div></details>`;
-        }).join('');
-      }else body=treeRuns(tkey,shown);
+      // 11-25 (user): one list per task, best first by the money score; no grouping by person. Places count every run of the task.
+      const ranked=LiteModel.rankRuns(list),ranks=new Map(ranked.map(x=>[x.row,x]));
+      const mineOnly=treeMine&&treeCanMine();
+      const shown=(pick?list.filter(r=>(runPolicy(r).at(-1)||'')===pick):list).filter(r=>!mineOnly||window.Lobby.isMine(r)).sort((a,b)=>ranks.get(a).place-ranks.get(b).place);
+      if(mineOnly&&!shown.length)return '';
+      const best=mineOnly?ranked.find(x=>window.Lobby.isMine(x.row)):null;
+      const place=best?`<p class="ab-tr-place" data-tree-place>Your place: <b>#${best.place}</b> of ${list.length}${best.score==null?' · your runs have no score yet':''}</p>`:'';
+      const body=place+treeRuns(tkey,shown,ranks);
       return `<details class="ab-tr-task" data-tree-node="${esc(tkey)}" data-viewing="${has}" ${open?'open':''}><summary><span class="ab-tr-chev" aria-hidden="true">›</span><b title="${esc(taskTitle(list[0]))}">${esc(taskTitle(list[0]))}</b>${flag}<small>${list.length}</small></summary>${chips}<div class="ab-tr-body">${body||'<p class="ab-sidebar-empty">No runs with this policy.</p>'}</div></details>`;
     }).join('');
   }
@@ -818,7 +839,7 @@
       ${DEBUG_VIEW||flatView?'':`${Lobby.controlsHtml()}${sidebarFilters(linked)}<div class="ab-chips" role="group" aria-label="List layout"><button type="button" class="ab-chip" data-sidebar-layout="flat" aria-pressed="false">Back to one list</button></div>`}</div>${DEBUG_VIEW||flatView?'':Lobby.pinnedHtml()}
       ${historyNotice?`<p class="ab-history-notice" data-history-notice role="status">${esc(historyNotice.message)}${historyNotice.kind?` <button type="button" data-history-undo>Undo</button>`:''}</p>`:''}
       ${DEBUG_VIEW ? `<details class="ab-record-jump"><summary>Jump to a record</summary><label class="live-run-picker">Viewing record<select id="ab-live-run" aria-label="Viewing record">${linked.map(r=>`<option value="${esc(r.run_id)}" ${r.run_id===(selectedDev||selectedRun)?'selected':''}>${esc(displayRun(r))}</option>`).join('')}</select></label></details>` : ''}
-      ${DEBUG_VIEW||sidebarQuery?`<div class="ab-task-library-label"><span>Task history</span><span>${sidebarQuery?`${candidates.length} matching records`:'Most recent first'}</span></div>`:''}${DEBUG_VIEW?'':window.Lobby?.simPanelHtml?.()||''}<nav aria-label="Tasks">${flatView?(treeNavHtml(candidates)||'<p class="ab-sidebar-empty">No matching runs.<small>Pick another task, person or search.</small></p>'):[...groups].sort((a,b)=>Lobby.grouped?String(a[0]).localeCompare(String(b[0])):0).map(([group,rows],i,list)=>`${window.Lobby.groupDivider(group,i,list)}<details data-task-group="${esc(group)}" data-viewing="${rows.some(r=>r.run_id===(selectedDev||selectedRun))}" ${(sidebarQuery||(taskGroupChoices.get(`${selectedDev||selectedRun}:${group}`)??rows.some(r=>r.run_id===(selectedDev||selectedRun))))?'open':''}>${sidebarTaskSummary(rows,run)}<div class="ab-task-runs">${compactHistory(group,rows)}</div></details>`).join('')||'<p class="ab-sidebar-empty">No matching records.<small>Pick another task, name or robot.</small></p>'}</nav>
+      ${DEBUG_VIEW||sidebarQuery?`<div class="ab-task-library-label"><span>Task history</span><span>${sidebarQuery?`${candidates.length} matching records`:'Most recent first'}</span></div>`:''}${DEBUG_VIEW?'':window.Lobby?.simPanelHtml?.()||''}${flatView&&!DEBUG_VIEW?treeWhoHtml():''}<nav aria-label="Tasks">${flatView?(treeNavHtml(candidates)||'<p class="ab-sidebar-empty">No matching runs.<small>Pick another task, person or search.</small></p>'):[...groups].sort((a,b)=>Lobby.grouped?String(a[0]).localeCompare(String(b[0])):0).map(([group,rows],i,list)=>`${window.Lobby.groupDivider(group,i,list)}<details data-task-group="${esc(group)}" data-viewing="${rows.some(r=>r.run_id===(selectedDev||selectedRun))}" ${(sidebarQuery||(taskGroupChoices.get(`${selectedDev||selectedRun}:${group}`)??rows.some(r=>r.run_id===(selectedDev||selectedRun))))?'open':''}>${sidebarTaskSummary(rows,run)}<div class="ab-task-runs">${compactHistory(group,rows)}</div></details>`).join('')||'<p class="ab-sidebar-empty">No matching records.<small>Pick another task, name or robot.</small></p>'}</nav>
       ${deleted.length?(flatView?`<details class="ab-deleted-history ab-tr-deleted" data-deleted-history><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><b>Deleted</b><small>${deleted.length}</small></summary><div class="ab-tr-body">${deleted.map(r=>`<div class="ab-tr-delrow"><span title="${esc(displayRun(r))}"><b>${esc(taskTitle(r))}</b><small>${esc(relativeTime(r.created_at??r.started_at,shortRecordTime(r)))}</small></span><button type="button" class="ab-record-restore" data-restore-record="${esc(r.run_id)}" data-record-kind="${r.development?'dev':'run'}">Restore</button></div>`).join('')}</div></details>`:`<details class="ab-deleted-history" data-deleted-history><summary>Deleted records · ${deleted.length}</summary><small>Restore a record to return it to task history.</small>${deleted.map(r=>sidebarRunCard(r)).join('')}</details>`):''}
       ${DEBUG_VIEW ? `<section class="ab-policy-controller" data-policy-controller aria-label="Policy controller"><header class="ab-control-header"><span class="ab-control-icon">${sidebarControlIcon('controller')}</span><div><h2>Policy controller</h2><h3>Choose how this run requests help</h3></div><span class="ab-control-mode" data-read-only="${Boolean(readOnly)}">${readOnly?sidebarControlIcon('lock'):''}${readOnly?'Read-only':'Live'}</span></header><div class="ab-policy-context" title="${esc(run?displayRun(run):'No run selected')}"><span class="ab-context-label">${selectedDev?(readOnly?'Viewing Dev history':'Controlling Dev session'):'Viewing run'}</span><div><strong>${esc(run?taskDisplayName(run):'No run selected')}</strong>${run?`<span>${esc(recordTime(run))}</span>`:''}</div></div>${DEBUG_VIEW ? `<small class="ab-policy-note">${esc(selectedDev?(c?.binding?c.reason||'':''):readOnly?'Read-only history or frozen binding.':'Changes apply after executor confirmation at a safe action boundary.')}</small>` : ''}
       ${DEBUG_VIEW && selectedDev?devPolicySummary(c,currentSnapshot?.dev_session,readOnly,history,pending)+devPolicyUnavailable(c,currentSnapshot?.dev_session):''}
@@ -836,6 +857,7 @@
     sidebar.querySelectorAll('[data-history-more]').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.historyMore;expandedHistory.has(key)?expandedHistory.delete(key):expandedHistory.add(key);renderSidebar();}));
     const search=sidebar.querySelector('[data-run-search]');search.addEventListener('input',()=>{sidebarQuery=search.value;renderSidebar();});
     sidebar.querySelectorAll('details[data-tree-node]').forEach(d=>d.addEventListener('toggle',()=>{if(sidebarQuery)return;treeOpen.set(d.dataset.treeNode,d.open);treeSave();}));
+    sidebar.querySelectorAll('[data-tree-mine]').forEach(b=>b.addEventListener('click',()=>{treeMine=b.dataset.treeMine==='1';try{localStorage.setItem('attention.runs.mine',treeMine?'1':'0');}catch(_){}renderSidebar();}));
     sidebar.querySelectorAll('[data-tree-policy]').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.treeTask;b.dataset.treePolicy?treePolicy.set(t,b.dataset.treePolicy):treePolicy.delete(t);renderSidebar();}));
     sidebar.querySelectorAll('[data-sidebar-task]').forEach(b=>b.addEventListener('click',()=>{sidebarTask=b.dataset.sidebarTask;preference('attention.sidebar-task',sidebarTask);renderSidebar();}));
     sidebar.querySelectorAll('[data-sidebar-layout]').forEach(b=>b.addEventListener('click',()=>{runListMode=b.dataset.sidebarLayout;preference('attention.sidebar-layout',runListMode);renderSidebar();}));

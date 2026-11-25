@@ -1407,3 +1407,13 @@ html #attentionbench-clear[data-operator-view="true"] .op-held-note .op-held-sai
   html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] .view [data-b1] .op-vsplit{left:calc(min(var(--vsplit,min(calc(640px + (100vh - 733px)*.9),68%)),calc(100% - 272px)) - 2px)}
 }
 @media (min-width:901px){html body #attentionbench-clear[data-operator-view="true"] .ab-workspace[data-sidebar-open=true]{grid-template-columns:max(280px,var(--ab-sidebar-w,336px)) minmax(0,1fr)}}  /* at 900 px and below the left column lies over the page */
+/* 11-25 (user): each task's runs ranked by money (lowest first), with place, owner avatar and score; "All runs | Mine". */
+#attentionbench-clear .ab-sidebar .ab-tr-who{display:flex;gap:4px;margin:0 0 8px;padding:3px;border-radius:999px;background:var(--sh-chip)}
+#attentionbench-clear .ab-sidebar .ab-tr-who button{flex:1;margin:0!important;padding:5px 10px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:var(--sh-mut)!important;font:600 12.5px "DM Sans",system-ui,sans-serif!important;cursor:pointer;height:auto!important;box-shadow:none!important}
+#attentionbench-clear .ab-sidebar .ab-tr-who button[aria-pressed="true"]{background:var(--sh-card)!important;color:var(--sh-ink)!important;box-shadow:0 1px 3px #0000001f!important}
+#attentionbench-clear .ab-sidebar .ab-tr-rank{flex:none;min-width:16px;text-align:right;font:600 11.5px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);font-variant-numeric:tabular-nums}
+#attentionbench-clear .ab-sidebar .ab-tr-main .lb-av{flex:none;margin:0}
+#attentionbench-clear .ab-sidebar .ab-tr-score{flex:none;font:600 12px "DM Sans",system-ui,sans-serif;color:var(--sh-ink);font-variant-numeric:tabular-nums}
+#attentionbench-clear .ab-sidebar .ab-tr-score[data-scored="false"]{color:var(--sh-mut);font-weight:500}
+#attentionbench-clear .ab-sidebar .ab-tr-place{margin:4px 6px 4px;font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut)}
+#attentionbench-clear .ab-sidebar .ab-tr-place b{color:var(--sh-ink)}
