@@ -122,7 +122,7 @@
   // 11-23 (user): a fixed panel above the task list, set apart from the task cards by a green left bar, its purpose
   // behind an (i) instead of a footnote sentence, and one dot per simulator (the host's count): lit with the run's
   // avatar when in use, with the run's name on hover. The user chose this design (B) over a blue panel with cells.
-  const SIM_HELP = 'Shared simulators. Every run executes its attempts here; when all are busy, runs wait in line for the next free one.';
+  const SIM_HELP = 'Shared simulators. Every run executes its submissions here; when all are busy, runs wait in line for the next free one.';
   const simName = c => `${c.nickname || personOf(c)}${c.mine ? ' (you)' : ''}`;
   function simDots(r, opened) {
     const slots = Number(r.sim_slots) || 0, executing = opened.filter(c => c.robot?.state === 'executing');
@@ -208,12 +208,12 @@
       const ahead = (state.snap.queue || []).filter(q => q.queue_position < c.queue_position).length + (state.snap.robot?.running ? 1 : 0);
       return `<div class="op-outcome queued" data-operator-outcome="queued" role="status"><strong>▣ QUEUED</strong><div><p>${owner} #${c.queue_position} in line · ${minutes(c.eta_start_seconds)} (estimate).</p><p>The robot runs one task at a time.${c.mine ? ' Your place is saved; you can close this page.' : ''}</p></div></div>${tiles([[`#${c.queue_position}`, 'Place in line'], [minutes(c.eta_start_seconds) || '—', 'Estimated start'], [state.snap.robot?.running?.nickname || '—', 'Running now'], [String(ahead), 'Ahead (running + waiting)']])}`;
     }
-    if (c.state === 'waiting_human' && c.mine) return `<div class="op-outcome waiting" data-operator-outcome="waiting" role="status"><strong>● NEEDS YOU</strong><div><p>Attempt ${k} of ${n} failed. The robot is asking for help.</p><p>Answer in 04 · auto-skip at ${clock(state.snap.limits.help_wait_seconds)}</p></div></div>`;
+    if (c.state === 'waiting_human' && c.mine) return `<div class="op-outcome waiting" data-operator-outcome="waiting" role="status"><strong>● NEEDS YOU</strong><div><p>Submission ${k} of ${n} failed. The robot is asking for help.</p><p>Answer in 04 · auto-skip at ${clock(state.snap.limits.help_wait_seconds)}</p></div></div>`;
     if (c.state === 'waiting_human') {
       const ago = c.started_at && c.started_at > 1e9 ? Date.now() / 1000 - c.started_at : -1;
-      return `<div class="op-outcome running" data-operator-outcome="running" role="status"><strong>● RUNNING</strong><div><p>Attempt ${k} of ${n} failed. Waiting for a person to answer.</p>${ago >= 0 && ago < 86400 ? `<p>Started ${clock(ago)} ago</p>` : ''}</div></div>`;
+      return `<div class="op-outcome running" data-operator-outcome="running" role="status"><strong>● RUNNING</strong><div><p>Submission ${k} of ${n} failed. Waiting for a person to answer.</p>${ago >= 0 && ago < 86400 ? `<p>Started ${clock(ago)} ago</p>` : ''}</div></div>`;
     }
-    return `<div class="op-outcome running" data-operator-outcome="running" role="status"><strong>● RUNNING</strong><div><p>Attempt ${Math.min(k + 1, n)} of ${n} is running.</p></div></div>`;
+    return `<div class="op-outcome running" data-operator-outcome="running" role="status"><strong>● RUNNING</strong><div><p>Submission ${Math.min(k + 1, n)} of ${n} is running.</p></div></div>`;
   }
   // Returns the whole 04 section for the lobby states, or '' to let the page draw it from the run's own data.
   function helpHtml(snapshot, heading, HumanReply, replayMoments) {
@@ -223,17 +223,17 @@
     if (!c.mine) {
       if (c.state !== 'waiting_human') return '';
       const w = c.waiting || {};
-      return `<section class="panel detail ab-current-request" data-core-region="request" data-state="idle" aria-label="Help and replies">${head}<div class="op-action none"><h4>${esc(c.nickname)} is being asked for help</h4><p>After attempt ${esc(w.attempt ?? c.attempt.current)}: ${esc(w.failure || 'the attempt did not succeed')}.</p><p>Asked: “${esc(w.question || 'What should the robot do differently on its next attempt?')}”</p></div></section>`;
+      return `<section class="panel detail ab-current-request" data-core-region="request" data-state="idle" aria-label="Help and replies">${head}<div class="op-action none"><h4>${esc(c.nickname)} is being asked for help</h4><p>After submission ${esc(w.attempt ?? c.attempt.current)}: ${esc(w.failure || 'the submission did not succeed')}.</p><p>Asked: “${esc(w.question || 'What should the robot do differently on its next submission?')}”</p></div></section>`;
     }
     if (c.state === 'queued') return `<section class="panel detail ab-current-request" data-core-region="request" data-state="idle" aria-label="Help and replies">${head}<div class="op-action none"><h4>Nothing to do yet</h4><p>When the robot asks for help it appears here and a notice shows in the top bar.</p></div></section>`;
-    if (c.state === 'running') return `<section class="panel detail ab-current-request" data-core-region="request" data-state="idle" aria-label="Help and replies">${head}<div class="op-action none"><h4>Nothing to do right now</h4><p>The robot is working on attempt ${esc(c.attempt.current + 1)}. If it asks for help, it appears here.</p></div></section>`;
+    if (c.state === 'running') return `<section class="panel detail ab-current-request" data-core-region="request" data-state="idle" aria-label="Help and replies">${head}<div class="op-action none"><h4>Nothing to do right now</h4><p>The robot is working on submission ${esc(c.attempt.current + 1)}. If it asks for help, it appears here.</p></div></section>`;
     if (c.state === 'waiting_human') {
       const w = c.waiting || {};
-      const a = `<p>After attempt ${esc(w.attempt ?? c.attempt.current)}: ${esc(w.failure || 'the attempt did not succeed')}.</p>`;
-      const b = `<p>Asked: “${esc(w.question || 'What should the robot do differently on its next attempt?')}”</p>`;
+      const a = `<p>After submission ${esc(w.attempt ?? c.attempt.current)}: ${esc(w.failure || 'the submission did not succeed')}.</p>`;
+      const b = `<p>Asked: “${esc(w.question || 'What should the robot do differently on its next submission?')}”</p>`;
       const form = `${HumanReply.categoryChips('lb-cat')}<label class="op-guidance-label">Your reply<textarea data-lb-text maxlength="4000" placeholder="Write a short tip in plain words, e.g. &quot;Use smaller steps when moving the arm toward the cup.&quot;">${esc(state.draft || '')}</textarea></label>
         <div class="op-controls"><button type="button" class="ab-button-primary" data-lb-send>Send reply</button>${HumanReply.skipButton()}<small data-lb-wait data-lb-exp="${esc(c.experiment_id)}">Waiting ${esc(clock(c.help_waiting_seconds))} · auto-skip at ${esc(clock(state.snap.limits.help_wait_seconds))}</small></div><p role="status" data-lb-message></p>`;
-      const next = '<p>Simulated run: your reply does not change the recorded result. The next attempt starts right after you answer.</p>';
+      const next = '<p>Simulated run: your reply does not change the recorded result. The next submission starts right after you answer.</p>';
       return `<section class="panel detail ab-current-request" data-core-region="request" data-state="waiting" aria-label="Help and replies">${head}<div class="op-action need"><h4>The robot needs your help</h4>${HumanReply.blocks({a, b, c: form, d: next})}</div></section>`;
     }
     return '';
@@ -247,7 +247,7 @@
     const value = await response.json().catch(() => ({}));
     return {ok: response.ok, status: response.status, value};
   }
-  const errorText = value => value?.error?.message || ({not_waiting: 'The robot is not waiting for you any more.', not_owner: 'This run belongs to someone else.', already_queued: 'You already have a run waiting.', no_demo_source: 'This task has no demo recording.'})[value?.error?.code] || 'That did not work. Please try again.';
+  const errorText = value => value?.error?.message || ({not_waiting: 'The robot is not waiting for you any more.', not_owner: 'This run belongs to someone else.', already_queued: 'You already have a run waiting.', no_demo_source: 'This task has no demo recording.'})[value?.error?.code] || 'That did not work. Please retry.';
 
   // A redraw (a poll that changed something) must not take the form away from someone who is typing in it.
   function beforeRender(view) {
@@ -286,7 +286,7 @@
     if (c) { rootEl.dataset.lobbyView = c.mine ? 'mine' : c.real && c.manage ? 'manager' : 'other'; rootEl.dataset.lobbyState = c.state; } else { delete rootEl.dataset.lobbyView; delete rootEl.dataset.lobbyState; }
   }
   // Which real recording a simulated run replays (shown in the run's detail, never in the sidebar list).
-  const provenance = c => c.recording ? `<p class="lb-prov" data-lobby-prov><b>Simulated</b> · replays the recording of <code>${esc(String(c.recording.id).slice(0, 16))}…</code> (${esc(c.recording.attempts)} recorded attempts)${c.mine ? '. Your answers do not change what happens next.' : '.'}</p>` : '';
+  const provenance = c => c.recording ? `<p class="lb-prov" data-lobby-prov><b>Simulated</b> · replays the recording of <code>${esc(String(c.recording.id).slice(0, 16))}…</code> (${esc(c.recording.attempts)} recorded submissions)${c.mine ? '. Your answers do not change what happens next.' : '.'}</p>` : '';
   // 11-09 (user): one avatar per person: a letter in a colour fixed by when they joined; you are always orange.
   const personOf = c => String(c?.person || c?.nickname || 'Someone').split(' · ')[0];
   const avatar = (c, size = '') => {

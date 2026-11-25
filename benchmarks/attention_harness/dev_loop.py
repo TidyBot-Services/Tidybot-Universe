@@ -74,7 +74,9 @@ def process_identity(pid=None):
     except (OSError,IndexError):return None
 
 
-def owner_alive(owner):return process_identity(owner['pid'])==owner
+# 11-25: a receipt that is not a process record (stage 2 wrote `null` while its wrapper lacked its own /proc) belongs to no
+# live process. Reading it as one refused every later start with "'NoneType' object is not subscriptable".
+def owner_alive(owner):return isinstance(owner,dict) and type(owner.get('pid')) is int and process_identity(owner['pid'])==owner
 
 
 def screen(value):

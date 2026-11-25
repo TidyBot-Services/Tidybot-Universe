@@ -1366,3 +1366,44 @@ html body #attentionbench-clear .op-help-pop .op-help-row>small{grid-row:2;grid-
 #attentionbench-clear .ab-slider-stop .ab-slider-badge{white-space:nowrap;opacity:.75;transition:opacity .15s,transform .15s}
 #attentionbench-clear .ab-slider-stop:hover:not(.is-soon) .ab-slider-badge,#attentionbench-clear .ab-slider-stop:has(input:checked) .ab-slider-badge{opacity:1}
 #attentionbench-clear .ab-slider-stop:has(input:checked) .ab-slider-badge{box-shadow:0 0 0 1.5px currentColor}
+/* 11-25 (user): live steps while the robot side works (chat02 liveSteps). The newest line fades in; when the agent's
+   turn ends the list becomes one "✓ N steps done" line that fades away, leaving the conversation. */
+.c2-live{margin:6px 4px 2px 42px;padding:9px 12px 10px;border-radius:12px;background:var(--sh-card);box-shadow:0 0 0 1px var(--sh-line);font:500 12.5px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);max-width:calc(100% - 46px)}
+.c2-live-head{display:flex;align-items:center;gap:8px;min-width:0}
+.c2-live-head{align-items:flex-start}.c2-live-head .c2-spin{margin-top:2px}
+.c2-live-head b{font-weight:600;color:var(--sh-ink);min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.c2-live-time{margin-left:auto;flex:none;font-variant-numeric:tabular-nums;font-size:11.5px}
+.c2-live-steps{list-style:none;margin:8px 0 0;padding:0 0 0 6px;border-left:2px solid var(--sh-line);display:grid;gap:4px}
+.c2-live-steps li{padding-left:10px;line-height:1.4;min-width:0}
+.c2-live-steps li:last-child{animation:c2-live-in .35s ease-out both}
+.c2-live-say{color:var(--sh-ink);font-weight:400;font-style:italic;overflow-wrap:anywhere}
+.c2-live-say::before{content:"“"}.c2-live-say::after{content:"”"}
+.c2-live-act{display:flex;align-items:center;gap:7px;font-size:12px}
+.c2-live-act small{font-size:11px;opacity:.8}
+.c2-live-act i{flex:none;width:9px;height:9px;border-radius:50%;background:color-mix(in srgb,var(--sh-fill) 55%,transparent)}
+.c2-live-act[data-state="running"] i{background:none;border:2px solid color-mix(in srgb,var(--sh-fill) 25%,transparent);border-top-color:var(--sh-fill);width:7px;height:7px;animation:c2-spin .9s linear infinite}
+.c2-live-act[data-state="failed"] i{background:#c0392b}
+.c2-live-act[data-state="failed"]{color:color-mix(in srgb,#c0392b 75%,var(--sh-mut))}
+.c2-live-folded{margin:6px 4px 2px 42px;font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);animation:c2-live-fold 6s ease-in forwards}
+@keyframes c2-live-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes c2-live-fold{0%,60%{opacity:1;max-height:24px}100%{opacity:0;max-height:0;margin-top:0;margin-bottom:0}}
+@media(prefers-reduced-motion:reduce){.c2-live-steps li:last-child{animation:none}.c2-live-act[data-state="running"] i{animation:none}.c2-live-folded{animation:none;opacity:.7}}
+/* 11-25 (user): the Dev agent's latest words under the held frame's title, at most four lines. */
+html #attentionbench-clear[data-operator-view="true"] .op-held-note .op-held-said{color:#e9e6dc;font-style:italic;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+/* 11-25 (user): elapsed times under the flow's captions (live.js flowTimeMarks). */
+#attentionbench-clear .op-attn-time{font:500 10.5px "DM Sans",system-ui,sans-serif;fill:var(--sh-mut,#7a7468);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+
+/* 11-25 (user: in a narrow left column "All 7 free" ran out of the panel): the head wraps; the dots and the state go to a
+   second line when they do not fit, and the dots themselves wrap rather than overflow. */
+#attentionbench-clear .ab-sidebar .ab-simp-head{flex-wrap:wrap;row-gap:6px;min-width:0}
+#attentionbench-clear .ab-sidebar .ab-simp-dots{flex-wrap:wrap;min-width:0;max-width:100%}
+#attentionbench-clear .ab-sidebar .ab-simp-state{white-space:normal;text-align:right}
+/* 11-25 (user: "give a min width to left and right col"): the left column (conversation / runs) keeps at least 280 px and
+   "What the robot did" at least 260 px; the picture gives way first. */
+@media (min-width:761px){
+  html body #attentionbench-clear[data-operator-view="true"] .view .ab-viewer-layout{grid-template-columns:minmax(0,min(var(--vsplit,62%),calc(100% - 272px))) minmax(260px,1fr)!important}
+  html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] .view [data-b1] .ab-viewer-layout{grid-template-columns:min(var(--vsplit,min(calc(640px + (100vh - 733px)*.9),68%)),calc(100% - 272px)) minmax(260px,1fr)!important}
+  .op-vsplit{left:calc(min(var(--vsplit,62%),calc(100% - 272px)) - 7px)}
+  html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] .view [data-b1] .op-vsplit{left:calc(min(var(--vsplit,min(calc(640px + (100vh - 733px)*.9),68%)),calc(100% - 272px)) - 2px)}
+}
+@media (min-width:901px){html body #attentionbench-clear[data-operator-view="true"] .ab-workspace[data-sidebar-open=true]{grid-template-columns:max(280px,var(--ab-sidebar-w,336px)) minmax(0,1fr)}}  /* at 900 px and below the left column lies over the page */

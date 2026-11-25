@@ -190,13 +190,13 @@ def checks(source_config,source_prompt,new_config,*,carry,executed,valid,has_run
     seals=[k for k in ('dev_sdk_prompt_sha256','dev_sdk_sha256','dev_sdk_metadata_sha256') if source_config.get(k)] if agent else []
     if agent and seals:
         same=all(source_config[k]==new_config.get(k) for k in seals)
-        if same:check(rows,'ok','sdk','The SDK text the AI sees is the same as in the source attempt.')
+        if same:check(rows,'ok','sdk','The SDK text the AI sees is the same as in the source submission.')
         else:check(rows,'warn','sdk','The SDK text the AI sees changed after the source run.','The AI is told the current SDK; calls in the old code may need updating.')
-    elif agent or source_prompt is None:check(rows,'warn','sdk','The SDK text of the source attempt was not recorded.','The code may call functions that changed.')
+    elif agent or source_prompt is None:check(rows,'warn','sdk','The SDK text of the source submission was not recorded.','The code may call functions that changed.')
     else:
         from .dev_tasks import get_task
         current=get_task(new_config['task_id']).system_prompt(new_config)
-        if current==source_prompt:check(rows,'ok','sdk','The SDK text the AI sees is the same as in the source attempt.')
+        if current==source_prompt:check(rows,'ok','sdk','The SDK text the AI sees is the same as in the source submission.')
         else:check(rows,'warn','sdk','The SDK text the AI sees changed after the source run.','The AI is told the current SDK; calls in the old code may need updating.')
     grasp=[k for k in GRASP_FIELDS if source_config.get(k)!=new_config.get(k)]
     if grasp:check(rows,'warn','grasp_settings','Grasp settings differ from the source run: '+', '.join(f'{k} {_setting(source_config.get(k))} → {_setting(new_config.get(k))}' for k in grasp)+'.','The code will run with the new settings and may behave differently.')

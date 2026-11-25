@@ -10,7 +10,7 @@
     ['advisor_replay_top.mp4', 'top', 'Top']];
   const TRIM_KEY = {external: 'overview'};
   const POLICY_TEXT = {
-    reactive_help: 'Asks you after a failed attempt.',
+    reactive_help: 'Asks you after a failed submission.',
     agent_initiated_help: 'Decides for itself when to ask you.',
     autonomous: 'Works alone and never asks you.',
     full_trace_aware_attention_planner: 'A planner decides when to ask you.'
@@ -35,7 +35,7 @@
   const clean = s => humanize(String(s == null ? '' : s).replace(/\s+/g, ' ')).replace(/\s+/g, ' ').trim();
   // Failure reasons in words a person understands; raw class names never reach the page.
   const WHY_TEXT = [[/^RecoverablePlanRejection\b/, 'The motion planner refused the move'], [/^(The try failed|failed)\.?$/i, 'Failed without a recorded reason'],
-    [/^[A-Z][A-Za-z]+(Error|Exception|Rejection|Timeout)\b/, 'A software error stopped the try']];
+    [/^[A-Z][A-Za-z]+(Error|Exception|Rejection|Timeout)\b/, 'A software error stopped the practice']];
   const plainWhy = s => { const t = clean(s); const hit = WHY_TEXT.find(([re]) => re.test(t)); return hit ? hit[1] : t; };
 
   function taskTitle(id) {
@@ -62,7 +62,7 @@
     if (/frame cleanup/i.test(src)) return {scope: 'minor', text: 'Disk cleanup of saved frames did not run yet.', raw: src + ': ' + raw};
     if (/^quota/.test(src) || /quota_unreadable/.test(raw)) return {scope: 'run', text: 'The model usage limit could not be read.', raw: src + ': ' + raw};
     if (src === 'controller') return {scope: 'run', text: raw.replace(/^broker_invariant:\s*/, 'Internal check failed: '), raw: src + ': ' + raw};
-    if (/^e\d{6}\b/.test(src)) return {scope: 'try', text: 'Practice run ' + Number(src.slice(1, 7)) + ': ' + raw.slice(0, 160), raw: src + ': ' + raw};
+    if (/^e\d{6}\b/.test(src)) return {scope: 'try', text: 'Practice ' + Number(src.slice(1, 7)) + ': ' + raw.slice(0, 160), raw: src + ': ' + raw};
     return {scope: 'minor', text: raw.slice(0, 200) || 'An unnamed error was recorded.', raw: src + ': ' + raw};
   }
 
@@ -79,7 +79,7 @@
   function ownScenePassed(ver) {
     const c = ver && (ver.cross_seed || (ver.agent && ver.agent.cross_seed));
     const own = c?.scenes?.find(s => s.scene === 1);
-    // Before v3, extra scenes only ran after the own scene passed.
+    // Before v3, the 2 other scenes only ran after the run's main scene passed.
     if (!own) return ver?.scenes_total === 3 ? null : true;
     return own.native === 'passed' ? true : own.native === 'failed' ? false : null;
   }
@@ -109,7 +109,7 @@
     const partial = c.state === 'failed';
     return {here, line: (details ? `${line} ${details}` : line) + tierNote, headline: partial ? `${k}/${total}` : '', partial};
   }
-  const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Trying'};
+  const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Running'};
   function statusOf(view, exp, agent, wait) {
     const state = exp && exp.state || view.state, reason = exp && exp.reason || view.reason;
     const kind = kindOf(state, reason), ended = ['solved', 'stopped', 'error', 'unsolved'].includes(kind);
@@ -122,7 +122,7 @@
     if (view.first_success && !wait) {
       const b = view.best_scene;
       const label = b && b.passed_of < b.total ? `Solved · best ${b.passed_of}/${b.total} scenes` : 'Solved';
-      return {kind, label: label + tierNote, ended};
+      return {kind, label: label + tierNote, ended, allScenes: v3(agent)};
     }
     return {kind, label: kind === 'error' ? (REASONS[reason] || ['Stopped on error'])[0] : KIND_LABEL[kind], ended};
   }
@@ -188,6 +188,34 @@
       r.scenes.forEach((t, i) => info.set(t.execution_id, {tryNo: r.label, scene: sceneNo.get(t.execution_id) || i + 1, of: r.scenes.length, request: r.primary.execution_id}));
     for (const x of attempts) if (x.submit) info.set(x.submit.execution_id, {tryNo: multi ? ordinals.get(x.submit.execution_id) : x.submit.number, scene: 1, of: 1, request: x.submit.execution_id});
     return {attempts, current, info, multiScene: [...attempts.flatMap(x => x.requests), ...current.requests].some(r => r.scenes.length > 1), ordinals};
+  }
+
+  // 11-25 (user): what the robot side is doing right now, for the live steps in the chat and the line over the video.
+  // One reader for both. `now` is one plain line; `items` are the Dev agent's latest words and kinds of action in its
+  // running turn (agent.live, sent only while that turn runs); `since` is when that turn started (epoch seconds).
+  const ROBOT_OPS = {ik_check: 'Checking the arm can reach', plan_dry_run: 'Dry-running a motion plan', observe: 'Looking through the robot camera',
+    segment_camera_3d: 'Locating objects in the camera view', run: 'Practice', submit: 'Submission', ask_help: 'Asking for help', demo: 'Getting a worked example'};
+  function activityOf(view) {
+    const a = (view && view.agent) || {}, phase = a.phase || '', robot = a.robot || {}, live = a.live || null;
+    const rows = (a.timeline || []).filter(r => r && ['accepted', 'running'].includes(r.status) && r.kind !== 'help');
+    const exec = a.executing ? String(a.executing) : '';
+    const submit = rows.some(r => r.kind === 'formal_version' && (!exec || r.execution_id === exec));
+    const tryNo = /^e\d+$/.test(exec) ? Number(exec.slice(1)) : null;
+    const moving = submit ? 'The submission is running in the simulator' : tryNo ? `Practice ${tryNo} is running in the simulator` : 'Running in the simulator';
+    const probe = rows.map(r => ROBOT_OPS[r.op]).filter(Boolean).filter(t => !['Practice', 'Submission'].includes(t)).at(-1);
+    const ahead = Number.isFinite(robot.ahead) && robot.ahead > 0 ? ` · ${robot.ahead} ahead` : '';
+    const now = phase === 'waiting for a simulator' ? `${submit ? 'Submission' : tryNo ? `Practice ${tryNo}` : 'The next run'} is waiting for a simulator${ahead}`
+      : phase === 'waiting for GPU memory' ? 'Waiting for simulator memory to free up'
+      : phase === 'waiting on execution' ? moving
+      : phase === 'Eval' ? 'The Eval agent is reviewing the submission'
+      : phase === 'help' ? 'Getting help'
+      : phase === 'turn running' ? probe || 'The Dev agent is working'
+      // 11-25 (user): before the agent's first turn the run prepares the simulator and its starting scene (a few minutes).
+      : phase === 'planned' && view.state === 'running' ? 'Getting the simulator and the scene ready'
+      : '';
+    const items = live && Array.isArray(live.items) ? live.items.filter(i => i && (i.kind === 'say' ? i.text : i.label)) : [];
+    const said = items.filter(i => i.kind === 'say').at(-1);
+    return {now, phase, items, said: said ? said.text : '', since: live && Number.isFinite(live.started_at) ? live.started_at : null, turn: live ? live.turn : null};
   }
 
   function build(input) {
@@ -303,15 +331,15 @@
     if (status.kind === 'error') {
       const rr = REASONS[reason] || ['Stopped on an error', 'The run stopped and the reason is not one the page knows.'];
       error = {title: rr[0], body: rr[1] + (REASONS[reason] ? '' : ' Reason code: ' + clean(reason) + '.'),
-        saved: `${attempts.length} attempt${attempts.length === 1 ? '' : 's'} and ${tries.length} practice run${tries.length === 1 ? '' : 's'} are saved.`,
+        saved: `${attempts.length} submission${attempts.length === 1 ? '' : 's'} and ${tries.length} practice${tries.length === 1 ? '' : 's'} are saved.`,
         technical: [view.error, a.fatal_cause, ...(a.errors || []).filter(e => e.source === 'controller').map(e => e.error)].filter(Boolean).map(x => typeof x === 'string' ? x : JSON.stringify(x)).join('\n')};
     }
 
     const setup = [
       ['Mode', clean(view.mode || sel.mode || 'unknown').replace(/^./, c => c.toUpperCase())],
       ['Asks for help', (POLICY_TEXT[view.policy_id] || clean(view.policy_id)).replace(/\.$/, '').replace(/^Asks you /, '').replace(/^./, c => c.toLowerCase())],
-      ['Limits', `${limit} attempts · ${(num(sel.help_budget) || num(a.limits && a.limits.help)) >= 1000 ? 'unlimited' : num(sel.help_budget) || num(a.limits && a.limits.help) || '?'} asks · ${Math.round((num(a.wall_limit) || num(sel.wall_limit) || 0) / 3600 * 10) / 10} h`],
-      ...[['Tries', 'moving_executions'], ['Probes', 'read_only_probes']].filter(([, key]) => a.limits && key in a.limits)
+      ['Limits', `${limit} submissions · ${(num(sel.help_budget) || num(a.limits && a.limits.help)) >= 1000 ? 'unlimited' : num(sel.help_budget) || num(a.limits && a.limits.help) || '?'} asks · ${Math.round((num(a.wall_limit) || num(sel.wall_limit) || 0) / 3600 * 10) / 10} h`],
+      ...[['Practices', 'moving_executions'], ['Probes', 'read_only_probes']].filter(([, key]) => a.limits && key in a.limits)
         .map(([label, key]) => [label, a.limits[key] === null ? `${a.counts?.[key] ?? 0} · no limit` : `${a.counts?.[key] ?? 0} / ${a.limits[key]}`]),
       ['Who answers help', sel.help_mode === 'human_only' ? (sel.human_reply_seconds > 86400 ? 'only you · waits until you reply, no AI fallback' : `only you · up to ${num(sel.human_reply_seconds) || 600} s, no AI fallback`) : sel.help_mode === 'ai' ? 'the AI advisor, right away' : num(sel.human_reply_seconds) ? `you first · ${sel.human_reply_seconds} s, then the AI advisor` : 'the AI advisor'],
       ['Robot model', clean(a.dev_model || sel.dev_model || 'unknown')],
@@ -332,7 +360,8 @@
       quota: ownKey && a.quota ? {percent: a.quota.used_percent, runPoints: a.quota.run_points} : null,
       controls: {state: ctl.state || null, canPause: Boolean(ctl.can_pause), canResume: Boolean(ctl.can_resume), blocked: ctl.resume_blocked_reason || ''},
       start, endAt, lastAt, solvedAttempt: attempts.find(x => x.solved) || null, now,
-      live: !status.ended && status.kind !== 'paused' && Boolean(a.executing)
+      live: !status.ended && status.kind !== 'paused' && Boolean(a.executing),
+      activity: activityOf(view)
     };
   }
 
@@ -364,7 +393,7 @@
     return d < 90 ? d + ' s ago' : d < 5400 ? Math.round(d / 60) + ' min ago' : d < 172800 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' days ago';
   }
 
-  const api = {build, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS};
+  const api = {build, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.LiteModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

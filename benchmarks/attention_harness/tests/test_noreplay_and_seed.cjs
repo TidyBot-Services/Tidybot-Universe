@@ -15,7 +15,7 @@ const build=view=>LiteModel.build({view,exp:{selection:fixture.exp_selection},no
 const tries=m=>[...m.attempts.flatMap(a=>a.practice),...m.current.tries];
 const fn=name=>{const i=live.indexOf(`  function ${name}(`);assert.ok(i>=0,name);return live.slice(i,live.indexOf('\n  }\n',i)+4);};
 
-test('a try with no replay opens the no-replay panel; any other replay ends it',()=>{
+test('a practice with no replay opens the no-replay panel; any other replay ends it',()=>{
   assert.match(live,/const playTry=n=>\{const id=recordingOfTry\(n\);if\(!id\)\{showNoReplay\(n\);return false;\}if\(noReplayFor\.shown\)\{noReplayFor\.shown=null;render\(currentSnapshot\);\}/);
   assert.match(fn('showNoReplay'),/closeInlineFreeView\(\);[\s\S]*pause\(\)[\s\S]*render\(currentSnapshot\)/,'the 3D view closes and the old video stops');
   assert.match(live,/if\(noReplayFor\.shown&&e\.target\.closest\?\.\('\[data-history-select\],\[data-attn-watch\],\[data-c2-attempt\],\[data-c2-scene\],\[data-operator-attempt\],\[data-try-watch\],\[data-feed-attempt\]'\)\)noReplayFor\.shown=null;/);
@@ -24,8 +24,8 @@ test('the viewer draws the panel instead of any replay, and 3D cannot open over 
   assert.match(fn('operatorExecution'),/if\(data\.noReplay\)return noReplayViewer\(snapshot,data\.noReplay,views\);/);
   assert.match(live,/cameraSuite,cameraLabel,noReplay:noReplayFor\(snapshot\)\}\)/);
   const panel=fn('noReplayViewer');
-  assert.match(panel,/<figure class="op-video op-noreplay" data-op-stage="noreplay">\$\{backLive\}<div class="op-noreplay-box" role="status"><b>No replay for this \$\{esc\(gap\.kind\|\|'try'\)\}<\/b>/);
-  assert.doesNotMatch(panel,/<video|<img/,'nothing from another try');
+  assert.match(panel,/<figure class="op-video op-noreplay" data-op-stage="noreplay">\$\{backLive\}<div class="op-noreplay-box" role="status"><b>No replay for this \$\{esc\(gapNoun\(gap\.kind\)\)\}<\/b>/);
+  assert.doesNotMatch(panel,/<video|<img/,'nothing from another practice');
   assert.match(panel,/\$\{views\}/,'the view tabs stay, so the panel shows on every tab');
   assert.match(fn('openInlineFreeView'),/^  function openInlineFreeView\(base,attempt\)\{\n    if\(noReplayFor\(currentSnapshot\)\)\{closeInlineFreeView\(\);return;\}/);
   assert.match(fn('openDefaultFreeView'),/if\(noReplayFor\(snapshot\)\)return;/);
@@ -36,12 +36,12 @@ test('the panel\'s line under the title is the reason only',()=>{
   const why=vm.runInNewContext(`(${body.trim().replace(/^function noReplayWhy\(n\)/,'function(n)')})`,{
     view:{querySelector:()=>null},currentSnapshot:{agent:fixture.view.agent}});
   assert.equal(why(2),'The code stopped before the robot moved');
-  assert.equal(why(1),'','a try with a replay has no reason');
+  assert.equal(why(1),'','a practice with a replay has no reason');
   const generic=vm.runInNewContext(`(${body.trim().replace(/^function noReplayWhy\(n\)/,'function(n)')})`,{
-    view:{querySelector:()=>({dataset:{c2Why:'No replay was saved for this try'}})},currentSnapshot:{}});
+    view:{querySelector:()=>({dataset:{c2Why:'No replay was saved for this practice'}})},currentSnapshot:{}});
   assert.equal(generic(9),'','the generic sentence repeats the title, so no line');
 });
-test('Franka: the placeholder seed 0 is never shown; no empty circle: a one-scene try is its "T<n>" chip, scenes show their number',()=>{
+test('Franka: the placeholder seed 0 is never shown; no empty circle: a one-scene practice is its "P<n>" chip, scenes show their number',()=>{
   assert.equal(fixture.view.seed,0);
   const m=build(fixture.view);
   assert.ok(tries(m).length>=12);
@@ -52,7 +52,7 @@ test('Franka: the placeholder seed 0 is never shown; no empty circle: a one-scen
   assert.ok(chips.length>=12);
   // 11-24 (owner): never an empty circle.
   assert.ok(chips.every(c=>c[2]!==''),'no empty circle');
-  for(const c of chips)assert.match(c[2],/^(T\d+|[123])$/,`chip ${c[1]}: "T<n>" for a one-scene try, else the scene number`);
+  for(const c of chips)assert.match(c[2],/^(P\d+|[123])$/,`chip ${c[1]}: "P<n>" for a one-scene practice, else the scene number`);
   assert.ok(chips.filter(c=>/^[123]$/.test(c[2])).every(c=>/seed not recorded/.test(c[0])),'a scene number says the seed was not recorded');
   assert.doesNotMatch(html,/seed 0|s0<|scene seed/);
   assert.ok(m.setup.some(([k,v])=>k==='Scene'&&v==='seed not recorded'));
@@ -90,7 +90,7 @@ test('the chip rows are identical across refreshes and selections, apart from th
   }
   assert.doesNotMatch(first.join('').match(/<button[^>]*data-c2-try="1"[^>]*>/)[0],/c2-norec/);
 });
-test('a timeline dot of a no-replay try is the same dashed grey hollow circle, with the reason in its hover and no glyph',()=>{
+test('a timeline dot of a no-replay practice is the same dashed grey hollow circle, with the reason in its hover and no glyph',()=>{
   const body=fn('agentCapsuleInterval');
   assert.match(body,/const norec=Array\.isArray\(snapshot\.try_attempts\)&&!recorded\.has\(String\(t\.number\)\);/);
   assert.match(body,/\$\{norec\?` · \$\{noReplayWhyOf\(t\)\}`:''\}/);
@@ -104,13 +104,13 @@ test('a timeline dot of a no-replay try is the same dashed grey hollow circle, w
 // carries the same "Back to live" pill as a replay; clicking it ends the panel and selects live. An ended run has no live: no pill.
 test('the no-replay panel has "Back to live" while the run is live, none once it ended',()=>{
   const draw=status=>vm.runInNewContext(`${fn('isTerminal')}${fn('noReplayViewer')};noReplayViewer`,{
-    esc:x=>String(x),operatorHeading:()=>'',tryTitle:n=>'Try '+n})({run:{status,run_id:'r'}},{n:'2',kind:'try',why:'The code stopped before the robot moved'},'<div class="ab-camera-views">tabs</div>');
+    esc:x=>String(x),gapNoun:k=>({try:'practice',attempt:'submission'})[k||'try']||k,operatorHeading:()=>'',tryTitle:n=>'Practice '+n})({run:{status,run_id:'r'}},{n:'2',kind:'try',why:'The code stopped before the robot moved'},'<div class="ab-camera-views">tabs</div>');
   for(const status of ['running','paused']){
     const html=draw(status);
     const pill=html.match(/<figure class="op-video op-noreplay"[^>]*>(<button[^>]*>)/);
     assert.ok(pill,`${status}: the pill is the first thing in the black stage, where a replay has it`);
     assert.match(pill[1],/class="op-back-live" data-history-select="live"/);
-    assert.match(html,/Back to live<\/button><div class="op-noreplay-box" role="status"><b>No replay for this try<\/b>/);
+    assert.match(html,/Back to live<\/button><div class="op-noreplay-box" role="status"><b>No replay for this practice<\/b>/);
     assert.match(html,/tabs<\/div>/,'drawn under the view tabs, so it shows on every tab');
   }
   for(const status of ['completed','failed','stopped'])assert.doesNotMatch(draw(status),/op-back-live|Back to live/,`${status}: no live, no pill`);

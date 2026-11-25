@@ -291,7 +291,7 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None, manager
                     or not isinstance(fork.get('cell'), str) or not CELL.fullmatch(fork['cell'])
                     or type(fork.get('version')) is not int or fork['version'] < 1 or fork.get('carry') not in ('code', 'feedback')
                     or selection['mode'] != 'interactive'):
-                raise Refused('invalid_body', 'Choose a source attempt and carry mode for an interactive run.', 400)
+                raise Refused('invalid_body', 'Choose a source submission and carry mode for an interactive run.', 400)
             result['fork'] = dict(fork)
     if rules:result['rules_profile'] = rules
     # 11-12 (user): long arm moves on Remote too. Only the two named values; anything else is refused.

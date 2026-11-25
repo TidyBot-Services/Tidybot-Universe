@@ -85,7 +85,7 @@ def build(episode, out, export=None):
                 problem = f'the built files could not be packed ({exc.__class__.__name__})'
         if problem:
             shutil.rmtree(tmp, ignore_errors=True)
-            message = '3D view could not be built for this attempt: '+problem
+            message = '3D view could not be built for this submission: '+problem
             note.write_text(message, encoding='utf-8')
             raise FileNotFoundError(message)
         note.unlink(missing_ok=True)
@@ -166,7 +166,7 @@ def live_folder(episode, out, start=None, wait=LIVE_WAIT, sleep=time.sleep):
         if waited >= wait or proc is None or proc.poll() is not None:
             raise FileNotFoundError('This attempt has ended.' if (episode/'native_result.json').is_file()
                                     else 'The robot has not taken its first step yet.' if proc is not None and proc.poll() is None
-                                    else 'Live 3D could not start for this attempt.')
+                                    else 'Live 3D could not start for this submission.')
         sleep(0.25);waited += 0.25
     return out
 

@@ -116,12 +116,12 @@ test('a run that stopped for no progress says so, and never reads as a cancel',(
   const devEndSummary=vm.runInNewContext(`(${extract('devEndSummary','mountPolicyController').trim()})`);
   const end=devEndSummary({reason:'no_progress',state:'failed'});
   assert.equal(end.key,'no_progress');
-  assert.match(end.title,/Stopped automatically · No new Try, version or help request for 2 hours/);
+  assert.match(end.title,/Stopped automatically · No new practice, submission or help request for 2 hours/);
   assert.match(end.explanation,/Nobody cancelled it/);
   assert.equal(devEndSummary({reason:'operator_cancel',state:'cancelled'}).title,'Stopped · Session closed');
 });
 
-test('02 says a Try is waiting for the robot and how many are ahead',()=>{
+test('02 says a Practice is waiting for the robot and how many are ahead',()=>{
   assert.match(live,/robot_wait:\['○ WAITING FOR THE ROBOT',l\.robot_ahead>0\?`Waiting for the robot · \$\{l\.robot_ahead\} ahead`/);
   assert.match(live,/Waiting time doesn't count toward this run\./);
   assert.match(live,/\['model','advisor','approval','sdk','preparing','robot_wait'\]\.includes\(item\.lifecycle\.phase\)/);

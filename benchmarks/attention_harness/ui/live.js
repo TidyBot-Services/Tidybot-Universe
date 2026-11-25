@@ -105,7 +105,7 @@
   sidebarResizer.setAttribute('role','separator');sidebarResizer.setAttribute('aria-orientation','vertical');sidebarResizer.setAttribute('aria-label','Resize task list');
   sidebar.after(sidebarResizer);
   function sidebarWidth(px){
-    const max=Math.max(240,Math.min(560,innerWidth-600)),width=Math.round(Math.min(max,Math.max(240,px)));
+    const max=Math.max(280,Math.min(560,innerWidth-600)),width=Math.round(Math.min(max,Math.max(280,px)));  // 11-25 (user): 280 px at least
     workspace.style.setProperty('--ab-sidebar-w',`${width}px`);
     sidebarResizer.setAttribute('aria-valuemin','240');sidebarResizer.setAttribute('aria-valuemax',String(max));sidebarResizer.setAttribute('aria-valuenow',String(width));
     return width;
@@ -497,7 +497,7 @@
     if(reason==='eval_native_disagreement')return {title:'Ended · Eval passed twice but the task check did not confirm · Review required',short:'Eval disagreed',key:'eval_native_disagreement',review:true,
       explanation:'Eval judged two versions in a row as passed, but the task\'s own completion check did not confirm them. The run stopped so versions are not spent on a misleading verdict.'};
     // Remote time-share: the run stopped itself. Not a person pressing Stop, so it never reads as one.
-    if(reason==='no_progress')return {title:'Ended · Stopped automatically · No new Try, version or help request for 2 hours',short:'No progress for 2 h',key:'no_progress',
+    if(reason==='no_progress')return {title:'Ended · Stopped automatically · No new practice, submission or help request for 2 hours',short:'No progress for 2 h',key:'no_progress',
       explanation:'This run had no new execution, version or help request for 2 hours of active time (time spent waiting for the robot is not counted), so it stopped itself. Nobody cancelled it.'};
     const approval=/^motion approval (rejected|timed_out|cancelled|invalidated|authorization_exhausted)(; unresolved work retained)?$/.exec(reason);
     if(approval){
@@ -627,8 +627,8 @@
     const used=Number(r.attempts_used),limit=Number(r.attempts_limit);
     if(r.attempts_limit!=null&&Number.isFinite(used)&&limit>0){
       const live=recordIsActive(r)&&used<limit,n=live?used+1:used;
-      const text=r.agent?`${used}/${limit} versions`:live?`Attempt ${n}/${limit}`:`${used}/${limit} attempt${limit===1?'':'s'}`;
-      const full=r.agent?`${used} of ${limit} formal versions used`:live?`Attempt ${n} of ${limit} in progress`:`${used} of ${limit} allowed attempts used`;
+      const text=r.agent?`${used}/${limit} versions`:live?`Submission ${n}/${limit}`:`${used}/${limit} submission${limit===1?'':'s'}`;
+      const full=r.agent?`${used} of ${limit} formal versions used`:live?`Submission ${n} of ${limit} in progress`:`${used} of ${limit} allowed submissions used`;
       progress={used,limit,full};
       badges.push(`<span class="ab-run-badge" data-run-badge="attempts" data-live="${live}" title="${esc(full)}" aria-label="${esc(full)}">${icon('M20 11A8 8 0 0 0 4.6 8M4 4v4h4M4 13a8 8 0 0 0 15.4 3M20 20v-4h-4')}${esc(text)}</span>`);
     }
@@ -700,7 +700,8 @@
     const target=r.development?`data-dev-session="${esc(r.session_id)}"`:`data-view-run="${esc(r.run_id)}"`;
     const ids=runPolicy(r),last=ids.at(-1);
     const tag=last?`<span class="ab-tr-pol" data-pol="${esc(POLICY_TONE[last]||'other')}" title="${esc('Help policy: '+ids.map(policyTitle).join(' → '))}">${esc(ids.length>1?`${policyShort(ids[0],true)} → ${policyShort(last,true)}`:policyShort(last))}</span>`:'';
-    const when=recordIsActive(r)?'now':relativeTime(r.created_at??r.started_at,shortRecordTime(r)).replace(/ ago$/,'').split(' · ')[0];
+    // 11-25 (user: "53 min" read like the run's length): the card says when the run started, "53 min ago".
+    const when=recordIsActive(r)?'now':relativeTime(r.created_at??r.started_at,shortRecordTime(r)).split(' · ')[0];
     const meta=[runOwnName(r),modelShort(r.model),when].filter(Boolean).join(' · ');
     return `<article class="ab-tr-run" data-run-entry="${esc(r.run_id)}" data-viewing="${viewing}" data-tone="${recordTone(r)}"><button type="button" class="ab-tr-main" ${target} aria-current="${viewing?'page':'false'}" title="${esc(`${displayRun(r)}\nStarted ${dateTime(r.created_at??r.started_at)}${r.seed!=null?` · seed ${r.seed}`:''}`)}">${tag}<span class="ab-tr-meta">${esc(meta)}</span>${treeOutcome(r)}</button></article>`;
   }
@@ -753,7 +754,7 @@
     const title=flat?(lobbyTitle||customRunName(r)||taskTitle(r)):lobbyTitle||(lead?meta:customRunName(r)||(DEBUG_VIEW?recordTime(r):relativeTime(r.created_at??r.started_at,recordTime(r))));
     // Flat cards name the task under the person (dropped when a task chip already names it) and the scene seed.
     const flatSub=flat?[(r.lobby||customRunName(r))&&!sidebarTask?taskTitle(r):'',r.seed!=null&&!(r.franka&&Number(r.seed)===0)?`Seed ${r.seed}`:''].filter(Boolean).join(' · '):'';
-    const status=`<span class="ab-run-status" data-active="${recordIsActive(r)}" data-outcome="${outcomeKind(recordStatus(r))}" data-status="${esc(r.all_attempts_failed?'failed':r.status||'unknown')}"${r.all_attempts_failed?` title="${esc(`Ran all ${r.attempts_limit??''} attempts; none succeeded`.replace('  ',' '))}"`:''}>${esc(recordStatus(r))}</span>`;
+    const status=`<span class="ab-run-status" data-active="${recordIsActive(r)}" data-outcome="${outcomeKind(recordStatus(r))}" data-status="${esc(r.all_attempts_failed?'failed':r.status||'unknown')}"${r.all_attempts_failed?` title="${esc(`Ran all ${r.attempts_limit??''} submissions; none succeeded`.replace('  ',' '))}"`:''}>${esc(recordStatus(r))}</span>`;
     return `<article data-run-entry="${esc(r.run_id)}" data-viewing="${viewing}" data-development="${Boolean(r.development)}" data-tone="${recordTone(r)}"${lead?' data-card="rail"':''}><div class="ab-sidebar-run-head"><button type="button" ${target} aria-current="${viewing?'page':'false'}" title="${esc(displayRun(r))}"${lead?` aria-label="${esc(`${meta} · ${recordStatus(r)} · ${recordTime(r)}`)}"`:''}><strong data-run-name title="${esc(recordTime(r))}">${r.lobby?window.Lobby.avatar(r.lobby,'sm'):''}${esc(title)}</strong>${lead?`<small class="ab-record-time">${esc(r.lobby?Lobby.simAgo(relativeTime(r.created_at??r.started_at,shortRecordTime(r))):shortRecordTime(r))}</small>`:status}</button>${r.session_id?.startsWith('v2-')?`${DEBUG_VIEW ? '<span title="Immutable experiment evidence">Retained</span>' : ''}`:r.history_deleted_at?`<button type="button" class="ab-record-restore" data-restore-record="${esc(r.run_id)}" data-record-kind="${kind}">Restore</button>`:`<button type="button" class="ab-record-delete" data-delete-record="${esc(r.run_id)}" data-record-kind="${kind}" aria-label="Delete ${esc(displayRun(r))}" title="${recordIsActive(r)?'Stop this record before deleting it':'Delete record · recoverable'}" ${recordIsActive(r)?'disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>`}<details class="ab-record-more" data-record-more="${esc(r.run_id)}"><summary aria-label="More options for ${esc(displayRun(r))}">⋯</summary><div class="ab-record-menu">${!r.development?`<div class="ab-run-actions"><button type="button" data-copy-run="${esc(r.run_id)}">Copy configuration</button><button type="button" data-retry-run="${esc(r.run_id)}">Retry run</button></div><details data-run-name-editor="${esc(r.run_id)}"><summary>Edit name</summary><form data-run-rename="${esc(r.run_id)}"><input name="display_name" aria-label="Run display name" value="${esc(customRunName(r)||'')}" placeholder="Give this execution a name" maxlength="160" required><button>Save name</button></form></details>${policyPath(r)}`:`<small>${r.versions.length} policy versions · ${r.jobs.filter(j=>j.kind==='execute').length} executions</small>`}<small>Started ${esc(dateTime(r.created_at??r.started_at))} · Seed ${esc(r.seed??'Not recorded')}</small>${DEBUG_VIEW ? `<code>${esc(r.run_id)}</code><button type="button" data-copy-record-id="${esc(r.run_id)}">Copy full ID</button>` : ''}</div></details></div>${flatSub?`<small class="ab-run-sub" data-run-sub>${esc(flatSub)}</small>`:''}${ownName?`<small class="ab-run-label" title="${esc(ownName)}">${esc(ownName)}</small>`:''}${lead?sidebarRunBadges(r,status,true):sidebarRunBadges(r)}${!lead&&meta?`<small class="ab-run-metadata">${esc(meta)}</small>`:''}${r.development?'<span class="ab-development-tag">Development</span>':''}${!lead&&customRunName(r)?`<small class="ab-record-time">${esc(recordTime(r))}</small>`:''}</article>`;
   }
   function sidebarControlIcon(name){
@@ -817,7 +818,7 @@
       ${DEBUG_VIEW||flatView?'':`${Lobby.controlsHtml()}${sidebarFilters(linked)}<div class="ab-chips" role="group" aria-label="List layout"><button type="button" class="ab-chip" data-sidebar-layout="flat" aria-pressed="false">Back to one list</button></div>`}</div>${DEBUG_VIEW||flatView?'':Lobby.pinnedHtml()}
       ${historyNotice?`<p class="ab-history-notice" data-history-notice role="status">${esc(historyNotice.message)}${historyNotice.kind?` <button type="button" data-history-undo>Undo</button>`:''}</p>`:''}
       ${DEBUG_VIEW ? `<details class="ab-record-jump"><summary>Jump to a record</summary><label class="live-run-picker">Viewing record<select id="ab-live-run" aria-label="Viewing record">${linked.map(r=>`<option value="${esc(r.run_id)}" ${r.run_id===(selectedDev||selectedRun)?'selected':''}>${esc(displayRun(r))}</option>`).join('')}</select></label></details>` : ''}
-      ${DEBUG_VIEW||sidebarQuery?`<div class="ab-task-library-label"><span>Task history</span><span>${sidebarQuery?`${candidates.length} matching records`:'Most recent first'}</span></div>`:''}${DEBUG_VIEW?'':window.Lobby?.simPanelHtml?.()||''}<nav aria-label="Tasks">${flatView?(treeNavHtml(candidates)||'<p class="ab-sidebar-empty">No matching runs.<small>Try another task, person or search.</small></p>'):[...groups].sort((a,b)=>Lobby.grouped?String(a[0]).localeCompare(String(b[0])):0).map(([group,rows],i,list)=>`${window.Lobby.groupDivider(group,i,list)}<details data-task-group="${esc(group)}" data-viewing="${rows.some(r=>r.run_id===(selectedDev||selectedRun))}" ${(sidebarQuery||(taskGroupChoices.get(`${selectedDev||selectedRun}:${group}`)??rows.some(r=>r.run_id===(selectedDev||selectedRun))))?'open':''}>${sidebarTaskSummary(rows,run)}<div class="ab-task-runs">${compactHistory(group,rows)}</div></details>`).join('')||'<p class="ab-sidebar-empty">No matching records.<small>Try another task, name or robot.</small></p>'}</nav>
+      ${DEBUG_VIEW||sidebarQuery?`<div class="ab-task-library-label"><span>Task history</span><span>${sidebarQuery?`${candidates.length} matching records`:'Most recent first'}</span></div>`:''}${DEBUG_VIEW?'':window.Lobby?.simPanelHtml?.()||''}<nav aria-label="Tasks">${flatView?(treeNavHtml(candidates)||'<p class="ab-sidebar-empty">No matching runs.<small>Pick another task, person or search.</small></p>'):[...groups].sort((a,b)=>Lobby.grouped?String(a[0]).localeCompare(String(b[0])):0).map(([group,rows],i,list)=>`${window.Lobby.groupDivider(group,i,list)}<details data-task-group="${esc(group)}" data-viewing="${rows.some(r=>r.run_id===(selectedDev||selectedRun))}" ${(sidebarQuery||(taskGroupChoices.get(`${selectedDev||selectedRun}:${group}`)??rows.some(r=>r.run_id===(selectedDev||selectedRun))))?'open':''}>${sidebarTaskSummary(rows,run)}<div class="ab-task-runs">${compactHistory(group,rows)}</div></details>`).join('')||'<p class="ab-sidebar-empty">No matching records.<small>Pick another task, name or robot.</small></p>'}</nav>
       ${deleted.length?(flatView?`<details class="ab-deleted-history ab-tr-deleted" data-deleted-history><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><b>Deleted</b><small>${deleted.length}</small></summary><div class="ab-tr-body">${deleted.map(r=>`<div class="ab-tr-delrow"><span title="${esc(displayRun(r))}"><b>${esc(taskTitle(r))}</b><small>${esc(relativeTime(r.created_at??r.started_at,shortRecordTime(r)))}</small></span><button type="button" class="ab-record-restore" data-restore-record="${esc(r.run_id)}" data-record-kind="${r.development?'dev':'run'}">Restore</button></div>`).join('')}</div></details>`:`<details class="ab-deleted-history" data-deleted-history><summary>Deleted records · ${deleted.length}</summary><small>Restore a record to return it to task history.</small>${deleted.map(r=>sidebarRunCard(r)).join('')}</details>`):''}
       ${DEBUG_VIEW ? `<section class="ab-policy-controller" data-policy-controller aria-label="Policy controller"><header class="ab-control-header"><span class="ab-control-icon">${sidebarControlIcon('controller')}</span><div><h2>Policy controller</h2><h3>Choose how this run requests help</h3></div><span class="ab-control-mode" data-read-only="${Boolean(readOnly)}">${readOnly?sidebarControlIcon('lock'):''}${readOnly?'Read-only':'Live'}</span></header><div class="ab-policy-context" title="${esc(run?displayRun(run):'No run selected')}"><span class="ab-context-label">${selectedDev?(readOnly?'Viewing Dev history':'Controlling Dev session'):'Viewing run'}</span><div><strong>${esc(run?taskDisplayName(run):'No run selected')}</strong>${run?`<span>${esc(recordTime(run))}</span>`:''}</div></div>${DEBUG_VIEW ? `<small class="ab-policy-note">${esc(selectedDev?(c?.binding?c.reason||'':''):readOnly?'Read-only history or frozen binding.':'Changes apply after executor confirmation at a safe action boundary.')}</small>` : ''}
       ${DEBUG_VIEW && selectedDev?devPolicySummary(c,currentSnapshot?.dev_session,readOnly,history,pending)+devPolicyUnavailable(c,currentSnapshot?.dev_session):''}
@@ -851,7 +852,7 @@
     sidebar.querySelectorAll('[data-attention-policy]').forEach(b=>b.addEventListener('click',async()=>{
       if(currentSnapshot?.dev_v2){
         const wanted=b.dataset.attentionPolicy;
-        if(!DEBUG_VIEW){switchRequests.set(run.run_id,{policy_id:wanted,state:'Requested',v2:true,at:Date.now()});renderSidebar();mountPolicyController();toast(`Change requested: ${operatorPolicyChoice(wanted)[0]} · applies from the next attempt`,'info');}
+        if(!DEBUG_VIEW){switchRequests.set(run.run_id,{policy_id:wanted,state:'Requested',v2:true,at:Date.now()});renderSidebar();mountPolicyController();toast(`Change requested: ${operatorPolicyChoice(wanted)[0]} · applies from the next submission`,'info');}
         await sidebarWrite(`/api/dev-v2/experiments/${currentSnapshot.dev_v2.experiment_id}/switch`,{cell:currentSnapshot.dev_v2.key,policy:wanted});return;}
       const old=switchRequests.get(run.run_id);const requestId=old?.state==='Unconfirmed'&&old.policy_id===b.dataset.attentionPolicy?old.request_id:(globalThis.crypto?.randomUUID?.()||`switch-${Date.now()}-${Math.random().toString(16).slice(2)}`);switchRequests.set(run.run_id,{request_id:requestId,policy_id:b.dataset.attentionPolicy,state:'Requested',expected_generation:old?.state==='Unconfirmed'?old.expected_generation:c.generation});renderSidebar();
       await sidebarWrite(`${attentionEndpoint}/attention-policy`,{request_id:requestId,policy_id:b.dataset.attentionPolicy,expected_generation:switchRequests.get(run.run_id).expected_generation},run.run_id);
@@ -897,7 +898,7 @@
     const url=new URL(location.href);url.searchParams.delete('run');url.searchParams.set('dev',id);
     url.hash=devSessions.find(d=>d.session_id===id)?.experiment_id ? `exp=${devSessions.find(d=>d.session_id===id).experiment_id}` : '';
     history.replaceState(null,'',url);
-    if(leavingRun){location.reload();return;}
+    if(leavingRun){const rec=devSessions.find(d=>d.session_id===id),r=rec?devNavigationRecord(rec):null;stored('attention.switching',JSON.stringify({id,at:Date.now(),name:r?resolvedTask(r)||r.title||'':''}));location.reload();return;}
     if(matchMedia('(max-width:760px)').matches){sidebarOpen=false;sidebarLayout();}
     if(!switching){refresh();return;}
     renderSidebar();  // the pressed card is highlighted at once, before any data arrives
@@ -916,7 +917,7 @@
     runSwitchLayer()?.remove();
     const layer=document.createElement('div');layer.className='ab-run-switch';layer.dataset.runSwitch=id;
     layer.setAttribute('role','status');layer.setAttribute('aria-live','polite');
-    layer.innerHTML=`<div class="ab-boot-scan" aria-hidden="true"></div><i class="ab-boot-corner tl" aria-hidden="true"></i><i class="ab-boot-corner tr" aria-hidden="true"></i><i class="ab-boot-corner bl" aria-hidden="true"></i><i class="ab-boot-corner br" aria-hidden="true"></i><div class="ab-boot-top"><span class="ab-boot-rec"><i aria-hidden="true"></i><span>OPENING RUN</span></span><span data-run-switch-time>0 s</span></div><div class="ab-boot-mid"><span class="ab-run-switch-who"></span><span class="ab-boot-word ab-run-switch-name"></span><span class="ab-boot-sub ab-run-switch-info">Loading run</span><span class="ab-boot-bar" aria-hidden="true"><i></i></span><div class="ab-run-switch-actions"><button type="button" data-run-switch-retry hidden>Retry</button><button type="button" data-run-switch-cancel>Keep browsing · Esc</button></div></div><div class="ab-boot-foot"><div class="ab-boot-lines"><span data-boot-state="ok"><b>ok</b>run selected</span><span data-boot-state="wait" data-run-switch-line><b>..</b>loading attempts, help and replay</span></div></div>`;
+    layer.innerHTML=`<div class="ab-boot-scan" aria-hidden="true"></div><i class="ab-boot-corner tl" aria-hidden="true"></i><i class="ab-boot-corner tr" aria-hidden="true"></i><i class="ab-boot-corner bl" aria-hidden="true"></i><i class="ab-boot-corner br" aria-hidden="true"></i><div class="ab-boot-top"><span class="ab-boot-rec"><i aria-hidden="true"></i><span>OPENING RUN</span></span><span data-run-switch-time>0 s</span></div><div class="ab-boot-mid"><span class="ab-run-switch-who"></span><span class="ab-boot-word ab-run-switch-name"></span><span class="ab-boot-sub ab-run-switch-info">Loading run</span><span class="ab-boot-bar" aria-hidden="true"><i></i></span><div class="ab-run-switch-actions"><button type="button" data-run-switch-retry hidden>Retry</button><button type="button" data-run-switch-cancel>Keep browsing · Esc</button></div></div><div class="ab-boot-foot"><div class="ab-boot-lines"><span data-boot-state="ok"><b>ok</b>run selected</span><span data-boot-state="wait" data-run-switch-line><b>..</b>loading submissions, help and replay</span></div></div>`;
     layer.querySelector('.ab-run-switch-name').textContent=name;
     // 11-11 (user): the same facts as the run's card on the left: who ran it, its status, scene and progress.
     const card=sidebar.querySelector(`[data-dev-session="${CSS.escape(id)}"]`)?.closest('article');
@@ -1084,8 +1085,10 @@
     bootLine('runs', 'ok', 'runs and tasks loaded');
     const head = bootEl.querySelector('[data-boot-headline]');
     if (head) head.textContent = 'READY';
-    // Shown at least 0.7 s so it does not flash, then faded out and removed.
-    setTimeout(() => { bootEl.dataset.state = 'leaving'; setTimeout(() => bootEl.remove(), 500); }, Math.max(0, 700 - (Date.now() - bootStarted)));
+    // Shown at least 0.7 s so it does not flash, then faded out and removed. A run switch (11-25) leaves at once.
+    const quick = bootEl.dataset.quick === '1'; stored('attention.switching', null);
+    if (!root.classList.contains('c2-left')) restoreRunsScroll();  // the wide layout shows the run list all the time
+    setTimeout(() => { bootEl.dataset.state = 'leaving'; setTimeout(() => bootEl.remove(), quick ? 200 : 500); }, quick ? 0 : Math.max(0, 700 - (Date.now() - bootStarted)));
   }
   function bootError(message) {
     if (!bootEl || bootEl.dataset.state !== 'loading') return;
@@ -1102,7 +1105,7 @@
     return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${(seconds % 60).toFixed(2).padStart(5, '0')}`;
   }
   function replayTarget(event, recording, hasVideo) {
-    if (!hasVideo) return {seconds:null, reason:'No replay video for this attempt'};
+    if (!hasVideo) return {seconds:null, reason:'No replay video for this submission'};
     if (event.timestamp_basis !== 'relative' || !Number.isFinite(event.timestamp) || event.timestamp < 0)
       return {seconds:null, reason:'No relative timestamp available for synchronization'};
     const timing = recording?.replay_timing;
@@ -1167,7 +1170,7 @@
     const mmss=v=>Number.isFinite(v)?`${Math.floor(v/60)}:${String(Math.floor(v%60)).padStart(2,'0')}`:'';
     const cutLen=mmss(trim?.trimmed_duration_seconds),realLen=mmss(trim?.original_duration_seconds);
     const tips={trimmed:`Trimmed${cutLen?` · ${cutLen}`:''} — waiting is cut out (planning, settling, pauses between steps). Only the robot's motion is left, so it is quicker to watch.`,
-      original:`Original${realLen?` · ${realLen}`:''} — the full recording in real time, waiting included. Shows how long the attempt really took.`};
+      original:`Original${realLen?` · ${realLen}`:''} — the full recording in real time, waiting included. Shows how long the submission really took.`};
     const side=k=>`<button type="button" data-trim-mode="${k}" aria-pressed="${mode===k}" aria-describedby="op-trim-tip-${k}">${k==='trimmed'?'Trimmed':'Original'}<span class="op-trim-tip" id="op-trim-tip-${k}" role="tooltip">${esc(tips[k])}</span></button>`;
     return `<div class="op-trim-bar" data-trim-bar><div class="op-trim-toggle" role="group" aria-label="Replay length">${side('trimmed')}${side('original')}</div></div>`;
   }
@@ -1257,7 +1260,7 @@
         if (!available) return;
         try {
           video.pause(); selected.seeking = true; video.currentTime = selected.seconds; selected.pending = false;
-        } catch (_) { selected.pending = false; video.dataset.replayRestoring='false'; selected.error = 'Could not seek replay. Try again.'; }
+        } catch (_) { selected.pending = false; video.dataset.replayRestoring='false'; selected.error = 'Could not seek replay. Retry.'; }
       }
       showSelection();
     };
@@ -1272,7 +1275,7 @@
       if(selected?.seeking) {
         selected.seeking=false;video.dataset.replayRestoring='false';
         const playback=replayPlayback.get(key);if(playback){video.playbackRate=playback.rate;if(!playback.paused)video.play().catch(()=>{});replayPlayback.delete(key);}
-        if(Math.abs(video.currentTime-selected.seconds)>.05)selected.error='Could not reach the target frame. Try again.';
+        if(Math.abs(video.currentTime-selected.seconds)>.05)selected.error='Could not reach the target frame. Retry.';
       } else if(selected&&!selected.pending&&Math.abs(video.currentTime-selected.seconds)>.05) {
         replaySelections.delete(key);
       }
@@ -1393,6 +1396,8 @@
     const launching=stage.dataset.opStage==='launch';
     const phase=stage.dataset.opPhase;
     if(phase==='model'||phase==='advisor'){text.textContent=phase==='model'?"The AI is writing the robot's plan…":'The advisor is preparing guidance…';stage.dataset.slow='false';return;}
+    // 11-25 (user): an Agent run says what is happening (waiting for a simulator, a practice run starting) instead of a guess.
+    if(stage.dataset.opNow&&age<=300){text.textContent=stage.dataset.opNow;note(age>15?'The first picture appears once the simulator has started.':'');stage.dataset.slow='false';return;}
     // Environment and planner start-up can take a few minutes the first time; only warn after that.
     const waiting=age>15||/Receiving|Waiting/i.test(fresh);
     note(age>300?'You can keep waiting or stop the run.':waiting?'The simulator can take a few minutes to start.':'');
@@ -1424,7 +1429,7 @@
           const img=stage.querySelector('img#ab-camera-frame');
           if(!stageReady(stage)&&(age>4||(img&&img.complete&&img.naturalWidth===0&&!img.hidden&&img.getAttribute('src')))){
             stage.dataset.state='error';const w=stage.querySelector('.op-loading-word'),t=stage.querySelector('[data-op-loading-text]');
-            if(w)w.textContent='NO PICTURE';if(t)t.textContent='No picture was saved for this run. Pick an attempt above to see what the robot did.';continue;
+            if(w)w.textContent='NO PICTURE';if(t)t.textContent='No picture was saved for this run. Pick a submission above to see what the robot did.';continue;
           }
         }
         const vid=stage.querySelector('video');
@@ -1716,7 +1721,7 @@
     '立方体抬升':'Lift the cube','台面物体移至水槽':'Move the object from the counter to the sink','移至水槽':'Move to the sink','移至柜内':'Move into the cabinet','将物体从台面移至水槽':'Move the object from the counter to the sink',
     '定位':'Locate','接近':'Approach','抓取':'Grasp','抬起':'Lift','检查':'Check','张开':'Open','夹紧':'Close',
     '公共定位':'Locate using public observations','夹爪张开':'Open the gripper','实际抓取任务':'Execute the grasp task','对准物体后接近抓取位置':'Align with the object, then approach the grasp position','抓稳后抬起物体':'Secure the grasp, then lift the object','核对原生任务结果':'Check the native task outcome',
-    '本次未记录 Skill DAG':'No Skill DAG recorded for this attempt',
+    '本次未记录 Skill DAG':'No Skill DAG recorded for this submission',
     'Skill DAG 绑定或校验失败':'Skill DAG binding or verification failed'
   };
   function displayDescription(value, fallback = '') {
@@ -1865,7 +1870,7 @@
   function attemptSummary(snapshot,attempt) {
     const native=snapshot.eval?.native_outcomes?.[attempt.attempt_id];
     const outcome=native?.evaluated===true?(native.native_success===true?'Task successful':native.native_success===false?'Task unsuccessful':'Outcome unconfirmed'):'Task outcome unconfirmed';
-    return `<section class="ab-attempt-summary" data-attempt-summary><div class="ab-node-summary"><b>${esc(outcome)}</b><button type="button" data-node-replay="${esc(attempt.attempt_id)}">View this replay</button></div><details data-node-technical data-persist-detail="attempt-technical:${esc(attempt.attempt_id)}"><summary>Attempt details</summary><dl><dt>Attempt</dt><dd>${esc(attempt.attempt_id)}</dd><dt>Started</dt><dd>${esc(dateTime(attempt.started_at))}</dd><dt>Ended</dt><dd>${esc(dateTime(attempt.ended_at))}</dd><dt>Status source</dt><dd>${esc(attempt.status_source||'Persisted attempt')}</dd></dl></details></section>`;
+    return `<section class="ab-attempt-summary" data-attempt-summary><div class="ab-node-summary"><b>${esc(outcome)}</b><button type="button" data-node-replay="${esc(attempt.attempt_id)}">View this replay</button></div><details data-node-technical data-persist-detail="attempt-technical:${esc(attempt.attempt_id)}"><summary>Submission details</summary><dl><dt>Submission</dt><dd>${esc(attempt.attempt_id)}</dd><dt>Started</dt><dd>${esc(dateTime(attempt.started_at))}</dd><dt>Ended</dt><dd>${esc(dateTime(attempt.ended_at))}</dd><dt>Status source</dt><dd>${esc(attempt.status_source||'Persisted submission')}</dd></dl></details></section>`;
   }
 
   const runNotice = document.createElement('aside');
@@ -1920,7 +1925,7 @@
   // The per-attempt button is a small ghost button inside the attempt card's header row; the page-level one keeps its text.
   function continueButton(snapshot,version=null) {
     if(!canContinue(snapshot)||version!=null&&!snapshot.dev_v2.versions.some(v=>v.version===version&&v.valid===true))return '';
-    const label=version==null?'Continue from an attempt…':'Continue from here';
+    const label=version==null?'Continue from a submission…':'Continue from here';
     return `<button type="button" class="op-continue${version==null?'':' op-continue-ghost'}" data-continue-attempt data-open-fork ${version==null?'':`data-fork-version="${esc(version)}"`}>${forkIcon(version==null?15:14)}${esc(label)}</button>`;
   }
   // Short labels for the check chips; the full sentence stays in the chip's tooltip (and, for a block, under the chips).
@@ -1988,32 +1993,32 @@
       const rows=state.attempts||cell.versions,solved=cell.versions.some(v=>v.native_success===true);
       const card=state.manifest?taskPickerCards([{value:taskKey,label:taskName(source.task_id),group:'',seeds:[source.seed]}],state.manifest)[0]:null;
       const title=card?.title||taskName(source.task_id),v=state.version;
-      const earlier=v===1?'Attempt 1':`Attempts 1–${v}`;
+      const earlier=v===1?'Submission 1':`Submissions 1–${v}`;
       const profileName=source.execution_profile==='r5-fixture-20261031'?'R5 fixture rules':!source.execution_profile||source.execution_profile==='legacy'?'Legacy rules':source.execution_profile;
       const checks=(p?.checks||[]).filter(r=>r.id!=='excluded'),excluded=(p?.checks||[]).find(r=>r.id==='excluded');
       const blocks=[...(!profile?[{title:`Cannot continue this run: ${reason||'The source configuration is no longer offered.'}`}]:[]),
         ...(state.error?[{title:state.error}]:[]),...(p?.checks||[]).filter(r=>r.level==='block'&&r.body)];  // a block without a body is already the whole chip text
       const chips=[...(!profile?[`<span class="fk-chip fk-check" data-level="block">✕ Source not offered</span>`]:[]),
-        ...(state.loading?['<span class="fk-chip fk-check" data-level="pending">Checking the source attempt…</span>']:[]),
+        ...(state.loading?['<span class="fk-chip fk-check" data-level="pending">Checking the source submission…</span>']:[]),
         ...(state.error?[`<span class="fk-chip fk-check" data-level="block" title="${esc(state.error)}">✕ ${esc(state.error)}</span>`]:[]),
         ...checks.map(forkCheckChip)];
-      header.querySelector('h3').textContent=`Continue from Attempt ${v}`;
-      panel.innerHTML=`<p class="fk-src" data-fork-source><span class="fk-src-icon">${forkIcon(16)}</span><span class="fk-src-k">CONTINUING</span><span class="fk-src-what">${esc([title,dateText(p?.created_at),`${rows.length} attempt${rows.length===1?'':'s'}`,solved?'Solved':'Not solved'].filter(Boolean).join(' · '))}</span><span class="fk-chip fk-excluded" title="${esc(excluded?[excluded.title,excluded.body].join(' '):'Excluded from comparison.')}">Excluded from comparison</span></p>
-        <div class="ab-run-section-head fk-head"><h4>Pick the starting attempt</h4><small>Its code becomes version 1 of the new run. Task and scene stay the same.</small></div>
+      header.querySelector('h3').textContent=`Continue from Submission ${v}`;
+      panel.innerHTML=`<p class="fk-src" data-fork-source><span class="fk-src-icon">${forkIcon(16)}</span><span class="fk-src-k">CONTINUING</span><span class="fk-src-what">${esc([title,dateText(p?.created_at),`${rows.length} submission${rows.length===1?'':'s'}`,solved?'Solved':'Not solved'].filter(Boolean).join(' · '))}</span><span class="fk-chip fk-excluded" title="${esc(excluded?[excluded.title,excluded.body].join(' '):'Excluded from comparison.')}">Excluded from comparison</span></p>
+        <div class="ab-run-section-head fk-head"><h4>Pick the starting submission</h4><small>Its code becomes version 1 of the new run. Task and scene stay the same.</small></div>
         <div class="fk-cols">
-          <div class="fk-attempts" role="radiogroup" aria-label="Source attempt"><p class="tp-list-h">Attempts</p>${rows.map(row=>{
+          <div class="fk-attempts" role="radiogroup" aria-label="Source submission"><p class="tp-list-h">Submissions</p>${rows.map(row=>{
             const full=cell.versions.find(x=>x.version===row.version)||row,[verdict,tone]=forkAttemptVerdict(full,row),off=row.valid===false,on=row.version===v;
             const reasonText=row.reason||(off?'The code never passed the validator.':'');
-            return `<button type="button" class="tp-item fk-att${on?' is-selected':''}" role="radio" aria-checked="${on}" data-fork-attempt-card="${row.version}" ${off?'disabled':''}><span class="fk-att-top"><b class="tp-title">Attempt ${row.version}</b><span class="fk-chip" data-tone="${tone}">${esc(verdict)}</span>${row.lines!=null?`<span class="fk-lines">${esc(row.lines)} lines</span>`:''}</span>${reasonText?`<span class="tp-item-sub fk-reason">${esc(reasonText)}</span>`:''}</button>`;}).join('')}</div>
+            return `<button type="button" class="tp-item fk-att${on?' is-selected':''}" role="radio" aria-checked="${on}" data-fork-attempt-card="${row.version}" ${off?'disabled':''}><span class="fk-att-top"><b class="tp-title">Submission ${row.version}</b><span class="fk-chip" data-tone="${tone}">${esc(verdict)}</span>${row.lines!=null?`<span class="fk-lines">${esc(row.lines)} lines</span>`:''}</span>${reasonText?`<span class="tp-item-sub fk-reason">${esc(reasonText)}</span>`:''}</button>`;}).join('')}</div>
           <div class="tp-card tp-preview-card fk-task" data-fork-conditions>${picture(card,source.seed)}
             <div class="tp-body fk-task-body">
               <div class="fk-title-row"><b class="tp-title">${esc(title)}</b><span class="tp-badge" title="${esc(source.execution_profile||'legacy')}">${esc(profileName)}</span><span class="fk-lock">${lockIcon(12)}Fixed to the source run</span></div>
               <div class="fk-seedrow">Scene seed <button type="button" class="tp-seed" aria-pressed="true" disabled>${lockIcon(11)}${esc(source.seed)}</button><span>· ${esc(source.robot?.model)} · ${esc(armNames[source.robot?.execution_arm]||source.robot?.execution_arm)} · interactive</span></div>
               <p class="fk-lbl">Carry into the new run</p>
-              <div class="fk-carry" role="radiogroup" aria-label="Carry into the new run">${[['feedback','Code + earlier feedback',`Code, plus what happened in ${earlier}`],['code','Code only',`Just policy.py from Attempt ${v}`]].map(([id,name,note])=>`<label class="fk-opt${state.carry===id?' is-on':''}"><input type="radio" name="fork_carry" value="${id}" ${state.carry===id?'checked':''}><span class="fk-opt-t"><i aria-hidden="true"></i>${name}</span><small>${note}</small></label>`).join('')}</div>
+              <div class="fk-carry" role="radiogroup" aria-label="Carry into the new run">${[['feedback','Code + earlier feedback',`Code, plus what happened in ${earlier}`],['code','Code only',`Just policy.py from Submission ${v}`]].map(([id,name,note])=>`<label class="fk-opt${state.carry===id?' is-on':''}"><input type="radio" name="fork_carry" value="${id}" ${state.carry===id?'checked':''}><span class="fk-opt-t"><i aria-hidden="true"></i>${name}</span><small>${note}</small></label>`).join('')}</div>
               <p class="fk-lbl">What Dev will see</p>
               <ol class="fk-see" data-fork-prompt>${(p?.prompt_includes||[]).map((line,i)=>`<li><span class="fk-n" aria-hidden="true">${i+1}</span><span>${forkLineHtml(line)}</span></li>`).join('')}</ol>
-              <p class="fk-not">Not carried: ${state.carry==='code'?'earlier feedback, ':''}anything after Attempt ${v}, the old Dev conversation${franka?'':', Memory notes from this run'}.</p>
+              <p class="fk-not">Not carried: ${state.carry==='code'?'earlier feedback, ':''}anything after Submission ${v}, the old Dev conversation${franka?'':', Memory notes from this run'}.</p>
             </div></div>
         </div>
         <div class="fk-checks" aria-live="polite"><span class="fk-lbl">Checks</span>${chips.join('')}</div>${blocks.map(b=>`<p class="fk-block" data-level="block" role="alert">${esc([b.title,b.body].filter(Boolean).join(' '))}</p>`).join('')}`;
@@ -2060,7 +2065,7 @@
       request:()=>({experiment_id:eid,cell:key,version:state.version,carry:state.carry})};
   }
   function attemptLabel(status) {
-    return {running:'Attempt running', succeeded:'Attempt succeeded', failed:'Attempt unsuccessful', timed_out:'Attempt timed out', cancelled:'Attempt cancelled'}[status] || 'Not executed yet';
+    return {running:'Submission running', succeeded:'Submission succeeded', failed:'Submission unsuccessful', timed_out:'Submission timed out', cancelled:'Submission cancelled'}[status] || 'Not executed yet';
   }
   function isTerminal(snapshot) {
     return ['completed', 'failed', 'cancelled', 'condition_invalid', 'needs_review', 'stopped', 'budget_exhausted', 'timed_out', 'not_started'].includes(snapshot.run.status);
@@ -2240,7 +2245,7 @@
     const edge=(from,to,state='confirmed',copy='')=>edges.push({from:from.key,to:to.key,state,copy});
     let previous=null, previousRequests=[];
     for(const attempt of attempts) {
-      const current=node('attempt',attempt.attempt_id,`Attempt ${attempt.index+1}`,attempt.status,attemptCopy(attempt),{attemptId:attempt.attempt_id});
+      const current=node('attempt',attempt.attempt_id,`Submission ${attempt.index+1}`,attempt.status,attemptCopy(attempt),{attemptId:attempt.attempt_id});
       if(previous) {
         const linked=previousRequests.filter(r=>snapshot.response_evidence?.[r.request_id]?.association?.status==='linked'&&snapshot.response_evidence[r.request_id].association.attempt_id===attempt.attempt_id);
         if(linked.length) for(const request of linked) {
@@ -2273,7 +2278,7 @@
     const max=snapshot.task_plan?.max_attempts ?? launches.find(l=>l.run_id===snapshot.run.run_id)?.locked?.max_attempts;
     const last=attempts.at(-1);
     if(!isTerminal(snapshot)&&!snapshot.station.interrupt&&last&&last.index+1<max&&last.status!=='succeeded'&&!(snapshot.work_items||[]).some(w=>w.state==='blocked')) {
-      const planned=node('planned',String(last.index+1),`Attempt ${last.index+2}`,'planned','Possible retry');
+      const planned=node('planned',String(last.index+1),`Submission ${last.index+2}`,'planned','Possible retry');
       edge(nodes.findLast(n=>n.kind==='response')||nodes.findLast(n=>n.kind==='request')||previous,planned,'planned','Possible');
     }
     if(!isTerminal(snapshot)&&(snapshot.eval?.native_success!=null||snapshot.eval?.diagnosis||snapshot.eval?.error)) {
@@ -2306,11 +2311,11 @@
     if(canFold&&!expanded) {
       const boundary=model.nodes.findIndex(n=>n.key===attempts.at(-2).key);
       const hidden=new Set(model.nodes.slice(0,boundary).map(n=>n.key));
-      const history={kind:'history',id:'history',key:'history:history',title:'Earlier attempts',state:'recorded',copy:`${older.length} attempts · click to expand`};
+      const history={kind:'history',id:'history',key:'history:history',title:'Earlier submissions',state:'recorded',copy:`${older.length} submissions · click to expand`};
       nodes=[history,...model.nodes.slice(boundary)];
       edges=model.edges.filter(e=>!hidden.has(e.to)).map(e=>hidden.has(e.from)?{...e,from:history.key,copy:'Folded'}:e);
     }
-    return `<div class="ab-task-flow" data-task-flow data-stale="${root.dataset.connection==='disconnected'}"><div class="ab-flow-caption"><strong>Task progress</strong><span>Solid: recorded · dashed: possible or unconfirmed</span>${canFold&&expanded?'<button type="button" data-toggle-flow-history>Collapse earlier attempts</button>':''}</div><div class="ab-flow-scroll" tabindex="0" aria-label="Attempt flow; scroll horizontally"><div class="ab-graph-canvas" style="position:relative" data-graph-canvas="flow">${graphEdges(edges,'flow')}<div class="ab-flow-track">${nodes.map(n=>`<button type="button" class="ab-flow-node" data-flow-kind="${esc(n.kind)}" data-entity-id="${esc(n.id)}" ${n.kind!=='history'?'aria-haspopup="dialog"':''} ${n.kind==='history'?'data-toggle-flow-history':`data-flow-id="${esc(n.key)}"`} data-graph-node="${esc(n.key)}" data-state="${esc(n.state)}" aria-pressed="${selected?.key===n.key}"><span class="ab-node-symbol">${['failed','timed_out'].includes(n.state)?'!':n.state==='waiting'?'◆':n.state==='planned'?'○':n.state==='unknown'?'?':'●'}</span><b>${esc(n.title)}</b><small>${esc(n.copy)}</small></button>`).join('')}</div></div></div></div>`;
+    return `<div class="ab-task-flow" data-task-flow data-stale="${root.dataset.connection==='disconnected'}"><div class="ab-flow-caption"><strong>Task progress</strong><span>Solid: recorded · dashed: possible or unconfirmed</span>${canFold&&expanded?'<button type="button" data-toggle-flow-history>Collapse earlier submissions</button>':''}</div><div class="ab-flow-scroll" tabindex="0" aria-label="Submission flow; scroll horizontally"><div class="ab-graph-canvas" style="position:relative" data-graph-canvas="flow">${graphEdges(edges,'flow')}<div class="ab-flow-track">${nodes.map(n=>`<button type="button" class="ab-flow-node" data-flow-kind="${esc(n.kind)}" data-entity-id="${esc(n.id)}" ${n.kind!=='history'?'aria-haspopup="dialog"':''} ${n.kind==='history'?'data-toggle-flow-history':`data-flow-id="${esc(n.key)}"`} data-graph-node="${esc(n.key)}" data-state="${esc(n.state)}" aria-pressed="${selected?.key===n.key}"><span class="ab-node-symbol">${['failed','timed_out'].includes(n.state)?'!':n.state==='waiting'?'◆':n.state==='planned'?'○':n.state==='unknown'?'?':'●'}</span><b>${esc(n.title)}</b><small>${esc(n.copy)}</small></button>`).join('')}</div></div></div></div>`;
   }
   function skillLabel(node) {
     const known={detect:'Locate',find_objects:'Locate',segment_camera_3d:'Locate',segment_camera:'Locate',approach:'Approach',grasp:'Grasp',lift:'Lift',evaluate:'Check',open:'Open',close:'Close'};
@@ -2348,7 +2353,7 @@
   }
   function attemptDag(snapshot, attemptId) {
     const bound=snapshot.attempt_dags?.[attemptId];
-    if(bound?.status!=='bound'||bound.run_id!==snapshot.run.run_id||bound.attempt_id!==attemptId||!bound.dag?.nodes?.length)return `<div class="ab-dag-gap" data-dag-gap>No skill graph recorded for this attempt <small>${esc(displayDescription(bound?.reason,'No Skill DAG bound to this attempt'))}</small></div>`;
+    if(bound?.status!=='bound'||bound.run_id!==snapshot.run.run_id||bound.attempt_id!==attemptId||!bound.dag?.nodes?.length)return `<div class="ab-dag-gap" data-dag-gap>No skill graph recorded for this submission <small>${esc(displayDescription(bound?.reason,'No Skill DAG bound to this submission'))}</small></div>`;
     const dag={...bound.dag,nodes:bound.dag.nodes.map((n,i)=>({...n,ordinal:i+1}))},byId=new Map(dag.nodes.map(n=>[n.node_id,n]));
     const depths=new Map(),visiting=new Set();
     const depth=id=>{if(depths.has(id))return depths.get(id);if(visiting.has(id)||!byId.has(id))return 0;visiting.add(id);const value=Math.max(0,...(byId.get(id).dependencies||[]).map(d=>depth(d)+1));visiting.delete(id);depths.set(id,value);return value;};
@@ -2360,7 +2365,7 @@
     const referenced=(trace?.events||[]).map((event,index)=>({event,index})).filter(({event})=>(skill.event_ids||[]).includes(event.event_id));
     const hasVideo=(trace?.evidence||[]).some(e=>e.mime_type?.startsWith('video/')&&e.media_url);
     const timed=referenced.map(item=>({...item,target:replayTarget(item.event,trace.recording,hasVideo)})).find(item=>item.target.seconds!=null);
-    return `<div class="ab-attempt-dag" data-attempt-dag data-attempt-id="${esc(attemptId)}" data-dag-revision="${esc(dag.revision)}"><div class="ab-flow-caption"><strong>Skill dependencies · ${dag.nodes.length} ${dag.nodes.length === 1 ? 'node' : 'nodes'}</strong><div class="ab-dag-legend" aria-label="Skill status legend"><span data-legend="running"><i aria-hidden="true"></i>Running</span><span data-legend="recorded"><i aria-hidden="true"></i>Executed</span><span data-legend="unknown"><i aria-hidden="true"></i>Unconfirmed</span></div></div><div class="ab-flow-scroll" tabindex="0" aria-label="Skill dependency graph"><div class="ab-graph-canvas" style="position:relative" data-graph-canvas="skill">${graphEdges(edges,'skill')}<div class="ab-skill-track">${[...levels.keys()].sort((a,b)=>a-b).map(level=>`<div class="ab-skill-level">${levels.get(level).map(n=>skillNode(n,skill.node_id===n.node_id)).join('')}</div>`).join('')}</div></div></div><div class="ab-skill-detail" data-skill-detail><div class="ab-skill-detail-head"><span class="ab-skill-icon" aria-hidden="true">${skillIcon(skill)}</span><div><b>${esc(skillLabel(skill))}</b><span>${esc(skillCopy(skill))}</span></div></div>${skillStates(skill,skill.node_id===dag.root_skill)}<p>${esc(displayDescription(skill.description,'No description provided for this skill'))}</p><small data-skill-basis>Evidence basis: ${esc({executor_dispatch:'Executor record',persisted_attempt:'Attempt record',verified_native_result:'Native result',advisor_visible_skill_event:'Skill event'}[skill.evidence_source]||'No execution evidence yet')}</small>${timed?`<button type="button" data-skill-replay="${timed.index}" data-skill-attempt="${esc(attemptId)}"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m5 3 8 5-8 5Z"/></svg>View linked segment · ${timed.target.mode==='approximate'?'Approximate position':'Synchronized position'}</button>`:`<small>${hasVideo?'No timestamp recorded for this skill; seeking is unavailable':'No recording available for this attempt'}</small>`}<details data-persist-detail="skill-technical:${esc(attemptId)}"><summary>Skill technical details</summary><p>${esc(displayDescription(skill.description,'No full description provided'))}</p><p>Skill: ${esc(skill.name)} · Development status: ${esc(skill.development_status)} (independent of this execution)</p><p>Graph: ${esc(dag.graph_id)} · Revision: ${esc(dag.revision)}</p><p>Status source: ${esc(skill.evidence_source||'Not recorded')}</p><p>Evidence: ${esc((skill.event_ids||[]).join(' · ')||'Not recorded')}</p></details></div></div>`;
+    return `<div class="ab-attempt-dag" data-attempt-dag data-attempt-id="${esc(attemptId)}" data-dag-revision="${esc(dag.revision)}"><div class="ab-flow-caption"><strong>Skill dependencies · ${dag.nodes.length} ${dag.nodes.length === 1 ? 'node' : 'nodes'}</strong><div class="ab-dag-legend" aria-label="Skill status legend"><span data-legend="running"><i aria-hidden="true"></i>Running</span><span data-legend="recorded"><i aria-hidden="true"></i>Executed</span><span data-legend="unknown"><i aria-hidden="true"></i>Unconfirmed</span></div></div><div class="ab-flow-scroll" tabindex="0" aria-label="Skill dependency graph"><div class="ab-graph-canvas" style="position:relative" data-graph-canvas="skill">${graphEdges(edges,'skill')}<div class="ab-skill-track">${[...levels.keys()].sort((a,b)=>a-b).map(level=>`<div class="ab-skill-level">${levels.get(level).map(n=>skillNode(n,skill.node_id===n.node_id)).join('')}</div>`).join('')}</div></div></div><div class="ab-skill-detail" data-skill-detail><div class="ab-skill-detail-head"><span class="ab-skill-icon" aria-hidden="true">${skillIcon(skill)}</span><div><b>${esc(skillLabel(skill))}</b><span>${esc(skillCopy(skill))}</span></div></div>${skillStates(skill,skill.node_id===dag.root_skill)}<p>${esc(displayDescription(skill.description,'No description provided for this skill'))}</p><small data-skill-basis>Evidence basis: ${esc({executor_dispatch:'Executor record',persisted_attempt:'Submission record',verified_native_result:'Native result',advisor_visible_skill_event:'Skill event'}[skill.evidence_source]||'No execution evidence yet')}</small>${timed?`<button type="button" data-skill-replay="${timed.index}" data-skill-attempt="${esc(attemptId)}"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m5 3 8 5-8 5Z"/></svg>View linked segment · ${timed.target.mode==='approximate'?'Approximate position':'Synchronized position'}</button>`:`<small>${hasVideo?'No timestamp recorded for this skill; seeking is unavailable':'No recording available for this submission'}</small>`}<details data-persist-detail="skill-technical:${esc(attemptId)}"><summary>Skill technical details</summary><p>${esc(displayDescription(skill.description,'No full description provided'))}</p><p>Skill: ${esc(skill.name)} · Development status: ${esc(skill.development_status)} (independent of this execution)</p><p>Graph: ${esc(dag.graph_id)} · Revision: ${esc(dag.revision)}</p><p>Status source: ${esc(skill.evidence_source||'Not recorded')}</p><p>Evidence: ${esc((skill.event_ids||[]).join(' · ')||'Not recorded')}</p></details></div></div>`;
   }
   function nodeDetail(snapshot,selected=flowSelection(snapshot)) {
     if(!selected)return '<div data-node-detail>Waiting for the task to start.</div>';
@@ -2374,7 +2379,7 @@
       const fallback=(response?.responder==='advisor_proxy'&&!snapshot.dev_v2)||request.state==='fallback'||(snapshot.request_lifecycle?.[request.request_id]||[]).some(e=>e.event_type==='request.fallback');
       content=`${fallback?'<div class="ab-source-badge" data-fallback>Automatic system reply · fallback</div>':response?.responder==='human'?'<div class="ab-source-badge">Your reply</div>':''}${selected.kind==='request'?`<p class="ab-node-request-copy">${actionableRequests(snapshot).some(r=>r.request_id===request.request_id)?'Awaiting your decision':esc(label(request.state))}</p><button type="button" data-open-flow-request="${esc(request.request_id)}">View request${request.state==='pending'?' and reply':''}</button>`:''}${observationPanel(snapshot,request)}<details data-node-technical data-persist-detail="node-technical:${esc(selected.key)}"><summary>Technical details</summary><pre>${esc(JSON.stringify({request_id:request.request_id,response_id:request.response_id,evidence:snapshot.response_evidence?.[request.request_id],response_use:snapshot.response_uses?.[request.request_id]},null,2))}</pre></details>`;
     } else if(selected.kind==='end'||selected.kind==='result')content=evalPanel(snapshot);
-    else if(selected.kind==='planned')content='<p>This permitted follow-up attempt has not started. It depends on the outcome and run conditions.</p>';
+    else if(selected.kind==='planned')content='<p>This permitted follow-up submission has not started. It depends on the outcome and run conditions.</p>';
     else content='<p>Launch accepted; awaiting executor dispatch.</p>';
     return `<div class="ab-node-detail" data-node-detail>${content}</div>`;
   }
@@ -2434,7 +2439,7 @@
     const expanded=[...attemptDagDialog.querySelectorAll('[data-persist-detail][open]')].map(e=>e.dataset.persistDetail);
     const scroll=attemptDagDialog.querySelector('.ab-flow-scroll')?.scrollLeft||0;
     const top=attemptDagDialog.scrollTop;
-    attemptDagDialog.innerHTML=`<header class="ab-dag-dialog-header"><div class="ab-dag-heading"><div class="ab-dag-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="6" height="6" rx="1"/><rect x="2" y="15" width="6" height="6" rx="1"/><rect x="16" y="9" width="6" height="6" rx="1"/><path d="M8 6h4v12H8m4-6h4"/></svg></div><div><h3 id="ab-attempt-dag-title">Attempt ${attempt.index+1} · Skill flow</h3><span>${esc(attemptCopy(attempt))} · Execution record for this attempt</span></div></div><button type="button" data-close-attempt-dag aria-label="CloseSkill flow">Close</button></header><div class="ab-dag-dialog-body"><p data-dag-stale-warning role="alert" ${root.dataset.connection!=='disconnected'?'hidden':''}>Disconnected · showing an older skill graph</p>${attemptSummary(snapshot,attempt)}${attemptDag(snapshot,attemptId)}</div>`;
+    attemptDagDialog.innerHTML=`<header class="ab-dag-dialog-header"><div class="ab-dag-heading"><div class="ab-dag-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="6" height="6" rx="1"/><rect x="2" y="15" width="6" height="6" rx="1"/><rect x="16" y="9" width="6" height="6" rx="1"/><path d="M8 6h4v12H8m4-6h4"/></svg></div><div><h3 id="ab-attempt-dag-title">Submission ${attempt.index+1} · Skill flow</h3><span>${esc(attemptCopy(attempt))} · Execution record for this submission</span></div></div><button type="button" data-close-attempt-dag aria-label="CloseSkill flow">Close</button></header><div class="ab-dag-dialog-body"><p data-dag-stale-warning role="alert" ${root.dataset.connection!=='disconnected'?'hidden':''}>Disconnected · showing an older skill graph</p>${attemptSummary(snapshot,attempt)}${attemptDag(snapshot,attemptId)}</div>`;
     attemptDagDialog.querySelectorAll('[data-persist-detail]').forEach(e=>{e.open=expanded.includes(e.dataset.persistDetail);});
     bindNodeActions(attemptDagDialog,snapshot);
     const flowScroll=attemptDagDialog.querySelector('.ab-flow-scroll');if(flowScroll)flowScroll.scrollLeft=scroll;
@@ -2485,11 +2490,11 @@
     else { phase = 'preparing'; title = run.status === 'created' ? 'Launch request accepted' : 'Preparing the next execution'; }
     const humanReplies = Object.values(snapshot.responses || {}).filter(item => item.responder === 'human').length;
     const humanRequests = snapshot.requests.filter(item => item.mode === 'live_human_first').length;
-    const participation = humanReplies ? `Human replies submitted: ${humanReplies}. Adoption still requires subsequent evidence.`
-      : humanRequests ? 'No human replies submitted yet.' : 'The human reply stage has not started yet.';
+    const participation = humanReplies ? `Human replies sent: ${humanReplies}. Adoption still requires subsequent evidence.`
+      : humanRequests ? 'No human replies sent yet.' : 'The human reply stage has not started yet.';
     if (observedRunPhase?.runId !== run.run_id) runNotice.hidden = true;
     if ((observedRunPhase?.runId === run.run_id && observedRunPhase.phase !== phase && (terminal || pending)) ||
-        (newlyLinkedRun === run.run_id && terminal)) showRunNotice(`${title}. ${pending ? 'Review the request and submit a reply.' : participation}`);
+        (newlyLinkedRun === run.run_id && terminal)) showRunNotice(`${title}. ${pending ? 'Review the request and send a reply.' : participation}`);
     observedRunPhase = {runId:run.run_id, phase}; newlyLinkedRun = null;
     const shortages = (snapshot.work_items || []).filter(item => item.state === 'blocked');
     const exhausted = ['tokens', 'gpu_seconds', 'execution_seconds'].filter(key =>
@@ -2499,9 +2504,9 @@
     return `${DEBUG_VIEW ? `<section class="panel ab-run-overview" data-core-region="status" data-run-overview="${esc(run.run_id)}" data-phase="${phase}" aria-label="Task Status & Progress">
       <div class="ab-status-panel-heading" aria-hidden="true">Task Status & Progress</div>
       <div class="ab-status-head"><button type="button" class="ab-overview-drag" data-overview-drag hidden aria-label="Move floating task bar" title="Drag to move, or use arrow keys">⠿</button><div><span class="label">${esc(run.suite)} · Current task</span><h2>${esc(taskDisplayName(run))}</h2></div><div class="ab-status-controls"><button type="button" data-overview-open-sidebar>Tasks</button>${launchButton()}${moreButton()}<button id="ab-cancel-run" type="button" ${canInterrupt ? '' : 'disabled'}>Cancel run</button><button class="danger" id="ab-emergency-interrupt" type="button" ${canInterrupt ? '' : 'disabled'} title="Stop target: ${esc(displayRun(run))} (${esc(run.run_id)})">■ Stop ${esc(run.run_id.slice(-8))}</button><button type="button" class="ab-overview-toggle" data-overview-toggle aria-expanded="true" aria-controls="ab-overview-details">Collapse progress</button></div></div>
-      <div class="ab-status-main"><div class="ab-action-needed" data-action-needed data-needed="${needed}" role="status" data-connected-needed="${needed}" data-connected-text="${pending ? '⚠ Action required · review the current request' : '✓ No action required'}">${pending ? '⚠ Action required · review the current request' : '✓ No action required'}</div><div class="ab-phase-copy"><strong>${esc(title)}</strong><span data-attempt-count>Attempt ${index || '—'}${maximum ? ` / ${maximum}` : ''}</span></div>${pending ? `<button class="ab-button-primary" type="button" data-answer-current="${esc(pending.request_id)}">Review request & reply</button>` : ''}</div>
+      <div class="ab-status-main"><div class="ab-action-needed" data-action-needed data-needed="${needed}" role="status" data-connected-needed="${needed}" data-connected-text="${pending ? '⚠ Action required · review the current request' : '✓ No action required'}">${pending ? '⚠ Action required · review the current request' : '✓ No action required'}</div><div class="ab-phase-copy"><strong>${esc(title)}</strong><span data-attempt-count>Submission ${index || '—'}${maximum ? ` / ${maximum}` : ''}</span></div>${pending ? `<button class="ab-button-primary" type="button" data-answer-current="${esc(pending.request_id)}">Review request & reply</button>` : ''}</div>
       <div id="ab-overview-details" data-overview-details>${taskFlow(snapshot)}<div class="ab-status-meta"><span>${run.execution_target === 'simulation' || run.execution_target?.endsWith('_sim') ? 'Simulator' : 'Real robot'}</span><span>${run.assistance_mode === 'live_human_first' ? 'Human-first assistance' : 'Automatic Advisor assistance'}</span><span data-assistance-balance>Assistance remaining <b>${esc(number(snapshot.resources.assistance?.remaining))}</b> · Reserved ${esc(number(snapshot.resources.assistance?.reserved))}</span><span data-human-stage data-phase="${pending ? 'active' : humanReplies ? 'done' : terminal ? 'skipped' : 'upcoming'}">${esc(participation)}</span></div></div>
-      <div class="ab-status-alerts">${stop ? `<p data-stop-state role="status">${esc(stop)}</p>` : ''}${terminal ? `<p data-run-stop-reason>Stop reason: ${esc(shortStopReason(snapshot))}</p>` : ''}${timeout ? `<p data-timeout-warning>${terminal ? 'Reply deadline passed · this run has ended. Replies are closed.' : timeout.state === 'pending' ? 'Reply timed out · awaiting runtime handling. This request no longer accepts replies.' : 'Reply deadline passed · the human reply window is closed. See request history for runtime handling.'}</p>` : ''}${pending ? `<p data-status-countdown>${esc(countdown(pending))}</p>` : ''}<p data-picture-warning hidden></p>${terminal && failureSummary ? `<p data-overview-extra>${failure.error_type === 'TaskOutcomeFailure' ? 'Attempt result' : 'Execution error'}: ${esc(failureSummary)} · See execution details for the full error</p>` : ''}${snapshot.resources.assistance?.limit === 0 ? '<p>Assistance budget is 0; this run will not request help.</p>' : ''}${shortages.length || exhausted.length ? `<p data-resource-warning>Insufficient resources: ${esc([...shortages.map(item => `${label(item.resource)} requires ${number(item.required)}, remaining ${number(item.remaining)}`), ...exhausted.map(label)].join(' · '))} · See Resources</p>` : ''}</div>
+      <div class="ab-status-alerts">${stop ? `<p data-stop-state role="status">${esc(stop)}</p>` : ''}${terminal ? `<p data-run-stop-reason>Stop reason: ${esc(shortStopReason(snapshot))}</p>` : ''}${timeout ? `<p data-timeout-warning>${terminal ? 'Reply deadline passed · this run has ended. Replies are closed.' : timeout.state === 'pending' ? 'Reply timed out · awaiting runtime handling. This request no longer accepts replies.' : 'Reply deadline passed · the human reply window is closed. See request history for runtime handling.'}</p>` : ''}${pending ? `<p data-status-countdown>${esc(countdown(pending))}</p>` : ''}<p data-picture-warning hidden></p>${terminal && failureSummary ? `<p data-overview-extra>${failure.error_type === 'TaskOutcomeFailure' ? 'Submission result' : 'Execution error'}: ${esc(failureSummary)} · See execution details for the full error</p>` : ''}${snapshot.resources.assistance?.limit === 0 ? '<p>Assistance budget is 0; this run will not request help.</p>' : ''}${shortages.length || exhausted.length ? `<p data-resource-warning>Insufficient resources: ${esc([...shortages.map(item => `${label(item.resource)} requires ${number(item.required)}, remaining ${number(item.remaining)}`), ...exhausted.map(label)].join(' · '))} · See Resources</p>` : ''}</div>
     </section>` : operatorOverview(snapshot)}`;
   }
 
@@ -2676,10 +2681,12 @@
   // Demo first). A stop whose backend is not built is shown greyed out as Under construction. The gateway enforces the split.
   const POLICY_STOPS=[
     ['autonomous','The agent works alone from the start: no example, no help.',{insider:true}],
-    ['demo_first','The agent gets one worked example before its first submission, then works alone.',{insider:true}],
+    // 11-25 (user): under construction until TruAres's demo-first-sample (the task's own RoboCasa demonstration) is on main;
+    // then drop soon:true here.
+    ['demo_first','The agent gets one worked example before its first submission, then works alone.',{insider:true,soon:true}],
     ['retry_k_then_ask','Each submission is scored in the simulator by the ground-truth checker. After 2 failed submissions in a row, the agent must ask for help.'],
     ['reactive_help','Each submission is scored in the simulator by the ground-truth checker. After every failed one, the agent must ask for help.'],
-    ['agent_initiated_help','The agent decides when it is stuck and asks, after any practice run or submission. It may also never ask.'],
+    ['agent_initiated_help','The agent decides when it is stuck and asks, after any practice or submission. It may also never ask.'],
     ['shared_help','Like Claude Code: you can step in at any moment, and the agent can ask whenever it wants.',{title:'You or the agent, anytime',soon:true}]];
   const POLICY_HELP=Object.fromEntries(POLICY_STOPS.map(([id,note])=>[id,note]));
   Object.assign(POLICY_HELP,{
@@ -2747,7 +2754,7 @@
     button.addEventListener('click',async()=>{
       // Open the window inside the click so pop-up blockers allow it; its address is set once the challenge is ready.
       const popup=window.open('about:blank','hail-openrouter','width=520,height=720');
-      if(!popup){say('Allow pop-ups for this site, then try again.',true);return;}
+      if(!popup){say('Allow pop-ups for this site, then retry.',true);return;}
       try{
         const verifier=b64(crypto.getRandomValues(new Uint8Array(48)));
         const challenge=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
@@ -2759,7 +2766,7 @@
           say('Saving your OpenRouter key…');button.disabled=true;
           try{
             const answer=await window.Lobby.send('/api/provider/openrouter',{code,code_verifier:v});
-            if(!answer.ok)throw new Error((typeof answer.value?.error==='string'?answer.value.error:answer.value?.error?.message)||'OpenRouter sign-in failed. Try again.');
+            if(!answer.ok)throw new Error((typeof answer.value?.error==='string'?answer.value.error:answer.value?.error?.message)||'OpenRouter sign-in failed. Retry.');
             say('Signed in. Choose “openrouter” as the Source for any agent below.');
             button.textContent='Sign in again';
             await keys.refresh?.();
@@ -3106,7 +3113,7 @@
     {key:'start',label:'Start',note:'Name and limits',sections:['name','limits','advanced']},
   ];
   // A continuation (fork) opens step 01 as the source picker; the other three steps are the normal ones.
-  const FORK_WIZARD_STEPS=[{...LAUNCH_WIZARD_STEPS[0],key:'source',label:'Source',note:'Attempt and carry'},...LAUNCH_WIZARD_STEPS.slice(1)];
+  const FORK_WIZARD_STEPS=[{...LAUNCH_WIZARD_STEPS[0],key:'source',label:'Source',note:'Submission and carry'},...LAUNCH_WIZARD_STEPS.slice(1)];
   function bindLaunchWizard(dialog,form,steps=LAUNCH_WIZARD_STEPS){
     const body=form.querySelector('.ab-launch-body'),actions=form.querySelector('.ab-launch-actions');
     if(!body||!actions)return;
@@ -3177,7 +3184,7 @@
     const parts=[];
     if(form.querySelector('[data-no-time-limit]'))parts.push(`No time limit for the whole run${text('[data-no-time-limit] [data-agent-range]')?' · '+text('[data-no-time-limit] [data-agent-range]').replace(/^No time limit\s*·\s*/i,''):''}`);
     const robot=text('[data-robot-time]'),versions=Number(form.max_attempts?.value)||1,steps=Math.round((Number(form.sdk_calls?.value)||0)/versions);
-    if(robot||steps)parts.push('Each attempt: up to '+[robot&&robot+' of robot time',steps&&steps+' robot steps'].filter(Boolean).join(' and '));
+    if(robot||steps)parts.push('Each submission: up to '+[robot&&robot+' of robot time',steps&&steps+' robot steps'].filter(Boolean).join(' and '));
     const tokens=text('[data-tokens-unlimited]');
     if(/own key/i.test(tokens))parts.push('AI tokens are billed to your own key');
     note.textContent=parts.join('. ')+(parts.length?'.':'');
@@ -3199,7 +3206,7 @@
   // limit; this page keeps only names and expiry times, never the key, and writes nothing to browser storage.
   const BYOK_ALL_ROLES = true; // Dev, Eval and Advisor can each use a saved key; the server preflights every role.
   const KEYS_API='/api/provider/credentials';
-  const KEY_ROLES=[['dev','Dev agent','Writes the robot program and practices it in the simulator, then submits it'],['eval','Eval agent','After each submission runs on its seeds, looks at the scene and gives a verdict, evidence and suggestions'],['advisor','Advisor','Answers help requests that the AI answers']];
+  const KEY_ROLES=[['dev','Dev agent','Writes the robot program and practices it in the simulator, then makes a submission'],['eval','Eval agent','After each submission runs on its seeds, looks at the scene and gives a verdict, evidence and suggestions'],['advisor','Advisor','Answers help requests that the AI answers']];
   // What each lab source offers per role. PARCC runs Dev on GLM only; Eval may use Qwen, which reads images (11-11, user);
   // the Advisor may also use gpt-oss-120b, which reads text only and cannot call tools on PARCC.
   const LAB_MODELS={codex:{dev:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol','gpt-6.2-sol','gpt-6.2-astra'],eval:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol','gpt-6.2-sol','gpt-6.2-astra'],advisor:['gpt-6.1-sol','gpt-6-astra','gpt-6.2-sol','gpt-6.2-astra']},
@@ -3720,12 +3727,12 @@
           </div></section>
           ${keysSectionHtml()}
           <section class="ab-launch-section" data-run-config-section="reviewer"><div class="ab-run-section-head"><h4><span class="op-number">04</span>Automatic reviewer</h4><small>Check the outcome after every formal version.</small></div>
-            <label class="ab-reviewer-toggle"><input name="eval_agent_enabled" type="checkbox" checked disabled><span class="ab-switch" aria-hidden="true"></span><span><strong>Review every attempt automatically</strong><small>Eval reviews formal submissions only and returns a verdict, evidence and suggestions. Native success ends the run. Each review can take up to 15 minutes. It uses the Eval model chosen in 03.</small></span></label>
+            <label class="ab-reviewer-toggle"><input name="eval_agent_enabled" type="checkbox" checked disabled><span class="ab-switch" aria-hidden="true"></span><span><strong>Review every submission automatically</strong><small>Eval reviews formal submissions only and returns a verdict, evidence and suggestions. Native success ends the run. Each review can take up to 15 minutes. It uses the Eval model chosen in 03.</small></span></label>
           </section>
           <section class="ab-launch-section" data-run-config-section="limits"><div class="ab-run-section-head"><h4><span class="op-number">05</span>Limits</h4><small>Bound versions, elapsed time and robot work.</small></div><div class="ab-launch-grid">
             <label class="ab-launch-field"><span data-iterations-label>Versions per task</span><em class="ab-chip" data-reduced-chip="versions" hidden>Reduced budget</em><small class="ab-range" data-agent-range>${limits.versionsRange}</small><input name="max_attempts" type="number" min="1" max="${limits.versions}" value="${limits.defaultVersions??limits.versions}" required><small class="ab-limit-error" data-limit-error="versions" hidden role="alert"></small></label>
             <label class="ab-launch-field"${limits.noTimeLimit?' data-no-time-limit':''}>Whole run time <small class="ab-field-meta" data-wall-description>6 hours · stored in seconds</small><em class="ab-chip" data-reduced-chip="wall" hidden>Reduced budget</em><small class="ab-range" data-agent-range>${limits.wallRange}</small>${limits.noTimeLimit?'<output data-no-time-limit-box>No time limit</output>':''}<span class="ab-launch-unit"${limits.noTimeLimit?' hidden':''}><input name="wall_seconds" type="number" min="1200" max="${limits.wall}" value="${limits.wall}" ${limits.wall===AGENT_MIN_WALL||limits.noTimeLimit?'readonly':''} required><span>seconds</span></span><small class="ab-limit-error" data-limit-error="wall" hidden role="alert"></small></label>
-            <label class="ab-launch-field ab-limits-set ab-limit-info">Robot time per attempt <small class="ab-field-meta">· Set by task</small><output data-robot-time>32 min</output><input name="attempt_wall_seconds" type="number" readonly hidden></label>
+            <label class="ab-launch-field ab-limits-set ab-limit-info">Robot time per submission <small class="ab-field-meta">· Set by task</small><output data-robot-time>32 min</output><input name="attempt_wall_seconds" type="number" readonly hidden></label>
             <label class="ab-launch-field ab-limit-info">Robot steps (SDK calls) <small class="ab-field-meta">· Set by task</small><output data-readonly-sdk-calls></output><input name="sdk_calls" type="number" readonly hidden></label>
             <label class="ab-launch-field ab-limit-info">AI tokens <small class="ab-field-meta">· Set by model · usage is recorded</small><output data-tokens-unlimited>Not limited · free models</output></label>
           </div><p class="ab-limits-note" data-limits-note></p><p class="ab-run-hint" data-official-budget hidden>${limits.note}</p>
@@ -4227,7 +4234,7 @@
           if(!frankaMode&&profile.rules_profile)selection.rules_profile=profile.rules_profile;
           selection=agentLaunchSelection(selection,{limits:budget.limits,devModel:form.dev_model.value,evalModel:form.eval_model.value,advisorModel:form.advisor_model?.value,channel:profile.channel,tier:options?.dev_v2?.budget_tier});
           if(fork){
-            if(!fork.ready())throw new Error('A check failed for this attempt; see Checks.');
+            if(!fork.ready())throw new Error('A check failed for this submission; see Checks.');
             selection.fork=fork.request();
           }
           // 11-21 (user): the Arm motion choice is gone; every new run uses long moves.
@@ -4495,17 +4502,17 @@
     return reason.startsWith('advisor_error:')
       ? /credential unavailable|credentials? (?:missing|unavailable)/i.test(reason) ? 'Automatic assistance unavailable · Advisor credentials unavailable'
         : /valid Advisor JSON|not valid JSON|invalid JSON/i.test(reason) ? 'Invalid Advisor reply format' : 'Advisor call failed'
-      : ({max_attempts:'Maximum attempts reached', whole_case_deadline:'Run timed out', emergency_interrupt:'Ended following an emergency stop request',
+      : ({max_attempts:'Maximum submissions reached', whole_case_deadline:'Run timed out', emergency_interrupt:'Ended following an emergency stop request',
           interrupt_too_late:'Execution ended before the stop request arrived', resource_blocked:'Insufficient resources', advisor_token_budget_exhausted:'Insufficient tokens for automatic assistance',
           sdk_call_budget_exhausted:'Action call budget exhausted', human_request_cancelled:'Human cancelled the help request', approval_not_granted:'Request was not approved',
           independent_safety_stop:'Independent safety check requested a stop', independent_safety_interrupt:'Independent safety check requested an interrupt',
-          attempt_executor_failed:'Executor did not complete this attempt', formal_attempt_incomplete_or_evaluator_unavailable:'Execution or native outcome evidence incomplete'}[reason]
+          attempt_executor_failed:'Executor did not complete this submission', formal_attempt_incomplete_or_evaluator_unavailable:'Execution or native outcome evidence incomplete'}[reason]
         || (reason ? reason.split('\n')[0].slice(0,120) : native === true ? 'Task completed' : isTerminal(snapshot) ? 'Stop reason not recorded' : 'Stop reason not recorded yet'));
   }
   function evalPanel(snapshot) {
     if (snapshot.dev_session) {
       const s = snapshot.dev_session, outcomes = Object.entries(snapshot.eval.native_outcomes || {});
-      return `<section class="panel ab-eval-panel" data-eval-panel><div class="panel-title"><h3>Dev session result</h3>${chip(s.state,label(s.state))}</div><p>${esc(s.reason||'Iterations continue within the remaining budget.')}</p><div class="ab-eval-overview">${outcomes.map(([id,outcome])=>`<div class="ab-eval-result" data-native="${outcome.native_success?'success':'failure'}"><span class="label">Attempt ${snapshot.attempts.find(a=>a.attempt_id===id).index+1}</span><strong>${outcome.native_success?'Native task successful':'Native task unsuccessful'}</strong><small>Independent native evaluation</small></div>`).join('')||'<p>Native outcome awaiting verification.</p>'}</div><p class="minor">Policy generation and execution are separate from native task success.</p></section>`;
+      return `<section class="panel ab-eval-panel" data-eval-panel><div class="panel-title"><h3>Dev session result</h3>${chip(s.state,label(s.state))}</div><p>${esc(s.reason||'Iterations continue within the remaining budget.')}</p><div class="ab-eval-overview">${outcomes.map(([id,outcome])=>`<div class="ab-eval-result" data-native="${outcome.native_success?'success':'failure'}"><span class="label">Submission ${snapshot.attempts.find(a=>a.attempt_id===id).index+1}</span><strong>${outcome.native_success?'Native task successful':'Native task unsuccessful'}</strong><small>Independent native evaluation</small></div>`).join('')||'<p>Native outcome awaiting verification.</p>'}</div><p class="minor">Policy generation and execution are separate from native task success.</p></section>`;
     }
     const result = snapshot.eval || {};
     const native = result.native_success;
@@ -4532,14 +4539,14 @@
   }
   function requestAttempt(snapshot, request) {
     const attempt = snapshot.attempts.find(a => a.attempt_id === request.attempt_id);
-    return attempt ? `Attempt ${attempt.index + 1}` : 'No associated attempt';
+    return attempt ? `Submission ${attempt.index + 1}` : 'No associated submission';
   }
   function requestReason(request, trace) {
     const raw = String(request.reason || trace?.failure?.message || '').trim();
     const reasons = {
-      request_after_each_failure:'Previous attempt unsuccessful',
-      budget_matched_random_slot:'Guidance requested after this attempt',
-      repeated_grounded_failure:'Consecutive attempts unsuccessful',
+      request_after_each_failure:'Previous submission unsuccessful',
+      budget_matched_random_slot:'Guidance requested after this submission',
+      repeated_grounded_failure:'Consecutive submissions unsuccessful',
       cause_unknown_after_inspection:'Failure cause still unclear',
       same_failure_after_code_change:'Same problem after the change',
       unchanged_repeated_failure:'Same problem occurred again',
@@ -4640,8 +4647,8 @@
     const startingImage=currentReplay && imageForView(chosenView);
     const startingVideo=currentReplay && !startingImage && (videos[0] || videoForView('external'));
     const startingStill=!currentReplay ? '' : startingImage
-      ? `<figure class="op-video" data-starting-scene><img src="${esc(startingImage.media_url)}" alt="Starting scene for Attempt ${esc(attempt.index+1)}"></figure>`
-      : startingVideo ? `<figure class="op-video" data-starting-scene><video data-starting-video playsinline preload="metadata" src="${esc(startingVideo.media_url)}" aria-label="Starting scene for Attempt ${esc(attempt.index+1)}"></video></figure>` : '';
+      ? `<figure class="op-video" data-starting-scene><img src="${esc(startingImage.media_url)}" alt="Starting scene for Submission ${esc(attempt.index+1)}"></figure>`
+      : startingVideo ? `<figure class="op-video" data-starting-scene><video data-starting-video playsinline preload="metadata" src="${esc(startingVideo.media_url)}" aria-label="Starting scene for Submission ${esc(attempt.index+1)}"></video></figure>` : '';
     // Dev v2 live/frame can return terminal 404; it is not saved evidence.
     if (attempt && !snapshot.station.camera_monitor_v2 && !images.length && snapshot.station.camera_attempt_id === attempt.attempt_id && cameraStation(snapshot).camera_url) images.push({kind:'camera_saved', media_url:cameraStation(snapshot).camera_url});
     const pending = actionableRequests(snapshot)[0];
@@ -4679,13 +4686,13 @@
     }).join('');
     return `${DEBUG_VIEW ? `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">
       <div class="panel-title"><h3>Execution & History</h3>${chip(active ? 'running' : pending ? 'pending' : run.status, stationState)}</div>
-      <nav class="ab-history-tabs" aria-label="Execution view selection"><button type="button" data-history-select="live" aria-pressed="${selected === 'live'}">Current view</button>${attempts.map(a => `<button type="button" data-history-select="${esc(a.attempt_id)}" aria-pressed="${a.attempt_id === selected}">Attempt ${esc(a.index + 1)} · ${esc(attemptLabel(a.status))}</button>`).join('')}</nav>
-      ${attempt ? `<div class="ab-history-heading"><strong>${currentReplay ? 'Starting scene' : videos.length ? 'History replay' : 'Execution history'} · Attempt ${esc(attempt.index + 1)}</strong><b>${esc(nativeText)}</b>${recording?.truncated ? '<span class="ab-history-failure">Recording limit reached; later frames were not recorded</span>' : ''}</div>` : cameraStation(snapshot).camera_url ? `<p class="minor ab-current-view-caption">${esc(currentViewText)}</p>` : ''}
+      <nav class="ab-history-tabs" aria-label="Execution view selection"><button type="button" data-history-select="live" aria-pressed="${selected === 'live'}">Current view</button>${attempts.map(a => `<button type="button" data-history-select="${esc(a.attempt_id)}" aria-pressed="${a.attempt_id === selected}">Submission ${esc(a.index + 1)} · ${esc(attemptLabel(a.status))}</button>`).join('')}</nav>
+      ${attempt ? `<div class="ab-history-heading"><strong>${currentReplay ? 'Starting scene' : videos.length ? 'History replay' : 'Execution history'} · Submission ${esc(attempt.index + 1)}</strong><b>${esc(nativeText)}</b>${recording?.truncated ? '<span class="ab-history-failure">Recording limit reached; later frames were not recorded</span>' : ''}</div>` : cameraStation(snapshot).camera_url ? `<p class="minor ab-current-view-caption">${esc(currentViewText)}</p>` : ''}
       ${viewPicker}<div class="ab-viewer-layout"><div class="ab-viewer-media">
-      ${currentReplay ? `<p class="minor" data-current-replay-note>${(run.status==='running'||Lobby.isActive({lobby:snapshot.lobby}))?'Waiting for the next attempt. This is the starting scene it will begin from.':'The run has ended. This is the starting scene of the last attempt.'}</p><button type="button" class="op-starting-recording" data-history-select="${esc(attempt.attempt_id)}">Watch ${attemptName(attempt)}'s recording</button>${startingStill}` : attempt ? `${videos.length ? videos.map((e, index) => `<figure><video data-history-replay ${index === 0 ? 'id="ab-history-replay"' : ''} data-replay-key="${esc(JSON.stringify([run.run_id,attempt.attempt_id,trace?.trace_id,...(recordingViews?["synchronized_views"]:[e.evidence_id||null,e.sha256||null,e.media_url])]))}" controls playsinline preload="metadata" src="${esc(e.media_url)}" aria-label="Attempt ${esc(attempt.index + 1)} execution replay"></video><figcaption>Recorded public RGB samples · drag the playhead; check the trace for actions between samples.</figcaption></figure>`).join('') : `<div class="ab-history-empty"><strong>${recordingViews?`No recording for ${esc(recordingViews[chosenView]?.name||chosenView)}`:'No execution video recorded'}</strong><p>${esc(recording?.reason || recording?.error || 'No video can be recovered for this view. Review saved actions and parameters in the timeline.')}</p></div>`}${images.filter(e => !['camera_initial', 'initial_observation', 'camera_final', 'final_observation'].includes(e.kind)).map(e => `<figure><img data-history-image loading="lazy" ${flipStaticRows ? 'style="transform:scaleY(-1)"' : ''} src="${esc(e.media_url)}" alt="Attempt ${esc(attempt.index + 1)} ${esc(e.kind === 'camera_initial' || e.kind === 'initial_observation' ? 'before execution' : e.kind === 'camera_final' || e.kind === 'final_observation' ? 'after execution' : 'evidence') } frame"><figcaption>${esc(e.kind === 'camera_initial' || e.kind === 'initial_observation' ? 'Static frame before execution' : e.kind === 'camera_final' || e.kind === 'final_observation' ? 'Static frame after execution' : e.kind === 'camera_saved' ? 'Saved static frame for this attempt · not a video' : label(e.kind))} · <a href="${esc(e.media_url)}" target="_blank" rel="noopener">Open original image</a><span data-media-resolution></span></figcaption></figure>`).join('')}`
-        : cameraStation(snapshot).camera_url ? `<div class="ab-station-camera"><img id="ab-camera-frame" ${cameraStation(snapshot).camera_image_transform === 'flip_y' ? 'style="transform:scaleY(-1)"' : ''} ${streaming ? `hidden data-live-stream-key="${esc(previewKey(snapshot))}" data-preview-url="${esc(cameraStation(snapshot).camera_preview_url)}"` : `src="${esc(cameraStation(snapshot).camera_url)}"`} alt="${esc(cameraSuite)} public RGB camera frame"><span>${esc(cameraLabel)}</span></div><div class="ab-camera-caption"><span data-camera-resolution>Reading source resolution…</span>${streaming ? '<span data-preview-freshness role="status" title="Frame age starts when the executor receives public RGB and conservatively includes this download. It does not measure camera exposure time.">Connecting to live preview…</span>' : active ? '<span data-preview-freshness data-state="unavailable">Frame age is unavailable for this camera preview.</span>' : ''}<a href="${esc(cameraStation(snapshot).camera_url)}" target="_blank" rel="noopener">Open original image</a></div>` : `<div class="ab-camera-empty" data-camera-empty data-state="${active ? 'waiting' : 'unavailable'}" role="status" aria-live="polite"><span class="ab-camera-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5 9.5 3.5h5L16 5.5h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z"/><circle cx="12" cy="12.5" r="4"/></svg></span><span class="ab-camera-empty-label">Execution camera</span><strong>${active ? snapshot.dev_session ? 'Execution in progress' : 'Waiting for the execution camera' : 'No camera feed connected'}</strong><p>${esc(snapshot.dev_session ? snapshot.station.preview_state?.error || (active ? 'Simulator initializing. The live preview will appear when the first real camera frame arrives.' : snapshot.dev_session.state==='needs_review' ? 'Execution could not start or requires review. Open the attempt execution details for the error.' : 'No camera frame was recorded for this attempt. Open execution details for the result.') : active ? 'The live preview will appear when the first frame arrives.' : 'No camera image has been published for this run.')}</p>${active && !snapshot.dev_session ? '<span class="ab-camera-empty-state"><i aria-hidden="true"></i>Waiting for frames</span>' : ''}</div>`}
-      </div><aside class="ab-viewer-trace">${attempt ? `<div class="ab-timeline-head"><h4>Action timeline</h4><span class="ab-timing-badge">${videos.length ? recording?.replay_timing ? 'Synchronized samples' : 'Approximate position' : 'No replay'}</span></div><p class="ab-timeline-help">${videos.length ? 'Click a time or action to seek the replay' : 'No replay recorded; expand actions to view parameters'}</p><p class="ab-replay-status" data-replay-status role="status" aria-live="polite">${videos.length ? 'SDK call completion times · authorized trace' : 'Authorized trace'}</p><div class="ab-history-events">${switchMarkers}${eventView || '<p class="minor">No persisted action records yet.</p>'}</div><details class="ab-trace-meta"><summary>Execution details · ${esc(attemptLabel(attempt.status))}</summary><p class="minor ab-history-identity">${esc(trace?.execution_id || 'Execution ID not recorded yet')}</p>${executionFailure(trace)?.message ? `<p class="ab-history-failure">${esc(executionFailure(trace).message)}</p>` : ''}</details>` : `<div class="ab-timeline-head"><h4>Execution history</h4></div><p class="ab-history-intro">Select an attempt above to review its replay, actions and outcome.</p><p class="ab-history-note">Your selection is retained across refreshes.</p><p class="ab-history-recording-note">${esc(recordingHelp)}</p>`}</aside></div>
-      <details class="ab-viewer-details" data-persist-detail="execution"><summary>Execution & recording details</summary><div class="station-tile"><span>LATEST EXECUTION</span><b>${esc(latestExecution || 'Current attempt execution ID not recorded')}</b></div>${attempt ? `<p>${esc(dateTime(attempt.started_at))} → ${attempt.ended_at == null ? 'Not ended yet' : esc(dateTime(attempt.ended_at))}</p>` : ''}${recording?.control_interface_status ? `<p data-execution-status>Control interface: ${esc(recording.control_interface_status)} · Execution: ${esc(recording.execution_status || 'Not recorded')} · Recording: ${esc(recording.status)} · native_success: ${esc(native?.evaluated === true ? String(native.native_success) : 'not evaluated')}</p>` : ''}${recording ? `<p data-recording-summary>Recording ${esc(recording.status || (recording.video_saved ? 'saved' : 'not available'))} · ${esc(recording.reason || '')} · Source ${esc(recording.source_width || 'Not recorded')}×${esc(recording.source_height || 'Not recorded')} · actual capture ${esc(recording.actual_capture_fps==null?"Not recorded":number(recording.actual_capture_fps))} FPS · camera samples ${esc(recording.frame_count ?? 'Unknown')} frames / ${esc(number(recording.sampled_seconds))} s${recording.truncated ? ' · Recording limit reached; later frames were not recorded' : ''}${recording.error ? ` · ${esc(recording.error)}` : ''}</p>` : ''}</details>
+      ${currentReplay ? `<p class="minor" data-current-replay-note>${(run.status==='running'||Lobby.isActive({lobby:snapshot.lobby}))?'Waiting for the next submission. This is the starting scene it will begin from.':'The run has ended. This is the starting scene of the last submission.'}</p><button type="button" class="op-starting-recording" data-history-select="${esc(attempt.attempt_id)}">Watch ${attemptName(attempt)}'s recording</button>${startingStill}` : attempt ? `${videos.length ? videos.map((e, index) => `<figure><video data-history-replay ${index === 0 ? 'id="ab-history-replay"' : ''} data-replay-key="${esc(JSON.stringify([run.run_id,attempt.attempt_id,trace?.trace_id,...(recordingViews?["synchronized_views"]:[e.evidence_id||null,e.sha256||null,e.media_url])]))}" controls playsinline preload="metadata" src="${esc(e.media_url)}" aria-label="Submission ${esc(attempt.index + 1)} execution replay"></video><figcaption>Recorded public RGB samples · drag the playhead; check the trace for actions between samples.</figcaption></figure>`).join('') : `<div class="ab-history-empty"><strong>${recordingViews?`No recording for ${esc(recordingViews[chosenView]?.name||chosenView)}`:'No execution video recorded'}</strong><p>${esc(recording?.reason || recording?.error || 'No video can be recovered for this view. Review saved actions and parameters in the timeline.')}</p></div>`}${images.filter(e => !['camera_initial', 'initial_observation', 'camera_final', 'final_observation'].includes(e.kind)).map(e => `<figure><img data-history-image loading="lazy" ${flipStaticRows ? 'style="transform:scaleY(-1)"' : ''} src="${esc(e.media_url)}" alt="Submission ${esc(attempt.index + 1)} ${esc(e.kind === 'camera_initial' || e.kind === 'initial_observation' ? 'before execution' : e.kind === 'camera_final' || e.kind === 'final_observation' ? 'after execution' : 'evidence') } frame"><figcaption>${esc(e.kind === 'camera_initial' || e.kind === 'initial_observation' ? 'Static frame before execution' : e.kind === 'camera_final' || e.kind === 'final_observation' ? 'Static frame after execution' : e.kind === 'camera_saved' ? 'Saved static frame for this submission · not a video' : label(e.kind))} · <a href="${esc(e.media_url)}" target="_blank" rel="noopener">Open original image</a><span data-media-resolution></span></figcaption></figure>`).join('')}`
+        : cameraStation(snapshot).camera_url ? `<div class="ab-station-camera"><img id="ab-camera-frame" ${cameraStation(snapshot).camera_image_transform === 'flip_y' ? 'style="transform:scaleY(-1)"' : ''} ${streaming ? `hidden data-live-stream-key="${esc(previewKey(snapshot))}" data-preview-url="${esc(cameraStation(snapshot).camera_preview_url)}"` : `src="${esc(cameraStation(snapshot).camera_url)}"`} alt="${esc(cameraSuite)} public RGB camera frame"><span>${esc(cameraLabel)}</span></div><div class="ab-camera-caption"><span data-camera-resolution>Reading source resolution…</span>${streaming ? '<span data-preview-freshness role="status" title="Frame age starts when the executor receives public RGB and conservatively includes this download. It does not measure camera exposure time.">Connecting to live preview…</span>' : active ? '<span data-preview-freshness data-state="unavailable">Frame age is unavailable for this camera preview.</span>' : ''}<a href="${esc(cameraStation(snapshot).camera_url)}" target="_blank" rel="noopener">Open original image</a></div>` : `<div class="ab-camera-empty" data-camera-empty data-state="${active ? 'waiting' : 'unavailable'}" role="status" aria-live="polite"><span class="ab-camera-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5 9.5 3.5h5L16 5.5h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z"/><circle cx="12" cy="12.5" r="4"/></svg></span><span class="ab-camera-empty-label">Execution camera</span><strong>${active ? snapshot.dev_session ? 'Execution in progress' : 'Waiting for the execution camera' : 'No camera feed connected'}</strong><p>${esc(snapshot.dev_session ? snapshot.station.preview_state?.error || (active ? 'Simulator initializing. The live preview will appear when the first real camera frame arrives.' : snapshot.dev_session.state==='needs_review' ? 'Execution could not start or requires review. Open the submission execution details for the error.' : 'No camera frame was recorded for this submission. Open execution details for the result.') : active ? 'The live preview will appear when the first frame arrives.' : 'No camera image has been published for this run.')}</p>${active && !snapshot.dev_session ? '<span class="ab-camera-empty-state"><i aria-hidden="true"></i>Waiting for frames</span>' : ''}</div>`}
+      </div><aside class="ab-viewer-trace">${attempt ? `<div class="ab-timeline-head"><h4>Action timeline</h4><span class="ab-timing-badge">${videos.length ? recording?.replay_timing ? 'Synchronized samples' : 'Approximate position' : 'No replay'}</span></div><p class="ab-timeline-help">${videos.length ? 'Click a time or action to seek the replay' : 'No replay recorded; expand actions to view parameters'}</p><p class="ab-replay-status" data-replay-status role="status" aria-live="polite">${videos.length ? 'SDK call completion times · authorized trace' : 'Authorized trace'}</p><div class="ab-history-events">${switchMarkers}${eventView || '<p class="minor">No persisted action records yet.</p>'}</div><details class="ab-trace-meta"><summary>Execution details · ${esc(attemptLabel(attempt.status))}</summary><p class="minor ab-history-identity">${esc(trace?.execution_id || 'Execution ID not recorded yet')}</p>${executionFailure(trace)?.message ? `<p class="ab-history-failure">${esc(executionFailure(trace).message)}</p>` : ''}</details>` : `<div class="ab-timeline-head"><h4>Execution history</h4></div><p class="ab-history-intro">Select a submission above to review its replay, actions and outcome.</p><p class="ab-history-note">Your selection is retained across refreshes.</p><p class="ab-history-recording-note">${esc(recordingHelp)}</p>`}</aside></div>
+      <details class="ab-viewer-details" data-persist-detail="execution"><summary>Execution & recording details</summary><div class="station-tile"><span>LATEST EXECUTION</span><b>${esc(latestExecution || 'Current submission execution ID not recorded')}</b></div>${attempt ? `<p>${esc(dateTime(attempt.started_at))} → ${attempt.ended_at == null ? 'Not ended yet' : esc(dateTime(attempt.ended_at))}</p>` : ''}${recording?.control_interface_status ? `<p data-execution-status>Control interface: ${esc(recording.control_interface_status)} · Execution: ${esc(recording.execution_status || 'Not recorded')} · Recording: ${esc(recording.status)} · native_success: ${esc(native?.evaluated === true ? String(native.native_success) : 'not evaluated')}</p>` : ''}${recording ? `<p data-recording-summary>Recording ${esc(recording.status || (recording.video_saved ? 'saved' : 'not available'))} · ${esc(recording.reason || '')} · Source ${esc(recording.source_width || 'Not recorded')}×${esc(recording.source_height || 'Not recorded')} · actual capture ${esc(recording.actual_capture_fps==null?"Not recorded":number(recording.actual_capture_fps))} FPS · camera samples ${esc(recording.frame_count ?? 'Unknown')} frames / ${esc(number(recording.sampled_seconds))} s${recording.truncated ? ' · Recording limit reached; later frames were not recorded' : ''}${recording.error ? ` · ${esc(recording.error)}` : ''}</p>` : ''}</details>
       ${snapshot.dev_session?operatorAIReview(snapshot.dev_session.versions.find(v=>v.version===(attempt?.dev_version || snapshot.dev_session.versions.at(-1)?.version))?.evaluator_review,attempt?.dev_version,true):''}</section>` : operatorExecution(snapshot,{attempt,selected,currentReplay,startingStill,attempts,trace,recording,videos,images,recordingViews,viewOptions,chosenView,streaming,active,flipStaticRows,cameraSuite,cameraLabel,noReplay:noReplayFor(snapshot)})}`;
   }
 
@@ -4706,7 +4713,7 @@
         ? 'Unsupported controls for OpenArm. The reply remains public text; check the subsequent execution.'
         : parameters
         ? `Recognized parameters: ${parameters}. Format only; this does not confirm action changes.`
-        : 'No parameter rule matched. You can still submit guidance; it may not change actions.';
+        : 'No parameter rule matched. You can still send guidance; it may not change actions.';
     };
     const schedule = () => {
       stopGuidancePreview();
@@ -4735,7 +4742,7 @@
           if (guidancePreviewCache.size >= 64) guidancePreviewCache.delete(guidancePreviewCache.keys().next().value);
           guidancePreviewCache.set(key,result); show(result);
         } catch (_) {
-          if (current()) status.textContent = 'Format check unavailable. You can still submit guidance.';
+          if (current()) status.textContent = 'Format check unavailable. You can still send guidance.';
         } finally {
           if (guidancePreviewController === controller) guidancePreviewController = null;
         }
@@ -4748,7 +4755,7 @@
   }
 
   function hintFormats(snapshot, request) {
-    if(snapshot.dev_session?.locked?.config?.embodiment==='franka')return '<aside class="ab-hint-format" data-hint-format><p>Describe what to try next for the Franka Panda arm or Omron mobile base.</p></aside>';
+    if(snapshot.dev_session?.locked?.config?.embodiment==='franka')return '<aside class="ab-hint-format" data-hint-format><p>Describe what to do next for the Franka Panda arm or Omron mobile base.</p></aside>';
     const cube = snapshot.run.suite === 'robosuite' && snapshot.run.task_id === 'cube_lift';
     const openarm = snapshot.run.suite === 'robocasa' && snapshot.run.robot?.model === 'OpenArm';
     const supportedSuite = ['robosuite', 'robocasa'].includes(snapshot.run.suite);
@@ -4774,7 +4781,7 @@
     const deferred = lifecycle.some(item => item.event_type === 'request.deferred');
     const canRespond = active && actionableRequests(snapshot).some(r => r.request_id === request.request_id);
     const actions = canRespond ? request.request_type === 'hint'
-      ? `<div class="ab-response-form"><label for="ab-hint-content">Your guidance</label><textarea id="ab-hint-content" aria-describedby="ab-hint-format ab-guidance-preview" maxlength="4000" placeholder="Describe the problem you observed and the changes you suggest"></textarea>${hintFormats(snapshot,request)}${snapshot.run.robot?.execution_arm==='both'?`<div data-hint-scope><label>Target hand<select data-hint-arm aria-label="Hint target hand"><option value="left">Left hand</option><option value="right">Right hand</option><option value="both">Both hands</option></select></label><label>Task phase<select data-hint-phase aria-label="Hint task phase"><option value="pickup">Pickup</option><option value="handoff">Handoff</option><option value="placement">Placement</option></select></label><p>Guidance applies to this hand and phase in the next attempt.</p></div>`:''}<div class="ab-response-actions"><button class="ab-button-primary" type="button" data-respond="hint">Submit guidance</button><button type="button" data-defer-request ${deferred ? 'disabled' : ''}>${deferred ? 'Deferred' : 'Handle later'}</button><button type="button" data-cancel-request>Cancel request</button></div></div>`
+      ? `<div class="ab-response-form"><label for="ab-hint-content">Your guidance</label><textarea id="ab-hint-content" aria-describedby="ab-hint-format ab-guidance-preview" maxlength="4000" placeholder="Describe the problem you observed and the changes you suggest"></textarea>${hintFormats(snapshot,request)}${snapshot.run.robot?.execution_arm==='both'?`<div data-hint-scope><label>Target hand<select data-hint-arm aria-label="Hint target hand"><option value="left">Left hand</option><option value="right">Right hand</option><option value="both">Both hands</option></select></label><label>Task phase<select data-hint-phase aria-label="Hint task phase"><option value="pickup">Pickup</option><option value="handoff">Handoff</option><option value="placement">Placement</option></select></label><p>Guidance applies to this hand and phase in the next submission.</p></div>`:''}<div class="ab-response-actions"><button class="ab-button-primary" type="button" data-respond="hint">Send guidance</button><button type="button" data-defer-request ${deferred ? 'disabled' : ''}>${deferred ? 'Deferred' : 'Handle later'}</button><button type="button" data-cancel-request>Cancel request</button></div></div>`
       : request.request_type === 'approval'
         ? `<div class="ab-response-form"><div><button class="ab-button-primary" type="button" data-respond="approve">Approve</button><button type="button" data-respond="deny">Deny</button><button type="button" data-defer-request ${deferred ? 'disabled' : ''}>${deferred ? 'Deferred' : 'Handle later'}</button><button type="button" data-cancel-request>Cancel request</button></div></div>`
         : '<div class="ab-response-form"><button type="button" data-respond="interrupt">Confirm interrupt request</button></div>' : '';
@@ -4788,17 +4795,17 @@
     const hypothesis = String(trace?.hypothesis || '').trim();
     const hasHypothesis = hypothesis && !/^(unknown|unavailable|none|未知(?:[（(].*)?|未提供|未记录)$/i.test(hypothesis);
     const question = request.request_type === 'approval' ? 'Review the evidence, then approve or deny.'
-      : request.request_type === 'interrupt' ? 'Review the execution evidence and confirm whether to interrupt.' : 'What changes do you suggest for the next attempt?';
+      : request.request_type === 'interrupt' ? 'Review the execution evidence and confirm whether to interrupt.' : 'What changes do you suggest for the next submission?';
     const priority = requestPriority(request);
     const technical = `<details class="ab-request-technical" data-request-technical data-persist-detail="request-evidence:${esc(request.request_id)}"><summary>Evidence details</summary>
-      <dl><dt>Original request reason</dt><dd>${esc(request.reason || trace?.failure?.message || 'Not recorded')}</dd><dt>Request ID</dt><dd>${esc(request.request_id)}</dd><dt>Attempt ID</dt><dd>${esc(request.attempt_id)}</dd><dt>Original priority</dt><dd>${esc(request.priority || 'Not recorded')}</dd></dl>
-      <div class="trace">${sameTimeline ? '<p>The full action timeline is open in Execution & History.</p>' : events.map((event, i) => {const index = offset + i; const target = replayTarget(event, trace?.recording, videos); const text = `${esc(traceTime(event, index))} · ${esc(event.operation || event.event_type)} · ${esc(event.status)}`; return `<div>${target.seconds == null ? text : `<a href="#ab-history-replay" data-request-replay="${index}" data-replay-attempt="${esc(trace.attempt_id)}" title="View the replay linked to this attempt">${text}</a>`}</div>`;}).join('') || `<p>${esc(trace?.failure?.message || 'No visible actions recorded')}</p>`}</div>
+      <dl><dt>Original request reason</dt><dd>${esc(request.reason || trace?.failure?.message || 'Not recorded')}</dd><dt>Request ID</dt><dd>${esc(request.request_id)}</dd><dt>Submission ID</dt><dd>${esc(request.attempt_id)}</dd><dt>Original priority</dt><dd>${esc(request.priority || 'Not recorded')}</dd></dl>
+      <div class="trace">${sameTimeline ? '<p>The full action timeline is open in Execution & History.</p>' : events.map((event, i) => {const index = offset + i; const target = replayTarget(event, trace?.recording, videos); const text = `${esc(traceTime(event, index))} · ${esc(event.operation || event.event_type)} · ${esc(event.status)}`; return `<div>${target.seconds == null ? text : `<a href="#ab-history-replay" data-request-replay="${index}" data-replay-attempt="${esc(trace.attempt_id)}" title="View the replay linked to this submission">${text}</a>`}</div>`;}).join('') || `<p>${esc(trace?.failure?.message || 'No visible actions recorded')}</p>`}</div>
       </details>`;
     const historicalHint = !active && recordedHint(snapshot,request);
     const hintSummary = historicalHint && `<div class="request-card ab-submitted-hint" data-request-hint-summary data-hint-source="${historicalHint.source}"><header><strong>${esc(historicalHint.title)}</strong><span>${esc(requestAttempt(snapshot,request))} · Help request · ${esc(requestState(request))}</span></header><blockquote>${esc(historicalHint.preview)}</blockquote></div>`;
     const summary = historicalHint ? showHint ? submittedHint(snapshot,request,true) : hintSummary : `<div class="request-card"><span class="label">${esc(requestAttempt(snapshot,request))} · ${esc(requestType(request))}${active ? '' : ` · ${esc(requestState(request))}`}</span>${priority ? `<span class="ab-request-priority" data-request-priority>${esc(priority)}</span>` : ''}<h4 data-request-reason>${esc(requestReason(request,trace))}</h4>${active ? `<p class="ab-request-question">${question}</p>` : ''}${hasHypothesis ? `<p class="ab-request-hypothesis" data-request-hypothesis>Current hypothesis: ${esc(hypothesis)}</p>` : ''}${active ? `<p class="ab-countdown" data-reply-countdown data-deadline="${esc(request.deadline_at ?? '')}" data-expired="${replyExpired(request)}" role="status">${esc(countdown(request))}</p>` : ''}</div>`;
     return `<div class="ab-request-context">${summary}
-      <div class="evidence-card"><span class="label">Execution evidence</span>${selectedMomentDetails(snapshot,request)}<div class="ab-request-evidence-links">${related.map(a => { const hasReplay = Object.values(snapshot.traces).some(t => t.attempt_id === a.attempt_id && (t.evidence || []).some(e => e.media_url && e.mime_type?.startsWith('video/'))); return `<button type="button" data-history-select="${esc(a.attempt_id)}">View attempt ${esc(a.index + 1)}${hasReplay ? ' replay' : ' actions'}</button>`; }).join('')}</div>${!videos ? `<p class="ab-request-gap">${events.length ? 'No video recorded. Expand the evidence to view recorded actions.' : 'No visible actions recorded; the failure location is unknown.'}</p>` : ''}${technical}</div></div>${active || historicalHint || !showHint ? '' : submittedHint(snapshot,request)}${actions}`;
+      <div class="evidence-card"><span class="label">Execution evidence</span>${selectedMomentDetails(snapshot,request)}<div class="ab-request-evidence-links">${related.map(a => { const hasReplay = Object.values(snapshot.traces).some(t => t.attempt_id === a.attempt_id && (t.evidence || []).some(e => e.media_url && e.mime_type?.startsWith('video/'))); return `<button type="button" data-history-select="${esc(a.attempt_id)}">View submission ${esc(a.index + 1)}${hasReplay ? ' replay' : ' actions'}</button>`; }).join('')}</div>${!videos ? `<p class="ab-request-gap">${events.length ? 'No video recorded. Expand the evidence to view recorded actions.' : 'No visible actions recorded; the failure location is unknown.'}</p>` : ''}${technical}</div></div>${active || historicalHint || !showHint ? '' : submittedHint(snapshot,request)}${actions}`;
   }
   function feedbackShortcut(snapshot) {
     const node=flowModel(snapshot).nodes.findLast(n=>n.kind==='response');
@@ -4854,7 +4861,7 @@
     const waiting=hint?.state==='pending'&&!c.read_only;
     const key=hint?`${s.session_id}:${hint.request_id}`:'';
     return `${DEBUG_VIEW ? `<section class="panel detail ab-current-request" data-core-region="request" data-state="${waiting?'waiting':'idle'}" aria-label="Current Request & Reply"><div class="panel-title"><h3>Current Request & Reply</h3>${waiting?'<span>Guidance requested</span>':''}</div>
-      ${waiting?`<p class="lead">Dev is waiting for your guidance before version ${esc(hint.version)}.</p><p>${esc(label(hint.reason))}</p><p><strong>Public execution feedback:</strong> ${esc(hint.feedback?.public_error||'No specific error was recorded.')}</p><details data-persist-detail="dev-guidance-trace:${esc(hint.request_id)}"><summary>Recorded actions for this request</summary><pre>${esc(JSON.stringify(hint.feedback?.action_trace||[],null,2))}</pre></details><form data-dev-guidance data-request-id="${esc(hint.request_id)}"><label>Guidance for the next attempt<textarea name="content" maxlength="2000" required placeholder="Describe a correction to the next attempt.">${esc(stored('attention.dev-guidance:'+key)||'')}</textarea></label><div class="ab-run-actions"><button type="submit" value="answer" ${devGuidancePending.has(key)?'disabled':''}>Send guidance & continue</button><button type="submit" value="skip" formnovalidate ${devGuidancePending.has(key)?'disabled':''}>Continue without guidance</button></div><p role="status" data-dev-guidance-message></p></form><p class="minor">Waiting counts towards the session time limit. You can change Attention policy or stop the session.</p>`:`<p class="ab-idle-request">No human reply required</p><p>${s.state==='needs_review'?'Execution outcome requires review. Automatic resumption is disabled.':c?.binding?`Attention: ${esc(policyTitle(c.active_policy))}. Guidance opens when the selected policy requests help after a public execution or code-validation failure.`:'Attention was not recorded for this older Dev session.'}</p>${hint?.content?`<blockquote data-dev-submitted-guidance>${esc(hint.content)}</blockquote>`:''}`}
+      ${waiting?`<p class="lead">Dev is waiting for your guidance before version ${esc(hint.version)}.</p><p>${esc(label(hint.reason))}</p><p><strong>Public execution feedback:</strong> ${esc(hint.feedback?.public_error||'No specific error was recorded.')}</p><details data-persist-detail="dev-guidance-trace:${esc(hint.request_id)}"><summary>Recorded actions for this request</summary><pre>${esc(JSON.stringify(hint.feedback?.action_trace||[],null,2))}</pre></details><form data-dev-guidance data-request-id="${esc(hint.request_id)}"><label>Guidance for the next submission<textarea name="content" maxlength="2000" required placeholder="Describe a correction to the next submission.">${esc(stored('attention.dev-guidance:'+key)||'')}</textarea></label><div class="ab-run-actions"><button type="submit" value="answer" ${devGuidancePending.has(key)?'disabled':''}>Send guidance & continue</button><button type="submit" value="skip" formnovalidate ${devGuidancePending.has(key)?'disabled':''}>Continue without guidance</button></div><p role="status" data-dev-guidance-message></p></form><p class="minor">Waiting counts towards the session time limit. You can change Attention policy or stop the session.</p>`:`<p class="ab-idle-request">No human reply required</p><p>${s.state==='needs_review'?'Execution outcome requires review. Automatic resumption is disabled.':c?.binding?`Attention: ${esc(policyTitle(c.active_policy))}. Guidance opens when the selected policy requests help after a public execution or code-validation failure.`:'Attention was not recorded for this older Dev session.'}</p>${hint?.content?`<blockquote data-dev-submitted-guidance>${esc(hint.content)}</blockquote>`:''}`}
       ${c?.binding?`<small>Help requests: ${esc(c.hint_count||0)} / ${esc(c.hint_limit)} · Native task outcomes stay in execution history.</small>`:''}</section>` : operatorHelp(snapshot,null)}`;
   }
   function plannerPanel(snapshot) {
@@ -4950,7 +4957,7 @@
         const response=await controlFetch(`/api/dev-v2/experiments/${encodeURIComponent(snapshot.dev_v2.experiment_id)}/help-reply`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cell:form.dataset.cell,execution_id:execution,...payload})});
         const result=await response.json();if(!response.ok)throw new Error(result.error||`HTTP ${response.status}`);
         stored(key,null);stored('attention.agent-assisted:'+execution,null);lastRendered='';await refresh();
-      }catch(error){message.textContent=`Reply not submitted: ${DEBUG_VIEW?error.message:plainError(error.message)}`;form.querySelectorAll('button').forEach(b=>b.disabled=false);}
+      }catch(error){message.textContent=`Reply not sent: ${DEBUG_VIEW?error.message:plainError(error.message)}`;form.querySelectorAll('button').forEach(b=>b.disabled=false);}
     };
     form.elements.assisted.addEventListener('change',()=>stored('attention.agent-assisted:'+execution,String(form.elements.assisted.checked)));
     const input=form.elements.content,grow=()=>{input.style.height='auto';input.style.height=Math.min(140,input.scrollHeight)+'px';};
@@ -5016,8 +5023,8 @@
     const controls=comparison?.status==='visible_commands_differ'?'Visible commands changed':comparison?.status==='visible_commands_unchanged'?'Visible commands unchanged':'Insufficient evidence';
     const native=evidence?.native_outcome;
     const compilation=snapshot.response_uses?.[request.request_id]?.guidance_compilation;
-    return `<div class="ab-feedback-layers" data-adoption-evidence><article data-feedback-layer="submission"><h4>Submission</h4><strong>${hasSubmission?'Submitted · Received':'Submission unconfirmed'}</strong>${response?.content?`<details data-persist-detail="reply:${esc(request.request_id)}"><summary>View reply</summary>${readableReply(response)}</details>`:''}</article>
-      <article data-feedback-layer="association"><h4>Execution Association</h4><strong>${linked?`Linked to attempt ${linked.index+1}`:'Not associated · Unconfirmed'}</strong>${linked?`<button type="button" data-node-replay="${esc(linked.attempt_id)}">View replay</button>`:''}</article>
+    return `<div class="ab-feedback-layers" data-adoption-evidence><article data-feedback-layer="submission"><h4>Submission</h4><strong>${hasSubmission?'Sent · Received':'Submission unconfirmed'}</strong>${response?.content?`<details data-persist-detail="reply:${esc(request.request_id)}"><summary>View reply</summary>${readableReply(response)}</details>`:''}</article>
+      <article data-feedback-layer="association"><h4>Execution Association</h4><strong>${linked?`Linked to submission ${linked.index+1}`:'Not associated · Unconfirmed'}</strong>${linked?`<button type="button" data-node-replay="${esc(linked.attempt_id)}">View replay</button>`:''}</article>
       <article data-feedback-layer="control"><h4>Action Changes</h4><strong>${esc(controls)}</strong><small>Actual action changes unconfirmed</small>${compilation?`<details data-guidance-compilation><summary>Guidance processing record</summary><p>Original: ${esc(compilation.original)}</p><p>Passed to policy: ${esc(compilation.compiled)}</p><p>Parsed parameters: ${esc(JSON.stringify(compilation.parameters))} · Rule ${esc(compilation.rule||'No match')}</p><p>The example hint and legacy Chinese preset are supported only for Lift the cube. Other free text may not change actions. Compare parsed parameters with actual commands.</p></details>`:''}<details><summary>Command comparison details</summary><pre>${esc(JSON.stringify({before:comparison?.before||[],after:comparison?.after||[],trace_digests:evidence?.trace_digests||{}},null,2))}</pre></details></article>
       <article data-feedback-layer="native"><h4>Native Task Outcome</h4><strong>${native?.status==='verified'&&typeof native.value==='boolean'?native.value?'Task successful':'Task unsuccessful':'Unconfirmed · outcome pending'}</strong></article></div><p class="ab-evidence-limit">Whether this reply caused action changes still needs verification.</p>`;
   }
@@ -5050,10 +5057,10 @@
       // 11-24 (user): Remote help has no cap; the harness's stand-in budget (UNLIMITED_HELP) shows as "no limit".
       const unlimitedHelp=key=>key==='help'&&Number(a.limits[key])>=1000;  // dev_agent_ledger.UNLIMITED_HELP
       const a=snapshot.agent,resource=key=>({used:a.counts[key]??0,limit:unlimitedHelp(key)?null:a.limits[key],unlimited:(['moving_executions','read_only_probes'].includes(key)&&a.limits[key]===null)||unlimitedHelp(key)});
-      return [['formal_versions','Versions',resource('formal_versions')],['executions','Tries',resource('moving_executions')],['probes','Probes',resource('read_only_probes')],['help_count','Help',resource('help')],['eval_calls','Eval',{used:a.counts.eval_runs??0,limit:a.limits.formal_versions}],['wall_seconds','Total time',resources.wall_seconds,true]];
+      return [['formal_versions','Versions',resource('formal_versions')],['executions','Practices',resource('moving_executions')],['probes','Probes',resource('read_only_probes')],['help_count','Help',resource('help')],['eval_calls','Eval',{used:a.counts.eval_runs??0,limit:a.limits.formal_versions}],['wall_seconds','Total time',resources.wall_seconds,true]];
     }
     const attempts=s?resources.executions:{used:snapshot.attempts.length,limit:snapshot.task_plan?.max_attempts ?? launches.find(l=>l.run_id===snapshot.run.run_id)?.locked?.max_attempts};
-    return [['executions','Attempts',attempts],['eval_calls','Reviews requested',snapshot.dev_eval_enabled?resources.eval_calls:null],['help_count','Help requests',resources.help_count || resources.assistance || (snapshot.attention_control?.hint_limit != null?{used:snapshot.attention_control.hint_count,limit:snapshot.attention_control.hint_limit}:null)],['help_wait_seconds','Waiting for replies',s?resources.help_wait_seconds:null,true],['model_calls','AI plan rewrites',s?(resources.model_calls || resources.dev_calls):null],['execution_seconds','Robot run time',resources.execution_seconds,true],['wall_seconds','Total time',resources.wall_seconds || (!s?{used:null,limit:null}:null),true]];
+    return [['executions','Submissions',attempts],['eval_calls','Reviews requested',snapshot.dev_eval_enabled?resources.eval_calls:null],['help_count','Help requests',resources.help_count || resources.assistance || (snapshot.attention_control?.hint_limit != null?{used:snapshot.attention_control.hint_count,limit:snapshot.attention_control.hint_limit}:null)],['help_wait_seconds','Waiting for replies',s?resources.help_wait_seconds:null,true],['model_calls','AI plan rewrites',s?(resources.model_calls || resources.dev_calls):null],['execution_seconds','Robot run time',resources.execution_seconds,true],['wall_seconds','Total time',resources.wall_seconds || (!s?{used:null,limit:null}:null),true]];
   }
   // ---- operator polish helpers ----
   function epoch(value) {if(value==null||value==='')return null;if(typeof value==='number')return value>1e12?value/1000:value;const t=Date.parse(value);return Number.isNaN(t)?null:t/1000;}
@@ -5126,7 +5133,7 @@
   function operatorPolicyChoice(id) {
     return ({autonomous:['Never asks for help','The robot works on its own.'],
       demo_first:['Starts from a worked example','Begins with the standard example solution.'],
-      reactive_help:['Asks for help after each failed attempt','An advisor reviews every failure and suggests a fix.'],
+      reactive_help:['Asks for help after each failed submission','An advisor reviews every failure and suggests a fix.'],
       retry_k_then_ask:['Asks after repeated failures','Asks only after several failures in a row.'],
       budget_matched_random_escalation:['Asks at random moments','A test control that spends the same help budget at random.'],
       trace_aware_hint_only:['Asks using what the robot just did','Picks the hint from the robot\'s recent actions.'],
@@ -5135,7 +5142,7 @@
   function operatorPolicyPanel({c,run,readOnly,pending,request,local,selectedDev}) {
     const ids=(c?.binding?.allowed_policies||(selectedDev?[]:['autonomous','reactive_help','trace_aware_hint_only','full_trace_aware_attention_planner','retry_k_then_ask']));
     const requested=local?.state==='Requested'?local.policy_id:request?.state==='Pending'?request.policy_id:null;
-    const intro=readOnly?'This help strategy is read-only for this record.':requested?`Change requested: ${operatorPolicyChoice(requested)[0]}. It takes effect from the next attempt, once the robot reaches a safe point.`:'You can change this while the run is going. A change takes effect from the next attempt.';
+    const intro=readOnly?'This help strategy is read-only for this record.':requested?`Change requested: ${operatorPolicyChoice(requested)[0]}. It takes effect from the next submission, once the robot reaches a safe point.`:'You can change this while the run is going. A change takes effect from the next submission.';
     const items=ids.map(id=>{
       const [title,text]=operatorPolicyChoice(id),current=c?.active_policy===id,wanted=requested===id;
       const chip=current?(requested&&!wanted?'Current':'Current'):wanted?'Requested':'';
@@ -5212,7 +5219,7 @@
     const id = snapshot.attention_control?.active_policy || snapshot.run.policy_id;
     const config = snapshot.attention_control?.binding || snapshot.dev_session?.locked?.config || {};
     const retry = config.retry_k ?? config.policy_config?.retry_k ?? config.policy_parameters?.retry_k ?? snapshot.task_plan?.retry_k;
-    return ({autonomous:'Never asks for help',demo_first:'Starts from a worked example',reactive_help:'Ask for help after each failed attempt',retry_k_then_ask:retry == null ? 'Ask for help after repeated failures' : `Ask for help after ${retry} failures in a row`,budget_matched_random_escalation:'Asks for help at random moments (test control)',trace_aware_hint_only:'Asks for help using what the robot just did',full_trace_aware_attention_planner:'Plans help using the full action history'})[id] || 'Recorded help strategy';
+    return ({autonomous:'Never asks for help',demo_first:'Starts from a worked example',reactive_help:'Ask for help after each failed submission',retry_k_then_ask:retry == null ? 'Ask for help after repeated failures' : `Ask for help after ${retry} failures in a row`,budget_matched_random_escalation:'Asks for help at random moments (test control)',trace_aware_hint_only:'Asks for help using what the robot just did',full_trace_aware_attention_planner:'Plans help using the full action history'})[id] || 'Recorded help strategy';
   }
   // Work in progress keeps the moving bar every running status shows; a wait for a person or the robot keeps the waiting tone.
   const LIFECYCLE_TONE={model:'running',advisor:'running',sdk:'running',preparing:'running',approval:'waiting',robot_wait:'waiting'};
@@ -5240,8 +5247,8 @@
     if(snapshot.lobby&&['queued','running','waiting_human'].includes(snapshot.lobby.state)&&l.phase==='prepared'){
       if(snapshot.lobby.state==='queued')return {title:'● RUNNING',short:'Waiting in line',text:'The robot has not started this run yet. It runs one task at a time.'};
       return hasWork
-        ? {title:'● RUNNING',short:'Resuming',text:'The run is picking up where it left off. The next try appears here once it starts.'}
-        : {title:'● RUNNING',short:'Starting the first attempt',text:'The robot is getting ready for the first attempt. The scene appears here once it starts.'};
+        ? {title:'● RUNNING',short:'Resuming',text:'The run is picking up where it left off. The next practice appears here once it starts.'}
+        : {title:'● RUNNING',short:'Starting the first submission',text:'The robot is getting ready for the first submission. The scene appears here once it starts.'};
     }
     const row=rows[l.phase];return row?{title:row[0],short:row[1],text:row[2]}:null;
   }
@@ -5311,7 +5318,7 @@
       ${field('Robot',`${robot}${arms?' · '+arms:''}`,mobile?'Base can move':'Base stays in place')}
       ${field('Where it runs',simulator?`${benchmark} simulator`:'Real robot',run.seed == null?'Scene seed not recorded':`Scene seed ${run.seed}`)}
       ${field('Help strategy',policyTitle(policy),`${operatorPolicy(snapshot)} · ${snapshot.dev_v2 || (snapshot.dev_session && !snapshot.attention_control?.binding) || run.assistance_mode !== 'live_human_first' ? 'an automatic advisor answers' : 'a person answers'}`,true,changeable?'<details class="op-strategy" data-persist-detail="operator-strategy"><summary>Change</summary><div data-policy-host></div></details>':'')}
-      ${field('Dev agent',snapshot.dev_session?(model&&!/^formal-|-policy$/.test(model)?model:'AI-written plan'):'Fixed plan',snapshot.dev_session?'AI rewrites its plan after each attempt':'Uses an approved fixed plan')}
+      ${field('Dev agent',snapshot.dev_session?(model&&!/^formal-|-policy$/.test(model)?model:'AI-written plan'):'Fixed plan',snapshot.dev_session?'AI rewrites its plan after each submission':'Uses an approved fixed plan')}
       ${snapshot.dev_eval_enabled?(textOnlyReviews(snapshot).length?field('Eval agent','GLM · text only','Qwen was unavailable, so recordings were not reviewed visually').replace('class="op-field','class="op-field op-warn'):field('Eval agent',config.model_source==='codex'?'gpt-6-astra':'Qwen',"Reviews the recording and camera views")):field('Eval agent',"Simulator's own task check",'Success is decided by the simulator, not by an AI model')}</div></section>`;
   }
   function operatorWaiting(snapshot) {
@@ -5336,8 +5343,8 @@
     const end=s&&devEndSummary(s);
     if(end?.key==='action_approval')return end.explanation+(end.review?'; review required for unresolved work':'');
     // Remote time-share: the run stopped itself; a failed state must not read as a system problem or a cancel.
-    if(key==='no_progress')return 'it stopped itself: no new Try, version or help request for 2 hours (nobody cancelled it, and it was not a system problem)';
-    if (['executions','model_calls','dev_calls','max_attempts'].includes(key)) return `it used all ${maximum} allowed attempts`;
+    if(key==='no_progress')return 'it stopped itself: no new practice, submission or help request for 2 hours (nobody cancelled it, and it was not a system problem)';
+    if (['executions','model_calls','dev_calls','max_attempts'].includes(key)) return `it used all ${maximum} allowed submissions`;
     if (/help|assistance/.test(key || '')) return 'it used all help requests';
     if (/tokens|AI/.test(key || '')) return 'it ran out of AI budget';
     if (/wall|deadline|seconds/.test(key || '') || /wall|deadline/.test(reason)) return 'it ran out of time';
@@ -5346,19 +5353,19 @@
     if (s?.state === 'failed' || /executor_failed|service|system error|infrastructure|dispatch unknown|outcome_unknown/.test(reason)) return "of a system problem (not the robot's fault)";
     if (s?.state === 'needs_review' || /needs_review|incomplete|unavailable/.test(reason)) return 'the result needs a human check';
     if (/budget|limit/.test(reason)) return 'it ran out of its allowed budget';
-    if (maximum && snapshot.attempts.length >= maximum) return `it used all ${maximum} allowed attempts`;
+    if (maximum && snapshot.attempts.length >= maximum) return `it used all ${maximum} allowed submissions`;
     return 'the run ended';
   }
   function modelCallReview(snapshot) {
     if(snapshot.run.status!=='needs_review'||!snapshot.dev_v2?.jobs?.some(job=>
       job.state==='needs_review'&&['model','advisor','eval'].includes(job.kind)))return null;
     const interrupted=snapshot.dev_v2.run_controls?.interrupted_by_stop;
-    if(interrupted)return {message:`You ended this run with Stop while the AI was ${interrupted.step}. That call was cut off, so this run cannot continue. Start a new run to try again.`,
+    if(interrupted)return {message:`You ended this run with Stop while the AI was ${interrupted.step}. That call was cut off, so this run cannot continue. Start a new run to retry.`,
       reason:'Ended by you · not a timeout'};
     const raw=String(snapshot.dev_v2.reason||'');
     const model=raw.match(/\b(?:parcc\/[A-Za-z0-9._-]+|gpt-[A-Za-z0-9._-]+)\b/i)?.[0];
     const outcome=/timed?\s*out|TimeoutError|deadline/i.test(raw)?'timed out':/fail|error/i.test(raw)?'failed':'outcome is unknown';
-    return {message:'This run stopped because a model call failed or timed out (details below). It cannot continue by itself, so no reply is needed. Start a new run to try again.',
+    return {message:'This run stopped because a model call failed or timed out (details below). It cannot continue by itself, so no reply is needed. Start a new run to retry.',
       reason:model?`${model} ${outcome}`:`Model call ${outcome}`};
   }
   function operatorOutcome(snapshot) {
@@ -5393,17 +5400,17 @@
     const failureText = executionFailure(trace)?.message || snapshot.attention_control?.hint?.feedback?.public_error;
     const failure = !failureText && trace && outcome?.evaluated === true && outcome.native_success === false ? 'the robot finished its plan, but the task was not completed' : plainError(failureText);
     const time = operatorFailureTime(trace,(trace?.evidence || []).some(e=>e.media_url && e.mime_type?.startsWith('video/')));
-    const copy = permissionStopped ? (end.authorization_exhausted?'Action permission closed · Original authorization or budget exhausted. This action was not executed.':'The run ended at the action approval gate. This action was not executed.') : system ? (neverStarted(snapshot) ? "The robot never started because of a system problem. This is not the robot's fault." : "The run stopped because of a system problem. This is not the robot's fault.") : success ? `Completed on attempt ${k} of ${maximum}.` : terminal ? k ? `All ${k} attempts failed. In the last attempt ${failure}${time == null ? '' : ` at ${operatorTime(time)}`}.` : 'This run ended without a recorded attempt.' : waiting ? `Attempt ${k} failed. The robot is paused and asking for help, so please reply in section 04.` : (() => {
+    const copy = permissionStopped ? (end.authorization_exhausted?'Action permission closed · Original authorization or budget exhausted. This action was not executed.':'The run ended at the action approval gate. This action was not executed.') : system ? (neverStarted(snapshot) ? "The robot never started because of a system problem. This is not the robot's fault." : "The run stopped because of a system problem. This is not the robot's fault.") : success ? `Completed on submission ${k} of ${maximum}.` : terminal ? k ? `All ${k} submissions failed. In the last submission ${failure}${time == null ? '' : ` at ${operatorTime(time)}`}.` : 'This run ended without a recorded submission.' : waiting ? `Submission ${k} failed. The robot is paused and asking for help, so please reply in section 04.` : (() => {
       const jobs=snapshot.dev_session?.jobs || [], next=Math.min(k + 1,maximum);
-      if (last?.status === 'running' || !snapshot.dev_session) return `Attempt ${last?.status === 'running' ? k : next} of ${maximum} is running.`;
-      if (jobs.some(j=>j.state==='claimed' && j.kind==='advisor')) return `Attempt ${k} did not succeed. The advisor is preparing guidance before attempt ${next}.`;
-      if (jobs.some(j=>j.state==='claimed' && j.kind==='model')) return k ? `Attempt ${k} did not succeed. The AI is rewriting the robot's plan for attempt ${next}.` : "The AI is writing the robot's plan.";
-      return `Attempt ${k ? next : 1} of ${maximum} is starting.`;
+      if (last?.status === 'running' || !snapshot.dev_session) return `Submission ${last?.status === 'running' ? k : next} of ${maximum} is running.`;
+      if (jobs.some(j=>j.state==='claimed' && j.kind==='advisor')) return `Submission ${k} did not succeed. The advisor is preparing guidance before submission ${next}.`;
+      if (jobs.some(j=>j.state==='claimed' && j.kind==='model')) return k ? `Submission ${k} did not succeed. The AI is rewriting the robot's plan for submission ${next}.` : "The AI is writing the robot's plan.";
+      return `Submission ${k ? next : 1} of ${maximum} is starting.`;
     })();
     const pending = snapshot.attention_control?.hint || actionableRequests(snapshot)[0];
     const startedAt=snapshot.run.started_at || snapshot.dev_session?.created_at,endedAt=snapshot.run.ended_at || snapshot.dev_session?.ended_at;
     const endReason=operatorEndReason(snapshot,maximum),took=epoch(startedAt)!=null&&epoch(endedAt)!=null?` · took ${humanDuration(epoch(endedAt)-epoch(startedAt))}`:'';
-    const sub = system ? `Started ${dateTime(startedAt)} · please tell the research team` : terminal ? `${endReason==='the run ended'?'Ended':`Ended because ${endReason}`}${startedAt==null?'':` · started ${dateTime(startedAt)}`}${took}` : waiting ? `${Math.max(0,maximum-k)} attempt(s) left${pending?.created_at == null ? '' : ` · paused for ${operatorTime(Date.now()/1000-pending.created_at)}`}` : '';
+    const sub = system ? `Started ${dateTime(startedAt)} · please tell the research team` : terminal ? `${endReason==='the run ended'?'Ended':`Ended because ${endReason}`}${startedAt==null?'':` · started ${dateTime(startedAt)}`}${took}` : waiting ? `${Math.max(0,maximum-k)} submission(s) left${pending?.created_at == null ? '' : ` · paused for ${operatorTime(Date.now()/1000-pending.created_at)}`}` : '';
     const lowered=snapshot.agent?.reduced_budget;
     // 11-13 user: Remote runs have no time limit (agent.wall_limit is null), so the line names no hours there.
     const timed=snapshot.agent?.wall_limit!=null;
@@ -5419,13 +5426,13 @@
     for (const attempt of [...snapshot.attempts].sort((a,b)=>a.index-b.index)) {
       const success = snapshot.eval?.native_outcomes?.[attempt.attempt_id]?.native_success === true || attempt.status === 'succeeded';
       const copy = success ? '✓ Succeeded' : attempt.status === 'running' ? '● Running' : neverStarted(snapshot) ? '⚠ Not started' : '✕ Failed';
-      nodes.push(`<button type="button" class="op-node ${success?'success':attempt.status==='running'?'running':'failed'}" data-operator-attempt="${esc(attempt.attempt_id)}"><small>${copy}</small><b>Attempt ${attempt.index+1}</b></button>`);
+      nodes.push(`<button type="button" class="op-node ${success?'success':attempt.status==='running'?'running':'failed'}" data-operator-attempt="${esc(attempt.attempt_id)}"><small>${copy}</small><b>Submission ${attempt.index+1}</b></button>`);
       const requests = snapshot.requests.filter(r=>r.attempt_id === attempt.attempt_id);
       for (const request of requests) nodes.push(`<button type="button" class="op-node" data-operator-help><small>${snapshot.responses?.[request.response_id]?'✓ Answered':request.state==='pending'?'● Waiting for reply':requestState(request)}</small><b>Asked for help</b></button>`);
       if (!requests.length && operatorWaiting(snapshot) && attempt === operatorLast(snapshot)) nodes.push('<button type="button" class="op-node waiting" data-operator-help><small>● Waiting for reply</small><b>Asked for help</b></button>');
     }
     if (isTerminal(snapshot)) nodes.push(`<div class="op-node ended"><small>Ended</small><b>${snapshot.eval?.native_success === true?'Completed':systemFailure(snapshot)?'System problem':'Not completed'}</b></div>`);
-    else if (operatorLast(snapshot)?.status !== 'running' && snapshot.attempts.length < (snapshot.dev_session?.budget?.executions ?? snapshot.task_plan?.max_attempts ?? 0)) nodes.push('<div class="op-node next"><small>Next</small><b>Attempt '+(snapshot.attempts.length+1)+'</b></div>');
+    else if (operatorLast(snapshot)?.status !== 'running' && snapshot.attempts.length < (snapshot.dev_session?.budget?.executions ?? snapshot.task_plan?.max_attempts ?? 0)) nodes.push('<div class="op-node next"><small>Next</small><b>Submission '+(snapshot.attempts.length+1)+'</b></div>');
     return `<div class="op-flow" data-task-flow aria-label="Task progress">${nodes.join('<span class="op-arrow" aria-hidden="true"></span>')}</div>`;
   }
   function unvalidatedMemoryTag(snapshot) {
@@ -5542,9 +5549,13 @@
     const flip=held?held.transform:snapshot.station.camera_image_transform==='flip_y'?'scaleY(-1)':'';
     const frame=src?`<img data-held-frame decoding="sync" ${flip?`style="transform:${esc(flip)}"`:''} src="${esc(src)}" alt="Last camera frame">`
       :recording?`<video data-held-video data-replay-key="${esc('held:'+recording.media_url)}" muted playsinline preload="metadata" src="${esc(recording.media_url)}" aria-label="Last camera frame"></video>`:'';
-    const title=phase==='model'?'The AI is writing its next step':phase==='eval'?'The Eval agent is reviewing the last try':copy?.short||'The AI is working on its next step';
+    // 11-25 (user): say what is happening now (simulator queue, a check, the review) and the Dev agent's latest words.
+    const act=snapshot.rawCell&&typeof LiteModel!=='undefined'&&LiteModel.activityOf?LiteModel.activityOf(snapshot.rawCell):null;
+    const now=act?.now&&act.now!=='The Dev agent is working'?act.now:'';
+    const title=now||(phase==='model'?'The AI is writing its next step':phase==='eval'?'The Eval agent is reviewing the last practice':copy?.short||'The AI is working on its next step');
+    const said=act?.said?`<p class="op-held-said">“${esc(act.said)}”</p>`:'';
     const label=(src||recording)&&latest?`<span class="op-held-label">${isFrankaSession(snapshot.dev_session)&&still?.kind==='recording_frame'?'Recorded frame':'Last frame'} · ${esc(attemptName(latest))}</span>`:'';
-    return `<div class="op-stage" data-op-held data-lifecycle="${esc(phase)}">${frame}${label}<div class="op-held-note" role="status"><b>${esc(title)}</b><p>${esc(copy?.text||'The robot is not moving.')}</p></div></div>`;
+    return `<div class="op-stage" data-op-held data-lifecycle="${esc(phase)}">${frame}${label}<div class="op-held-note" role="status"><b>${esc(title)}</b>${said||`<p>${esc(copy?.text||'The robot is not moving.')}</p>`}</div></div>`;
   }
   // 3D view (test): a view-only replay of one attempt drawn in the browser. The frame it opens has no way to send
   // anything to the simulation; it only reads three files of the finished attempt.
@@ -5552,13 +5563,13 @@
     const video=(trace?.evidence||[]).find(e=>/\/agent\/files\/replays\/(?:e\d+|x\d{4}-[1-9])\//.test(e.media_url||''));
     const m=video&&/^(.*\/cells\/[a-f0-9]{64})\/agent\/files\/replays\/(e\d+|x(\d{4})-([1-9]))\//.exec(video.media_url);
     const bundle=m&&(m[3]?`v${m[3]}/scene-${Number(m[4])+1}`:m[2]);
-    return m?`<button type="button" data-free-view="${esc(`${m[1]}/agent/files/free-view/${bundle}`)}" aria-pressed="false" title="Rotate, zoom and pan a 3D replay of this attempt. View only.">3D view</button>`:'';
+    return m?`<button type="button" data-free-view="${esc(`${m[1]}/agent/files/free-view/${bundle}`)}" aria-pressed="false" title="Rotate, zoom and pan a 3D replay of this submission. View only.">3D view</button>`:'';
   }
   function liveFreeViewButton(snapshot) {
     // Live 3D of the attempt running now (agent runs only). Same look-only page; it follows the attempt as it runs.
     const station=cameraStation(snapshot);
     const m=snapshot.agent&&station.camera_monitor_v2&&/^(\/api\/dev-v2\/experiments\/devexp-[a-f0-9]{24}\/cells\/[a-f0-9]{64})\/live(?:\?view=[a-z_]+)?$/.exec(station.camera_state_url||'');
-    return m?`<button type="button" data-free-view="${esc(`${m[1]}/agent/files/free-view/live`)}" data-free-view-label="" aria-pressed="false" title="Rotate, zoom and pan a live 3D view of the attempt running now. View only.">3D view</button>`:'';
+    return m?`<button type="button" data-free-view="${esc(`${m[1]}/agent/files/free-view/live`)}" data-free-view-label="" aria-pressed="false" title="Rotate, zoom and pan a live 3D view of the submission running now. View only.">3D view</button>`:'';
   }
   // 11-20 (user: "3D view only full screen is not reasonable"): 3D view is one more camera. It shows in the camera's own
   // box, the same size as the others. The frame lives outside the re-rendered page (moving an iframe reloads it) and is
@@ -5571,10 +5582,12 @@
     const chip=view.querySelector(`.c2-try[data-c2-try="${n}"]`);
     const why=chip?.dataset.c2Why||(currentSnapshot?.agent?.tries||[]).find(t=>String(t.number)===String(n))?.no_video||'';
     // The panel's title already says "No replay"; the line under it is only the reason ("the code stopped before the robot moved").
-    const reason=String(why).replace(/^\s*No replay(?: (?:video|was saved)(?: for this (?:try|attempt))?)?\s*[:·.-]?\s*/i,'').trim();
+    const reason=String(why).replace(/^\s*No replay(?: (?:video|was saved)(?: for this (?:try|attempt|practice|submission))?)?\s*[:·.-]?\s*/i,'').trim();
     return reason?reason[0].toUpperCase()+reason.slice(1):'';
   }
   // kind/title/why (11-24): the same panel for an attempt or a scene that has nothing to play ("No replay for this attempt").
+  // 11-25 (user): the page says practice and submission, never try or attempt (the kinds stay as data).
+  function gapNoun(kind){return ({try:'practice',attempt:'submission'})[kind||'try']||kind;}
   function showNoReplay(n,{kind='try',title='',why=null}={}){
     const runId=currentSnapshot?.run?.run_id;if(!runId)return;
     noReplayFor.shown={runId,n:String(n),kind,title,why:why??noReplayWhy(n)};
@@ -5588,7 +5601,7 @@
     // 11-24 (owner: no way back to live from this panel): while the run still has a live view, the same "Back to live" pill a replay
     // carries (same button, so it closes this panel and clears the selected try); an ended run has no live, so nothing is added.
     const backLive=isTerminal(snapshot)?'':`<button type="button" class="op-back-live" data-history-select="live"><i class="op-live-dot on" aria-hidden="true"></i>Back to live</button>`;
-    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="" ${(gap.kind||'try')==='try'?`data-no-replay-try="${esc(gap.n)}"`:`data-no-replay="${esc(gap.title)}"`}>${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media"><figure class="op-video op-noreplay" data-op-stage="noreplay">${backLive}<div class="op-noreplay-box" role="status"><b>No replay for this ${esc(gap.kind||'try')}</b>${gap.why?`<span>${esc(gap.why)}</span>`:''}</div></figure></div><aside class="ab-viewer-trace"><div class="op-trace-head"><h4>${esc(gap.title||tryTitle(gap.n))}</h4></div><p class="op-hint">This ${esc(gap.kind||'try')} left no recording, so there is nothing to play.</p></aside></div></section>`;
+    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="" ${(gap.kind||'try')==='try'?`data-no-replay-try="${esc(gap.n)}"`:`data-no-replay="${esc(gap.title)}"`}>${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media"><figure class="op-video op-noreplay" data-op-stage="noreplay">${backLive}<div class="op-noreplay-box" role="status"><b>No replay for this ${esc(gapNoun(gap.kind))}</b>${gap.why?`<span>${esc(gap.why)}</span>`:''}</div></figure></div><aside class="ab-viewer-trace"><div class="op-trace-head"><h4>${esc(gap.title||tryTitle(gap.n))}</h4></div><p class="op-hint">This ${esc(gapNoun(gap.kind))} left no recording, so there is nothing to play.</p></aside></div></section>`;
   }
   // 11-23 (user): a replayed try opens on 3D; a try that is running stays on Overview. Only the default changes: a camera
   // picked by hand, or a 3D box closed by hand, switches this off, and a replay whose 3D cannot load goes back to Overview.
@@ -5663,7 +5676,7 @@
     view.querySelectorAll('[data-camera-view]').forEach(b=>b.setAttribute('aria-pressed','false'));
   }
   function attemptLabelNow(button){
-    return button.dataset.freeViewLabel??(view.querySelector('.ab-history-tabs [aria-pressed="true"],.ab-history-tabs [aria-selected="true"]')?.textContent.trim()||'attempt');
+    return button.dataset.freeViewLabel??(view.querySelector('.ab-history-tabs [aria-pressed="true"],.ab-history-tabs [aria-selected="true"]')?.textContent.trim()||'submission');
   }
   // After each render: keep 3D on if it was on (switching to this attempt's 3D when another attempt is open).
   function keepInlineFreeView(){
@@ -5716,24 +5729,25 @@
     const prep=!lifecycle && !active && !isTerminal(snapshot) && snapshot.dev_session ? (devJobs.some(j=>j.state==='claimed' && j.kind==='model') ? 'model' : devJobs.some(j=>j.state==='claimed' && j.kind==='advisor') ? 'advisor' : 'start') : '';
     const busy=active || Boolean(prep);
     const nowEvent=(liveTrace?.events||[]).filter(e=>e.event_type!=='skill.started').at(-1);
-    const prepText={model:"The AI is writing the robot's plan…",advisor:'The advisor is preparing guidance for the next attempt…',start:'Getting the robot ready…'}[prep];
+    const prepText={model:"The AI is writing the robot's plan…",advisor:'The advisor is preparing guidance for the next submission…',start:'Getting the robot ready…'}[prep];
     const tryLive=Boolean(snapshot.agent&&station.camera_monitor_v2),tryBetween=Boolean(snapshot.agent&&!tryLive&&!isTerminal(snapshot));
-    const strip=tryLive||tryBetween?`<div class="op-live-strip" data-state="${tryLive?'live':'prep'}"><i class="op-live-dot" aria-hidden="true"></i><b>${tryLive?'LIVE':'WORKING'}</b><span>${tryLive?'The robot is moving':'Between tries · the AI is working on its next step'}</span></div>`:`<div class="op-live-strip" data-state="${active?'live':prep?'prep':'idle'}"><i class="op-live-dot" aria-hidden="true"></i><b>${active?'LIVE':prep?'WORKING':'CURRENT VIEW'}</b><span>${active?`Attempt ${(last?.index??0)+1} · Now: <em data-op-now data-events="${nowEvent?1:0}">${esc(nowEvent?plainEvent(nowEvent):'Getting ready')}</em>`:prep?esc(prepText):'The robot is not running right now'}</span>${active&&epoch(last?.started_at)!=null?`<time data-op-since="${epoch(last.started_at)}"></time>`:''}</div>`;
+    const nowLine=(snapshot.rawCell&&typeof LiteModel!=='undefined'&&LiteModel.activityOf?LiteModel.activityOf(snapshot.rawCell).now:'')||'';
+    const strip=tryLive||tryBetween?`<div class="op-live-strip" data-state="${tryLive?'live':'prep'}"><i class="op-live-dot" aria-hidden="true"></i><b>${tryLive?'LIVE':'WORKING'}</b><span>${tryLive?'The robot is moving':'Between practices · the AI is working on its next step'}</span></div>`:`<div class="op-live-strip" data-state="${active?'live':prep?'prep':'idle'}"><i class="op-live-dot" aria-hidden="true"></i><b>${active?'LIVE':prep?'WORKING':'CURRENT VIEW'}</b><span>${active?`Submission ${(last?.index??0)+1} · Now: <em data-op-now data-events="${nowEvent?1:0}">${esc(nowEvent?plainEvent(nowEvent):'Getting ready')}</em>`:prep?esc(prepText):'The robot is not running right now'}</span>${active&&epoch(last?.started_at)!=null?`<time data-op-since="${epoch(last.started_at)}"></time>`:''}</div>`;
     let live;
     if (lifecycle && lifecycle.phase!=='sdk' && tryBetween) live=`${strip}${operatorHeldStage(snapshot,attempts,lifecycle.phase,lifecycleCopy)}`;
     else if (lifecycle && lifecycle.phase!=='sdk') live=`${strip}<div class="op-idle" data-lifecycle="${esc(lifecycle.phase)}"><b>${esc(lifecycleCopy?.short)}</b><p>${esc(lifecycleCopy?.text)}</p>${lifecycle.phase==='prepared'?'<p>No simulator or camera has been started.</p>':''}</div>`;
-    else if (station.camera_url) live=`${strip}<div class="op-stage" data-op-stage="live" data-op-phase="${prep}" data-op-ended="${busy||tryLive?'false':'true'}" data-op-key="${esc(previewKey(snapshot))}" data-state="loading"><div class="ab-station-camera"><img id="ab-camera-frame" ${station.camera_image_transform==='flip_y'?'style="transform:scaleY(-1)"':''} ${streaming?`hidden data-live-stream-key="${esc(previewKey(snapshot))}" data-preview-url="${esc(station.camera_preview_url)}"`:`src="${esc(station.camera_url)}"`} alt="${esc(cameraSuite)} camera frame"><span>${esc(cameraLabel)}</span></div>${loadingOverlay('live')}</div>${streaming?'<span data-preview-freshness role="status">Connecting to live preview…</span>':''}`;
-    else if (busy) live=`${strip}<div class="op-stage" data-op-stage="live" data-op-phase="${prep}" data-state="loading"><div class="ab-camera-empty" data-camera-empty></div>${loadingOverlay('live')}</div>`;
-    else live=`${strip}<div class="op-idle" data-camera-empty><b>Nothing is running right now</b><p>${last?'Pick an attempt above to watch what the robot did.':'Start a new run to see the robot live.'}</p>${last?`<button type="button" data-operator-attempt="${esc(last.attempt_id)}">Watch the last attempt</button>`:''}</div>`;
-    const noVideo=neverStarted(snapshot)?'<div class="op-idle"><b>Nothing to replay</b><p>The robot never started, so there is no video and no steps.</p></div>':'<div class="op-idle"><b>No video was recorded for this attempt</b><p>The steps on the right still show what the robot did.</p></div>';
+    else if (station.camera_url) live=`${strip}<div class="op-stage" data-op-stage="live" data-op-phase="${prep}" data-op-now="${esc(nowLine)}" data-op-ended="${busy||tryLive?'false':'true'}" data-op-key="${esc(previewKey(snapshot))}" data-state="loading"><div class="ab-station-camera"><img id="ab-camera-frame" ${station.camera_image_transform==='flip_y'?'style="transform:scaleY(-1)"':''} ${streaming?`hidden data-live-stream-key="${esc(previewKey(snapshot))}" data-preview-url="${esc(station.camera_preview_url)}"`:`src="${esc(station.camera_url)}"`} alt="${esc(cameraSuite)} camera frame"><span>${esc(cameraLabel)}</span></div>${loadingOverlay('live')}</div>${streaming?'<span data-preview-freshness role="status">Connecting to live preview…</span>':''}`;
+    else if (busy) live=`${strip}<div class="op-stage" data-op-stage="live" data-op-phase="${prep}" data-op-now="${esc(nowLine)}" data-state="loading"><div class="ab-camera-empty" data-camera-empty></div>${loadingOverlay('live')}</div>`;
+    else live=`${strip}<div class="op-idle" data-camera-empty><b>Nothing is running right now</b><p>${last?'Pick a submission above to watch what the robot did.':'Start a new run to see the robot live.'}</p>${last?`<button type="button" data-operator-attempt="${esc(last.attempt_id)}">Watch the last submission</button>`:''}</div>`;
+    const noVideo=neverStarted(snapshot)?'<div class="op-idle"><b>Nothing to replay</b><p>The robot never started, so there is no video and no steps.</p></div>':'<div class="op-idle"><b>No video was recorded for this submission</b><p>The steps on the right still show what the robot did.</p></div>';
     // 11-18 ui改动 (user: "完全不需要了"): the PLAN line is no longer shown above the steps.
     const plan='';
     const heading=!attempt&&active?'What the robot is doing':'What the robot did';
     // 11-18 (user: the two text lines above the picture were ugly; "Watch Try N's recording" removed): one small label on the picture
     const replayNote=currentReplay && selected==='live' && attempt
-      ? `<span class="op-start-tag" data-current-replay-note>${(run.status==='running'||Lobby.isActive({lobby:snapshot.lobby})) ? 'Starting scene · the next attempt begins here' : 'Starting scene of the last attempt'}</span>` : '';
+      ? `<span class="op-start-tag" data-current-replay-note>${(run.status==='running'||Lobby.isActive({lobby:snapshot.lobby})) ? 'Starting scene · the next submission begins here' : 'Starting scene of the last submission'}</span>` : '';
     if(data.noReplay)return noReplayViewer(snapshot,data.noReplay,views);
-    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active)}${operatorSceneStrip(snapshot,attempt,currentReplay)}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media">${currentReplay?(startingStill.replace('data-starting-scene>',`data-starting-scene>${replayNote}`)||replayNote):attempt?(videoHTML || stillHTML || noVideo):live}${attempt?.try_number?'':snapshot.agent&&attempt?agentEvalStrip(version,attempt.attempt_id):''}</div><aside class="ab-viewer-trace"><div class="op-trace-head" data-bare="${Boolean(attempt&&!currentReplay&&videos.length)}">${attempt&&!currentReplay&&videos.length?'':`<h4>${heading}</h4>`}${trimBar}</div>${attempt&&!currentReplay&&videos.length?'':`<p class="op-hint">${attempt?'Steps are listed in the order they happened.':active?'New steps appear here as the robot works.':'Steps from the latest attempt.'}</p>`}<div class="ab-history-events" ${!attempt?'data-op-follow':''}>${plan}${operatorEvents(shownTrace,attempt&&!currentReplay&&videos.length>0) || operatorStepsEmpty(snapshot,attempt)}</div></aside></div>${attempt&&!snapshot.agent?(DEBUG_VIEW?operatorAIReview(version?.evaluator_review,version?.version,true):operatorEvalReview(version?.evaluator_review,attempt.attempt_id)):''}</section>`;
+    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active)}${operatorSceneStrip(snapshot,attempt,currentReplay)}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media">${currentReplay?(startingStill.replace('data-starting-scene>',`data-starting-scene>${replayNote}`)||replayNote):attempt?(videoHTML || stillHTML || noVideo):live}${attempt?.try_number?'':snapshot.agent&&attempt?agentEvalStrip(version,attempt.attempt_id):''}</div><aside class="ab-viewer-trace"><div class="op-trace-head" data-bare="${Boolean(attempt&&!currentReplay&&videos.length)}">${attempt&&!currentReplay&&videos.length?'':`<h4>${heading}</h4>`}${trimBar}</div>${attempt&&!currentReplay&&videos.length?'':`<p class="op-hint">${attempt?'Steps are listed in the order they happened.':active?'New steps appear here as the robot works.':'Steps from the latest submission.'}</p>`}<div class="ab-history-events" ${!attempt?'data-op-follow':''}>${plan}${operatorEvents(shownTrace,attempt&&!currentReplay&&videos.length>0) || operatorStepsEmpty(snapshot,attempt)}</div></aside></div>${attempt&&!snapshot.agent?(DEBUG_VIEW?operatorAIReview(version?.evaluator_review,version?.version,true):operatorEvalReview(version?.evaluator_review,attempt.attempt_id)):''}</section>`;
   }
 
   // 11-12 user: "No recorded actions yet" read as if the robot had done nothing while a try was running.
@@ -5742,9 +5756,9 @@
     const running=!attempt&&/^e\d+$/.test(snapshot.agent?.executing||'')?Number(snapshot.agent.executing.slice(1)):null;
     return running
       ? `<p class="op-steps-empty" data-tone="running"><b>${tryTitle(running)} is running</b><span>Its steps appear here when it finishes.</span></p>`
-      : `<p class="op-steps-empty"><b>No steps yet</b><span>${attempt?'This try did not record any robot actions.':'Steps appear here once a try finishes.'}</span></p>`;
+      : `<p class="op-steps-empty"><b>No steps yet</b><span>${attempt?'This practice did not record any robot actions.':'Steps appear here once a practice finishes.'}</span></p>`;
   }
-  function attemptName(a) {return a.scene_label||(a.try_number?tryTitle(a.try_number):`Attempt ${a.index+1}`);}
+  function attemptName(a) {return a.scene_label||(a.try_number?tryTitle(a.try_number):`Submission ${a.index+1}`);}
   // 11-10 run page (design C2): one pill per attempt. The left half plays the attempt; the right half
   // lists the trial runs that led up to it. Tries without a saved recording are listed but cannot play.
   // 11-20 (user): the other scenes an attempt was tried on have their own replays, one click from the attempt. Seeds are shown to people.
@@ -5759,7 +5773,7 @@
     const ownOk=LiteModel.ownScenePassed(snapshot.dev_session?.versions?.find(v=>v.version===attempt.index+1));
     const detail=s=>s.eval?` · ${s.status==='succeeded'?'passed':'failed'}${s.failed_step?` at step ${esc(s.failed_step)} (${esc(s.operation||'unknown')})`:''}${s.reason?` · ${esc(s.reason)}`:''} · Eval: ${esc(s.eval)}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${esc(s.eval_reason)}`:''}`:'';
     const tier=s=>s.tier==='feasible'?'feasible':s.tier==='pending'?'pending':'tier unknown';
-    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this attempt was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,ownOk,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id,`${tier(s)}${detail(s)}`)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>Own scene first, then ${esc(cs.extra)} other scenes · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
+    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this submission was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,ownOk,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id,`${tier(s)}${detail(s)}`)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>${cs.visibility==='scenes-v3'?`Each submission runs on all ${esc(cs.extra+1)} scenes`:`The run's main scene first, then ${esc(cs.extra)} other scenes`} · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
   }
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
     const shown=currentReplay?null:(attempt?.scene_of||attempt?.attempt_id);
@@ -5781,15 +5795,15 @@
     const pill=(g,n)=>{
       const pickedTry=g.tries.find(t=>playable.get(t.number)?.attempt_id===shown);
       const on=g.attempt&&g.attempt.attempt_id===shown;
-      const where=g.attempt?`${helpBefore(n)} · before ${attemptName(g.attempt)}`:`${helpBefore(n)} · no attempt yet`;
-      const list=g.tries.length?`<button type="button" class="op-pill-tries" data-tries-toggle aria-haspopup="listbox" aria-expanded="false"${pickedTry?' aria-pressed="true"':''}>${pickedTry?`${tryTitle(pickedTry.number)} · ${g.tries.indexOf(pickedTry)+1} of ${g.tries.length}`:`${g.tries.length} ${g.tries.length===1?'try':'tries'}`} <span aria-hidden="true">▾</span></button><div class="op-tries-list" role="listbox" aria-label="Trial runs ${esc(where)}" hidden><small>${esc(where)}</small>${g.tries.map(t=>{const a=playable.get(t.number);return `<button type="button" role="option" ${a?`data-history-select="${esc(a.attempt_id)}"`:'disabled title="No recording was saved for this try"'} aria-selected="${a?.attempt_id===shown}"><b>${esc(tryTitle(t.number))}</b><i data-kind="${esc(t.kind||'other')}" aria-hidden="true"></i><span>${chatActive(snapshot)?(t.ok?'ran through':'stopped'):esc(t.why||'')}${a?'':' · no recording'}</span></button>`;}).join('')}</div>`:'';
+      const where=g.attempt?`${helpBefore(n)} · before ${attemptName(g.attempt)}`:`${helpBefore(n)} · no submission yet`;
+      const list=g.tries.length?`<button type="button" class="op-pill-tries" data-tries-toggle aria-haspopup="listbox" aria-expanded="false"${pickedTry?' aria-pressed="true"':''}>${pickedTry?`${tryTitle(pickedTry.number)} · ${g.tries.indexOf(pickedTry)+1} of ${g.tries.length}`:`${g.tries.length} ${g.tries.length===1?'practice':'practices'}`} <span aria-hidden="true">▾</span></button><div class="op-tries-list" role="listbox" aria-label="Trial runs ${esc(where)}" hidden><small>${esc(where)}</small>${g.tries.map(t=>{const a=playable.get(t.number);return `<button type="button" role="option" ${a?`data-history-select="${esc(a.attempt_id)}"`:'disabled title="No recording was saved for this practice"'} aria-selected="${a?.attempt_id===shown}"><b>${esc(tryTitle(t.number))}</b><i data-kind="${esc(t.kind||'other')}" aria-hidden="true"></i><span>${chatActive(snapshot)?(t.ok?'ran through':'stopped'):esc(t.why||'')}${a?'':' · no recording'}</span></button>`;}).join('')}</div>`:'';
       const head=g.attempt?`<button type="button" class="op-pill-attempt" data-history-select="${esc(g.attempt.attempt_id)}" aria-pressed="${on}">${mark(g.attempt)} ${attemptName(g.attempt)}</button>`:'<span class="op-pill-attempt op-pill-none">Trial runs</span>';
       return `<span class="op-pill" data-tone="${g.attempt?tone(g.attempt):'none'}" data-on="${on?'attempt':pickedTry?'try':'no'}">${head}${list}</span>`;
     };
     let helps=0;
     const pills=groups.map(g=>{const html=pill(g,helps);if(g.attempt)helps++;return html;}).join('');
     const live=isTerminal(snapshot)?'':`<button type="button" class="op-pill-live" data-history-select="live" aria-pressed="${currentReplay||!attempt}"><i class="op-live-dot${active?' on':''}" aria-hidden="true"></i>Live</button>`;
-    return `<nav class="ab-history-tabs op-tabs op-pills" aria-label="Attempt selection">${live}${pills}</nav>`;
+    return `<nav class="ab-history-tabs op-tabs op-pills" aria-label="Submission selection">${live}${pills}</nav>`;
   }
 
   function operatorPlanRow(version,agent=false) {
@@ -5823,7 +5837,7 @@
     const passed=native===true||(typeof native!=='boolean'&&review?.passed===true);
     const failed=native===false||review?.passed===false;
     const stages=agentStripStages(version?.eval_stages||[]),stopped=stages.find(stage=>stage.state==='failed');
-    return `<section class="op-eval-strip" data-eval-strip data-attempt="${esc(attemptId)}"><h4>Eval <span class="op-review-tag" data-eval-verdict data-result="${passed?'pass':failed?'fail':'unavailable'}">${passed?'Completed':failed?'Not completed':'Not reviewed'}</span>${version?.eval_unavailable?`<span class="op-review-tag" data-eval-did-not-run data-result="unavailable">Eval did not run · ${esc(version.eval_unavailable)}</span>`:''}</h4><div class="op-eval-stages" hidden aria-label="Attempt stages">${stages.map(stage=>`<span class="op-eval-stage ${esc(stage.state)}" title="${esc(`${stage.label} · ${stage.state==='completed'?'done':stage.state==='failed'?'stopped here':'not reached'}`)}"><i aria-hidden="true">${stage.state==='completed'?'✓':stage.state==='failed'?'✕':''}</i><b>${esc(stage.label)}</b></span>`).join('')}</div>${stopped?`<p class="op-eval-stopped" data-eval-stopped><b>Stopped at ${esc(stopped.label)}</b>${agentStoryReason(version,stopped.cause)?` · ${esc(agentStoryReason(version,stopped.cause))}`:''}</p>`:''}${!passed&&version?.try_next?`<p class="op-try-next"><b>Try next:</b> ${esc(version.try_next)}</p>`:''}</section>`;
+    return `<section class="op-eval-strip" data-eval-strip data-attempt="${esc(attemptId)}"><h4>Eval <span class="op-review-tag" data-eval-verdict data-result="${passed?'pass':failed?'fail':'unavailable'}">${passed?'Completed':failed?'Not completed':'Not reviewed'}</span>${version?.eval_unavailable?`<span class="op-review-tag" data-eval-did-not-run data-result="unavailable">Eval did not run · ${esc(version.eval_unavailable)}</span>`:''}</h4><div class="op-eval-stages" hidden aria-label="Submission stages">${stages.map(stage=>`<span class="op-eval-stage ${esc(stage.state)}" title="${esc(`${stage.label} · ${stage.state==='completed'?'done':stage.state==='failed'?'stopped here':'not reached'}`)}"><i aria-hidden="true">${stage.state==='completed'?'✓':stage.state==='failed'?'✕':''}</i><b>${esc(stage.label)}</b></span>`).join('')}</div>${stopped?`<p class="op-eval-stopped" data-eval-stopped><b>Stopped at ${esc(stopped.label)}</b>${agentStoryReason(version,stopped.cause)?` · ${esc(agentStoryReason(version,stopped.cause))}`:''}</p>`:''}${!passed&&version?.try_next?`<p class="op-try-next"><b>Next:</b> ${esc(version.try_next)}</p>`:''}</section>`;
   }
 
   function operatorEvalReview(review,attemptId) {
@@ -5854,7 +5868,7 @@
   }
 
   function operatorQuickReplies() {
-    return `<div class="op-chips">${['Move more slowly','Wrong object picked','Target is out of reach','Looks fine, try again'].map(text=>`<button type="button" data-hint-preset="operator" data-preset-text="${esc(text)}">${text}</button>`).join('')}</div>`;
+    return `<div class="op-chips">${['Move more slowly','Wrong object picked','Target is out of reach','Looks fine, retry'].map(text=>`<button type="button" data-hint-preset="operator" data-preset-text="${esc(text)}">${text}</button>`).join('')}</div>`;
   }
   const MOMENT_VIEWS={external:'Overview',side:'Side',top:'Top-down',left_wrist:'Left wrist',right_wrist:'Right wrist'};
   function selectedMoments(request) {
@@ -5958,10 +5972,10 @@
       const k=attempt?attempt.index+1:null;
       const seconds=response?.created_at!=null && request.created_at!=null ? Math.max(0,Math.round(response.created_at-request.created_at)) : null;
       const author=response?.responder==='advisor_proxy'?'Advisor (simulated human)':response?.responder==='human'?'You':'Operator';
-      return {version:Number(request.request_id.match(/:v(\d+):help$/)?.[1]??Infinity),html:`<li data-operator-request="${esc(request.request_id)}"><div><b>${k==null?'Before the first attempt':`After attempt ${k}`}</b><small>${snapshot.agent&&!response?(request.state==='rejected'?` · refused (${esc(request.reason)})`:' · waiting for a reply'):response?seconds==null?'Answered':`Answered in ${humanDuration(seconds)}`:request.state==='pending'?'Waiting for a reply…':'Closed without a reply'}</small></div><div><p class="op-asked">Asked: "${k==null?'The robot needs help':`Attempt ${k} failed`}. How should I fix it?"</p>${operatorRequestView(request.request_view,request.request_id)}${selectedMomentDetails(snapshot,request)}${response?`<span class="op-who">${author}</span><div class="op-clamp" data-operator-copy>${readableReply(response)}</div><button type="button" class="op-more" data-operator-expand="Read full reply">Read full reply</button>`:request.state==='pending'?'<p class="op-quiet">No reply yet.</p>':snapshot.agent&&request.state==='rejected'?`<p class="op-quiet" data-agent-help-refusal>Not answered · refused · not delivered. ${esc(request.reason)}</p>`:'<p class="op-quiet">This request was closed before anyone answered it.</p>'}</div></li>`};
+      return {version:Number(request.request_id.match(/:v(\d+):help$/)?.[1]??Infinity),html:`<li data-operator-request="${esc(request.request_id)}"><div><b>${k==null?'Before the first submission':`After submission ${k}`}</b><small>${snapshot.agent&&!response?(request.state==='rejected'?` · refused (${esc(request.reason)})`:' · waiting for a reply'):response?seconds==null?'Answered':`Answered in ${humanDuration(seconds)}`:request.state==='pending'?'Waiting for a reply…':'Closed without a reply'}</small></div><div><p class="op-asked">Asked: "${k==null?'The robot needs help':`Submission ${k} failed`}. How should I fix it?"</p>${operatorRequestView(request.request_view,request.request_id)}${selectedMomentDetails(snapshot,request)}${response?`<span class="op-who">${author}</span><div class="op-clamp" data-operator-copy>${readableReply(response)}</div><button type="button" class="op-more" data-operator-expand="Read full reply">Read full reply</button>`:request.state==='pending'?'<p class="op-quiet">No reply yet.</p>':snapshot.agent&&request.state==='rejected'?`<p class="op-quiet" data-agent-help-refusal>Not answered · refused · not delivered. ${esc(request.reason)}</p>`:'<p class="op-quiet">This request was closed before anyone answered it.</p>'}</div></li>`};
     });
     const hint=snapshot.dev_session && !snapshot.dev_v2 && snapshot.attention_control?.hint;
-    const devReply=hint?.content?`<li><div><b>After attempt ${Math.max(1,hint.version-1)}</b><small>${hint.answered_at != null && hint.created_at != null ? `Answered in ${humanDuration(hint.answered_at-hint.created_at)}`:'Answered'}</small></div><div><p class="op-asked">Asked: "Attempt ${Math.max(1,hint.version-1)} failed. How should I fix it?"</p><span class="op-who">You</span><div class="op-clamp" data-operator-copy>${esc(hint.content)}</div><button type="button" class="op-more" data-operator-expand="Read full reply">Read full reply</button></div></li>`:'';
+    const devReply=hint?.content?`<li><div><b>After submission ${Math.max(1,hint.version-1)}</b><small>${hint.answered_at != null && hint.created_at != null ? `Answered in ${humanDuration(hint.answered_at-hint.created_at)}`:'Answered'}</small></div><div><p class="op-asked">Asked: "Submission ${Math.max(1,hint.version-1)} failed. How should I fix it?"</p><span class="op-who">You</span><div class="op-clamp" data-operator-copy>${esc(hint.content)}</div><button type="button" class="op-more" data-operator-expand="Read full reply">Read full reply</button></div></li>`:'';
     const history=[...thread].sort((a,b)=>a.version-b.version).map(row=>row.html).join('');
     return history||devReply?`<ul class="op-thread">${history}${devReply}</ul>`:'';
   }
@@ -5990,13 +6004,13 @@
     const trace=Object.values(snapshot.traces || {}).find(t=>t.attempt_id===operatorLast(snapshot)?.attempt_id);
     const failure=plainError(dev?hint?.feedback?.public_error:executionFailure(trace)?.message);
     const placeholder='Write a short tip in plain words, e.g. "Use smaller steps when moving the arm toward the cup."';
-    const prompt=`Attempt ${k} failed: ${failure}. What should it do differently?`;
+    const prompt=`Submission ${k} failed: ${failure}. What should it do differently?`;
     const key=dev && hint?`${s.session_id}:${hint.request_id}`:'';
     const actions=dev?`<form data-dev-guidance data-request-id="${esc(hint?.request_id)}">${operatorQuickReplies()}<label class="op-guidance-label">Your reply<textarea name="content" maxlength="2000" required placeholder="${esc(placeholder)}">${esc(stored('attention.dev-guidance:'+key)||'')}</textarea></label><div class="op-controls"><button class="ab-button-primary" type="submit" value="answer" ${devGuidancePending.has(key)?'disabled':''}>Send reply</button><small>Watch the replay in 03 before replying</small></div><p role="status" data-dev-guidance-message></p></form>`:chosen?.request_type==='hint'?`<div class="ab-response-form">${operatorQuickReplies()}<label for="ab-hint-content">Your reply</label><textarea id="ab-hint-content" maxlength="4000" placeholder="${esc(placeholder)}"></textarea>${snapshot.run.robot?.execution_arm==='both'?'<div data-hint-scope><label>Target hand<select data-hint-arm aria-label="Hint target hand"><option value="left">Left hand</option><option value="right">Right hand</option><option value="both">Both hands</option></select></label><label>Task phase<select data-hint-phase aria-label="Hint task phase"><option value="pickup">Pickup</option><option value="handoff">Handoff</option><option value="placement">Placement</option></select></label></div>':''}<div class="op-controls"><button class="ab-button-primary" type="button" data-respond="hint">Send reply</button><small>Watch the replay in 03 before replying</small></div></div>`:chosen?.request_type==='approval'?'<div class="op-controls"><button type="button" data-respond="approve">Approve</button><button type="button" data-respond="deny">Deny</button></div>':'<button type="button" data-respond="interrupt">Confirm interrupt request</button>';
     const history=operatorHelpHistory(snapshot);
     const asked=`<p>${esc(prompt)}</p>${!dev&&chosen?.deadline_at!=null?`<p class="ab-countdown" data-reply-countdown data-deadline="${chosen.deadline_at}">${esc(countdown(chosen))}</p>`:''}`;
-    const where=`<p>The failed attempt is in 03 · Replay &amp; attempts. Watch it before you reply.</p>${chosen?selectedMomentDetails(snapshot,chosen):''}`;
-    const next=dev?'Your reply is given to the Dev agent for its next version.':'Your reply goes to the robot before its next attempt. If the time runs out, the AI advisor answers instead and the record says so.';
+    const where=`<p>The failed submission is in 03 · Replay &amp; submissions. Watch it before you reply.</p>${chosen?selectedMomentDetails(snapshot,chosen):''}`;
+    const next=dev?'Your reply is given to the Dev agent for its next version.':'Your reply goes to the robot before its next submission. If the time runs out, the AI advisor answers instead and the record says so.';
     return `<section class="panel detail ab-current-request" data-core-region="request" data-state="${waiting?'waiting':'idle'}" aria-label="Help and replies">${operatorHeading('04','HELP &amp; REPLIES','')}<div class="op-action ${waiting?'need':'none'}"><h4>${waiting?'The robot needs your help':'✓ Nothing to do'}</h4>${waiting?HumanReply.blocks({a:where,b:asked,c:actions,d:`<p>${next}</p>`}):`<p>${operatorLifecycleCopy(snapshot)?.text || (isTerminal(snapshot)?'This run has ended. The help the robot received is listed below.':"The robot is working on its own. You'll be asked here if it needs help.")}</p>`}</div>${history?HumanReply.block('E','History',history,' data-hr-history'):''}</section>`;
   }
 
@@ -6063,10 +6077,10 @@
     const a=snapshot.agent;if(!a?.limits)return '';
     const limit=a.limits.formal_versions,used=a.counts?.formal_versions??0,ended=isTerminal(snapshot);
     const hours=t=>{const h=Math.floor(t/3600),m=Math.round(t%3600/60);return h?`${h} h${m?` ${m} min`:''}`:`${m} min`;};
-    const attempts=ended?`${used} of ${limit} attempts used`:`Attempt ${Math.min(limit,used+1)} of ${limit}`;
+    const attempts=ended?`${used} of ${limit} submissions used`:`Submission ${Math.min(limit,used+1)} of ${limit}`;
     const time=a.wall_limit?`${hours(a.wall_seconds||0)} of ${hours(a.wall_limit)}`:'';
     const pctA=Math.min(100,used/limit*100),pctT=a.wall_limit?Math.min(100,(a.wall_seconds||0)/a.wall_limit*100):0;
-    return `<span class="op-title-meter" title="Attempts used and time used (paused time does not count)"><span><b>${esc(attempts)}</b><i style="--p:${pctA}%"></i></span>${time?`<span><b>${esc(time)}</b><i style="--p:${pctT}%"></i></span>`:''}</span>`;
+    return `<span class="op-title-meter" title="Submissions used and time used (paused time does not count)"><span><b>${esc(attempts)}</b><i style="--p:${pctA}%"></i></span>${time?`<span><b>${esc(time)}</b><i style="--p:${pctT}%"></i></span>`:''}</span>`;
   }
   function operatorTitle(snapshot) {
     const run = snapshot.run, name = taskTitle(run), cut = name.indexOf(':');
@@ -6094,7 +6108,7 @@
     const fork = snapshot.dev_v2_selection?.fork;
     const forkSource = fork ? navigationRecords().find(r => r.session_id === `v2-${fork.cell}`) : null;
     const forkWhen = forkSource ? relativeTime(forkSource.created_at) : '';
-    const lineage = fork ? `<a class="op-lineage" href="${snapshot.dev_v2_selection?.embodiment==='franka'?'/ui/franka':'/ui/'}?dev=v2-${esc(fork.cell)}#exp=${esc(fork.experiment_id)}" title="Open the source run">${forkIcon(13)}Continued from Attempt ${esc(fork.version)}${forkWhen ? ` · ${esc(forkWhen)}` : ''}</a><span class="op-excluded">Excluded from comparison</span>` : '';
+    const lineage = fork ? `<a class="op-lineage" href="${snapshot.dev_v2_selection?.embodiment==='franka'?'/ui/franka':'/ui/'}?dev=v2-${esc(fork.cell)}#exp=${esc(fork.experiment_id)}" title="Open the source run">${forkIcon(13)}Continued from Submission ${esc(fork.version)}${forkWhen ? ` · ${esc(forkWhen)}` : ''}</a><span class="op-excluded">Excluded from comparison</span>` : '';
     return `<header class="op-page-title" data-page-title><div><p>${snapshot.lobby&&!snapshot.lobby.mine?`<span class="lb-owner">${window.Lobby.avatar(snapshot.lobby,'sm')}${esc(window.Lobby.personOf(snapshot.lobby))}'s</span> `:''}${lineage}${hostNotice}${hostSummary}</p><h1>${head}</h1></div><div class="op-title-actions">${devNote}${status}${newRun}${more}</div></header>`;
   }
 
@@ -6327,12 +6341,12 @@
     else if(g.solved){rate=`${g.requests} help`;rateNote=`request${g.requests===1?'':'s'} for 1 solved task`;}
     else {rate='—';const ns=g.terminal?'not solved':'not solved yet';rateNote=g.requests?`${ns} · ${g.anyHuman?attentionTime(g.humanSeconds)+' of human time':g.requests+' help request'+(g.requests===1?'':'s')} spent`:ns;}
     const hit=snapshot.agent?`${g.hits} of ${delivered} delivered`:g.judged?`${g.hits} / ${g.judged}`:'—';
-    const effect={fixed:['✓ Next attempt succeeded','good'],still_failed:['✕ Next attempt still failed','bad'],running:['● Next attempt running','mid'],waiting:['… Waiting for the next attempt','mid'],no_next:['— Run ended before another attempt','mid'],awaiting_reply:['● Waiting for a reply','mid'],no_reply:['— No reply given','mid']};
+    const effect={fixed:['✓ Next submission succeeded','good'],still_failed:['✕ Next submission still failed','bad'],running:['● Next submission running','mid'],waiting:['… Waiting for the next submission','mid'],no_next:['— Run ended before another submission','mid'],awaiting_reply:['● Waiting for a reply','mid'],no_reply:['— No reply given','mid']};
     const kind={hint:'Hint',approval:'Approval',interrupt:'Interrupt',advisor:'Automatic advisor',demo:'Example'};
     const {baseline,step}=model,R=24;
     // Agent runs caption each segment at baseline+26 ("26 checks · 5 previews"); keep the cost bars clear of it (10-30).
     // 11-18 (user): Agent runs carry the human time in the Help label, so nothing is drawn below the captions.
-    const costBottom=snapshot.agent?86:74,height=snapshot.agent?baseline+52:model.height+costBottom-74;
+    const costBottom=snapshot.agent?86:74,height=snapshot.agent?baseline+68:model.height+costBottom-74;  // 11-25: +16 for the time row
     const x=index=>model.xs?(model.xs[index]??(index<0?model.startX:model.xs.at(-1)+150)):model.left+index*step;
     const lines=model.attempts.slice(0,-1).map((_,i)=>`<line x1="${x(i)+R}" x2="${x(i+1)-R}" y1="${baseline}" y2="${baseline}" class="op-attn-connector"/>`).join('');
     const start=snapshot.agent?`<g class="op-attn-endpoint"><circle cx="${(model.startX??model.left-160)}" cy="${baseline}" r="6"/><text x="${(model.startX??model.left-160)}" y="${baseline+44}" text-anchor="middle">Start</text></g><line x1="${(model.startX??(model.startX??model.left-160))+6}" x2="${model.left-R}" y1="${baseline}" y2="${baseline}" class="op-attn-connector"/>`:model.before?`<g class="op-attn-endpoint"><circle cx="${x(-1)}" cy="${baseline}" r="6"/><text x="${x(-1)}" y="${baseline+44}" text-anchor="middle">Start</text></g><line x1="${x(-1)+6}" x2="${x(0)-R}" y1="${baseline}" y2="${baseline}" class="op-attn-connector"/>`:'';
@@ -6430,16 +6444,16 @@
       if(v?.scenes_total===3){const k=Number(v.scenes_passed)||0;a.state=k===3?'solved':k>0?'partial':'failed';a.passed=k;a.total=3;return;}
       if(a.state==='solved'&&c?.state==='failed'){a.state='partial';a.passed=1+(Number(c.passed)||0);a.total=1+(Number(c.extra)||0);}
     });
-    const attemptWord=a=>`Attempt ${a.index+1}${a.state==='partial'?` · passed ${a.passed} of ${a.total} scenes`:a.state==='solved'?' · solved':a.state==='failed'?' · not solved':''}${a.first&&a.state!=='future'?' · first time the run counted as solved':''}`;
+    const attemptWord=a=>`Submission ${a.index+1}${a.state==='partial'?` · passed ${a.passed} of ${a.total} scenes`:a.state==='solved'?' · solved':a.state==='failed'?' · not solved':''}${a.first&&a.state!=='future'?' · first time the run counted as solved':''}`;
     const firstMark=a=>a.first&&(a.state==='partial'||a.state==='solved'&&(snapshot.dev_session?.versions||[]).some(v=>v.scenes_total===3))?`<g class="op-attn-first" aria-hidden="true"><rect x="${x(a.index)+R*.72-7}" y="${baseline-R*.72-7}" width="14" height="14" rx="7"/><text class="op-attn-first-star" x="${x(a.index)+R*.72}" y="${baseline-R*.72+3.5}" text-anchor="middle">★</text></g>`:'';
     const halfFill=a=>a.state==='partial'?`<path class="op-attn-half" d="M ${x(a.index)} ${baseline-R} A ${R} ${R} 0 0 0 ${x(a.index)} ${baseline+R} Z"/>`:'';
     // 11-24 (owner): an attempt is solid only while it is the selected one; one with no record (no id: the run died before its
     // version was saved) is selected by its number ("n:2"), so clicking it turns it solid like any other.
     const selKey=a=>a.id||`n:${a.index+1}`;
-    const circles=model.attempts.map(a=>`<g class="op-attn-attempt ${a.state}${snapshot.agent&&stored(`attention.flow-attempt:${runId}`)===selKey(a)&&!selected&&!stored(`attention.try:${runId}`)&&!stored(`attention.flow-try:${runId}`)?' selected':''}" data-attn-attempt="${a.index+1}" data-attn-sel="${esc(selKey(a))}"${a.id?` data-attn-watch="${esc(a.id)}" role="button" tabindex="0" aria-label="Watch ${esc(attemptWord(a))}"`:''}>${a.id?`<title>Watch ${esc(attemptWord(a))}</title>`:''}<circle cx="${x(a.index)}" cy="${baseline}" r="${R}"/>${halfFill(a)}${firstMark(a)}<text x="${x(a.index)}" y="${baseline+7}" text-anchor="middle">${a.state==='solved'?'✓':a.state==='failed'?'✕':a.state==='running'?'●':''}</text>${snapshot.agent?`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+42}" text-anchor="middle">Attempt ${a.index+1}<tspan class="op-agent-reason ${a.state}">${esc(flowShort(snapshot,a.index+1))?' · '+esc(flowShort(snapshot,a.index+1)):''}</tspan></text>`:`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+44}" text-anchor="middle">Attempt ${a.index+1}</text>`}</g>`).join('');
+    const circles=model.attempts.map(a=>`<g class="op-attn-attempt ${a.state}${snapshot.agent&&stored(`attention.flow-attempt:${runId}`)===selKey(a)&&!selected&&!stored(`attention.try:${runId}`)&&!stored(`attention.flow-try:${runId}`)?' selected':''}" data-attn-attempt="${a.index+1}" data-attn-sel="${esc(selKey(a))}"${a.id?` data-attn-watch="${esc(a.id)}" role="button" tabindex="0" aria-label="Watch ${esc(attemptWord(a))}"`:''}>${a.id?`<title>Watch ${esc(attemptWord(a))}</title>`:''}<circle cx="${x(a.index)}" cy="${baseline}" r="${R}"/>${halfFill(a)}${firstMark(a)}<text x="${x(a.index)}" y="${baseline+7}" text-anchor="middle">${a.state==='solved'?'✓':a.state==='failed'?'✕':a.state==='running'?'●':''}</text>${snapshot.agent?`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+42}" text-anchor="middle">Submission ${a.index+1}<tspan class="op-agent-reason ${a.state}">${esc(flowShort(snapshot,a.index+1))?' · '+esc(flowShort(snapshot,a.index+1)):''}</tspan></text>`:`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+44}" text-anchor="middle">Submission ${a.index+1}</text>`}</g>`).join('');
     // 11-18 (b1 test): with no help request there is nothing above the circles or in the cost row, so the drawing is cropped to the circles and their names.
-    const cropped=!model.requests.length&&model.attempts.length>0,vy=cropped?Math.max(0,baseline-R-10):0,vh=cropped?baseline+(snapshot.agent?52:54)-vy:height;
-    const strip=model.attempts.length?`<div class="op-attn-scroll" tabindex="0" aria-label="Attempts and help requests; scroll for more"><svg viewBox="0 ${vy} ${model.width} ${vh}" style="--nw:${model.width}px;${snapshot.agent?`width:${model.width}px;height:${vh}px;min-width:${model.width}px`:`width:100%;min-width:${model.natural}px;max-width:${model.width}px`}" preserveAspectRatio="xMinYMin meet" role="group" aria-label="Attempts and help requests in order">${start}${lines}${endMark}${extra}${marks}${activity}${circles}</svg></div>`:'<p class="op-attn-empty">Attempts will appear here when the run starts.</p>';
+    const cropped=!model.requests.length&&model.attempts.length>0,vy=cropped?Math.max(0,baseline-R-10):0,vh=cropped?baseline+(snapshot.agent?68:54)-vy:height;
+    const strip=model.attempts.length?`<div class="op-attn-scroll" tabindex="0" aria-label="Submissions and help requests; scroll for more"><svg viewBox="0 ${vy} ${model.width} ${vh}" style="--nw:${model.width}px;${snapshot.agent?`width:${model.width}px;height:${vh}px;min-width:${model.width}px`:`width:100%;min-width:${model.natural}px;max-width:${model.width}px`}" preserveAspectRatio="xMinYMin meet" role="group" aria-label="Submissions and help requests in order">${start}${lines}${endMark}${extra}${marks}${activity}${circles}${snapshot.agent?flowTimeMarks(snapshot,model,x,baseline+60):''}</svg></div>`:'<p class="op-attn-empty">Submissions will appear here when the run starts.</p>';
     const next=selected&&g.attempts.find(a=>a.index===selected.nextIndex);
     const number=selected?g.rows.indexOf(selected)+1:0;
     const whoTitle=selected?(snapshot.agent&&selected.state==='rejected'?'Refused · not delivered':selected.effect==='no_reply'?'No reply given':selected.state==='pending'?'Waiting for a '+(selected.responder==='human'?'person':'automatic advisor'):selected.responder==='human'?'Person':selected.responder==='human_assisted'?'Assisted (not a person)':'Automatic advisor'):'';
@@ -6447,7 +6461,7 @@
     const effectCls=selected?effect[selected.effect][1]:'';
     const costMain=selected?(snapshot.agent?(selected.help.delivered?`${selected.seconds.toFixed(1)} s`:'Not charged'):selected.responder==='human'?attentionTime(selected.seconds).replace(/s$/,' s'):'1 credit'):'';
     const costNote=selected?(snapshot.agent?(selected.responder==='human_assisted'?'Assisted reply · no human attention':selected.help.cost_corrected?`corrected; recorded ${Number(selected.help.recorded_hint_human_seconds).toFixed(2)} s`:selected.help.delivered?'Recorded human attention':'Refused · not delivered'):selected.responder==='human'?'of human time · 1 credit':'no human time'):'';
-    const detail=snapshot.agent?agentTimelineDetail(snapshot,selected):selected?`<div class="op-attn-detail-head"><h5><span class="op-attn-detail-num">${selected.kind==='demo'?'Example #'+number:'Help #'+number}</span><span class="op-attn-detail-who">${esc(whoTitle)}${selected.kind!=='demo'&&selected.kind!=='advisor'?' · '+esc(kind[selected.kind]||label(selected.kind)):''}</span></h5><div class="op-attn-detail-nav"><button type="button" class="op-attn-round" data-attn-step="-1" aria-label="Previous help request"${position<=0?' disabled':''}>‹</button><span class="op-attn-count">${position+1} / ${g.rows.length}</span><button type="button" class="op-attn-round" data-attn-step="1" aria-label="Next help request"${position>=g.rows.length-1?' disabled':''}>›</button><button type="button" class="op-attn-round" data-attn-close aria-label="Close details">×</button></div></div><div class="op-attn-tiles"><div class="op-attn-tile"><span>Why it was asked</span><b>${esc(selected.reason?label(selected.reason):'No reason recorded')}</b></div><div class="op-attn-tile"><span>Cost</span><b>${esc(costMain)}</b><small>${esc(costNote)}</small></div><div class="op-attn-tile effect ${effectCls}"><span>Effect</span><b>${effect[selected.effect][0]}</b></div><div class="op-attn-tile"><span>Replay</span>${next?`<a href="#" class="op-attn-watch" data-history-select="${esc(next.attempt_id)}">Watch Attempt ${next.index+1}</a>`:'<b class="op-attn-detail-note">Not started yet</b>'}</div></div>`:'<p>Click a help request to see why it was asked, what it cost and whether the next attempt improved.</p>';
+    const detail=snapshot.agent?agentTimelineDetail(snapshot,selected):selected?`<div class="op-attn-detail-head"><h5><span class="op-attn-detail-num">${selected.kind==='demo'?'Example #'+number:'Help #'+number}</span><span class="op-attn-detail-who">${esc(whoTitle)}${selected.kind!=='demo'&&selected.kind!=='advisor'?' · '+esc(kind[selected.kind]||label(selected.kind)):''}</span></h5><div class="op-attn-detail-nav"><button type="button" class="op-attn-round" data-attn-step="-1" aria-label="Previous help request"${position<=0?' disabled':''}>‹</button><span class="op-attn-count">${position+1} / ${g.rows.length}</span><button type="button" class="op-attn-round" data-attn-step="1" aria-label="Next help request"${position>=g.rows.length-1?' disabled':''}>›</button><button type="button" class="op-attn-round" data-attn-close aria-label="Close details">×</button></div></div><div class="op-attn-tiles"><div class="op-attn-tile"><span>Why it was asked</span><b>${esc(selected.reason?label(selected.reason):'No reason recorded')}</b></div><div class="op-attn-tile"><span>Cost</span><b>${esc(costMain)}</b><small>${esc(costNote)}</small></div><div class="op-attn-tile effect ${effectCls}"><span>Effect</span><b>${effect[selected.effect][0]}</b></div><div class="op-attn-tile"><span>Replay</span>${next?`<a href="#" class="op-attn-watch" data-history-select="${esc(next.attempt_id)}">Watch Submission ${next.index+1}</a>`:'<b class="op-attn-detail-note">Not started yet</b>'}</div></div>`:'<p>Click a help request to see why it was asked, what it cost and whether the next submission improved.</p>';
     const helpLeft=snapshot.agent?.limits?.help!=null?Math.max(0,snapshot.agent.limits.help-(snapshot.agent.counts?.help??g.requests)):null;
     const kpis=[['all','progress',String(g.requests),`Help requests${g.assistedRows?' · '+g.assistedRows+' assisted':''}${helpLeft!=null?` · ${helpLeft} left`:''}`,''],['human','spent',time,'Human attention',snapshot.agent?'Recorded attention estimates; assisted replies are counted separately. '+corrections:'Time from a help request to a person\'s reply. Automatic-advisor replies count as credits, not human time.'],['paid','hit',hit,'Help that paid off',''],['rate','rate',rate,'Attention per solve',`${rateNote}. Human attention ÷ tasks solved; pass/fail only, no partial credit.`]].filter(([key])=>!(key==='rate'&&rate==='—')).map(([key,hook,value,name,note])=>`<button type="button" class="op-attn-filter" data-attn-filter="${key}" data-kpi="${hook}" aria-pressed="${filter===key}"${note?` title="${esc(note)}"`:''}><b>${esc(value)}</b><span>${name}</span></button>`).join('');
     // 10-30: the legend lists only marks this run shows; ✓/✕ attempts and the labelled cost bars explain themselves.
@@ -6456,9 +6470,9 @@
       model.requests.some(r=>r.responder==='human_assisted')?'<span>Assisted (not a person)</span>':'',
       snapshot.agent?agentTrialLegend(agentFlowOf(snapshot).attempts.concat([agentFlowOf(snapshot).current]).flatMap(p=>p.tries).map(t=>({color:t.ok?'grey':'red'}))):''].join('');
     const frontier=attentionFrontier(snapshot);
-    const head=g.attemptsRun?`${g.solved?'1':'0'} of ${g.maximum||g.attemptsRun} attempts solved`:'No attempts yet';
+    const head=g.attemptsRun?`${g.solved?'1':'0'} of ${g.maximum||g.attemptsRun} submissions solved`:'No submissions yet';
     const sub=[state==='unsolved'?'not solved':state==='running'?'in progress':'',requestSummary,humanSummary,creditSummary].filter(Boolean).join(' · ');
-    const progressLine=!g.attemptsRun?'No attempts yet':g.solved?`on attempt ${g.solved.index+1} of ${g.maximum||g.attemptsRun}`:`${g.attemptsRun} of ${g.maximum||g.attemptsRun} attempt${(g.maximum||g.attemptsRun)===1?'':'s'} used${state==='running'?' so far':''}`;
+    const progressLine=!g.attemptsRun?'No submissions yet':g.solved?`on submission ${g.solved.index+1} of ${g.maximum||g.attemptsRun}`:`${g.attemptsRun} of ${g.maximum||g.attemptsRun} submission${(g.maximum||g.attemptsRun)===1?'':'s'} used${state==='running'?' so far':''}`;
     // 11-18 (user): the cards and the attempt strip always show, even with no help (an empty 02 read as missing data).
     return `<div class="op-attention" data-attention-efficiency data-attention-state="${state}" aria-label="Attention efficiency"><div class="op-attn-head" title="${esc(head+' · '+sub)}"><h4>Attention efficiency</h4><span class="op-attn-outcome ${state}">${state==='solved'?'Solved':state==='running'?'In progress':'Not solved'}</span><span class="op-attn-progress">${esc(progressLine)}</span><span class="op-attn-sr">${esc(head+' · '+sub)}</span></div><div class="op-attn-filters" role="group" aria-label="Highlight help requests">${kpis}</div>${strip}<div class="op-attn-detail" data-attn-detail aria-live="polite">${detail}</div>${frontier?`<details class="op-attn-compare" data-persist-detail="attention-compare:${esc(runId)}"><summary>Compare with other strategies</summary>${frontier}</details>`:''}</div>`;
   }
@@ -6511,7 +6525,7 @@
     }
     // 11-22 (user): captions under the circles must not overlap ("Attempt 10 · solved here · 1/3" ran into Attempt 11).
     // A gap is at least half of each neighbouring caption plus a margin; widths are estimated from the text length.
-    {const caption=k=>{const why=snapshot.agent?flowShort(snapshot,k+1):'';return String(`Attempt ${k+1}`).length*6.4+(why?(3+why.length)*6.6:0);};
+    {const caption=k=>{const why=snapshot.agent?flowShort(snapshot,k+1):'';return String(`Submission ${k+1}`).length*6.4+(why?(3+why.length)*6.6:0);};
      for(let i=0;i<n;i++){const need=i===0?caption(0)/2+36:(caption(i-1)+caption(i))/2+18;if(gaps[i].width<need)gaps[i].width=need;}
      if(model.after&&n){const need=caption(n-1)/2+caption(n)/2+18;if(gaps[n].width<need)gaps[n].width=need;}}
     // 11-18 (user, b1 proportions): in the one-screen layout the flow fills the row's width; the spare room is shared
@@ -6745,7 +6759,7 @@
     if(m.wait&&!m.wait.demo)html=html.replace(/<div class="c2-count" data-c2-deadline="([^"]*)"><\/div>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';
-    const composer=wait?`<div class="c2-composer live c2-hint"><div class="c2-hint-head"><b>Hint for Attempt ${m.attempts.length+1}</b><span class="c2-hint-live">The robot is waiting</span></div>${agentReplyForm(wait)}</div>`:m.wait?.demo?Chat02.demoComposer(m):(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can answer the robot on this run.</p></div>`:Chat02.idleComposer(m);
+    const composer=wait?`<div class="c2-composer live c2-hint"><div class="c2-hint-head"><b>Hint for Submission ${m.attempts.length+1}</b><span class="c2-hint-live">The robot is waiting</span></div>${agentReplyForm(wait)}</div>`:m.wait?.demo?Chat02.demoComposer(m):(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can answer the robot on this run.</p></div>`:Chat02.idleComposer(m);
     // 11-18 (user): a right-side panel, not part of 02. Opens by itself when the robot asks
     // (once per question: closing it during that question is remembered); a manual open/close is kept for this run.
     const runId=snapshot.run.run_id,choice=stored(`attention.c2:${runId}`),asking=Boolean(m.wait);
@@ -6804,6 +6818,11 @@
   // 11-18 (user: phone support): at phone width (≤760 px) there is no side column; the page is one column (shell.css .c2-phone)
   const phoneOn=()=>innerWidth<=760&&Boolean(view.querySelector('[data-c2]'));
   const leftOn=()=>{const f=new URLSearchParams(location.search).get('layout');return !phoneOn()&&Boolean(view.querySelector('[data-c2]'))&&(f==='left'||f!=='right'&&innerWidth<1800);};
+  // 11-25 (user: after opening another run, back in All runs you no longer knew where in the list you were): the list's
+  // scroll position is kept for the tab (it survives the reload a run switch makes) and put back whenever the list is shown.
+  let leftShown='';
+  sidebar.addEventListener('scroll',()=>{if(!root.classList.contains('c2-left')||leftTab==='runs')stored('attention.runs-scroll',String(Math.round(sidebar.scrollTop)));},{passive:true});
+  function restoreRunsScroll(){const y=Number(stored('attention.runs-scroll'));if(y>0)requestAnimationFrame(()=>{sidebar.scrollTop=y;});}
   function applyLeft(){
     root.classList.toggle('c2-phone',phoneOn());
     const on=leftOn();root.classList.toggle('c2-left',on);
@@ -6818,6 +6837,7 @@
       strip.innerHTML='<div class="lc-crumb"><button type="button" data-lc="runs" title="All runs">← Runs</button><b data-lc-title></b></div><div class="lc-tabs"><button type="button" role="tab" data-lc="chat">Conversation</button><button type="button" role="tab" data-lc="details">Details</button></div>';
       sidebar.prepend(strip);}
     strip.querySelectorAll('[data-lc]').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.lc===leftTab));b.classList.toggle('asking',b.dataset.lc==='chat'&&panel.dataset.asking==='true');});
+    if(leftTab==='runs'&&leftShown!=='runs')restoreRunsScroll();leftShown=leftTab;
     root.dataset.lc=leftTab;sidebarToggle.setAttribute('aria-pressed',String(leftTab==='runs'));
     // option A: the column says which run it is about; "← Runs" goes up a level to the list
     const crumb=strip.querySelector('[data-lc-title]'),up=strip.querySelector('.lc-crumb [data-lc]'),name=view.querySelector('.op-page-title h1')?.textContent?.trim()||'';
@@ -6914,6 +6934,8 @@
     return true;
   }
   // Sample countdown (the real one is ticked by the reply form's own [data-agent-reply-countdown] code).
+  // 11-25 (user): the live steps' clock counts up between redraws.
+  setInterval(()=>{view.querySelectorAll('[data-c2-since]').forEach(el=>{el.textContent=typeof Chat02!=='undefined'&&Chat02.liveClock?Chat02.liveClock(Number(el.dataset.c2Since)):'';});},1000);
   setInterval(()=>{view.querySelectorAll('[data-c2-deadline]').forEach(el=>{const left=Math.max(0,Math.round(Number(el.dataset.c2Deadline)-Date.now()/1000));const only=currentSnapshot?.agent?.help_mode==='human_only';el.textContent=only?'Waiting for your reply · no AI fallback':left?(only?`${left} s left · no AI fallback`:`${left} s left, then the AI advisor answers`):(only?'No reply · the robot goes on without a hint':'The AI advisor is answering');});},1000);
   // Reverse link: what is at the top of the open conversation lights up on the chart.
   let chatFocusFrame=0;
@@ -7030,12 +7052,12 @@
       view.querySelector('[data-execution-viewer]')?.scrollIntoView({block:'start',behavior:'smooth'});chatPlaySoon();return true;};
     const attemptNo=id=>{const m=String(id||'').match(/^attempt:.*:(\d+)$/);return m?Number(m[1])+1:null;};
     const openAttempt=n=>{const id=attemptReplayOf(n);if(openReplay(id))return true;
-      showNoReplay(n,{kind:'attempt',title:`Attempt ${n}`,why:'The run stopped before this attempt\'s recording was saved'});return false;};
+      showNoReplay(n,{kind:'attempt',title:`Submission ${n}`,why:'The run stopped before this submission\'s recording was saved'});return false;};
     const openScene=(id,base,label)=>{const n=attemptNo(base);
       if(id===base)return n?openAttempt(n):false;
       if(openReplay(id))return true;
       const row=(currentSnapshot?.scene_attempts||[]).find(x=>x.attempt_id===id);
-      showNoReplay(n||0,{kind:'scene',title:`Attempt ${n||'?'} · ${label||'scene'}`,why:row?'No replay was saved for this scene':'This scene\'s record was not found'});return false;};
+      showNoReplay(n||0,{kind:'scene',title:`Submission ${n||'?'} · ${label||'scene'}`,why:row?'No replay was saved for this scene':'This scene\'s record was not found'});return false;};
     // 11-24 (owner: the chat block jumped around): a try with no recording is marked on its chip and its timeline dot (dashed grey
     // circle, reason in the tooltip); clicking it shows the reason in the viewer. Nothing is ever inserted into a chip row.
     const playTry=n=>{const id=recordingOfTry(n);if(!id){showNoReplay(n);return false;}if(noReplayFor.shown){noReplayFor.shown=null;render(currentSnapshot);}if(!openTryRecording(id))return false;chatPlaySoon();return true;};
@@ -7069,7 +7091,7 @@
       .map(([,label,main,sub])=>`<div class="rd-row"><dt>${label}</dt><dd><b>${main}</b>${sub?`<small>${sub}</small>`:''}</dd></div>`).join('');
     const a=snapshot.agent,clock=t=>{const h=Math.floor(t/3600),m=Math.round(t%3600/60);return h?`${h} h ${m} min`:`${m} min`;};
     const budget=(label,used,limit,text)=>limit===null?`<div class="rd-row"><dt>${label}</dt><dd><b>${used} · no limit</b></dd></div>`:limit?`<div class="rd-row"><dt>${label}</dt><dd><b>${text||`${used} / ${limit}`}</b><i style="--p:${Math.min(100,used/limit*100)}%"></i></dd></div>`:'';
-    const budgets=a?.limits?[budget('Versions',a.counts?.formal_versions??0,a.limits.formal_versions),budget('Tries',a.counts?.moving_executions??0,a.limits.moving_executions),
+    const budgets=a?.limits?[budget('Versions',a.counts?.formal_versions??0,a.limits.formal_versions),budget('Practices',a.counts?.moving_executions??0,a.limits.moving_executions),
       budget('Probes',a.counts?.read_only_probes??0,a.limits.read_only_probes),budget('Help',a.counts?.help??0,a.limits.help),budget('Eval',a.counts?.eval_runs??0,a.limits.eval_runs),
       a.wall_limit?budget('Time',a.wall_seconds||0,a.wall_limit,`${clock(a.wall_seconds||0)} / ${clock(a.wall_limit)}`):''].join(''):'';
     const notes=[...String(resources).matchAll(/>((?:SDK description|Scene verification)[^<]*)</g)].map(m=>`<li>${m[1]}</li>`).join('');
@@ -7476,7 +7498,7 @@
         lastRendered = '';
         await refresh();
       } catch (error) {
-        view.querySelector('#ab-live-message').textContent = `Reply not submitted: ${DEBUG_VIEW ? error.message : plainError(error.message)}`;
+        view.querySelector('#ab-live-message').textContent = `Reply not sent: ${DEBUG_VIEW ? error.message : plainError(error.message)}`;
         const feedback = view.querySelector('[data-core-region="request"]');
         if (feedback) {
           let failure = feedback.querySelector('[data-submission-error]');
@@ -7686,7 +7708,7 @@
     view.innerHTML = `${DEBUG_VIEW ? `${runSettings(null,launch)}<section class="panel ab-run-overview" data-core-region="status" data-phase="${launch ? 'launching' : 'empty'}" aria-label="Task Status & Progress"><div class="ab-status-panel-heading" aria-hidden="true">Task Status & Progress</div><div class="ab-status-head"><h2>${title}</h2>${!launch ? launchButton() : '<button data-dismiss-launch>View existing runs</button>'}${moreButton()}<button id="ab-cancel-run" type="button" disabled>Cancel run</button><button class="danger" id="ab-emergency-interrupt" disabled title="No executing run">■ Emergency stop</button></div><div class="ab-status-main"><div class="ab-action-needed" data-action-needed data-needed="no" role="status" data-connected-needed="no" data-connected-text="✓ No action required">✓ No action required</div></div><p>${launch ? `${esc(pendingLaunch)} · ${esc(launch.reason || 'Launch request accepted; waiting for the executor to create the run.')}` : 'Use New run to choose a robot, task and Dev iteration budgets.'}</p></section>
       <section class="panel" data-core-region="execution"><h3>Execution & History</h3><p class="minor">Waiting for a run and execution frames.</p></section>
       <section class="panel ab-current-request" data-core-region="request" data-state="idle"><div class="panel-title"><h3>Current Request & Reply</h3></div><p class="ab-idle-request">No action required</p></section>
-      ${resourceDetails()}<p id="ab-live-message" class="minor" aria-live="polite"></p>` : `${operatorThreeParts([runSettings(null,launch),`<section class="panel ab-run-overview" data-core-region="status" data-phase="${phase}">${operatorHeading('02','STATUS &amp; PROGRESS','')}${launch?(launch.state==='failed'?'<div class="op-outcome failed" role="status"><strong>✕ NOT STARTED</strong><div><p>The run could not be started.</p><p>Nothing was run. You can try again.</p></div></div>':'<div class="op-outcome running" role="status"><strong>● STARTING</strong><div><p>Setting up the simulator. This usually takes a few seconds.</p><p>Waiting for run registration</p></div></div>'):'<div class="op-outcome" role="status"><strong>○ NO RUN SELECTED</strong><div><p>Choose a task from the list on the left, or start a new run.</p></div></div>'}<div class="op-controls">${!launch?launchButton():'<button data-dismiss-launch>View existing runs</button>'}</div></section>`,`<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer>${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${launch&&launch.state!=='failed'?`<div class="op-stage op-launch-stage" data-op-stage="launch" data-state="loading">${loadingOverlay('live')}</div>`:`<div class="op-idle"><b>${launch?'The run could not start':'Nothing to show yet'}</b><p>${launch?'Close this message and try again, or pick another task.':'Pick a task on the left, or start a new run to watch the robot live.'}</p></div>`}</section>`,`<section class="panel ab-current-request" data-core-region="request">${operatorHeading('04','HELP &amp; REPLIES','')}<p>✓ Nothing to do</p></section>`,resourceDetails()],null)}<p id="ab-live-message" class="minor" aria-live="polite"></p>`}`;
+      ${resourceDetails()}<p id="ab-live-message" class="minor" aria-live="polite"></p>` : `${operatorThreeParts([runSettings(null,launch),`<section class="panel ab-run-overview" data-core-region="status" data-phase="${phase}">${operatorHeading('02','STATUS &amp; PROGRESS','')}${launch?(launch.state==='failed'?'<div class="op-outcome failed" role="status"><strong>✕ NOT STARTED</strong><div><p>The run could not be started.</p><p>Nothing was run. You can retry.</p></div></div>':'<div class="op-outcome running" role="status"><strong>● STARTING</strong><div><p>Setting up the simulator. This usually takes a few seconds.</p><p>Waiting for run registration</p></div></div>'):'<div class="op-outcome" role="status"><strong>○ NO RUN SELECTED</strong><div><p>Choose a task from the list on the left, or start a new run.</p></div></div>'}<div class="op-controls">${!launch?launchButton():'<button data-dismiss-launch>View existing runs</button>'}</div></section>`,`<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer>${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${launch&&launch.state!=='failed'?`<div class="op-stage op-launch-stage" data-op-stage="launch" data-state="loading">${loadingOverlay('live')}</div>`:`<div class="op-idle"><b>${launch?'The run could not start':'Nothing to show yet'}</b><p>${launch?'Close this message and retry, or pick another task.':'Pick a task on the left, or start a new run to watch the robot live.'}</p></div>`}</section>`,`<section class="panel ab-current-request" data-core-region="request">${operatorHeading('04','HELP &amp; REPLIES','')}<p>✓ Nothing to do</p></section>`,resourceDetails()],null)}<p id="ab-live-message" class="minor" aria-live="polite"></p>`}`;
     view.querySelector('[data-dismiss-launch]')?.addEventListener('click', () => { pendingLaunch = null; stored('attention.pending-launch', null); lastRendered = ''; refresh(); });
     view.querySelectorAll('[data-persist-detail]').forEach(e => { e.open = expanded.includes(e.dataset.persistDetail); });
     mountPolicyController();
@@ -7920,7 +7942,7 @@
     const counts=new Map();
     for(const t of trials){const cause=/^trial completed$/i.test(t.cause||'')?'ran through':(t.cause||(t.color==='red'?'stopped':'ran through'));counts.set(cause,(counts.get(cause)||0)+1);}
     const parts=[...counts].sort((a,b)=>b[1]-a[1]).map(([c,n])=>`${n} ${esc(c)}`);
-    return `<span class="op-agent-chip op-try-summary" title="Click a try on the chart for its reason"><b>${trials.length} ${trials.length===1?'try':'tries'}</b> · ${parts.join(' · ')}</span>`;
+    return `<span class="op-agent-chip op-try-summary" title="Click a practice on the chart for its reason"><b>${trials.length} ${trials.length===1?'practice':'practices'}</b> · ${parts.join(' · ')}</span>`;
   }
   function agentTrialChips(activity={}) {
     return (activity.trials||[]).map(t=>`<span class="op-agent-chip"><i class="op-agent-trial ${t.color==='red'?'red':'grey'}" aria-hidden="true"></i>1 trial run · ${esc(t.cause)}</span>`).join('');
@@ -7938,7 +7960,7 @@
     let rows=[];try{rows=JSON.parse(group.dataset.helpGroup);}catch(_){return;}
     const picked=stored(`attention.efficiency.help:${currentSnapshot?.run?.run_id}`);
     const pop=document.createElement('div');pop.className='op-try-pop op-help-pop';pop.dataset.for=group.dataset.helpGroup;pop.setAttribute('role','listbox');pop.setAttribute('aria-label','Help requests');
-    pop.innerHTML='<div class="op-try-pop-head">Help requests</div>'+rows.map(r=>`<button type="button" role="option" class="op-help-row" data-who="${r.who==='Person replied'?'person':'auto'}" data-help-id="${esc(r.id)}" data-help-number="${esc(r.number)}" aria-selected="${r.id===picked}"><i aria-hidden="true"></i><b>Help #${esc(r.number)}</b><em>${esc(r.cost)}</em><small>${r.after!=null?`after Try ${esc(tryNo(r.after))} · `:''}${esc(r.who)}</small></button>`).join('');
+    pop.innerHTML='<div class="op-try-pop-head">Help requests</div>'+rows.map(r=>`<button type="button" role="option" class="op-help-row" data-who="${r.who==='Person replied'?'person':'auto'}" data-help-id="${esc(r.id)}" data-help-number="${esc(r.number)}" aria-selected="${r.id===picked}"><i aria-hidden="true"></i><b>Help #${esc(r.number)}</b><em>${esc(r.cost)}</em><small>${r.after!=null?`after Practice ${esc(tryNo(r.after))} · `:''}${esc(r.who)}</small></button>`).join('');
     view.append(pop);
     const cr=group.querySelector('rect')?.getBoundingClientRect()||group.getBoundingClientRect(),room=innerHeight-cr.bottom-14;
     pop.style.left=`${Math.max(8,Math.min(cr.left+cr.width/2-150,innerWidth-308))}px`;pop.style.top=`${cr.bottom+6}px`;pop.style.maxHeight=`${Math.max(160,Math.min(320,room))}px`;
@@ -7970,7 +7992,7 @@
     } catch(_) { return null; }
   }
   function tryNo(number) {const i=tryInfo(number);return i?i.tryNo:number;}
-  function tryTitle(number) {const i=tryInfo(number);return i?`Try ${i.tryNo}${i.of>1?` · scene ${i.scene}/${i.of}`:''}`:`Try ${number}`;}
+  function tryTitle(number) {const i=tryInfo(number);return i?`Practice ${i.tryNo}${i.of>1?` · scene ${i.scene}/${i.of}`:''}`:`Practice ${number}`;}
   function flowPartFor(flow,index) {
     return flow.attempts[index]||(index===flow.attempts.length?flow.current:null);
   }
@@ -7994,7 +8016,7 @@
     const seedOf=k=>k===1||franka?baseSeed:extraSeeds[k-2];
     // 11-24 (owner): a try with no recording looks the same here as its chat chip: a dashed grey hollow circle, the reason in its hover.
     const recorded=new Set([...(snapshot.attempts||[]),...(snapshot.try_attempts||[])].filter(a=>a.try_number!=null).map(a=>String(a.try_number)));
-    const noReplayWhyOf=t=>String(t.no_video||'No replay for this try');
+    const noReplayWhyOf=t=>String(t.no_video||'No replay for this practice');
     const parts=capsules.map((c,ci)=>{
       at+=extraBefore(ci);
       const n=c.scenes.length,x0=at,ord=c.label;
@@ -8003,7 +8025,7 @@
         const trial=known.get(t.execution_id),red=trial?trial.color==='red':!t.ok,cx=at+spacing/2,seed=seedOf(k+1),why=trial?.cause||t.why;
         at+=spacing;
         const norec=Array.isArray(snapshot.try_attempts)&&!recorded.has(String(t.number));  // only when the page knows the recordings
-        const tip=`Try ${ord}${n>1?` · scene ${k+1}/${n}`:''}${seed==null?'':` · scene seed ${seed}`} · ${before} · ${red?'stopped by a safety limit':'ran through without a safety stop (not a task check)'}${red&&why?': '+why:''}${norec?` · ${noReplayWhyOf(t)}`:''} · click for details`;
+        const tip=`Practice ${ord}${n>1?` · scene ${k+1}/${n}`:''}${seed==null?'':` · scene seed ${seed}`} · ${before} · ${red?'stopped by a safety limit':'ran through without a safety stop (not a task check)'}${red&&why?': '+why:''}${norec?` · ${noReplayWhyOf(t)}`:''} · click for details`;
         const glyph=norec?'':r>=5?(red?`<path class="op-try-glyph" d="M ${cx-r*.45} ${cy-r*.45} L ${cx+r*.45} ${cy+r*.45} M ${cx+r*.45} ${cy-r*.45} L ${cx-r*.45} ${cy+r*.45}"/>`:`<circle class="op-try-dot" cx="${cx}" cy="${cy}" r="${(r*.32).toFixed(2)}"/>`):'';
         (model.tryX||(model.tryX=new Map())).set(t.number,cx);
         const picked=String(t.number)===stored(`attention.flow-try:${snapshot.run.run_id}`)||String(t.number)===stored(`attention.try:${snapshot.run.run_id}`);
@@ -8013,9 +8035,26 @@
       if(n>1){at+=pad;capsule=`<rect class="op-try-capsule" x="${x0}" y="${cy-r-4}" width="${at-x0}" height="${2*r+8}" rx="${r+4}" aria-hidden="true"/>`;}
       return capsule+marks;
     }).join('');
-    const ords=capsules.map(c=>c.label),label=ords.length===1?`Try ${ords[0]}`:`Tries ${Math.min(...ords)}–${Math.max(...ords)}`;
+    const ords=capsules.map(c=>c.label),label=ords.length===1?`Practice ${ords[0]}`:`Practices ${Math.min(...ords)}–${Math.max(...ords)}`;
     const caption=dots>capsules.length?`${label} · ${dots} scenes`:label,extra=agentActivityCaption(activity);
     return `<g data-agent-interval="${a.index+1}">${parts}<text class="op-agent-activity op-try-caption" x="${(gapA+gapB)/2}" y="${model.baseline+26}" text-anchor="middle">${extra?`<title>${esc(extra)}</title>`:''}${caption}</text></g>`;
+  }
+  // 11-25 (user): elapsed times along the flow, roughly where things happened: Start and every submission, and a practice
+  // where there is room (not every practice). Times count from the run's start; the points are not drawn to time scale.
+  const FLOW_TIME_GAP=52;
+  function flowClock(sec){return `${Math.max(0,Math.round(sec/60))} min`;}  // 11-25 (user): minutes since the start, so it does not read as a clock time
+  function flowTimeMarks(snapshot,model,x,y) {
+    if(!snapshot.agent||!snapshot.rawCell||typeof LiteModel==='undefined')return '';
+    let m;try{m=LiteModel.build({view:snapshot.rawCell,exp:snapshot.rawExperiment||{},now:Date.now()/1000});}catch(_){return '';}
+    const t0=Number(m.start);if(!Number.isFinite(t0)||t0<=0)return '';
+    const firstAt=new Map();
+    for(const r of snapshot.rawCell.agent?.timeline||[])if(r?.execution_id&&Number.isFinite(r.at)&&r.at>0&&!(firstAt.get(r.execution_id)<=r.at))firstAt.set(r.execution_id,r.at);
+    const must=[{x:model.startX??model.left-160,t:t0}];
+    model.attempts.forEach((a,i)=>{const end=Number(m.attempts[i]?.end);if(Number.isFinite(end)&&end>=t0)must.push({x:x(a.index),t:end});});
+    const chosen=[...must];
+    const practices=[...(model.tryX||new Map())].map(([n,px])=>({x:px,t:firstAt.get('e'+String(n).padStart(6,'0'))})).filter(p=>Number.isFinite(p.t)&&p.t>=t0).sort((a,b)=>a.x-b.x);
+    for(const p of practices)if(chosen.every(c=>Math.abs(c.x-p.x)>=FLOW_TIME_GAP))chosen.push(p);
+    return chosen.map(c=>`<text class="op-attn-time" x="${c.x}" y="${y}" text-anchor="middle">${flowClock(c.t-t0)}</text>`).join('');
   }
   function agentActivityMarks(snapshot,model) {
     // 11-18 (user, ui改动 02): each try is a small Attempt-style circle (dot = ran through / ✕ = stopped by a safety limit; no ✓, a try that
@@ -8026,7 +8065,7 @@
       const gapA=model.xs?(index?model.xs[index-1]:model.startX):model.left+index*model.step-(index?model.step:160),gapB=model.xs?model.xs[index]:model.left+index*model.step;
       if(!part||!part.tries.length)return `<g data-agent-interval="${a.index+1}"></g>`;
       // The version record, when there is one, only adds the reason and the checks/previews caption.
-      return agentCapsuleInterval(snapshot,model,{a,capsules:part.requests,activity:version?.before_attempt||{},before:part===flow.current?'before the next attempt':`before Attempt ${a.index+1}`,gapA,gapB});
+      return agentCapsuleInterval(snapshot,model,{a,capsules:part.requests,activity:version?.before_attempt||{},before:part===flow.current?'before the next submission':`before Submission ${a.index+1}`,gapA,gapB});
     }).join('');
   }
   function agentPlainHelpReason(help) {
@@ -8044,19 +8083,19 @@
   }
   function agentPolicyText(code) {
     const text={
-      pending_ask:'Must ask before next attempt',
-      ask_required:'Submit held: ask first (no charge)',
+      pending_ask:'Must ask before next submission',
+      ask_required:'Submission held: ask first (no charge)',
       forced_fallback:'Asked automatically',
       stuck_within_version:'The same failure repeated in this version',
       same_failure_after_code_change:'The same failure continued after a code change',
       unchanged_repeated_failure:'Unchanged code repeated the previous failure',
       cause_unresolved:'The cause remains unresolved',
-      request_after_each_failure:'Help is requested after each failed attempt',
+      request_after_each_failure:'Help is requested after each failed submission',
       retry_threshold_reached:'The retry limit was reached',
-      budget_matched_random_slot:'This attempt was selected for random help',
+      budget_matched_random_slot:'This submission was selected for random help',
       trusted_memory_matches:'Saved guidance matches this situation',
       agent_requested:'The agent asked for help',
-      eval_failed:'The attempt failed its review',
+      eval_failed:'The submission failed its review',
       wall_stop:'time limit reached',
       quota_stop:'quota limit reached',
       quota_unavailable:'quota unavailable',
@@ -8068,7 +8107,7 @@
       fatal:'a fatal error stopped the run',
       cancel:'the run was cancelled',
       pause:'the run was paused',
-      next_submit:'before the next attempt'
+      next_submit:'before the next submission'
     };
     return Object.hasOwn(text,code)?text[code]:String(code??'');
   }
@@ -8109,16 +8148,16 @@
     const counts={};tries.forEach(t=>{counts[t.kind]=(counts[t.kind]||0)+1;});
     return Object.keys(counts).sort((a,b)=>counts[b]-counts[a]).map(kind=>[kind,counts[kind]]);
   }
-  function tryLabel(t) {return `${t.submitted?`Attempt ${t.attempt} · `:''}${tryTitle(t.number)} · ${t.why}`;}
+  function tryLabel(t) {return `${t.submitted?`Submission ${t.attempt} · `:''}${tryTitle(t.number)} · ${t.why}`;}
   function agentStory(agent) {
     const tries=agent.tries||[];
     if(!tries.length)return '';
     const cards=storyParts(tries).map((part,index)=>{
       if(part.help)return `<button type="button" class="op-story-card op-story-help" data-story-part="${index}"><small>After ${tryTitle(part.help.number)}</small>Help ${part.number}<small>${part.help.help.provider==='human'?'Person replied':part.help.help.provider==='human_assisted'?'Assisted reply':'AI advisor'}</small></button>`;
       if(part.attempt){const t=part.attempt,result=t.passed===true?'Passed':t.passed===false?'Not passed':'No review';
-        return `<button type="button" class="op-story-card op-story-attempt" data-story-part="${index}"><small>${tryTitle(t.number)}</small>Attempt ${t.attempt}<small>${result}</small></button>`;}
+        return `<button type="button" class="op-story-card op-story-attempt" data-story-part="${index}"><small>${tryTitle(t.number)}</small>Submission ${t.attempt}<small>${result}</small></button>`;}
       const counts=storyCounts(part.tries),first=part.tries[0].number,last=part.tries.at(-1).number;
-      return `<button type="button" class="op-story-card" data-story-part="${index}" style="--weight:${Math.max(2,Math.sqrt(part.tries.length)).toFixed(2)}"><small>${first===last?`Try ${tryNo(first)}`:`Try ${tryNo(first)}–${tryNo(last)}`}</small><b>${storyListed(part.tries)?`${part.tries.length} ${part.tries.length===1?'try':'tries'}`:esc(storyKind(counts[0][0]))}</b><span class="op-story-mini">${counts.map(([kind,n])=>`<i data-kind="${kind}" style="flex:${n}"></i>`).join('')}</span></button>`;
+      return `<button type="button" class="op-story-card" data-story-part="${index}" style="--weight:${Math.max(2,Math.sqrt(part.tries.length)).toFixed(2)}"><small>${first===last?`Practice ${tryNo(first)}`:`Practice ${tryNo(first)}–${tryNo(last)}`}</small><b>${storyListed(part.tries)?`${part.tries.length} ${part.tries.length===1?'practice':'practices'}`:esc(storyKind(counts[0][0]))}</b><span class="op-story-mini">${counts.map(([kind,n])=>`<i data-kind="${kind}" style="flex:${n}"></i>`).join('')}</span></button>`;
     }).join('');
     return `<div class="op-story" data-agent-history><div class="op-story-row">${cards}</div><div class="op-story-drawer" data-story-drawer></div><div class="op-story-caption" data-story-caption role="status"></div></div>`;
   }
@@ -8134,7 +8173,7 @@
     }
     const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
     let timer=0,closing=0,frame=0,pointer=null,ticks=[],rest=[],now=[],aim=[];
-    const say=t=>{caption.textContent='';if(!t)return;const name=document.createElement('b');name.textContent=t.submitted?`Attempt ${t.attempt} · ${tryTitle(t.number)}`:tryTitle(t.number);caption.append(name,document.createTextNode(t.why));
+    const say=t=>{caption.textContent='';if(!t)return;const name=document.createElement('b');name.textContent=t.submitted?`Submission ${t.attempt} · ${tryTitle(t.number)}`:tryTitle(t.number);caption.append(name,document.createTextNode(t.why));
 };
     const paint=()=>drawer.classList.contains('list')||ticks.forEach((tick,i)=>{tick.style.height=20+34*now[i]+'px';tick.style.width=7+7*now[i]+'px';});
     const step=()=>{let moving=false;now.forEach((value,i)=>{const gap=aim[i]-value;if(Math.abs(gap)>.002){now[i]+=gap*.26;moving=true;}else now[i]=aim[i];});paint();frame=moving?requestAnimationFrame(step):0;};
@@ -8149,9 +8188,9 @@
       if(part.help){const h=part.help.help,cols=document.createElement('div');cols.className='op-story-cols';col(cols,'Why it asked',h.why);col(cols,h.provider==='human'?'Your reply':h.provider==='human_assisted'?'Assisted reply (not a person)':'The advisor said',h.content);drawer.append(cols);drawer.classList.add('open','note');say(null);return;}
       if(part.attempt){const t=part.attempt,verdict=document.createElement('span');verdict.className='op-story-verdict'+(t.passed===true?' ok':'');verdict.textContent=t.passed===true?'Passed':t.passed===false?'Not passed':'No review';
         const cols=document.createElement('div');cols.className='op-story-cols';
-        if(t.passed===null)col(cols,'What happened',t.review_error==='timeout'?'The review timed out, so this attempt has no verdict.':'No review was recorded for this attempt.');else col(cols,t.passed?'What happened':'What went wrong',t.wrong||t.review||t.why);if(t.passed===false)col(cols,'Try next',t.next);drawer.append(verdict,cols);drawer.classList.add('open','note');say(null);return;}
+        if(t.passed===null)col(cols,'What happened',t.review_error==='timeout'?'The review timed out, so this submission has no verdict.':'No review was recorded for this submission.');else col(cols,t.passed?'What happened':'What went wrong',t.wrong||t.review||t.why);if(t.passed===false)col(cols,'Next',t.next);drawer.append(verdict,cols);drawer.classList.add('open','note');say(null);return;}
       drawer.classList.remove('note');
-      const first=part.tries[0].number,last=part.tries.at(-1).number,summary=document.createElement('div');summary.className='op-story-summary';const range=document.createElement('b');range.textContent=first===last?`Try ${tryNo(first)}`:`Try ${tryNo(first)}–${tryNo(last)}`;summary.append(range);let pinned=null;
+      const first=part.tries[0].number,last=part.tries.at(-1).number,summary=document.createElement('div');summary.className='op-story-summary';const range=document.createElement('b');range.textContent=first===last?`Practice ${tryNo(first)}`:`Practice ${tryNo(first)}–${tryNo(last)}`;summary.append(range);let pinned=null;
       storyCounts(part.tries).forEach(([kind,count])=>{const chip=document.createElement('button');chip.type='button';chip.innerHTML=`<i data-kind="${kind}"></i>${esc(storyKind(kind))} <b>${count}</b>`;
         chip.addEventListener('mouseenter',()=>{drawer.dataset.pick=kind;});chip.addEventListener('mouseleave',()=>{if(pinned)drawer.dataset.pick=pinned;else delete drawer.dataset.pick;});
         chip.addEventListener('click',()=>{pinned=pinned===kind?null:kind;summary.querySelectorAll('button').forEach(b=>b.classList.toggle('pin',b===chip&&pinned===kind));if(pinned)drawer.dataset.pick=pinned;else delete drawer.dataset.pick;});summary.append(chip);});
@@ -8192,15 +8231,15 @@
     const story=version.story||{},activity=version.before_attempt||{},help=version.help_content;
     const passed=version.evaluator_review?.passed;
     const result=`${version.native_success===true?'Solved':'Not solved'} · Eval ${passed===true?'pass':passed===false?'fail':version.eval_unavailable?'did not run':'unavailable'}`;
-    return `<div data-agent-attempt-card="${version.version}"><div class="op-agent-card-head"><b>Attempt ${version.version}</b><span class="op-agent-chip ${version.native_success===true?'solved':'failed'}">${esc(result)}</span>${passed===false&&agentStoryReason(version)?`<span class="op-agent-chip failed" data-agent-failure-reason>${esc(agentStoryReason(version))}</span>`:''}${version.eval_unavailable?`<span class="op-agent-chip refused" data-eval-did-not-run>Eval did not run · ${esc(version.eval_unavailable)}</span>`:''}${snapshot?continueButton(snapshot,version.version):''}</div>${before?`<div class="op-agent-before"><span>Before this attempt</span>${help?`<span class="op-agent-chip ${help.delivered?'advisor':'refused'}">${help.delivered?`${help.provider==='human'?'Person replied':help.provider==='human_assisted'?'Assisted reply':'Advisor hint'} · ${(help.provider==='human_assisted'?0:Number(help.hint_human_seconds)||0).toFixed(1)} s`:'help not delivered'}</span>`:''}${agentTrySummary(activity)}</div>`:''}</div>`;
+    return `<div data-agent-attempt-card="${version.version}"><div class="op-agent-card-head"><b>Submission ${version.version}</b><span class="op-agent-chip ${version.native_success===true?'solved':'failed'}">${esc(result)}</span>${passed===false&&agentStoryReason(version)?`<span class="op-agent-chip failed" data-agent-failure-reason>${esc(agentStoryReason(version))}</span>`:''}${version.eval_unavailable?`<span class="op-agent-chip refused" data-eval-did-not-run>Eval did not run · ${esc(version.eval_unavailable)}</span>`:''}${snapshot?continueButton(snapshot,version.version):''}</div>${before?`<div class="op-agent-before"><span>Before this submission</span>${help?`<span class="op-agent-chip ${help.delivered?'advisor':'refused'}">${help.delivered?`${help.provider==='human'?'Person replied':help.provider==='human_assisted'?'Assisted reply':'Advisor hint'} · ${(help.provider==='human_assisted'?0:Number(help.hint_human_seconds)||0).toFixed(1)} s`:'help not delivered'}</span>`:''}${agentTrySummary(activity)}</div>`:''}</div>`;
   }
   function agentTryCard(snapshot,number) {
     const tries=snapshot.agent?.tries||[],t=tries.find(x=>x.number===number);if(!t)return '';
-    const next=tries.find(x=>x.submitted&&x.number>number),before=next?`before Attempt ${next.attempt}`:'before the next attempt';
+    const next=tries.find(x=>x.submitted&&x.number>number),before=next?`before Submission ${next.attempt}`:'before the next submission';
     const rec=[...(snapshot.attempts||[]),...(snapshot.try_attempts||[])].find(a=>a.try_number===number);
     const state=t.ok?'<span class="op-try-state">Ran through · not a task check</span>':'<span class="op-try-state stopped">Stopped</span>';
     const watch=rec?`<button type="button" class="op-try-watch" data-try-watch="${esc(rec.attempt_id)}">Watch <span aria-hidden="true">→</span></button>`:'<small class="op-try-norec">No recording</small>';
-    const help=t.help?`<p class="op-try-help"><b>${t.help.provider==='human'?'Person replied':t.help.provider==='human_assisted'?'Assisted reply':'Advisor hint'} before this try</b> · ${esc(t.help.why||'')}</p>`:'';
+    const help=t.help?`<p class="op-try-help"><b>${t.help.provider==='human'?'Person replied':t.help.provider==='human_assisted'?'Assisted reply':'Advisor hint'} before this practice</b> · ${esc(t.help.why||'')}</p>`:'';
     // 11-18 (user: "too ugly"): one tidy row — title + state on the left, Watch → and × on the right, never wrapping apart.
     return `<div class="op-try-card${t.ok?'':' stopped'}" data-try-card="${esc(number)}"><div class="op-try-head"><div class="op-try-title"><b>${esc(tryTitle(number))}</b><small>${esc(before)}</small>${state}</div><div class="op-try-actions">${watch}</div></div><p class="op-try-why">${esc(t.why||'No reason was recorded.')}</p>${help}</div>`;
   }
@@ -8216,20 +8255,20 @@
   function agentFullStory(snapshot) {
     const versions=snapshot.dev_session.versions,rows=attentionLedger(snapshot).rows;
     const row=(label,body,kind='')=>`<li class="op-agent-story-row ${kind}"><div class="op-agent-story-node">${label}</div><div>${body}</div></li>`;
-    const work=activity=>row('Explore &amp; try',`<div class="op-agent-before">${(activity.exploration||[]).map(text=>`<span>${esc(text)}</span>`).join('')}${agentActivityCaption(activity)?`<span>${esc(agentActivityCaption(activity))}</span>`:''}${agentTrialChips(activity)}</div>`);
+    const work=activity=>row('Explore &amp; practice',`<div class="op-agent-before">${(activity.exploration||[]).map(text=>`<span>${esc(text)}</span>`).join('')}${agentActivityCaption(activity)?`<span>${esc(agentActivityCaption(activity))}</span>`:''}${agentTrialChips(activity)}</div>`);
     const activities=[...versions.map(v=>v.before_attempt||{}),snapshot.dev_v2?.trailing_activity||{}];
     const frankaRun=snapshot.dev_session?.locked?.config?.embodiment==='franka'||snapshot.rawExperiment?.selection?.embodiment==='franka';
     let flow=row('Start',`Seed ${esc(frankaRun&&Number(snapshot.run.seed)===0?'not recorded':snapshot.run.seed??'not recorded')}`);
     for(const [index,help] of rows.entries())if(help.nextIndex===0)flow+=row('Help',agentHelpCard(help.help,index+1));
     for(const version of versions){
       flow+=work(version.before_attempt||{});
-      flow+=row(`<span class="op-agent-story-circle" aria-hidden="true">${version.native_success===true?'✓':'✕'}</span><b>Attempt ${version.version}</b>`,agentAttemptCard(version,false,snapshot),version.native_success===true?'solved':'failed');
+      flow+=row(`<span class="op-agent-story-circle" aria-hidden="true">${version.native_success===true?'✓':'✕'}</span><b>Submission ${version.version}</b>`,agentAttemptCard(version,false,snapshot),version.native_success===true?'solved':'failed');
       for(const [index,help] of rows.entries())if(help.nextIndex===version.version)flow+=row('Help',agentHelpCard(help.help,index+1));
     }
     if(snapshot.dev_v2?.trailing_activity)flow+=work(snapshot.dev_v2.trailing_activity);
     const ledger=attentionLedger(snapshot);
-    flow+=row(ledger.terminal?(ledger.solved?'Completed':'Ended'):'In progress',`${versions.length} of ${ledger.maximum} attempts`,ledger.solved?'solved':'');
-    return `<dialog class="op-agent-story" data-agent-story aria-labelledby="agent-story-title"><header><h3 id="agent-story-title">How the run got there</h3><button type="button" data-agent-story-close aria-label="Close full story">Close ×</button></header><p>${versions.length} attempts · ${activities.reduce((n,a)=>n+(a.trials?.length||0),0)} trial runs · ${activities.reduce((n,a)=>n+(a.checks||0),0)} reach checks · ${rows.length} help requests</p><ol>${flow}</ol>${agentTrialLegend(activities.flatMap(a=>a.trials||[]))?`<div class="op-attn-legend">${agentTrialLegend(activities.flatMap(a=>a.trials||[]))}</div>`:''}</dialog>`;
+    flow+=row(ledger.terminal?(ledger.solved?'Completed':'Ended'):'In progress',`${versions.length} of ${ledger.maximum} submissions`,ledger.solved?'solved':'');
+    return `<dialog class="op-agent-story" data-agent-story aria-labelledby="agent-story-title"><header><h3 id="agent-story-title">How the run got there</h3><button type="button" data-agent-story-close aria-label="Close full story">Close ×</button></header><p>${versions.length} submissions · ${activities.reduce((n,a)=>n+(a.trials?.length||0),0)} trial runs · ${activities.reduce((n,a)=>n+(a.checks||0),0)} reach checks · ${rows.length} help requests</p><ol>${flow}</ol>${agentTrialLegend(activities.flatMap(a=>a.trials||[]))?`<div class="op-attn-legend">${agentTrialLegend(activities.flatMap(a=>a.trials||[]))}</div>`:''}</dialog>`;
   }
   function bindAgentStory(snapshot) {
     const dialog=view.querySelector('[data-agent-story]'),entry=view.querySelector('[data-agent-story-open]');
@@ -8672,8 +8711,8 @@
     } catch (error) {
       connectionState(phase === 'render');
       const message = phase === 'render'
-        ? 'The page could not display run data. It will try again shortly.'
-        : 'The page could not load run data. It will try again shortly.';
+        ? 'The page could not display run data. It will retry shortly.'
+        : 'The page could not load run data. It will retry shortly.';
       const status = view.querySelector('#ab-live-message');
       noticeController?.clientError(phase === 'render' ? 'page display' : 'run data');
       bootError(message);

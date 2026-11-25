@@ -62,6 +62,64 @@ DOWNLOAD_LIMIT=256*1024*1024  # one public file download; clean() needs the whol
 FRAME_SUFFIXES=('.png','.jpg')  # .png: runs before 11-08; .jpg: exported frames since (about 28% of the PNG bytes)
 
 
+# 11-25 (user): what the Dev agent is doing in its running model turn, for the run page's live steps. Transient on
+# purpose: only while that turn runs, only its latest items, and only the agent's own short messages plus a plain kind
+# of each action. Command text, outputs, prompts, reasoning and file contents are never returned.
+LIVE_ITEMS=8
+LIVE_TEXT=320
+LIVE_TOOL={'run':'Started a practice','submit':'Made a submission','observe':'Looked through the robot camera',
+           'segment_camera_3d':'Located objects in the camera view','ik_check':'Checked the arm can reach',
+           'plan_dry_run':'Dry-ran a motion plan','diagnose':'Diagnosed the last run','status':'Checked on the robot',
+           'wait':'Waited for the robot','ask_help':'Asked for help','notes':'Read its notes'}
+_LIVE_DEVTOOL=re.compile(r'devtool\.py\s+([a-z0-9_]+)')
+_LIVE_WRITE=re.compile(r'(?:\bcat\s*>|\bsed\s+-i|\bcp\b|\bmv\b|\btee\b|>>?\s*[\w./-]+\.(?:py|json|md|txt))')
+_LIVE_SCRIPT=re.compile(r'(?:^|[\s;&|(\'"=])(?:[\w./]*/)?python3?(?:[\s\'"]|$)')
+
+
+def live_action(item):
+    """A plain kind of one action, never its text."""
+    if item.get('type')=='file_change':return 'Edited files'
+    command=str(item.get('command') or '')
+    tool=_LIVE_DEVTOOL.search(command)
+    if tool:return LIVE_TOOL.get(tool[1],'Used the robot tools')
+    if _LIVE_WRITE.search(command):return 'Edited files'
+    if _LIVE_SCRIPT.search(command):return 'Ran a script'
+    return 'Looked at files'
+
+
+def live_activity(private,turn,started_at=None):
+    """The running turn's latest items: {'turn','started_at','items':[{kind:'say',text}|{kind:'act',label,state,n}]}."""
+    if not re.fullmatch(r't\d{6}',turn or ''):return None
+    try:raw=read_beneath(private,f'turns/{turn}/events.jsonl',VIEW_LIMIT)
+    except (OSError,ValueError):return None
+    items,where=[],{}
+    for line in raw.splitlines():
+        try:event=json.loads(line)
+        except ValueError:continue
+        item=event.get('item') if isinstance(event,dict) else None
+        if not isinstance(item,dict):continue
+        kind,started=item.get('type'),event.get('type')=='item.started'
+        if kind=='agent_message' and not started:
+            text=' '.join(str(item.get('text') or '').split())
+            if text:items.append(dict(kind='say',text=clean(text if len(text)<=LIVE_TEXT else text[:LIVE_TEXT-1].rstrip()+'\u2026')))
+        elif kind in ('command_execution','file_change'):
+            failed=item.get('status')=='failed' or item.get('exit_code') not in (0,None)
+            state='running' if started else 'failed' if failed else 'done'
+            key=item.get('id')
+            if key in where:items[where[key]]['state']=state;continue
+            where[key]=len(items);items.append(dict(kind='act',label=live_action(item),state=state,n=1))
+    merged=[]
+    for item in items:  # "Looked at files" x5 reads as one line
+        last=merged[-1] if merged else None
+        if item['kind']=='act' and last and last['kind']=='act' and last['label']==item['label'] and last['state']!='running':
+            last.update(n=last['n']+1,state=item['state'])
+        else:merged.append(dict(item))
+    shown=merged[-LIVE_ITEMS:]
+    said=[m for m in merged if m['kind']=='say']
+    if said and not any(m['kind']=='say' for m in shown):shown=[said[-1]]+shown[1-LIVE_ITEMS:]  # its latest words stay in view
+    return dict(turn=turn,started_at=started_at,items=shown,total=len(merged))
+
+
 def _read(root,name,default=None):
     try:return json.loads(read_beneath(root,name,VIEW_LIMIT,shared=shared_name(name)))
     except FileNotFoundError:return default
@@ -402,6 +460,10 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
         advisor_model=advisor_model,
         quota_stop_percent=selection.get('quota_stop_percent',90),timeline=records,versions=clean(versions),
         memory_use=memory_use,history=links([('version history','history/version_history.json')]),state_basis='reset_scene'))
+    turn=next((j for j in active if j['kind']=='model_turn' and str(j['id']).startswith('turn:')),None)
+    if turn and not stopped:
+        live=live_activity(private,str(turn['id'])[5:],turn.get('reserved_at'))
+        if live:result['agent']['live']=live
     if run.get('wall_unlimited'):
         result['agent'].update(wall_unlimited=True,sim_wait_seconds=round(run.get('sim_wait_seconds',0)),no_progress_seconds=7200,
             robot=clean({k:robot[k] for k in ('state','ahead','waited_seconds','reason','slot','slots') if k in robot}) if robot else None,

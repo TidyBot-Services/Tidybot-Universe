@@ -1,0 +1,69 @@
+// 11-25 (user): while the robot side works, the chat shows live steps (what is happening now, the Dev agent's latest words
+// and kinds of action in its running turn); when that turn ends they fold into one line that fades, and the conversation stays.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const LiteModel=require('../ui/lite_model.js');
+const window={LiteModel};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../ui/chat02.js'),'utf8'),{window,Date});
+const Chat02=window.Chat02;
+const live=(items,turn='t000003')=>({turn,started_at:Date.now()/1000-75,items,total:items.length});
+function view(agent={}) {
+  return {experiment_id:'devexp-'+'a'.repeat(24),key:'k',state:'running',seed:4,
+    agent:{phase:'turn running',tries:[],timeline:[],limits:{formal_versions:10},...agent},dev_v2_compat:{versions:[]}};
+}
+const feed=v=>Chat02.feed(LiteModel.build({view:v,exp:{selection:{}},now:Date.now()/1000}),{});
+
+test('the now line names the simulator queue, a running practice run or submission, the review and a check',()=>{
+  const now=a=>LiteModel.activityOf(view(a)).now;
+  assert.equal(now({phase:'waiting for a simulator',executing:'e000004',robot:{state:'waiting',ahead:2}}),'Practice 4 is waiting for a simulator · 2 ahead');
+  assert.equal(now({phase:'waiting on execution',executing:'e000004'}),'Practice 4 is running in the simulator');
+  assert.equal(now({phase:'waiting on execution',executing:'e000005',timeline:[{kind:'formal_version',op:'submit',status:'running',execution_id:'e000005'}]}),
+    'The submission is running in the simulator');
+  assert.equal(now({phase:'Eval'}),'The Eval agent is reviewing the submission');
+  assert.equal(now({phase:'turn running',timeline:[{kind:'probe',op:'ik_check',status:'running'}]}),'Checking the arm can reach');
+  assert.equal(now({phase:'turn running'}),'The Dev agent is working');
+  assert.equal(now({phase:'planned'}),'Getting the simulator and the scene ready');
+  assert.equal(now({phase:'stopped'}),'');
+});
+
+test('the chat shows the agent\'s words and actions while its turn runs, newest last, with the turn\'s clock',()=>{
+  const html=feed(view({live:live([{kind:'say',text:'I will read the task first.'},{kind:'act',label:'Looked at files',state:'done',n:3},
+    {kind:'act',label:'Started a practice',state:'running',n:1}])}));
+  assert.match(html,/class="c2-live" role="status"/);
+  assert.match(html,/<b>The Dev agent is working<\/b><span class="c2-live-time" data-c2-since="[\d.]+">1:1[45]<\/span>/);
+  assert.match(html,/<li class="c2-live-say">I will read the task first\.<\/li>/);
+  assert.match(html,/data-state="done"><i aria-hidden="true"><\/i>Looked at files <small>×3<\/small>/);
+  assert.match(html,/data-state="running"><i aria-hidden="true"><\/i>Started a practice<\/li>/);
+  assert.doesNotMatch(html,/c2-working/);
+});
+
+test('the agent\'s words are escaped',()=>{
+  const html=feed(view({live:live([{kind:'say',text:'<img src=x onerror=alert(1)>'}],'t000010')}));
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;') && !html.includes('<img src=x'));
+});
+
+test('when the turn ends the steps fold into one fading line, then only the conversation stays',()=>{
+  feed(view({live:live([{kind:'say',text:'Trying a higher grasp.'},{kind:'act',label:'Ran a script',state:'done',n:2}],'t000020')}));
+  const after=feed(view({phase:'waiting on execution',executing:'e000002'}));
+  assert.match(after,/class="c2-live-folded"[^>]*>✓ 3 steps done</);
+  assert.match(after,/<b>Practice 2 is running in the simulator<\/b>/);
+  assert.doesNotMatch(after,/c2-live-say/);
+  const realNow=Date.now;
+  try{Date.now=()=>realNow()+7000;assert.doesNotMatch(feed(view({phase:'waiting on execution',executing:'e000002'})),/c2-live-folded/);}
+  finally{Date.now=realNow;}
+});
+
+test('an ended run shows no live steps',()=>{
+  const html=feed({...view({phase:'stopped',live:live([{kind:'say',text:'x'}],'t000030')}),state:'completed',reason:'solved'});
+  assert.doesNotMatch(html,/class="c2-live"/);
+});
+
+test('a solved run says which scenes the submission passed, never "its own scene" (11-25 user: fix all places)',()=>{
+  const v3={...view({phase:'stopped',cross_seed:{visibility:'scenes-v3',extra:2,required:3}}),state:'failed',reason:'budget_exhausted',first_success:{version:2},best_scene:{passed_of:3,total:3}};
+  const html=feed(v3);
+  assert.match(html,/The run counts as solved: a submission passed all 3 scenes\./);
+  assert.doesNotMatch(html,/own scene/);
+  const old={...view({phase:'stopped'}),state:'failed',reason:'budget_exhausted',first_success:{version:2},best_scene:{passed_of:1,total:3}};
+  assert.match(feed(old),/a submission passed the run's main scene \(best 1\/3 scenes\)/);
+});

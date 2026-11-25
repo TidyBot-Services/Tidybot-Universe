@@ -17,11 +17,11 @@ test('run outcomes use the main UI words', () => {
   for (const [row, expected] of cases) assert.deepEqual(shell.outcome(row), expected, JSON.stringify(row));
 });
 
-test('attempts count runs out of the limit, like the main UI badge', () => {
-  assert.equal(shell.attemptsText({state: 'needs_review', attempts: 0, attempts_limit: 5}), '0/5 attempts');
-  assert.equal(shell.attemptsText({state: 'completed', attempts: 1, attempts_limit: 1}), '1/1 attempt');
-  assert.equal(shell.attemptsText({state: 'running', attempts: 2, attempts_limit: 5}), 'Attempt 3/5');
-  assert.equal(shell.attemptsText({state: 'completed', attempts: 1}), '1 attempt');
+test('submissions count runs out of the limit, like the main UI badge', () => {
+  assert.equal(shell.attemptsText({state: 'needs_review', attempts: 0, attempts_limit: 5}), '0/5 submissions');
+  assert.equal(shell.attemptsText({state: 'completed', attempts: 1, attempts_limit: 1}), '1/1 submission');
+  assert.equal(shell.attemptsText({state: 'running', attempts: 2, attempts_limit: 5}), 'Submission 3/5');
+  assert.equal(shell.attemptsText({state: 'completed', attempts: 1}), '1 submission');
 });
 
 test('Memory recent run records label r3 only', () => {

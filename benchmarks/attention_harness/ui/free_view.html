@@ -649,12 +649,12 @@ async function liveTick(base, g = gen) {
       if (replayAfterLive(base)) return;
       if (!liveEnded) { liveEnded = true; setLiveFollow(false); setPlaying(false); }
       $('livemsg').hidden = false; delete $('livemsg').dataset.tone;
-      $('livemsg').textContent = st ? 'The next attempt has started · loading it' : 'This attempt has ended · waiting for the next one';
+      $('livemsg').textContent = st ? 'The next submission has started · loading it' : 'This submission has ended · waiting for the next one';
       if (st) { location.reload(); return; }
       wait = 3000;
     } else {
       await livePoses(base, st);
-      if (st.ended) { if (replayAfterLive(base)) return; setLiveFollow(false); $('livemsg').hidden = false; delete $('livemsg').dataset.tone; $('livemsg').textContent = 'This attempt has ended · its full replay (with doors moving) is on the run page'; }
+      if (st.ended) { if (replayAfterLive(base)) return; setLiveFollow(false); $('livemsg').hidden = false; delete $('livemsg').dataset.tone; $('livemsg').textContent = 'This submission has ended · its full replay (with doors moving) is on the run page'; }
       else {
         // The robot moves in short bursts and stands still while it plans; say so, so a still picture does not look stuck.
         if (!lastMoveAt) lastMoveAt = Date.now();
@@ -673,7 +673,7 @@ async function load(swap = false) {
   const g = ++gen;
   // Only this site's own attempt route is ever read; anything else in ?data= is refused.
   const base = new URLSearchParams(location.search).get('data') || '';
-  if (!/^\/api\/dev-v2\/experiments\/devexp-[a-f0-9]{24}\/cells\/[a-f0-9]{64}\/agent\/files\/free-view\/(e\d+|live|v[0-9]{4}\/scene-(?:[2-9]|[1-9][0-9]+))$/.test(base)) throw new Error('this link does not name an attempt');
+  if (!/^\/api\/dev-v2\/experiments\/devexp-[a-f0-9]{24}\/cells\/[a-f0-9]{64}\/agent\/files\/free-view\/(e\d+|live|v[0-9]{4}\/scene-(?:[2-9]|[1-9][0-9]+))$/.test(base)) throw new Error('this link does not name a submission');
   live = base.endsWith('/live');
   if (live) $('ltext').textContent = 'Starting the live 3D view';
   const get = async (name, kind) => {
@@ -704,7 +704,7 @@ async function load(swap = false) {
   if (live) {
     // Live: poses arrive while the attempt runs (see liveTick); start with the frames written so far.
     liveAttempt = sc.source.attempt || ''; poses = new Float32Array(0); frames = 0;
-    const st = await liveStatus(base); if (!st) throw new Error('This attempt has ended.');
+    const st = await liveStatus(base); if (!st) throw new Error('This submission has ended.');
     if (g !== gen) return;
     await livePoses(base, st);
     if (g !== gen) return;
@@ -726,7 +726,7 @@ async function load(swap = false) {
   if (cut > 0) { const em = document.createElement('em'); em.textContent = name.slice(cut).replace('->', '→'); $('title').replaceChildren(name.slice(0, cut), em); } else $('title').textContent = name;
   $('attempt').textContent = (qs0.get('attempt') || '').replace(/[^\w ]+/g, ' ').replace(/\s+/g, ' ').trim();
   // Live has no label from the run page; name the try the way the run page does ("Try 5" for execution e000005).
-  if ((live || fromLiveParam()) && !$('attempt').textContent && /^e\d+$/.test(sc.source.attempt || '')) $('attempt').textContent = 'Try ' + parseInt(sc.source.attempt.slice(1), 10);
+  if ((live || fromLiveParam()) && !$('attempt').textContent && /^e\d+$/.test(sc.source.attempt || '')) $('attempt').textContent = 'Practice ' + parseInt(sc.source.attempt.slice(1), 10);
   $('src').textContent = 'Seed ' + sc.source.seed + ' · ' + sc.source.execution + (live ? ' · running now' : ' · ' + clockText((frames - 1) * dt)) + ' · ' + (sc.indices / 3).toLocaleString() + ' triangles';
   drawTimeline();
   const labels = {robot: 'Robot', fixtures: 'Doors and drawers', objects: 'Objects', colours: 'Look', live: 'Live'};
@@ -748,7 +748,7 @@ async function load(swap = false) {
   scene = sc; last = performance.now(); clearTimeout(slow);
   document.body.dataset.state = 'ready'; setTimeout(() => { if (document.body.dataset.state === 'ready') $('loading').hidden = true; }, 700);
 }
-const slow = setTimeout(() => { if (document.body.dataset.state !== 'loading') return; $('lhint').hidden = false; $('lhint').textContent = 'Still working · the first time an attempt is opened its scene is built on the host, later it opens at once'; }, 6000);
+const slow = setTimeout(() => { if (document.body.dataset.state !== 'loading') return; $('lhint').hidden = false; $('lhint').textContent = 'Still working · the first time a submission is opened its scene is built on the host, later it opens at once'; }, 6000);
 // Live: between attempts, or before the robot's first step, there is nothing to show yet; look again in a few seconds.
 const retryLive = () => { if (live) { $('ltext').textContent += ' The live view comes back by itself when the robot is moving again.'; setTimeout(() => location.reload(), 5000); } };
 const REPLAY_WAIT_TRIES = 60;
@@ -757,7 +757,7 @@ function waitForReplay() {
   if (live || !fromLiveParam()) return false;
   const q = new URLSearchParams(location.search), n = Number(q.get('retry')) || 0;
   if (n >= REPLAY_WAIT_TRIES) return false;
-  $('word').textContent = 'LOADING'; $('ltext').textContent = 'Loading the replay of this try'; $('lhint').hidden = true;
+  $('word').textContent = 'LOADING'; $('ltext').textContent = 'Loading the replay of this practice'; $('lhint').hidden = true;
   q.set('retry', String(n + 1));
   setTimeout(() => location.replace(location.pathname + '?' + q.toString()), 3000);
   return true;
