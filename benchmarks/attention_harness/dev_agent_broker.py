@@ -300,7 +300,8 @@ class Broker:
                         with self.quiesce():frozen=bundle(self.workspace.ws,entry,**({'config':config} if config_enabled(config) or (config or {}).get('embodiment')=='franka' else {}))
                         source=frozen.script
                     except (ValueError, SyntaxError, UnicodeError, OSError) as exc:
-                        invalid=True;validation_error=screen_text(str(exc))
+                        # 11-25: keep the named line and alternative; only paths and reserved words are replaced.
+                        invalid=True;validation_error=redact_text(str(exc))[:1000]
                         response['validation_error']=validation_error
                         # Invalid submissions consume a version but never dispatch.
                         # Preserve readable authored entry as evidence, not executable code.

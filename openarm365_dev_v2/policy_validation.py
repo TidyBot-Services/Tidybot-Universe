@@ -5,6 +5,8 @@ from benchmarks.attention_harness.robocasa_native.policy_sandbox import Generate
 
 OPERATIONS = {**LEGACY, 'sensors': {'get_observation'},
               'yolo': {'segment_camera_3d', 'segment_camera', 'to_world'}}
+# Pure local helpers on yolo results; callable whenever yolo is importable (docs read this table).
+RESULT_HELPERS = frozenset({'get_by_class', 'get_closest', 'get_masks', 'get_mask_for', 'get_combined_mask'})
 
 
 def operations(config=None):
@@ -27,7 +29,7 @@ class Validator(LegacyValidator):
             raise GeneratedPolicyError('only RoboCasa365 SDK imports allowed')
 
     def visit_Call(self, node):
-        if 'yolo' in self.operations and isinstance(node.func, ast.Attribute) and node.func.attr in {'get_by_class', 'get_closest', 'get_masks', 'get_mask_for', 'get_combined_mask'}:
+        if 'yolo' in self.operations and isinstance(node.func, ast.Attribute) and node.func.attr in RESULT_HELPERS:
             # These pure result helpers do not grant additional RPC operations.
             self.generic_visit(node)
         else:

@@ -16,6 +16,19 @@ class Bundle:
 
 
 def bundle(workspace, entry=None, *, config=None):
+    """A rejection keeps its code first (e.g. invalid_policy:forbidden method) and then names the offending line
+    and the allowed alternative (11-25, owner); the rule itself is unchanged."""
+    state={}
+    try:return _bundle(workspace,entry,config=config,state=state)
+    except ValueError as exc:
+        from .dev_agent_source_rules import explain
+        try:detail=explain(str(exc),state,config)
+        except Exception:detail=''
+        if not detail:raise
+        raise ValueError(str(exc)+'; '+detail) from exc
+
+
+def _bundle(workspace, entry, *, config, state):
     try:
         manifest_bytes=read_beneath(workspace,'work/submission.json',16384)
         manifest=json.loads(manifest_bytes)
@@ -33,6 +46,7 @@ def bundle(workspace, entry=None, *, config=None):
     sources={n:read_beneath(workspace,'work/'+n,SOURCE_LIMIT) for n in names}
     if sum(map(len,sources.values()))>SOURCE_LIMIT: raise ValueError('source_oversize')
     trees={n:ast.parse(s.decode('utf-8'),filename=n) for n,s in sources.items()}
+    state.update(trees=trees,texts={n:s.decode('utf-8') for n,s in sources.items()})
     exports={}; owners={}; dependencies={n:[] for n in names}; removed={n:set() for n in names}
     # Reject shared globals that would change semantics when concatenated. Local
     # helpers are pure definitions/constants; no helper module side effects.
@@ -106,6 +120,7 @@ def bundle(workspace, entry=None, *, config=None):
         if output and not output[-1].endswith('\n') and name!=order[-1]: output[-1]+='\n'
     script=''.join(output).encode()
     if len(script)>SOURCE_LIMIT: raise ValueError('bundle_oversize')
+    state.update(script=script.decode(),mapping=mapping)
     from openarm365_dev_v2.agent_policy import validate_source
     from benchmarks.attention_harness.robocasa_native.policy_sandbox import GeneratedPolicyError
     try:validate_source(script.decode(),config=config)
