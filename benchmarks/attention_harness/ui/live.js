@@ -6362,7 +6362,9 @@
     const forkSource = fork ? navigationRecords().find(r => r.session_id === `v2-${fork.cell}`) : null;
     const forkWhen = forkSource ? relativeTime(forkSource.created_at) : '';
     const lineage = fork ? `<a class="op-lineage" href="${snapshot.dev_v2_selection?.embodiment==='franka'?'/ui/franka':'/ui/'}?dev=v2-${esc(fork.cell)}#exp=${esc(fork.experiment_id)}" title="Open the source run">${forkIcon(13)}Continued from Submission ${esc(fork.version)}${forkWhen ? ` · ${esc(forkWhen)}` : ''}</a><span class="op-excluded">Excluded from comparison</span>` : '';
-    return `<header class="op-page-title" data-page-title><div><p>${snapshot.lobby&&!snapshot.lobby.mine?`<span class="lb-owner">${window.Lobby.avatar(snapshot.lobby,'sm')}${esc(window.Lobby.personOf(snapshot.lobby))}'s</span> `:''}${lineage}${hostNotice}${hostSummary}</p><h1>${head}</h1></div><div class="op-title-actions">${devNote}${status}${newRun}${more}</div></header>`;
+    // 11-25 (user: "put a timer on the page for attention time"): the owner sees the time counted on this run's page.
+    const clock = record && globalThis.HailActive && globalThis.Lobby?.isMine?.(record) ? attnClockHtml() : '';
+    return `<header class="op-page-title" data-page-title><div><p>${snapshot.lobby&&!snapshot.lobby.mine?`<span class="lb-owner">${window.Lobby.avatar(snapshot.lobby,'sm')}${esc(window.Lobby.personOf(snapshot.lobby))}'s</span> `:''}${lineage}${hostNotice}${hostSummary}</p><h1>${head}</h1></div><div class="op-title-actions">${devNote}${status}${clock}${newRun}${more}</div></header>`;
   }
 
   function runSettings(snapshot = null, launch = null) {
@@ -7128,6 +7130,37 @@
   new MutationObserver(()=>applyLeft()).observe(view,{childList:true});
   // 11-22 (user): attention numbers live only at the top of Details as "Human cost".
   // Remove any title-row chip left by an earlier render.
+  // The owner's attention clock. The server's count (record.cost.helpSeconds = owner_active_seconds) arrives with the run
+  // list, a little behind; between two arrivals the page adds the seconds it saw itself as active, and the clock never
+  // goes back. The header carries no number (the run page is redrawn only when its HTML changes); attnClockTick fills it.
+  const attnClock={key:null,base:0,local:0,shown:0,at:0};
+  function attnClockHtml(){
+    return `<span class="op-attn-clock" data-attn-clock data-active="false" title="Your time on this run's page while it ran: it counts while the run is going, the page is open and in front, and you used the mouse or keys in the last minute, and adds $${LiteModel.WAGE}/h to this run's score. It stops when the run ends."><i aria-hidden="true"></i><span>Your time</span> <b data-attn-clock-time></b><small data-attn-clock-state></small></span>`;
+  }
+  function attnClockText(sec){
+    sec=Math.floor(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60,pad=n=>String(n).padStart(2,'0');
+    return h?`${h}:${pad(m)}:${pad(s)}`:`${m}:${pad(s)}`;
+  }
+  function attnClockTick(){
+    const chip=view.querySelector('[data-attn-clock]');
+    const record=navigationRecords().find(r=>r.development?r.session_id===selectedDev:!selectedDev&&r.run_id===selectedRun);
+    const key=record?.session_id||record?.run_id||null,base=Number(record?.cost?.helpSeconds)||0,t=Date.now();
+    if(key!==attnClock.key)Object.assign(attnClock,{key,base,local:0,shown:base,at:t});
+    else if(base!==attnClock.base){attnClock.base=base;attnClock.local=0;}
+    // 11-25 (user): no time counts on an ended run (solved, failed, stopped...); the server stops counting it too.
+    const ended=!!(currentSnapshot?.run&&isTerminal(currentSnapshot));
+    const active=!!(chip&&!ended&&globalThis.HailActive?.active?.());
+    if(active)attnClock.local+=Math.min(2,Math.max(0,(t-attnClock.at)/1000));
+    attnClock.at=t;
+    attnClock.shown=Math.max(attnClock.shown,attnClock.base+attnClock.local);
+    if(!chip)return;
+    const time=attnClockText(attnClock.shown),word=ended?'run ended':active?'':'paused';
+    if(chip.dataset.active!==String(active))chip.dataset.active=String(active);
+    const b=chip.querySelector('[data-attn-clock-time]'),w=chip.querySelector('[data-attn-clock-state]');
+    if(b&&b.textContent!==time)b.textContent=time;
+    if(w&&w.textContent!==word)w.textContent=word;
+  }
+  setInterval(attnClockTick,1000);
   function placeAttnSummary(){
     view.querySelectorAll('.op-page-title .op-title-actions .op-attn-chip').forEach(chip=>chip.remove());
     const cards=[...view.querySelectorAll('[data-b1] .op-attn-filters>.op-attn-filter')];
@@ -7141,7 +7174,7 @@
       if(box.innerHTML!==html)box.innerHTML=html;
     }
   }
-  {let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;placeAttnSummary();});}).observe(view,{childList:true,subtree:true});}
+  {let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;placeAttnSummary();attnClockTick();});}).observe(view,{childList:true,subtree:true});}
   // 11-18 (user): the "whose run" bubble sits on the right of the top bar, just left of the theme / you buttons.
   function placeReadonly(){const actions=root.querySelector('.op-top-actions');if(!actions)return;const r=actions.getBoundingClientRect();if(r.width)root.style.setProperty('--ro-right',`${Math.max(16,innerWidth-r.left+12)}px`);}
   new MutationObserver(()=>placeReadonly()).observe(view,{childList:true});window.addEventListener('resize',placeReadonly);

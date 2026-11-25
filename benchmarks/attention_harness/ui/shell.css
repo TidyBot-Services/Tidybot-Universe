@@ -1443,3 +1443,11 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 /* 11-25 (user): Run again / Continue from a submission at the top of the Details tab (were in the header's ⋯ menu). */
 #attentionbench-clear .op-run-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 #attentionbench-clear .op-run-actions>*{margin:0}
+
+/* 11-25 (user): the owner's attention clock in the run header (live.js attnClockHtml). */
+#attentionbench-clear .op-attn-clock{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--sh-line);border-radius:999px;font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);white-space:nowrap}
+#attentionbench-clear .op-attn-clock b{color:var(--sh-ink);font-variant-numeric:tabular-nums;font-weight:600}
+#attentionbench-clear .op-attn-clock i{width:7px;height:7px;border-radius:50%;background:var(--sh-mut);opacity:.5}
+#attentionbench-clear .op-attn-clock[data-active="true"] i{background:#2e9e5b;opacity:1}
+#attentionbench-clear .op-attn-clock small{font-size:11px}
+#attentionbench-clear .op-attn-clock small:empty{display:none}

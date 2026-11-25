@@ -107,8 +107,9 @@ class ActiveClock:
     def seconds(self):
         with self.lock:return dict(self.runs)
 
-    def observe(self, batch, *, user, resolve, owner_of):
-        """Count one accepted batch. resolve(('exp'|'dev', id)) -> experiment id or None; owner_of(experiment id) -> user id."""
+    def observe(self, batch, *, user, resolve, owner_of, ended=lambda experiment: False):
+        """Count one accepted batch. resolve(('exp'|'dev', id)) -> experiment id or None; owner_of(experiment id) -> user id;
+        ended(experiment id) -> True once the run has ended (11-25, user: no time counts on a failed or stopped run)."""
         if not user:return 0.0
         now = self.clock();added = 0.0
         with self.lock:
@@ -127,7 +128,7 @@ class ActiveClock:
                 if not (len(values) >= 3 and values[0] == 'visible' and values[1] is True and type(values[2]) in (int, float) and values[2] < ACTIVE_IDLE_MS):continue
                 named = run_in_url(url if url is not None else batch['url'])
                 experiment = resolve(named) if named else None
-                if experiment and owner_of(experiment) == user and gap > 0:
+                if experiment and owner_of(experiment) == user and gap > 0 and not ended(experiment):
                     self.runs[experiment] = round(self.runs.get(experiment, 0.0) + gap, 3);added += gap
             page.update(seq=batch['seq'], url=url, at=now)
             self.pages[batch['page']] = page
