@@ -16,6 +16,13 @@ import numpy as np
 import torch
 import yaml
 
+# 11-25 motion speed (owner): PandaOmron plans lock only its two measured finger widths. Keying the model cache by
+# their values rebuilt and re-warmed the whole MotionPlanner (median 3.5 s) on almost every motion request, because
+# the fingers move by micrometres between plans; 67% of a Franka request's wall time on live was /warmup. These
+# locks are refreshed in place through the official measured-kinematics update instead (same topology, same
+# measured values, checked by _refresh_measured_model), exactly as the pose_search profiles already do.
+MEASURED_REFRESH_LOCKS = frozenset({'panda_finger_joint1', 'panda_finger_joint2'})
+
 
 def lock_propagated(names, positions, expected):
     """Exact lock check in the tensor's own precision.
@@ -225,7 +232,8 @@ class CuroboPlanner:
         # Batch capacity belongs to the explicit heading query, not the profile.
         # Ordinary R4 IK must use exactly the same singleton model as R3.
         heading_search = heading_batch
-        key = (tuple(sorted(locks)) if search is not None else tuple(sorted(locks.items())),
+        refresh_locks = search is not None or set(locks) == MEASURED_REFRESH_LOCKS
+        key = (tuple(sorted(locks)) if refresh_locks else tuple(sorted(locks.items())),
                tools, capacity, self._attachment_key, heading_search)
         carried_supports = self.attachment is not None and bool(self.attachment.supports)
         if carried_supports:
