@@ -16,6 +16,14 @@ class MeasuredKinematicsInputs:
         self.joints={j.get('name'):j for j in ET.parse(robot['kinematics']['urdf_path']).getroot().findall('joint')}
         frames=sorted({j.find(k).get('link') for j in self.joints.values() for k in ['parent','child']})
         reader=deepcopy(robot);kin=reader['kinematics']
+        # The reader unlocks every joint, so its cspace must name them all. PandaOmron's cspace lists only the 7 arm
+        # joints (its fingers are locks); append the locked joints at their configured values. FK input only.
+        space=kin['cspace'];missing=[n for n in kin.get('lock_joints',{}) if n not in space['joint_names']]
+        if missing:
+            space['joint_names']=[*space['joint_names'],*missing]
+            space['default_joint_position']=[*space['default_joint_position'],*(kin['lock_joints'][n] for n in missing)]
+            for field in ('null_space_weight','cspace_distance_weight'):
+                if isinstance(space.get(field),list):space[field]=[*space[field],*[1.]*len(missing)]
         kin.update(lock_joints={},tool_frames=frames,load_collision_spheres=False)
         self.reader=Kinematics(KinematicsCfg.from_data_dict(reader,device_cfg=device_cfg))
 

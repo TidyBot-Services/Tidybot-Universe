@@ -18,6 +18,17 @@ from . import names
 from .base_motion import base_joint_delta, check_path
 from .environment import tcp_pose
 
+# 11-25 motion speed (owner). The arm pause after a planned motion was a fixed 30 control steps (1.5 s) on Franka;
+# with arm_motion long it now ends like OpenArm's: every arm joint slower than 0.01 rad/s for 3 steps and within
+# the unchanged 4 mrad endpoint bound, never before 4 steps, never longer than 30. The gripper hold (also 30)
+# ends once both fingers are still, never before 10 steps. Bounds, contact and grasp checks are unchanged.
+ADAPTIVE_STILL_SPEED = .01      # rad/s
+ADAPTIVE_STILL_STEPS = 3
+ADAPTIVE_MIN_STEPS = 4
+ADAPTIVE_SETTLED_ERROR = .004   # rad
+GRIPPER_STILL_SPEED = .002      # m/s per finger
+GRIPPER_MIN_HOLD_STEPS = 10
+
 
 def vector(value, size):
     raw = np.asarray(value, dtype=object)
@@ -119,6 +130,17 @@ class FrankaExecutor:
     def gripper_width(self):
         q = self.env.sim.data.qpos[self.finger_addresses]
         return float(q[0] - q[1])
+
+    def arm_speed(self):
+        sim = self.env.sim
+        velocity = np.array([sim.data.qvel[sim.model.get_joint_qvel_addr(n)] for n in names.ARM_JOINTS])
+        return float(np.max(abs(velocity))) if np.isfinite(velocity).all() else math.inf
+
+    def finger_speed(self):
+        sim = self.env.sim
+        velocity = np.array([sim.data.qvel[sim.model.get_joint_qvel_addr(n)] for n in
+                             ('gripper0_right_finger_joint1', 'gripper0_right_finger_joint2')])
+        return float(np.max(abs(velocity))) if np.isfinite(velocity).all() else math.inf
 
     def set_gripper_target(self, width):
         # Official Panda.format_action(0) preserves this normalized target;
@@ -230,13 +252,23 @@ class FrankaExecutor:
             for target in samples[1:]:
                 self.goals = target.copy()
                 self.control_step()
-            for _ in range(settle):
+            still = steps = 0
+            for steps in range(1, settle + 1):
                 self.control_step()
+                if self.arm_motion != 'long':
+                    continue
+                # 11-25 motion speed: arm_motion long ends the pause once the arm is still and has arrived
+                # (the OpenArm rule, openarm365_dev.executor); otherwise the whole 30-step pause runs as before.
+                still = still + 1 if self.arm_speed() < ADAPTIVE_STILL_SPEED else 0
+                if (steps >= ADAPTIVE_MIN_STEPS and still >= ADAPTIVE_STILL_STEPS
+                        and float(np.max(abs(self.planner.state() - samples[-1]))) <= ADAPTIVE_SETTLED_ERROR):
+                    break
             error = float(np.max(abs(self.planner.state() - samples[-1])))
             if error > .004:
                 raise RuntimeError(f'Native joint tracking exceeds 4mrad endpoint bound: {error}')
             return self.receipt(request_id, start, before_qpos=before.tolist(),
-                                after_qpos=self.planner.state().tolist(), maximum_endpoint_joint_error_rad=error)
+                                after_qpos=self.planner.state().tolist(), maximum_endpoint_joint_error_rad=error,
+                                settle_steps=steps)
         return self._motion(execute)
 
     def move_joints(self, q7, *, request_id):
@@ -287,8 +319,15 @@ class FrankaExecutor:
             for value in np.linspace(initial, width, 11)[1:]:
                 self.set_gripper_target(value)
                 self.control_step()
-            for _ in range(30):
+            still = 0
+            for steps in range(1, 31):
                 self.control_step()
+                if self.arm_motion != 'long':
+                    continue
+                # 11-25 motion speed: the hold ends once both fingers have stopped (open, closed or on an object).
+                still = still + 1 if self.finger_speed() < GRIPPER_STILL_SPEED else 0
+                if steps >= GRIPPER_MIN_HOLD_STEPS and still >= ADAPTIVE_STILL_STEPS:
+                    break
             if width <= before:
                 self.register_grasp()
             self.planner.prepared.clear()

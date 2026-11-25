@@ -43,7 +43,11 @@ class FrankaRunnerV2(OpenArm365DevRunnerV2):
     def safety_limits(self, config):
         # FrankaExecutor enforces these fixed bounds; this is receipt metadata,
         # not an execution override or a fallback around any physical check.
-        from openarm365_dev.base_motion import BASE_TRANSLATION_LIMIT_M, BASE_YAW_LIMIT_RAD
-        return dict(arm_delta_per_axis_m=.05, arm_rotation_per_axis_rad=.5,
-                    gripper_width_m=[0., .08], base_translation_per_call_m=BASE_TRANSLATION_LIMIT_M,
-                    base_yaw_per_call_rad=BASE_YAW_LIMIT_RAD)
+        # 11-25: report the limits the executor actually applies for this run's arm_motion (long: 0.30 m arm,
+        # 0.60 m / 0.60 rad base); the receipt used to say 0.05 m even for long runs.
+        from openarm365_dev.base_motion import base_limits
+        motion = config.get('arm_motion', 'short')
+        translation, yaw = base_limits(motion)
+        return dict(arm_delta_per_axis_m=.30 if motion == 'long' else .05, arm_rotation_per_axis_rad=.5,
+                    gripper_width_m=[0., .08], base_translation_per_call_m=translation,
+                    base_yaw_per_call_rad=yaw)
