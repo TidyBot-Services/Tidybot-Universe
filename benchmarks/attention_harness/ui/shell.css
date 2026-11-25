@@ -1398,3 +1398,12 @@ html #attentionbench-clear[data-operator-view="true"] .op-held-note .op-held-sai
 #attentionbench-clear .ab-sidebar .ab-simp-head{flex-wrap:wrap;row-gap:6px;min-width:0}
 #attentionbench-clear .ab-sidebar .ab-simp-dots{flex-wrap:wrap;min-width:0;max-width:100%}
 #attentionbench-clear .ab-sidebar .ab-simp-state{white-space:normal;text-align:right}
+/* 11-25 (user: "give a min width to left and right col"): the left column (conversation / runs) keeps at least 280 px and
+   "What the robot did" at least 260 px; the picture gives way first. */
+@media (min-width:761px){
+  html body #attentionbench-clear[data-operator-view="true"] .view .ab-viewer-layout{grid-template-columns:minmax(0,min(var(--vsplit,62%),calc(100% - 272px))) minmax(260px,1fr)!important}
+  html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] .view [data-b1] .ab-viewer-layout{grid-template-columns:min(var(--vsplit,min(calc(640px + (100vh - 733px)*.9),68%)),calc(100% - 272px)) minmax(260px,1fr)!important}
+  .op-vsplit{left:calc(min(var(--vsplit,62%),calc(100% - 272px)) - 7px)}
+  html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] .view [data-b1] .op-vsplit{left:calc(min(var(--vsplit,min(calc(640px + (100vh - 733px)*.9),68%)),calc(100% - 272px)) - 2px)}
+}
+@media (min-width:901px){html body #attentionbench-clear[data-operator-view="true"] .ab-workspace[data-sidebar-open=true]{grid-template-columns:max(280px,var(--ab-sidebar-w,336px)) minmax(0,1fr)}}  /* at 900 px and below the left column lies over the page */

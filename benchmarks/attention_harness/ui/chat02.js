@@ -98,7 +98,7 @@
   function exchange(m, h, n) {
     const anchor = `data-feed-help="${n}"`;
     const questionNote = h.question ? long(h.question) : '';
-    if (h.refused) return `<div class="c2-sys" ${anchor}>${clock(h.at)} · Help #${n}: the request was not accepted (${esc(h.reasonText)}). The robot carried on.${questionNote}</div>`;
+    if (h.refused) return `<div class="c2-sys" ${anchor}>${when(h.at)} · Help #${n}: the request was not accepted (${esc(h.reasonText)}). The robot carried on.${questionNote}</div>`;
     if (h.failed) return `<div class="c2-sys bad" ${anchor} title="${esc(h.failText)}">${when(h.at)} · Help #${n}: no answer arrived. ${/timed out/.test(h.failText) ? 'Nobody replied within the wait, and the request hit its time limit before the AI advisor could answer.' : 'The request could not be completed.'} The robot carried on without an answer.${questionNote}</div>`;
     const ask = `<div class="c2-msg" ${anchor}><div class="c2-av">R</div><div class="c2-card slim ask"><div class="c2-meta"><b>Help #${n} · the robot asks</b> · ${when(h.at)}</div>${(h.question && long(h.question)) || '<p class="c2-dim">The question text was not recorded.</p>'}</div></div>`;
     const content = (h.content && long(h.content)) || '<p class="c2-dim">Answered, but no text was recorded.</p>';

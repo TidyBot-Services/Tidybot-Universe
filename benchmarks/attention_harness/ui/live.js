@@ -105,7 +105,7 @@
   sidebarResizer.setAttribute('role','separator');sidebarResizer.setAttribute('aria-orientation','vertical');sidebarResizer.setAttribute('aria-label','Resize task list');
   sidebar.after(sidebarResizer);
   function sidebarWidth(px){
-    const max=Math.max(240,Math.min(560,innerWidth-600)),width=Math.round(Math.min(max,Math.max(240,px)));
+    const max=Math.max(280,Math.min(560,innerWidth-600)),width=Math.round(Math.min(max,Math.max(280,px)));  // 11-25 (user): 280 px at least
     workspace.style.setProperty('--ab-sidebar-w',`${width}px`);
     sidebarResizer.setAttribute('aria-valuemin','240');sidebarResizer.setAttribute('aria-valuemax',String(max));sidebarResizer.setAttribute('aria-valuenow',String(width));
     return width;
