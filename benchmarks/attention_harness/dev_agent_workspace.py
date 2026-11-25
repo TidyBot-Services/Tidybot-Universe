@@ -322,6 +322,10 @@ class Workspace:
         if scenes and 'docs/scenes/scene-K/' in scenes:task_json['scene_files']=[dict(scene=k,instruction=f'docs/scenes/scene-{k}/instruction.txt',initial_observation=f'docs/scenes/scene-{k}/initial_observation.json') for k in (1,2,3)]
         task_json['instruction'] = instruction_text
         if franka:task_json.update(embodiment='franka',robot='PandaOmron',execution_arm='single')
+        if franka:
+            # 11-25: switched-on planning probes / base placement; docs/devtool.py offers exactly these.
+            from .franka365.sdk import probes as franka_probes, BASE_PROBES
+            if franka_probes(config)!=BASE_PROBES:task_json['probes']=list(franka_probes(config))
         task_json['perception_note'] = PERCEPTION_NOTE
         self.publish('task.json', task_json)
         if not franka:
@@ -654,6 +658,31 @@ Run and submit start fresh scene replays.
 """
 
 
+FRANKA_PROBE_TOOLS = {
+    'ik_check': ('ik_check --target JSON [--base-offset JSON] [--scene K]: read-only cuRobo IK for a WORLD TCP pose,\n'
+                 'target {"position": [x,y,z], "quaternion_xyzw": [x,y,z,w]}; base offset {"dx","dy","dyaw"} is probe-only\n'
+                 '(at most 0.6 m / 0.9 rad, base path checked). Reports reachability and the goal joint margin.\n'),
+    'plan_dry_run': ('plan_dry_run --action JSON [--base-offset JSON] [--scene K]: plan one action exactly as an execution\n'
+                     'would, without moving; action {"group": "arm" or "base", "operation": "move_delta" | "move_to_pose" |\n'
+                     '"move_joints", "args": [...], "kwargs": {...}}.\n'),
+    'base_placement': ('base_placement --target JSON [--top N] [--scene K]: ranked feasible base poses for a WORLD TCP target\n'
+                       '{"position": [x,y,z], optional "quaternion_xyzw"}: base path collision-checked and the arm reaches the\n'
+                       'target with joint margin; each pose gives the base.move_delta delta to reach it and whether cuRobo\n'
+                       'also accepts the arm goal (collision_free_goal). Same as base.placements(...).\n'),
+}
+
+
+def franka_probe_tools(config, tools):
+    """11-25 (owner): document exactly the probes this run's dev_capabilities switch on; older runs keep their text."""
+    from .franka365.sdk import probes, BASE_PROBES
+    extra = [p for p in probes(config) if p not in BASE_PROBES]
+    if not extra:return tools
+    old = 'Observe and segment_camera_3d probes never step physics. Planning probes are unsupported.\n'
+    if old not in tools:raise ValueError('franka_probe_text_missing')
+    return tools.replace(old, 'Probes never step physics and always start from the reset scene.\n'
+                         + ''.join(FRANKA_PROBE_TOOLS[p] for p in extra))
+
+
 def franka_tools(config):
     """Reuse the frozen help contract, with the current Franka run's availability."""
     from .dev_agent_prompts import DEV_PROMPT
@@ -665,6 +694,7 @@ def franka_tools(config):
                         DEV_PROMPT.index('An authenticated pre-dispatch planning rejection')]
     policy = config.get('agent_policy_id', 'autonomous')
     budget = config.get('help_budget', 1)
+    tools = franka_probe_tools(config, tools)
     tools += f'Help policy: {policy}. help_budget: {budget}.\n'
     if budget <= 0 or policy == 'autonomous':
         return tools + 'Help is unavailable in this run.\n'

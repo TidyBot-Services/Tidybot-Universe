@@ -95,4 +95,109 @@ def prompt(config):
     if sdk_docs_revised(config):
         if MASK_TEXT not in text:raise ValueError('sdk_docs_revision: mask text changed')
         text = text.replace(MASK_TEXT, MASK_TEXT_20261125)
-    return text
+    return text + capability_text(config)
+
+
+# ---- 11-25 (owner, items 5-7): switchable motion tools. Configs without dev_capabilities keep the table above. ----
+PRIMITIVE_OPERATIONS = {'arm': {'move_to'}, 'base': {'navigate_to'}, 'gripper': {'grasp'}, 'yolo': {'measure'}}
+PLACEMENT_OPERATIONS = {'base': {'placements'}}
+BASE_PROBES = ('observe', 'segment_camera_3d')
+MOTION_PROBES = ('ik_check', 'plan_dry_run')
+PLACEMENT_PROBES = ('base_placement',)
+
+
+def operations(config=None):
+    """The policy SDK table for this run: the frozen table plus every switched-on capability."""
+    from ..dev_capability_switches import enabled
+    table = {group: set(ops) for group, ops in OPERATIONS.items()}
+    for name, extra in (('base_placement', PLACEMENT_OPERATIONS), ('motion_primitives', PRIMITIVE_OPERATIONS)):
+        if enabled(config, name):
+            for group, ops in extra.items():
+                table[group] |= ops
+    return table
+
+
+def probes(config=None):
+    """Probes the Franka broker serves for this run (published in task.json for docs/devtool.py)."""
+    from ..dev_capability_switches import enabled
+    return (BASE_PROBES + (MOTION_PROBES if enabled(config, 'motion_probes') else ())
+            + (PLACEMENT_PROBES if enabled(config, 'base_placement') else ()))
+
+
+# Verified from robosuite panda_gripper.xml: grip_site sits in `eef` (identity in right_gripper); the finger
+# bodies are rotated +90 deg about z and slide along their y, i.e. along the TCP x axis.
+GRIPPER_FRAME = dict(tcp='gripper0_right_grip_site', approach_axis='tcp +z', closing_axis='tcp x',
+                     pad_past_tcp_m=.0044, fingertip_past_tcp_m=.013, top_down_quaternion_xyzw='[cos(yaw/2), sin(yaw/2), 0, 0]')
+
+
+def metadata(config=None):
+    """SDK metadata (sealed): the frozen SDK dict unless a capability is on."""
+    table = operations(config)
+    if table == {group: set(ops) for group, ops in OPERATIONS.items()} and probes(config) == BASE_PROBES:
+        return SDK
+    value = dict(SDK, operations={group: sorted(ops) for group, ops in table.items()}, probes=list(probes(config)))
+    value['yolo'] = dict(SDK['yolo'], operations=sorted(table['yolo']))
+    value['gripper_frame'] = dict(GRIPPER_FRAME)
+    return value
+
+
+GRIPPER_FRAME_TEXT = '''Gripper frame: get_eef_pose()/move_to_pose use the TCP (grip site, between the finger pads).
+Its +z axis is the approach direction (out of the hand toward the fingertips); both fingers close
+along its x axis; y = z cross x. The finger pads reach ~0.5 cm, the finger tips ~1.3 cm past the TCP along +z. A top-down
+grasp whose fingers close along WORLD direction yaw (radians from world +x) has
+x = (cos yaw, sin yaw, 0), y = (sin yaw, -cos yaw, 0), z = (0, 0, -1), i.e. quaternion
+xyzw = (cos(yaw/2), sin(yaw/2), 0, 0). Close across the object's SHORT side.
+'''
+MOTION_PROBES_TEXT = '''Planning probes (read-only, reset scene, never step physics; docs/tools.md has the CLI):
+ik_check {"target": {"position": [x,y,z], "quaternion_xyzw": [x,y,z,w]}, optional "base_offset":
+{"dx","dy","dyaw"}} asks cuRobo IK whether the TCP pose is reachable, collision-free, with the
+execution joint margin, from the reset base (or the base moved by base_offset, probe-only, at most
+0.6 m / 0.9 rad, path-checked in per-call steps). plan_dry_run {"action": {"group": "arm"|"base",
+"operation": "move_delta"|"move_to_pose"|"move_joints", "args": [...], "kwargs": {...}}, optional
+"base_offset"} plans the action exactly as an execution would, without moving.
+'''
+PLACEMENT_TEXT = '''Base placement: base.placements(position, quaternion_xyzw=None, top=5) and the base_placement
+probe {"target": {"position": [x,y,z], optional "quaternion_xyzw"}, optional "top"} return up to
+`top` (1..8) feasible base poses for a WORLD TCP target, best first. Each has base_pose {x, y, yaw}
+(WORLD), delta {dx, dy, dyaw} from the current base in the current base frame (as base.move_delta
+takes it; may need several calls), minimum_joint_margin_rad, travel_m, base_clearance_m, steps.
+A pose is listed only if the base path to it is collision-checked clear (the same check as every
+base call) and the arm reaches the target from it (kinematic IK, joint limits with the execution
+margin). collision_free_goal says whether cuRobo's collision-checked IK also accepts that arm goal
+(often false for low grasps right above a surface: its collision padding). Omit quaternion_xyzw for
+a top-down target with the fingers closing across the robot-to-target direction. Read-only.
+'''
+PRIMITIVES_TEXT = '''Light motion primitives (no cuRobo trajectory per step; joint-limit, velocity, drift,
+held-object and endpoint checks still apply; use arm.move_to_pose/move_delta when the path itself
+must avoid obstacles):
+arm.move_to(position, quaternion_xyzw=None, speed=0.5) solves a kinematic IK once for the TCP goal
+(joint limits with the execution margin; no collision model) and drives the robosuite joint-position
+controller straight there in joint space (peak joint speed = speed x half the joint velocity limit). Omitted quaternion keeps the
+current orientation. It stops at the first new contact of an arm or hand link with the scene
+(fingers touching a movable object do not stop it) and returns {ok, status: "reached" or
+"stopped", reason}. Best for short clear moves: final approach, lift, retreat.
+base.navigate_to(position, quaternion_xyzw=None) drives the base, in collision-checked
+base.move_delta steps, to the best pose base.placements(...) finds for that TCP target (give the
+grasp point itself, not a point above it); returns {ok, status, reason}.
+yolo.measure(text_prompt, camera_id=None, near=None) segments the object (the one nearest WORLD
+point `near` if several match) and measures its visible depth points in WORLD: position (centre),
+top_z, bottom_z, size [long, short, height] in metres, grasp_yaw_rad (top-down, closing across the
+short side), axis [x,y,z] (unit long axis; for a handle, the handle axis), points, camera_id.
+Returns None when nothing matches or too few points are visible.
+gripper.grasp(position, yaw=None, side=False, text_prompt=None) grasps at WORLD `position`. yaw None:
+measure first (text_prompt names the object; else the nearest visible object). Top-down (default):
+open, pre-grasp 10 cm above (cuRobo-planned; straight move_to if cuRobo refuses), straight move_to
+descent, close, 10 cm move_to lift.
+side=True (handles, knobs): horizontal approach from the robot toward the part, fingers closing
+across the measured part axis, no lift. Returns {ok, status: "grasped"|"contact"|"missed"|"stopped",
+reason, heading_used_rad}.
+'''
+
+
+def capability_text(config):
+    from ..dev_capability_switches import enabled
+    text = ''
+    if enabled(config, 'motion_probes'):text += MOTION_PROBES_TEXT
+    if enabled(config, 'base_placement'):text += PLACEMENT_TEXT
+    if enabled(config, 'motion_primitives'):text += PRIMITIVES_TEXT
+    return GRIPPER_FRAME_TEXT + text if text else ''

@@ -11,8 +11,9 @@ RESULT_HELPERS = frozenset({'get_by_class', 'get_closest', 'get_masks', 'get_mas
 
 def operations(config=None):
     if (config or {}).get('embodiment')=='franka':
-        from benchmarks.attention_harness.franka365.sdk import OPERATIONS as FRANKA
-        return FRANKA
+        # 11-25: the run's switched-on motion tools extend the frozen table (franka365.sdk.operations).
+        from benchmarks.attention_harness.franka365.sdk import operations as franka_operations
+        return franka_operations(config)
     from curobo_v2.fixture_interaction import config_enabled
     if not config_enabled(config): return OPERATIONS
     return {**OPERATIONS, 'sensors': OPERATIONS['sensors'] | {'find_fixtures'},
