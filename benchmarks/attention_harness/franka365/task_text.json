@@ -19,6 +19,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Close the lid blender by securely placing the lid on top."
     ]
   },
   "close_fridge": {
@@ -34,6 +37,9 @@
       {
         "text": " closed."
       }
+    ],
+    "robocasa_lang": [
+      "{self.behavior.capitalize()} the {self.fxtr.nat_lang} {door_name}."
     ]
   },
   "close_toaster_oven_door": {
@@ -49,6 +55,9 @@
       {
         "text": " closed."
       }
+    ],
+    "robocasa_lang": [
+      "Close the toaster oven door."
     ]
   },
   "coffee_setup_mug": {
@@ -71,6 +80,10 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the {obj_lang} from the counter and place it under the coffee machine dispenser.",
+      "Pick the {obj_lang} from under the coffee machine dispenser and place it on the counter."
     ]
   },
   "navigate_kitchen": {
@@ -86,6 +99,9 @@
       {
         "text": " named in the scene's instructions."
       }
+    ],
+    "robocasa_lang": [
+      "Navigate to the {self.target_fixture.nat_lang}."
     ]
   },
   "open_cabinet": {
@@ -101,6 +117,9 @@
       {
         "text": " open."
       }
+    ],
+    "robocasa_lang": [
+      "{self.behavior.capitalize()} the {self.fxtr.nat_lang} {door_name}."
     ]
   },
   "open_drawer": {
@@ -116,6 +135,9 @@
       {
         "text": " named in the scene's instructions open."
       }
+    ],
+    "robocasa_lang": [
+      "{self.behavior.capitalize()} the {self.drawer_side} drawer."
     ]
   },
   "open_stand_mixer_head": {
@@ -131,6 +153,9 @@
       {
         "text": " open."
       }
+    ],
+    "robocasa_lang": [
+      "Open the stand mixer head."
     ]
   },
   "pick_place_counter_to_cabinet": {
@@ -153,6 +178,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the {obj_lang} from the counter and place it in the cabinet."
     ]
   },
   "pick_place_counter_to_stove": {
@@ -175,6 +203,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the {obj_lang} from the plate and place it in the {cont_lang}."
     ]
   },
   "pick_place_drawer_to_counter": {
@@ -197,6 +228,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the {obj_lang} from the drawer and place it on the counter."
     ]
   },
   "pick_place_sink_to_counter": {
@@ -219,6 +253,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the {obj_lang} from the sink and place it on the {cont_lang} located on the counter."
     ]
   },
   "pick_place_toaster_to_counter": {
@@ -241,6 +278,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Place the toasted item on a plate."
     ]
   },
   "slide_dishwasher_rack": {
@@ -256,6 +296,9 @@
       {
         "text": " fully in or out as the scene's instructions ask."
       }
+    ],
+    "robocasa_lang": [
+      "Fully slide the top dishwasher rack {direction}."
     ]
   },
   "turn_off_stove": {
@@ -278,6 +321,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "{self.behavior.replace('_', ' ').capitalize()} the {self.knob.replace('_', ' ')} burner of the stove."
     ]
   },
   "turn_on_electric_kettle": {
@@ -300,6 +346,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Press down the lever to turn on the electric kettle."
     ]
   },
   "turn_on_microwave": {
@@ -322,6 +371,10 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Press the start button on the microwave.",
+      "Press the stop button on the microwave."
     ]
   },
   "turn_on_sink_faucet": {
@@ -337,6 +390,9 @@
       {
         "text": " so the water runs."
       }
+    ],
+    "robocasa_lang": [
+      "{self.behavior.replace('_', ' ').capitalize()} the sink faucet."
     ]
   },
   "deliver_straw": {
@@ -359,42 +415,41 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Take a straw from the drawer in front and place it inside the glass cup on the dining counter."
     ]
   },
   "get_toasted_bread": {
     "title": "Toast and serve the bread",
     "sentence": [
       {
-        "text": "① Put the "
-      },
-      {
-        "text": "bread",
-        "mark": "o"
-      },
-      {
-        "text": " in the "
-      },
-      {
-        "text": "toaster",
-        "mark": "b"
-      },
-      {
-        "text": ", ② push the toaster "
+        "text": "① Push the toaster "
       },
       {
         "text": "lever",
         "mark": "o"
       },
       {
-        "text": " down, ③ put the toast on the "
+        "text": " down to start toasting, ② once the lever pops up, take the "
+      },
+      {
+        "text": "toast",
+        "mark": "o"
+      },
+      {
+        "text": " to the "
       },
       {
         "text": "plate",
         "mark": "b"
       },
       {
-        "text": "."
+        "text": " on the dining counter."
       }
+    ],
+    "robocasa_lang": [
+      "Start the toaster. Once the lever pops up, take the bread to the plate on the dining counter."
     ]
   },
   "kettle_boiling": {
@@ -424,6 +479,9 @@
       {
         "text": " on."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the kettle from the counter and place it on a stove burner. Then turn the burner on."
     ]
   },
   "load_dishwasher": {
@@ -467,6 +525,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick up the {dish0_lang} and {dish1_lang} from the counter, place them in the dishwasher, and close the dishwasher door."
     ]
   },
   "pack_identical_lunches": {
@@ -531,6 +592,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Place one {veg_lang} and one {meat_lang} in each tupperware on the nearby counter, to pack two identical lunches."
     ]
   },
   "pre_soak_pan": {
@@ -574,20 +638,23 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the pan and sponge and place them into the sink. Then turn on the water."
     ]
   },
   "prepare_coffee": {
     "title": "Make a cup of coffee",
     "sentence": [
       {
-        "text": "① Put the "
+        "text": "① Take the "
       },
       {
         "text": "mug",
         "mark": "o"
       },
       {
-        "text": " under the "
+        "text": " from the cabinet and put it under the "
       },
       {
         "text": "coffee outlet",
@@ -603,6 +670,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the {obj_name} from the cabinet, place it under the coffee machine dispenser, and press the start button."
     ]
   },
   "rinse_sink_basin": {
@@ -625,27 +695,23 @@
       {
         "text": " left, centre and right."
       }
+    ],
+    "robocasa_lang": [
+      "Turn on the sink and manuever the spout to wash all locations of the sink basin."
     ]
   },
   "scrub_cutting_board": {
     "title": "Clean the cutting board",
     "sentence": [
       {
-        "text": "① Put the "
+        "text": "① Pick up the "
       },
       {
         "text": "sponge",
         "mark": "o"
       },
       {
-        "text": " on the "
-      },
-      {
-        "text": "cutting board",
-        "mark": "b"
-      },
-      {
-        "text": ", ② scrub the "
+        "text": " from the counter, ② scrub the "
       },
       {
         "text": "board",
@@ -654,34 +720,37 @@
       {
         "text": ", then let go."
       }
+    ],
+    "robocasa_lang": [
+      "Pick up the sponge from the counter and clean the cutting board by briefly scrubbing or pressing down on the cutting board. Once finished, release the sponge."
     ]
   },
   "searing_meat": {
     "title": "Cook the meat in the pan",
     "sentence": [
       {
-        "text": "① Put the "
+        "text": "① Take the "
       },
       {
         "text": "pan",
         "mark": "o"
       },
       {
-        "text": " on the "
+        "text": " from the cabinet and put it on the "
       },
       {
         "text": "burner",
         "mark": "b"
       },
       {
-        "text": ", ② put the "
+        "text": " named in the scene’s instructions, ② put the "
       },
       {
         "text": "meat",
         "mark": "o"
       },
       {
-        "text": " in the pan, ③ turn the "
+        "text": " in the pan, ③ turn that burner’s "
       },
       {
         "text": "knob",
@@ -690,20 +759,23 @@
       {
         "text": " on."
       }
+    ],
+    "robocasa_lang": [
+      "Grab the pan from the cabinet and place it on the {self.knob.replace('_', ' ')} burner on the stove. Then place the {meat_name} on the stove and turn the burner on."
     ]
   },
   "set_up_cutting_station": {
     "title": "Set up the cutting board",
     "sentence": [
       {
-        "text": "① Put the "
+        "text": "① Take the "
       },
       {
-        "text": "meat",
+        "text": "knife",
         "mark": "o"
       },
       {
-        "text": " on the "
+        "text": " from the drawer and put it on the "
       },
       {
         "text": "cutting board",
@@ -713,11 +785,11 @@
         "text": ", ② put the "
       },
       {
-        "text": "knife",
+        "text": "meat",
         "mark": "o"
       },
       {
-        "text": " on the "
+        "text": " from the plate on the "
       },
       {
         "text": "cutting board",
@@ -726,56 +798,55 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick up the knife from the drawer and place it on the cutting board. Then place the meat from the plate to the cutting board."
     ]
   },
   "stack_bowls_cabinet": {
     "title": "Stack the bowls in the cabinet",
     "sentence": [
       {
-        "text": "① Open the "
-      },
-      {
-        "text": "cabinet",
-        "mark": "o"
-      },
-      {
-        "text": ", ② put the first "
+        "text": "① Put the larger "
       },
       {
         "text": "bowl",
         "mark": "o"
       },
       {
-        "text": " in the "
+        "text": " in the open "
       },
       {
         "text": "cabinet",
         "mark": "b"
       },
       {
-        "text": ", ③ stack the second "
+        "text": ", ② put the smaller "
       },
       {
         "text": "bowl",
         "mark": "o"
       },
       {
-        "text": " inside it."
+        "text": " on top of it."
       }
+    ],
+    "robocasa_lang": [
+      "Pick up the bowls on the counter and stack them on top of one another in the open cabinet. Place the smaller bowl on top of the larger bowl."
     ]
   },
   "steam_in_microwave": {
     "title": "Steam the vegetable",
     "sentence": [
       {
-        "text": "① Put the "
+        "text": "① Take the "
       },
       {
         "text": "vegetable",
         "mark": "o"
       },
       {
-        "text": " in the "
+        "text": " from the sink and put it in the "
       },
       {
         "text": "bowl",
@@ -812,6 +883,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the {vegetable_name} from the sink and place it in the bowl. Then pick the bowl and place it in the microwave. Then close the microwave door and press the start button."
     ]
   },
   "stir_vegetables": {
@@ -841,6 +915,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Put the {veg1_lang} and {veg2_lang} in the pot. Retrieve the spatula and lightly stir the vegetables in the pot."
     ]
   },
   "store_leftovers_in_bowl": {
@@ -875,14 +952,7 @@
         "mark": "b"
       },
       {
-        "text": ", ③ open the "
-      },
-      {
-        "text": "fridge",
-        "mark": "o"
-      },
-      {
-        "text": ", ④ put the "
+        "text": ", ③ put the "
       },
       {
         "text": "bowl",
@@ -898,6 +968,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the chicken drumstick and {vegetable_lang} from their plates and place them in the bowl. Then put the bowl in the fridge."
     ]
   },
   "wash_lettuce": {
@@ -918,29 +991,46 @@
         "mark": "o"
       },
       {
-        "text": " under the running water."
+        "text": " under the running water in the "
+      },
+      {
+        "text": "sink",
+        "mark": "b"
+      },
+      {
+        "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Wash the lettuce in the sink by running water over it."
     ]
   },
   "arrange_bread_basket": {
     "title": "Bring the bread basket to the table",
     "sentence": [
       {
-        "text": "① Put the "
+        "text": "① Open the "
+      },
+      {
+        "text": "cabinet",
+        "mark": "o"
+      },
+      {
+        "text": ", ② take the "
       },
       {
         "text": "bread",
         "mark": "o"
       },
       {
-        "text": " in the "
+        "text": " from the cabinet and put it in the "
       },
       {
         "text": "basket",
         "mark": "b"
       },
       {
-        "text": ", ② put the "
+        "text": ", ③ put the "
       },
       {
         "text": "basket",
@@ -956,6 +1046,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Open the cabinet, pick up the {bread_name} from the cabinet and place it in the basket. Then move the basket to the dining counter."
     ]
   },
   "arrange_tea": {
@@ -976,14 +1069,14 @@
         "mark": "b"
       },
       {
-        "text": ", ② put the "
+        "text": ", ② take the "
       },
       {
         "text": "mug",
         "mark": "o"
       },
       {
-        "text": " on the "
+        "text": " from the cabinet and put it on the "
       },
       {
         "text": "tray",
@@ -999,6 +1092,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the kettle from the counter and place it on the tray. Then pick the mug from the cabinet and place it on the tray. Then close the cabinet doors."
     ]
   },
   "bread_selection": {
@@ -1019,14 +1115,14 @@
         "mark": "b"
       },
       {
-        "text": ", ② put the "
+        "text": ", ② take the "
       },
       {
         "text": "jam",
         "mark": "o"
       },
       {
-        "text": " on the "
+        "text": " from the cabinet and put it on the "
       },
       {
         "text": "cutting board",
@@ -1035,6 +1131,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "From the different types of pastries on the counter, select a croissant and place it on the cutting board. Then retrieve a jar of jam from the cabinet and place it alongside the croissant on the cutting board."
     ]
   },
   "categorize_condiments": {
@@ -1055,7 +1154,7 @@
         "mark": "b"
       },
       {
-        "text": ", ② put the "
+        "text": " in the cabinet, ② put the "
       },
       {
         "text": "shaker",
@@ -1071,6 +1170,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Put the shaker and condiment bottle from the counter next to their counterparts in the cabinet."
     ]
   },
   "cutting_tool_selection": {
@@ -1093,6 +1195,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Place the appropriate cutting tool for cutting the {cat} skin on the cutting board."
     ]
   },
   "garnish_pancake": {
@@ -1115,6 +1220,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Take the strawberry from the fridge and place it on top of the pancake, located on the dining counter."
     ]
   },
   "gather_tableware": {
@@ -1137,6 +1245,9 @@
       {
         "text": " and group them on opposite sides."
       }
+    ],
+    "robocasa_lang": [
+      "Gather all objects into one cabinet and sort the glasses and bowls to opposite sides."
     ]
   },
   "heat_kebab_sandwich": {
@@ -1187,34 +1298,37 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick up the kebab skewer and baguette bread, and place them inside the toaster oven. Close the toaster oven door and start by setting the timer."
     ]
   },
   "make_ice_lemonade": {
     "title": "Add lemon and ice to the lemonade",
     "sentence": [
       {
-        "text": "① Put the "
+        "text": "① Take the "
       },
       {
         "text": "lemon wedge",
         "mark": "o"
       },
       {
-        "text": " in the "
+        "text": " from the fridge and put it in the "
       },
       {
         "text": "glass",
         "mark": "b"
       },
       {
-        "text": ", ② put an "
+        "text": ", ② take an "
       },
       {
         "text": "ice cube",
         "mark": "o"
       },
       {
-        "text": " in the "
+        "text": " from the ice bowl and put it in the "
       },
       {
         "text": "glass",
@@ -1223,6 +1337,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Grab a lemon wedge from the fridge and one ice cube from the ice bowl, and put them in the glass of lemonade."
     ]
   },
   "pan_transfer": {
@@ -1259,6 +1376,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick up the pan and dump the vegetables in it onto the plate. Then return the pan to the stove."
     ]
   },
   "portion_hot_dogs": {
@@ -1323,6 +1443,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Place one bun and one sausage from the bowl on each plate."
     ]
   },
   "recycle_bottles_by_type": {
@@ -1359,6 +1482,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Move the plastic bottles in the middle to the plastics group, and the glass bottles in the middle to the glass group."
     ]
   },
   "separate_freezer_rack": {
@@ -1368,39 +1494,25 @@
         "text": "① Put the "
       },
       {
-        "text": "meat",
+        "text": "vegetable container",
         "mark": "o"
       },
       {
-        "text": " in its "
-      },
-      {
-        "text": "container",
-        "mark": "b"
-      },
-      {
-        "text": ", ② put the "
-      },
-      {
-        "text": "vegetables",
-        "mark": "o"
-      },
-      {
-        "text": " in the other "
-      },
-      {
-        "text": "container",
-        "mark": "b"
-      },
-      {
-        "text": ", ③ put the vegetable container on the "
+        "text": " on the "
       },
       {
         "text": "top rack",
         "mark": "b"
       },
       {
-        "text": ", ④ put the meat container on the "
+        "text": ", ② put the "
+      },
+      {
+        "text": "meat container",
+        "mark": "o"
+      },
+      {
+        "text": " on the "
       },
       {
         "text": "second rack",
@@ -1409,24 +1521,21 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Take the meat container that has the {meat_lang} and place it on the second highest rack of the freezer. Then take the vegetable container that has the {veg1_lang}s and place it on the highest rack of the freezer.",
+      "Take the meat container that has the {meat_lang} and place it on the second highest rack of the freezer. Then take the vegetable container that has the {veg1_lang} and {veg2_lang} and place it on the highest rack of the freezer."
     ]
   },
   "waffle_reheat": {
     "title": "Reheat the waffle",
     "sentence": [
       {
-        "text": "① Put the "
+        "text": "① Open the "
       },
       {
-        "text": "waffle",
+        "text": "microwave",
         "mark": "o"
-      },
-      {
-        "text": " in the "
-      },
-      {
-        "text": "bowl",
-        "mark": "b"
       },
       {
         "text": ", ② put the "
@@ -1436,7 +1545,7 @@
         "mark": "o"
       },
       {
-        "text": " in the "
+        "text": " with the waffle in the "
       },
       {
         "text": "microwave",
@@ -1452,6 +1561,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Open the microwave, place the bowl with waffle inside the microwave, then close the microwave door and turn it on."
     ]
   },
   "wash_fruit_colander": {
@@ -1459,6 +1571,20 @@
     "sentence": [
       {
         "text": "① Put the "
+      },
+      {
+        "text": "colander",
+        "mark": "o"
+      },
+      {
+        "text": " in the "
+      },
+      {
+        "text": "sink",
+        "mark": "b"
+      },
+      {
+        "text": ", ② put the "
       },
       {
         "text": "fruit",
@@ -1472,20 +1598,6 @@
         "mark": "b"
       },
       {
-        "text": ", ② put the "
-      },
-      {
-        "text": "colander",
-        "mark": "o"
-      },
-      {
-        "text": " under the "
-      },
-      {
-        "text": "tap",
-        "mark": "b"
-      },
-      {
         "text": ", ③ turn on the "
       },
       {
@@ -1495,6 +1607,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Put the colander in the sink, put the {fruit_lang} in the colander, and turn on the sink faucet and pour water over the colander."
     ]
   },
   "weigh_ingredients": {
@@ -1524,6 +1639,9 @@
       {
         "text": "."
       }
+    ],
+    "robocasa_lang": [
+      "Pick the {obj_lang} and place it on the digital scale for weighing, and close the cabinet."
     ]
   }
 }
