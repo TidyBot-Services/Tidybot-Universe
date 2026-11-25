@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlsplit
 
-from . import attention_log, gpu, policy
+from . import attention_log, gpu, policy, prices
 from .pages import AVAILABILITY_SCRIPT, LOGIN_PAGE, INVITE_FORM, ADMIN_FORM
 from .store import LiveRuns, LiveView, Stage2View, Store, admin_code_key, digest
 from .upstream import Upstream, UpstreamError
@@ -125,6 +125,8 @@ class Gateway:
         self.rate = RateLimits(config.limits, clock)
         self.audit = Audit(config.audit_file, clock)
         self.attention_log = attention_log.AttentionLog(config.state_dir / 'attention-log', clock)
+        self.active_clock = attention_log.ActiveClock(config.state_dir / 'active-time.json', clock)  # 11-25: owner's time on their own run's page
+        self.prices = prices.OpenRouterPrices(config.state_dir / 'openrouter-prices.json', clock)  # 11-25: OpenRouter list prices for every run
 
         # Runs started in the last 30 seconds, which the host may not list as running yet: they hold their slot meanwhile.
         self.dispatching = threading.Lock();self.settling_until = 0.0;self.starting = {}
@@ -214,6 +216,14 @@ class Gateway:
         mine = {row.get('experiment_id') for row in own.get('dev_sessions', [])}
         return dict(own, dev_sessions=[dict(row, stage2=True) for row in own.get('dev_sessions', [])]
                     + [row for row in live.get('dev_sessions', []) if row.get('experiment_id') not in mine])
+
+    def run_of_page(self, named):
+        """The experiment a run page URL names: #exp=devexp-… directly, ?dev=<session> through the run list (cached 2 s)."""
+        kind, value = named
+        if kind == 'exp':return value
+        try:rows = self.listing().get('dev_sessions', [])
+        except Exception:return None
+        return next((row.get('experiment_id') for row in rows if row.get('session_id') == value), None)
 
     def own_listing(self, listing):
         """The runs this gateway starts and counts slots for: on stage 2 only its own."""
@@ -447,6 +457,8 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:raise policy.Refused('invalid_body', 'JSON required.', 400) from None
         try:result = self.gateway.attention_log.append(batch, user=self.user, session=self.session_tag, admin=self.admin, ua=self.headers.get('User-Agent'))
         except attention_log.Refused as refused:raise policy.Refused(refused.code, 'Not recorded.', refused.status) from None
+        try:self.gateway.active_clock.observe(batch, user=self.user, resolve=self.gateway.run_of_page, owner_of=self.gateway.store.owner)
+        except Exception as error:print('active clock:', type(error).__name__, file=sys.stderr, flush=True)  # the log line is kept either way
         return self.send_json(result)
 
     def open_to_all(self, path):
@@ -556,7 +568,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def runs(self):
         listing = self.gateway.listing()
-        self.send_json(policy.filter_runs(listing, self.gateway.store.owners(), self.gateway.board(self.user, listing, manager=self.admin)))
+        value = policy.filter_runs(listing, self.gateway.store.owners(), self.gateway.board(self.user, listing, manager=self.admin))
+        # 11-25 (user): how long each owner has spent on their own run's page (attention_log.ActiveClock), for the run list's score.
+        active = self.gateway.active_clock.seconds()
+        value['dev_sessions'] = [dict(row, owner_active_seconds=round(active.get(row.get('experiment_id'), 0.0))) for row in value['dev_sessions']]
+        # 11-25 (user): every run is priced at OpenRouter's list price for its model(s); only the models in this list are sent.
+        value['prices'] = dict(source='openrouter', read_at=self.gateway.prices.read_at_time(),
+                               models=self.gateway.prices.for_models(set().union(*map(prices.run_models, value['dev_sessions'])) if value['dev_sessions'] else set()))
+        self.send_json(value)
 
     def provider(self, parts):
         path = parts.path

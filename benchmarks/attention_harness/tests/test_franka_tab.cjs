@@ -23,9 +23,13 @@ test('Franka catalog: the exact official 50 tasks in 18 / 16 / 16 groups, indepe
   assert.doesNotMatch(html,/fixture rules|R5|seed 10/);
   const cards=api.taskPickerCards(profiles.map(p=>({value:p.task_id,label:p.task_title,family:p.family,family_label:p.family_label})),JSON.parse(read('tasks/manifest.json')));
   assert.deepEqual(plain(api.taskPickerFamilies(cards)).map(g=>[g.id,g.label,g.n]),[
-    ['atomic_seen','Atomic · seen',18],['composite_seen','Composite · seen',16],['composite_unseen','Composite · unseen',16]]);
+    ['atomic','Atomic',18],['composite','Composite',32]]);  // 11-25 (user): no seen/unseen tabs; Composite lists with demo, then without
   for(const c of cards){assert.equal(c.pictures.size,0);assert.equal(c.badges.length,0);}
-  assert.equal(cards.filter(c=>api.taskPickerMatches(c,'composite_unseen','')).length,16);
+  assert.equal(cards.filter(c=>api.taskPickerMatches(c,'composite','')).length,32);
+  assert.equal(cards.filter(c=>api.taskPickerMatches(c,'bundles','')).length,0);
+  assert.ok(cards.filter(c=>api.taskPickerMatches(c,'bundles','kettle')).length>0);  // a search looks in every tab
+  assert.equal(new Set(cards.map(c=>c.family_label)).size,3);
+  assert.ok(cards.some(c=>c.family_label==='Composite · without demo'));
   assert.equal(profiles[0].robot,'PandaOmron');assert.equal(profiles[0].execution_arm,'single');
 });
 
@@ -65,7 +69,7 @@ function submitted(franka=false, rules=false, fork=null, seed=null) {
   const form={seed:field(seed??(franka?(fork?19:7):102)),v2_policy:field('autonomous'),v2_mode:field(fork?'interactive':'experiment'),help_count:field(5),goal_id:field('test-goal'),
     dev_model:field('gpt-6.1-sol'),eval_model:field('gpt-6.1-sol'),advisor_model:field('gpt-6-astra'),name_suffix:field(''),querySelector:()=>({value:'ai'})};
   const start=live.indexOf('          let selection={request_key:requestKey');
-  const end=live.indexOf('          if(window.Lobby.enabled',start);
+  const end=live.indexOf('          const demo=window.Lobby.enabled',start);
   return vm.runInNewContext(live.slice(start,end)+'\nJSON.stringify({selection,start:true})',{
     frankaMode:franka,profile,form,requestKey:'fixed-client-key',budget:{limits:null},fork,keys:{selection:()=>null},
     options,agentLaunchSelection:api.agentLaunchSelection});
@@ -184,8 +188,9 @@ for(const gateway of [false,true])browserTest(`Franka tab selected, 50 cards, 3 
   const {page,errors}=await open(t,'/ui/franka','light',1280,gateway);
   assert.equal(await page.locator('.ab-pages [aria-current="page"]').getAttribute('data-page'),'franka');
   assert.equal(await page.locator('.ab-pages [data-page="run"]').getAttribute('href'),'/ui/');
-  assert.equal(await page.locator('[data-task-cards] .tp-item').count(),50);
-  for(const [id,n] of [['atomic_seen',18],['composite_seen',16],['composite_unseen',16]]){
+  assert.equal(await page.locator('[data-task-tab="all"]').count(),0);
+  assert.equal(await page.locator('[data-task-cards] .tp-item').count(),3);  // opens on Bundles
+  for(const [id,n] of [['atomic',18],['composite',32]]){
     await page.locator(`[data-task-tab="${id}"]`).click();
     assert.equal(await page.locator('[data-task-cards] .tp-item').count(),n);
   }

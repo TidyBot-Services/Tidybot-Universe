@@ -85,3 +85,51 @@ def test_about_and_analysis_pages_are_public(world):
         status, body, response = anonymous.send('GET', photo)
         assert status == 200 and response.getheader('Content-Type') == 'image/jpeg' and body[:2] == b'\xff\xd8'
     assert b'href="https://shaoyifei96.github.io/"' in anonymous.send('GET', '/ui/about.html')[1]
+
+
+# 11-25 (user): the owner's time on their own run's page advances only while they are there and active.
+from remote_gateway.attention_log import ActiveClock  # noqa: E402
+from remote_gateway.tests.test_gateway import OTHER, OWN, owned  # noqa: E402
+
+T0 = 1.7e12
+
+
+def beats(seq, url, *values, page=PAGE, start=0):
+    events = [[T0 + start, 'url', url]] + [[T0 + start + 15000 * (k + 1), 'beat', *v] for k, v in enumerate(values)]
+    return dict(v=1, page=page, seq=seq, sent_at=T0, url=url, events=events)
+
+
+ACTIVE = ('visible', True, 2000)
+
+
+def test_only_a_visible_focused_recently_used_page_of_your_own_run_counts(tmp_path):
+    clock = ActiveClock(tmp_path / 'active-time.json', clock=lambda: 1795400000.0)
+    owners = {OWN: 'u1', OTHER: 'u2'}.get
+    resolve = lambda named: named[1] if named[0] == 'exp' else {'v2-own': OWN}.get(named[1])
+    added = clock.observe(beats(0, '/ui/franka?dev=v2-own', ACTIVE, ('hidden', False, 2000), ('visible', False, 2000), ('visible', True, 61000), ACTIVE),
+                          user='u1', resolve=resolve, owner_of=owners)
+    assert added == 30 and clock.seconds() == {OWN: 30}
+    # someone else's run (an administrator watching it) and a page that is not a run do not count
+    assert clock.observe(beats(0, f'/ui/#exp={OTHER}', ACTIVE, page='c' * 24), user='u1', resolve=resolve, owner_of=owners) == 0
+    assert clock.observe(beats(0, '/ui/analysis.html', ACTIVE, page='d' * 24), user='u1', resolve=resolve, owner_of=owners) == 0
+    assert clock.observe(beats(0, f'/ui/#exp={OWN}', ACTIVE, page='e' * 24), user=None, resolve=resolve, owner_of=owners) == 0
+
+
+def test_a_batch_sent_twice_counts_once_and_totals_survive_a_restart(tmp_path):
+    path = tmp_path / 'active-time.json'
+    clock = ActiveClock(path)
+    args = dict(user='u1', resolve=lambda n: n[1], owner_of={OWN: 'u1'}.get)
+    one = beats(3, f'/ui/#exp={OWN}', ACTIVE, ACTIVE)
+    assert clock.observe(one, **args) == 30 and clock.observe(one, **args) == 0
+    # a later batch on the same page: the gap since the last beat counts, at most 15 s, and a reload's beats too
+    later = dict(v=1, page=PAGE, seq=4, sent_at=T0, url=f'/ui/#exp={OWN}', events=[[T0 + 30000 + 9000, 'beat', *ACTIVE], [T0 + 30000 + 9000 + 120000, 'beat', *ACTIVE]])
+    assert clock.observe(later, **args) == 24
+    assert ActiveClock(path).seconds() == {OWN: 54} and oct(path.stat().st_mode & 0o777) == '0o600'
+
+
+def test_the_run_list_carries_the_owners_time_on_their_run(world):
+    person = world.person();owned(world, person)
+    world.harness.rows = [dict(experiment_id=OWN, state='running', session_id='v2-own'), dict(experiment_id=OTHER, state='completed')]
+    assert person.send('POST', '/api/attention-log', beats(0, '/ui/franka?dev=v2-own', ACTIVE, ACTIVE))[0] == 200
+    rows = {row['experiment_id']: row for row in person.json('GET', '/api/runs')[1]['dev_sessions'] if row['experiment_id'] in (OWN, OTHER)}
+    assert rows[OWN]['owner_active_seconds'] == 30 and rows.get(OTHER, {}).get('owner_active_seconds', 0) == 0
