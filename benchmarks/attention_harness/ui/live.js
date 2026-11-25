@@ -5887,6 +5887,18 @@
     if(!state.auto||state.chosen||state.open)return null;
     return bases.find(b=>!/\/free-view\/live$/.test(b)&&!state.failed.has(b))||null;
   }
+  function freeViewStateNow(snapshot){
+    // Renderer checks run the markup functions without the page's 3D state: then nothing is pressed for 3D, as before.
+    if(typeof inlineFree==='undefined'||typeof replay3dAuto==='undefined')return {open:false,auto:false,chosen:false,failed:new Set()};
+    return {open:Boolean(inlineFree),auto:replay3dAuto,chosen:cameraChoices.has(cameraContext(snapshot)),failed:free3dFailed};
+  }
+  // The 3D base the render's keepInlineFreeView / openDefaultFreeView will show for this row's 3D button, or null.
+  function freeViewWillShow(buttonHtml,state){
+    const base=/data-free-view="([^"]+)"/.exec(buttonHtml||'')?.[1];
+    if(!base)return null;
+    if(state.open)return base;  // an open 3D box moves to this row's 3D button
+    return defaultFreeViewBase([base],{...state,open:false});
+  }
   function openDefaultFreeView(snapshot){
     if(noReplayFor(snapshot))return;
     const buttons=[...view.querySelectorAll('[data-free-view]')];
@@ -5922,7 +5934,8 @@
       frame.className='op-free-inline';frame.title='3D replay, look only';frame.setAttribute('sandbox','allow-scripts allow-same-origin');frame.setAttribute('allow','fullscreen');
       const title=document.querySelector('[data-page-title] h1')?.textContent.replace(/\s+/g,' ').trim()||'';
       frame.src=`/ui/free_view.html?embed=1&inline=1&data=${encodeURIComponent(base)}&title=${encodeURIComponent(title)}&attempt=${encodeURIComponent(attempt)}`;
-      const pressedBefore=[...view.querySelectorAll('[data-camera-view]')].map(b=>[b,b.getAttribute('aria-pressed')]);
+      // The camera tab to press again if this 3D cannot load (the row may already have been drawn with 3D pressed).
+      const pressedBefore=[...view.querySelectorAll('[data-camera-view]')].map(b=>[b,String(b.dataset.cameraView===b.parentElement?.dataset.chosenView||b.getAttribute('aria-pressed')==='true')]);
       const onMessage=event=>{
         if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.source!=='attentionbench-free-view')return;
         if(event.data.type==='close'){replay3dAuto=false;closeInlineFreeView();}
@@ -5992,7 +6005,11 @@
     const trimBar=attempt&&!currentReplay&&videos.length&&trace?.trim?operatorTrimBar(trace.trim):'';
     const failed=attempt && !neverStarted(snapshot) && snapshot.eval?.native_outcomes?.[attempt.attempt_id]?.native_success !== true && ['failed','timed_out'].includes(attempt.status);
     const version=snapshot.dev_session?.versions.find(v=>v.version === ((attempt||last)?.dev_version ?? ((attempt||last)?.index+1)));
-    const views=viewOptions?`<div class="ab-camera-views" role="group" aria-label="Camera view">${Object.entries(viewOptions).map(([key,row])=>`<button type="button" data-camera-view="${esc(key)}" aria-pressed="${key===chosenView}">${esc(row.name)}</button>`).join('')}${attempt&&!currentReplay?freeViewButton(trace):!attempt?liveFreeViewButton(snapshot):''}</div>`:'';
+    // 11-25 (owner: OVERVIEW blinked black on every switch while 3D was on): the row is drawn with the tab that will end up
+    // pressed. Drawing Overview pressed and un-pressing it after the render ran the buttons' background transition.
+    const freeButton=viewOptions?(attempt&&!currentReplay?freeViewButton(trace):!attempt?liveFreeViewButton(snapshot):''):'';
+    const free3dOn=Boolean(freeViewWillShow(freeButton,freeViewStateNow(snapshot)));
+    const views=viewOptions?`<div class="ab-camera-views" role="group" aria-label="Camera view" data-chosen-view="${esc(chosenView)}">${Object.entries(viewOptions).map(([key,row])=>`<button type="button" data-camera-view="${esc(key)}" aria-pressed="${!free3dOn&&key===chosenView}">${esc(row.name)}</button>`).join('')}${free3dOn?freeButton.replace('aria-pressed="false"','aria-pressed="true"'):freeButton}</div>`:'';
     // 11-18 (user: no way back to live): the b1 page hides the Live pill row, so a recording of a run still going carries its own way back
     const backLive=attempt&&!isTerminal(snapshot)?`<button type="button" class="op-back-live" data-history-select="live"><i class="op-live-dot on" aria-hidden="true"></i>Back to live</button>`:'';
     const videoHTML=videos.map((e,index)=>`<figure class="op-video" data-op-stage="replay" data-state="loading">${index===0?backLive:''}${failed?`<span class="op-failure-tag">${attemptName(attempt)} · failed${failureTime==null?'':` at ${operatorTime(failureTime)}`}</span>`:''}${loadingOverlay('replay')}<video data-history-replay ${index===0?'id="ab-history-replay"':''} data-replay-key="${esc(JSON.stringify([run.run_id,attempt.attempt_id,trace?.trace_id,...(recordingViews?["synchronized_views"]:[e.evidence_id||null,e.sha256||null,e.media_url]),...(trimmedShown?['trim']:[])]))}" ${trimmedShown?'data-trim-active':''} controls loop playsinline preload="metadata" src="${esc(e.media_url)}" aria-label="${attemptName(attempt)} execution replay" ${failed&&failureTime!=null?`data-operator-failure-seconds="${failureTime}"`:failed?'data-operator-failure-end':''}></video></figure>`).join('');

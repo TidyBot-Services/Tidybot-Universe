@@ -71,7 +71,7 @@ test('Franka live and recording tabs reuse the existing camera viewer, including
   Object.assign(ctx,{operatorLast:()=>null,operatorFailureTime:()=>null,trimMode:()=> 'original',
     isTerminal:()=>false,neverStarted:()=>false,cameraStation:s=>s.station,previewKey:()=> 'key',
     operatorHeading:()=>'',operatorAttemptPills:()=>'',operatorSceneStrip:()=>'',operatorEvents:()=>'',operatorStepsEmpty:()=>'',
-    operatorLifecycleCopy:()=>null,attemptName:()=> 'Try 1',loadingOverlay:()=>''});
+    operatorLifecycleCopy:()=>null,attemptName:()=> 'Try 1',loadingOverlay:()=>'',freeViewStateNow:()=>({}),freeViewWillShow:()=>null});
   install(ctx,'operatorExecution','  // 11-12 user:');
   const views={external:{name:'Overview'},side:{name:'Side'},top:{name:'Top-down'},left_wrist:{name:'Wrist'}};
   const data={attempts:[],images:[],videos:[],viewOptions:views,chosenView:'external',streaming:true,active:true};
