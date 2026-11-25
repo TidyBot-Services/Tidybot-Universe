@@ -283,3 +283,10 @@ def test_the_operator_email_list_says_who_agreed_to_be_contacted(tmp_path, capsy
     source = (UI.parents[2] / 'remote_gateway/__main__.py').read_text()
     assert "contact {({True: 'yes', False: 'no'}).get(row.get('contact'), '-')}" in source
     assert cli is not None
+
+
+def test_google_button_is_a_link_not_a_form_submit():
+    # 11-25: the login page's CSP has form-action 'self'; a form whose answer redirects to Google is blocked by browsers.
+    from remote_gateway import pages
+    assert 'href="/login/google"' in pages.GOOGLE_FORM
+    assert 'action="/login/google"' not in pages.GOOGLE_FORM

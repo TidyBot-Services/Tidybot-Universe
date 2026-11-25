@@ -8,7 +8,7 @@ and the gateway (never the tunnel, so the public URL stays), checks health and s
 
 Only main goes live (11-22): every successful switch is tagged deploy/<time> or rollback/<time>, the branch `live`
 points at what runs, and main, live and the tag are pushed to the remote `origin` (GitHub) when it exists.
-`abctl autodeploy run` (a systemd timer, every 5 min) fast-forwards main from origin and deploys it when it moves, skipping changes limited to notes/ and root *.md files.
+`abctl autodeploy run` (a systemd timer, a minute after the last run ended; 5 min before 11-25) fast-forwards main from origin and deploys it when it moves, skipping changes limited to notes/ and root *.md files.
 
 Staging (11-22): for hand testing a branch. `abctl stage <branch>` starts the staging harness (8860) and its own gateway
 (8862) on WS/repos/attentionbench-stage, a second link, with the public site's settings and key but its own data

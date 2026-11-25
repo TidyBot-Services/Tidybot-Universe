@@ -20,7 +20,7 @@ SCHEMA = 'attentionbench.franka-skill-note.v1'
 DIRECTORY = Path(__file__).with_name('skill_notes')
 FIELDS = {'schema', 'task_id', 'family', 'difficulty', 'title', 'steps', 'base_placement', 'approach', 'grasp',
           'pitfalls', 'sources', 'review'}
-SOURCE_KINDS = {'robocasa_demo_captions', 'own_successful_runs', 'task_card'}
+SOURCE_KINDS = {'robocasa_demo_captions', 'robocasa_demo_replays', 'robocasa_task_setup', 'own_successful_runs', 'task_card'}
 REVIEW_STATUSES = {'draft', 'reviewed'}
 TEXT_FIELDS = ('title', 'base_placement', 'approach', 'grasp')
 LIST_FIELDS = ('steps', 'pitfalls')

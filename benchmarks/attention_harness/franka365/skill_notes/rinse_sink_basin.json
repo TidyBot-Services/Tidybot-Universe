@@ -3,31 +3,36 @@
   "task_id": "rinse_sink_basin",
   "family": "faucet_aim",
   "difficulty": "hard",
-  "title": "Run the faucet over the whole sink basin",
+  "title": "Turn on the faucet and sweep the spout across the basin",
   "steps": [
-    "Turn the faucet on.",
-    "Move the spout so the water reaches each part of the basin."
+    "Find the sink, its faucet handle and its spout with yolo; the water starts off.",
+    "Turn the faucet handle all the way on (push the lever from the front in short checked steps).",
+    "Move the hand to the spout and push it sideways so the water sweeps across the basin: to one side, through the middle, to the other side.",
+    "Keep sweeping until the water has passed over every part of the basin, then move the hand away."
   ],
-  "base_placement": "Facing the sink, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
-  "approach": "From above the faucet.",
-  "grasp": "On the faucet handle and on the spout.",
+  "base_placement": "Facing the sink, close enough that both the handle and the spout are inside reach with the elbow bent; a nearby wall can block the elbow, so stay square to the sink.",
+  "approach": "Handle: from the front (TCP +z pointing forward). Spout: from above or front-above (TCP +z pointing down) with an open hand. (Approach = the gripper TCP +z axis; the fingers close along TCP x.)",
+  "grasp": "Handle: fingers close around the lever or push it. Spout: no firm grasp; the open fingers push the spout sideways from either side.",
   "pitfalls": [
-    "The demo does not show how the spout is moved or what counts as all locations."
+    "The water must be fully on before sweeping; check it runs.",
+    "Sweeping to only one side misses the rest of the basin; cover both sides and the middle.",
+    "Push the spout, not the handle, when sweeping, or the water turns back down.",
+    "The wall next to the sink often touches the arm; keep the elbow in."
   ],
   "sources": [
     {
-      "kind": "robocasa_demo_captions",
-      "what": "RoboCasa human demo for RinseSinkBasin: the captions only show the sink being turned back and forth."
+      "kind": "robocasa_demo_replays",
+      "what": "Replay of eight random RoboCasa human demos: in all eight the handle is turned from off to fully on first, then the spout is pushed sideways from its middle position toward one or both ends with a mostly open gripper."
     },
     {
-      "kind": "task_card",
-      "what": "Turn on the sink and move the spout to wash all locations of the basin."
+      "kind": "robocasa_task_setup",
+      "what": "RoboCasa setup: the faucet starts off; the task docstring says to move the spout left and right to rinse every part of the basin."
     }
   ],
   "review": {
-    "status": "draft",
-    "author": "claude (skill-notes, 2026-11-25)",
-    "reviewer": null,
-    "reviewed_at": null
+    "status": "reviewed",
+    "author": "claude (skill-notes-fill, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25; fill approved 2026-11-25)",
+    "reviewed_at": "2026-11-25"
   }
 }
