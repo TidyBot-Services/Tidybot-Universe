@@ -145,7 +145,7 @@ def test_the_test_gateway_tells_the_page_and_the_public_gateway_still_refuses_co
     from remote_gateway import policy
     from remote_gateway.simtest.codex_gateway import with_test_options
     offered = with_test_options(policy.filter_options)(GATEWAY_OPTIONS, Limits())
-    assert offered['hosted']['lab_codex'] == dict(model='gpt-6.1-sol', reasoning_effort='high', quota_stop_percent=77, run_cap_points=5)
+    assert offered['hosted']['lab_codex'] == dict(model='gpt-6.1-sol', reasoning_effort='high', quota_stop_percent=77, run_token_caps=dict(before_first_version_m=100, without_version_m=50, total_m=200))
     assert 'limits' in offered['hosted']
     assert 'lab_codex' not in policy.filter_options(GATEWAY_OPTIONS, Limits())['hosted']  # The public page lists no Codex.
     body = dict(selection=dict(SELECTION, help_budget=1, agent_provider=dict(roles=dict(dev=CODEX, eval=LAB, advisor=LAB))))
@@ -154,10 +154,10 @@ def test_the_test_gateway_tells_the_page_and_the_public_gateway_still_refuses_co
     assert policy.rebuild(body, user='u-1', options=GATEWAY_OPTIONS, limits=Limits(), credentials=[])['quota_stop_percent'] == 90  # The public gateway is untouched.
 
 
-def test_the_harness_caps_a_run_at_the_points_the_page_quotes():
-    from benchmarks.attention_harness.dev_agent_quota import RUN_CAP_POINTS
+def test_the_harness_caps_a_run_at_the_tokens_the_page_quotes():
+    from benchmarks.attention_harness.dev_agent_token_caps import TOKENS_BEFORE_FIRST_VERSION, TOKENS_PER_RUN, TOKENS_WITHOUT_VERSION
     from remote_gateway.simtest import codex_gateway
-    assert codex_gateway.RUN_CAP_POINTS == RUN_CAP_POINTS == 5
+    assert codex_gateway.RUN_TOKEN_CAPS == dict(before_first_version_m=TOKENS_BEFORE_FIRST_VERSION // 10**6, without_version_m=TOKENS_WITHOUT_VERSION // 10**6, total_m=TOKENS_PER_RUN // 10**6) == dict(before_first_version_m=100, without_version_m=50, total_m=200)
 
 
 def test_a_run_shown_as_prepared_for_a_moment_is_not_a_lost_start():
