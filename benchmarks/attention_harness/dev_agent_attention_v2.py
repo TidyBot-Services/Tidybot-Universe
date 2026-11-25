@@ -172,9 +172,9 @@ class HelperV2(Helper):
             self._sealed = copy.deepcopy(self.state)
         atomic_write(self.workspace.private, 'attention.json', encode(self.state))
 
-    def _transition(self, event, evidence=None):
+    def _transition(self, event, evidence=None, help_remaining=None):
         transition = policies.decide_agent(self.policy, self.parameters, policy_state(self.state), event, evidence,
-            help_remaining=self.ledger.snapshot()['remaining']['help'],
+            help_remaining=self.ledger.snapshot()['remaining']['help'] if help_remaining is None else help_remaining,
             request_pending=self.state['active_help'] is not None, demo_available=bool(self.demo))
         self.state.update(asdict(transition.next_state))
         self.state['completed_execution_count'] = transition.next_state.completed_execution_count
@@ -231,6 +231,14 @@ class HelperV2(Helper):
 
     def initial(self):
         with self.lock:
+            if (self.demo or {}).get('kind')=='robocasa_human_demo':
+                # Franka demo_first: a RoboCasa human demo for Dev. Not help: no help credit, no help job.
+                transition = self._transition(policies.PolicyEvent('bootstrap'), help_remaining=1)
+                if transition.action != 'use_demo':return None
+                from . import demo_first
+                value = demo_first.deliver(self.workspace, self.demo)
+                self._transition(policies.PolicyEvent('demo_dispatched'));self._commit('demo')
+                return value
             transition = self._transition(policies.PolicyEvent('bootstrap'))
             if transition.action != 'use_demo':return None
             jid = 'help:demo';old = next((j for j in self.ledger.jobs() if j['id']==jid), None)
