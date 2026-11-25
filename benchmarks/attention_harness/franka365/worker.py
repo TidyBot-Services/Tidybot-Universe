@@ -14,6 +14,11 @@ import traceback
 import uuid
 
 
+def held_base_motion_enabled(config):
+    from ..dev_capability_switches import enabled
+    return enabled(config, 'held_base_motion')
+
+
 def native_evaluation(env, config=None):
     return dict(evaluated=True, native_success=bool(env._check_success()))
 
@@ -271,7 +276,8 @@ def main(argv=None):
 
         executor = FrankaExecutor(env, planner, evidence=args.evidence, deadline=args.deadline,
                                   arm_motion=config.get('arm_motion', 'short'),
-                                  cancel_check=stop.is_set, frame_callback=capture)
+                                  cancel_check=stop.is_set, frame_callback=capture,
+                                  held_base_motion=held_base_motion_enabled(config))
         from tidybot_sdk.perception import ModeBoundPerceptionBackend
         from .oracle_perception import FrankaPerception
         executor.perception = ModeBoundPerceptionBackend(executor, mode='vision', target='robocasa_sim',
