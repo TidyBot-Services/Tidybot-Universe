@@ -389,6 +389,10 @@ def validate_dev_config(c,*,expected_source_root=None,budget_boundary='dev_loop'
         if c.get('dev_mode')!='agent' or type(c['sdk_docs_revision']) is not str or not sdk_docs_revised(c):
             raise ValueError('sdk_docs_revision requires an agent dev config')
         expected['sdk_docs_revision']=c['sdk_docs_revision']
+    if 'dev_capabilities' in c:
+        from benchmarks.attention_harness.dev_capability_switches import validate as capabilities
+        if 'sdk_docs_revision' not in c:raise ValueError('dev_capabilities requires sdk_docs_revision')
+        expected['dev_capabilities']=capabilities(c['dev_capabilities'],'openarm')
     from benchmarks.attention_harness.dev_tasks import SDK_SEAL_KEYS,verify_dev_sdk_seal,dev_sdk_seal
     verify_dev_sdk_seal(c)
     if any(k in c for k in SDK_SEAL_KEYS):expected.update(dev_sdk_seal(c))
@@ -475,6 +479,11 @@ def validate_franka_config(c,*,expected_source_root=None):
     if 'eval_agent' in expected and 'advisor_proxy' in expected:
         from benchmarks.attention_harness.dev_configuration import independent_eval_advisor
         independent_eval_advisor(expected['eval_agent'],expected['advisor_proxy'])
+    if 'dev_capabilities' in c:
+        # 11-25 (owner): switchable Group B capabilities; they change sdk.md, so the seal is recomputed below.
+        from benchmarks.attention_harness.dev_capability_switches import validate as capabilities
+        if 'sdk_docs_revision' not in c:raise ValueError('dev_capabilities requires sdk_docs_revision')
+        expected['dev_capabilities']=capabilities(c['dev_capabilities'],'franka')
     if 'sdk_docs_revision' in c:
         # 11-25: new runs carry the revised sdk.md text; the seal covers it (dev_sdk_prompt reads the key).
         from benchmarks.attention_harness.dev_tasks import sdk_docs_revised,dev_sdk_seal as reseal
