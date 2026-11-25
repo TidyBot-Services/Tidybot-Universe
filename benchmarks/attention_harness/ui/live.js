@@ -2999,7 +2999,11 @@
   // A copied run keeps its own task selectable, so an older task still opens without an error.
   // 11-10 (user): every R5 fixture task the server offers is a New run task (the server already leaves out
   // set-aside tasks such as OpenStandMixerHead); legacy Dev v2 records without the fixture rules stay hidden.
-  const FRANKA_FAMILIES={atomic_seen:'Atomic · seen',composite_seen:'Composite · seen',composite_unseen:'Composite · unseen'};
+  // 11-25 (user: "seen, unseen is weird wording ... just with demo and without"): RoboCasa's "seen" tasks have demonstrations
+  // in the training data. The picker's tabs are All, Bundles, Atomic, Composite; Composite lists with-demo then without-demo tasks.
+  const FRANKA_FAMILIES={atomic_seen:'Atomic',composite_seen:'Composite · with demo',composite_unseen:'Composite · without demo'};
+  const FAMILY_TAB={atomic_seen:['atomic','Atomic'],composite_seen:['composite','Composite'],composite_unseen:['composite','Composite']};
+  const familyTab=f=>FAMILY_TAB[f]?.[0]||f;
   function randomSceneSeed(random=Math.random) {
     return 1+Math.floor(random()*9999);
   }
@@ -3069,7 +3073,7 @@
   // task per run). Each run's request key is the dialog's key plus the task, so pressing again never starts a task twice.
   const BUNDLE_NOTE='Starts 5 runs, one per task, all with the help mode and model you choose next.';
   function taskPickerBundles(cards,tab,query) {
-    if(tab&&tab!=='all')return [];
+    if(tab&&tab!=='all'&&tab!=='bundles'&&!String(query||'').trim())return [];
     const byTask=new Map(cards.map(c=>[c.value,c]));
     const q=String(query||'').trim().toLowerCase().replaceAll('_',' ');
     return TASK_BUNDLES.filter(b=>b.tasks.every(t=>byTask.has(t)))
@@ -3106,13 +3110,13 @@
   }
   function taskPickerFamilies(cards) {
     const counts=new Map();
-    for(const c of cards)if(c.family)counts.set(c.family,{label:c.family_label,n:(counts.get(c.family)?.n||0)+1});
-    return TASK_FAMILY_ORDER.filter(f=>counts.has(f)).map(f=>({id:f,label:counts.get(f).label,n:counts.get(f).n}));
+    for(const c of cards)if(c.family){const id=familyTab(c.family);counts.set(id,{label:FAMILY_TAB[c.family]?.[1]||c.family_label,n:(counts.get(id)?.n||0)+1});}
+    return [...TASK_FAMILY_ORDER,'atomic','composite'].filter(f=>counts.has(f)).map(f=>({id:f,label:counts.get(f).label,n:counts.get(f).n}));
   }
   function taskPickerMatches(card,tab,query) {
-    if(tab&&tab!=='all'&&card.family!==tab)return false;
     const q=String(query||'').trim().toLowerCase();
-    if(!q)return true;
+    // 11-25 (user): Franka has no All tab, so a search looks in every tab; without one, the tab's own tasks (Bundles: none).
+    if(!q)return !tab||tab==='all'||familyTab(card.family)===tab;
     return [card.title,card.task_id,card.family_label,card.rule,...card.sentence.map(s=>s.text)].join(' ').toLowerCase().replaceAll('_',' ').includes(q.replaceAll('_',' '));
   }
   // 11-10 (user, design C): the start picture is zoomed onto the marks; it shows only orange circles (what to
@@ -3227,8 +3231,8 @@
   function taskPreviewHtml(card,seed,extra=''){
     return taskCardHtml(card,{selected:false,seed}).replace(/^<button type="button" class="tp-card([^"]*)"[^>]*>/,'<div class="tp-card tp-preview-card$1" data-task-preview-card="'+esc(card.value)+'">').replace(/<\/span>\s*<\/button>\s*$/,extra+'</span></div>');
   }
-  function taskPickerToolbarHtml(cards,tab) {
-    const tabs=[{id:'all',label:'All',n:cards.length},...taskPickerFamilies(cards)];
+  function taskPickerToolbarHtml(cards,tab,bundleCount=0,noAll=false) {
+    const tabs=[...(noAll?[]:[{id:'all',label:'All',n:cards.length}]),...(bundleCount?[{id:'bundles',label:'Bundles',n:bundleCount}]:[]),...taskPickerFamilies(cards)];
     // 11-11 (user, design T1): one segmented bar (chosen tab = raised white segment, count in small grey digits)
     // and a small magnifier search on the same line.
     return `<div class="tp-tabs" role="group" aria-label="Task family">${tabs.map(t=>`<button type="button" class="tp-tab" data-task-tab="${esc(t.id)}" aria-pressed="${t.id===(tab||'all')}">${esc(t.label)} <i class="tp-n">${t.n}</i></button>`).join('')}</div>
@@ -4199,8 +4203,13 @@
         const box=form.querySelector('[data-task-picker]');
         if(!box)return;
         const cards=pickerCards();
+        // 11-25 (user: "just bundles, atomic, ... without the all"): Franka opens on Bundles when bundles are offered,
+        // otherwise on the chosen task's own tab.
+        if(frankaMode&&picker.tab==='all'&&cards.length){
+          picker.tab=bundleOffer&&picker.bundle?'bundles':familyTab(cards.find(c=>c.value===form.task_id.value)?.family||cards[0].family);toolbar=true;
+        }
         if(toolbar||!box.querySelector('[data-task-search]')){
-          box.querySelector('[data-task-toolbar]').innerHTML=taskPickerToolbarHtml(cards,picker.tab);
+          box.querySelector('[data-task-toolbar]').innerHTML=taskPickerToolbarHtml(cards,picker.tab,bundleOffer?taskPickerBundles(cards,'all','').length:0,frankaMode);
           box.querySelector('[data-task-search]').value=picker.query;
         } else box.querySelectorAll('[data-task-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.taskTab===picker.tab)));
         const seed=Number(form.seed.value);
@@ -4275,7 +4284,17 @@
           picker.bundle=null;picker.html='';
           form.task_id.value=card.dataset.taskCard;
           if(same)updatePreview();else form.task_id.dispatchEvent(new Event('change',{bubbles:true}));
-        } else if(tab){const cleared=tab.dataset.taskTab!=='all'&&!!picker.bundle;if(cleared){picker.bundle=null;picker.html='';}picker.tab=tab.dataset.taskTab;pickFirstListed();if(cleared)updatePreview();}
+        } else if(tab){
+          const t=tab.dataset.taskTab,cleared=t!=='all'&&t!=='bundles'&&!!picker.bundle;
+          if(cleared){picker.bundle=null;picker.html='';}
+          picker.tab=t;
+          // The Bundles tab chooses the Easy bundle when no bundle is chosen yet.
+          if(t==='bundles'&&!picker.bundle){
+            const b=TASK_BUNDLES[0];picker.bundle=b.id;picker.html='';
+            if(form.task_id.value!==b.tasks[0]){form.task_id.value=b.tasks[0];form.task_id.dispatchEvent(new Event('change',{bubbles:true}));}else updatePreview();
+            renderTaskPicker();
+          } else {pickFirstListed();if(cleared)updatePreview();}
+        }
         else if(chip&&!chip.disabled&&form.seed.value!==chip.dataset.taskSeed){
           form.seed.value=chip.dataset.taskSeed;
           form.seed.dispatchEvent(new Event('change',{bubbles:true}));

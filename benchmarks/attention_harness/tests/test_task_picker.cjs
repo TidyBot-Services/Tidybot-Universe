@@ -174,7 +174,7 @@ test('a family tab lists only its own tasks and moves a filtered-out choice to i
   const live=source;
   assert.doesNotMatch(live,/c\.value===form\.task_id\.value\|\|taskPickerMatches/,'the chosen task is no longer forced into every tab');
   assert.match(live,/const visible=cards\.filter\(c=>taskPickerMatches\(c,picker\.tab,picker\.query\)\)/);
-  assert.match(live,/picker\.tab=tab\.dataset\.taskTab;pickFirstListed\(\)/);
+  assert.match(live,/const t=tab\.dataset\.taskTab[\s\S]{0,200}picker\.tab=t;[\s\S]{0,500}else \{pickFirstListed\(\);/);  // 11-25: the Bundles tab picks the Easy bundle instead
   assert.match(live,/picker\.query=event\.target\.value;renderTaskPicker\(\)/,'typing never changes the chosen task');
   assert.match(live,/picker\.rest=(?:listedBundle\?`bundle:\$\{listedBundle\.id\}`:)?\(visible\.find\(c=>c\.value===form\.task_id\.value\)\|\|visible\[0\]\)/,'leaving the list shows a listed task');
   assert.match(live,/if\(listed\.length&&!listed\.some\(c=>c\.value===form\.task_id\.value\)\)\{\s*form\.task_id\.value=listed\[0\]\.value;/);
