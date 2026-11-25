@@ -8041,7 +8041,7 @@
   // 11-25 (user): elapsed times along the flow, roughly where things happened: Start and every submission, and a practice
   // where there is room (not every practice). Times count from the run's start; the points are not drawn to time scale.
   const FLOW_TIME_GAP=52;
-  function flowClock(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=String(sec%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${s}`:`${m}:${s}`;}
+  function flowClock(sec){return `${Math.max(0,Math.round(sec/60))} min`;}  // 11-25 (user): minutes since the start, so it does not read as a clock time
   function flowTimeMarks(snapshot,model,x,y) {
     if(!snapshot.agent||!snapshot.rawCell||typeof LiteModel==='undefined')return '';
     let m;try{m=LiteModel.build({view:snapshot.rawCell,exp:snapshot.rawExperiment||{},now:Date.now()/1000});}catch(_){return '';}
