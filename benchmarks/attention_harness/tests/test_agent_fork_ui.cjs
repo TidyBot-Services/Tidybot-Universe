@@ -42,10 +42,12 @@ test('valid submission cards carry a ghost button in the header row and invalid 
   assert.doesNotMatch(card(2),/data-continue-attempt/);
   assert.doesNotMatch(a.agentAttemptCard({version:3},false,{...s,lobby:{mine:false}}),/data-continue-attempt/);
 });
-test('agent title offers both actions and preserves the source lineage',()=>{
+test('agent title keeps the source lineage; both actions sit at the top of the Details tab (11-25: no ⋯ menu)',()=>{
   const s=snapshot();s.dev_v2_selection.fork={experiment_id:'devexp-'+'c'.repeat(24),cell:'d'.repeat(64),version:3};
   const html=api().operatorTitle(s);
-  assert.match(html,/Run again with the same settings<\/button><button[^>]*data-continue-attempt/);
+  assert.doesNotMatch(html,/op-more-menu|Run again with the same settings/);
+  assert.match(source,/function runActionsHtml\(snapshot\)\{\n    const pair=snapshot\.dev_v2_selection\?\.dev_mode==='agent'\?runAgainButton\(snapshot\)\+continueButton\(snapshot\)/);
+  assert.match(source,/if\(detailsHtml\)detailsHtml=runActionsHtml\(snapshot\)\+detailsHtml;/);
   assert.match(html,/class="op-lineage"[^>]*>(<svg[^>]*>[\s\S]*?<\/svg>)Continued from Submission 3<\/a><span class="op-excluded">Excluded from comparison/);
   assert.doesNotMatch(html.replace(/<[^>]*>/g,''),/devexp-/);  // the id stays in the link target only
   assert.match(source,/data-run-badge="continued">Continued/);
