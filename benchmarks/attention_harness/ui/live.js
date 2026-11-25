@@ -8027,6 +8027,8 @@
   }
 
   function renderNoRuns(){
+    // 11-25 (user): with no run selected the run list is the page's content, so it starts open (not behind Tasks).
+    if(!sidebarOpen&&!matchMedia('(max-width:760px)').matches){sidebarOpen=true;sidebarLayout();}
     renderInactive(null);
   }
   function renderInactive(launch = null) {
