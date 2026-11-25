@@ -744,8 +744,78 @@
   // Preview only (?demo=people): fake owners on local runs so the Remote person layer can be seen off qifei.
   const DEMO_PEOPLE=new URLSearchParams(location.search).get('demo')==='people';
   const personOfRun=r=>r.lobby||(DEMO_PEOPLE?(()=>{const n=[...String(r.run_id)].reduce((h,ch)=>(h*31+ch.charCodeAt(0))%997,0)%3;return [{mine:true,nickname:'Zhuohan',person:'Zhuohan'},{mine:false,nickname:'yishao',person:'yishao'},{mine:false,nickname:'qifei',person:'qifei'}][n];})():null);
+  // 11-25 (user): "the all runs page basically is like a leaderboard, but now potentially 50 of them, too noisy. easy bundle,
+  // medium bundle and hard bundle to appear in order and first. then after those are the individual tasks. on those bundles,
+  // when you click on a place on the leaderboard it should open another list of the 5 tasks, so a live user can interact
+  // with each run." The 15 tasks are the notes' plans/task-bundle-15.md. An entry is one person's setup (person, help mode,
+  // model) and counts that setup's best run on each task: most scenes solved first (of 15), then least money.
+  const TASK_BUNDLES=[
+    {id:'easy',name:'Easy bundle',tasks:['pick_place_counter_to_stove','turn_on_electric_kettle','turn_off_stove','slide_dishwasher_rack','stack_bowls_cabinet']},
+    {id:'medium',name:'Medium bundle',tasks:['open_drawer','open_cabinet','open_stand_mixer_head','coffee_setup_mug','searing_meat']},
+    {id:'hard',name:'Hard bundle',tasks:['turn_on_sink_faucet','close_toaster_oven_door','scrub_cutting_board','load_dishwasher','separate_freezer_rack']}];
+  function bundleTaskName(id,row){
+    if(row)return taskTitle(row);
+    const official=launchOptions?.dev_v2?.franka?.tasks?.find(t=>t.id===id);
+    return official?taskWords(official.env_name):String(id).replace(/_/g,' ');
+  }
+  // The person, not the run: a nickname reads "HAIL admin · run 37", one entry is all of HAIL admin's runs with that setup.
+  const bundlePerson=c=>String(c.person||String(c.nickname||'').split(' · ')[0]||'').trim();
+  function bundleEntries(bundle,rows){
+    const byKey=new Map();
+    for(const r of rows){
+      if(!bundle.tasks.includes(r.task_id))continue;
+      const c=personOfRun(r);if(!c)continue;
+      const policy=runPolicy(r).at(-1)||'',key=[bundlePerson(c),policy,r.model||''].join('|');
+      if(!byKey.has(key))byKey.set(key,{key,person:c,policy,model:r.model||'',all:[],best:new Map()});
+      byKey.get(key).all.push(r);
+    }
+    const entries=[...byKey.values()].map(e=>{
+      for(const t of bundle.tasks){const list=e.all.filter(r=>r.task_id===t);if(list.length)e.best.set(t,LiteModel.rankRuns(list)[0]);}
+      const best=[...e.best.values()],priced=best.filter(x=>x.score!=null);
+      return Object.assign(e,{scenes:best.reduce((a,x)=>a+(x.scenes||0),0),tasks:best.length,priced:priced.length,unpriced:best.length-priced.length,
+        money:priced.reduce((a,x)=>a+(x.tokens||0)+(x.help||0),0),mine:e.all.some(r=>window.Lobby?.isMine?.(r)),live:e.all.some(recordIsActive)});
+    });
+    // More scenes solved first; then more of the 5 tasks tried; then less money (an entry with no priced run last).
+    entries.sort((a,b)=>b.scenes-a.scenes||b.tasks-a.tasks||(a.priced?a.money:Infinity)-(b.priced?b.money:Infinity));
+    entries.forEach((e,i)=>{e.place=i+1;});
+    return entries;
+  }
+  function bundleEntryHtml(bundle,e,ranksByTask){
+    const key=`bundle:${bundle.id}:${e.key}`,open=treeOpen.has(key)?treeOpen.get(key):false,max=bundle.tasks.length*3;
+    const money=e.priced?LiteModel.money(e.money)+(e.unpriced?'*':''):'—';
+    const who=`${bundlePerson(e.person)}${e.mine?' (you)':''}`;
+    const sample=e.all.some(r=>String(r.session_id||'').startsWith('sample-'));
+    const label=[sample?'SAMPLE':'',who,e.policy?policyShort(e.policy):'',modelShort(e.model)].filter(Boolean).join(' · ');
+    const why=`${e.scenes} of ${max} scenes solved, ${e.tasks} of ${bundle.tasks.length} tasks tried · ${money}: tokens + time on the page of each task's best run${e.unpriced?' (* some runs have no price)':''}`;
+    const tasks=bundle.tasks.map(t=>{
+      const x=e.best.get(t),name=bundleTaskName(t,x?.row);
+      if(!x)return `<div class="ab-tr-btask" data-bundle-task="${esc(t)}"><b>${esc(name)}</b><span class="ab-tr-out" data-o="idle">Not run yet</span></div>`;
+      const more=e.all.filter(r=>r.task_id===t).length-1;
+      return `<div class="ab-tr-btask" data-bundle-task="${esc(t)}"><b>${esc(name)}</b>${more>0?`<small>best of ${more+1}</small>`:''}</div>${treeRow(x.row,ranksByTask.get(t)?.get(x.row)||x)}`;
+    }).join('');
+    return `<details class="ab-tr-entry" data-tree-node="${esc(key)}" data-live="${e.live}" ${open?'open':''}><summary title="${esc(why)}"><span class="ab-tr-rank" title="Place ${e.place} in the ${esc(bundle.name.toLowerCase())}">${e.place}</span>${window.Lobby?.avatar?window.Lobby.avatar(e.person,'sm'):''}<span class="ab-tr-elabel">${esc(label)}</span><span class="ab-tr-escore"><b>${e.scenes}/${max}</b> ${esc(money)}</span></summary><div class="ab-tr-ebody">${tasks}</div></details>`;
+  }
+  function bundlesHtml(rows){
+    if(!frankaMode)return '';
+    const mineOnly=treeMine&&treeCanMine();
+    // Places inside each task, so a run in a bundle shows the same place as in its own task's list.
+    const ranksByTask=new Map();
+    for(const t of TASK_BUNDLES.flatMap(b=>b.tasks)){const list=rows.filter(r=>r.task_id===t);if(list.length)ranksByTask.set(t,new Map(LiteModel.rankRuns(list).map(x=>[x.row,x])));}
+    const html=TASK_BUNDLES.map(b=>{
+      const entries=bundleEntries(b,rows),key=`bundle:${b.id}`,open=sidebarQuery?true:treeOpen.has(key)?treeOpen.get(key):b.id==='easy';
+      const shown=entries.filter(e=>!mineOnly||e.mine),mine=mineOnly?entries.find(e=>e.mine):null;
+      const live=entries.filter(e=>e.live).length;
+      const place=mine?`<p class="ab-tr-place" data-tree-place>Your place: <b>#${mine.place}</b> of ${entries.length}</p>`:'';
+      const body=shown.length?shown.map(e=>bundleEntryHtml(b,e,ranksByTask)).join(''):`<p class="ab-sidebar-empty">${mineOnly?'You have no runs on these tasks yet.':'No runs on these tasks yet.'}</p>`;
+      return `<details class="ab-tr-task ab-tr-bundle" data-tree-node="${esc(key)}" data-bundle="${esc(b.id)}" ${open?'open':''}><summary><span class="ab-tr-chev" aria-hidden="true">›</span><b>${esc(b.name)}</b>${live?`<span class="ab-tr-flag" data-o="live">${live} running</span>`:''}<small>${entries.length}</small></summary><div class="ab-tr-body">${place}${body}</div></details>`;
+    }).join('');
+    return `<p class="ab-tr-section">Bundles · 5 tasks each</p>${html}<p class="ab-tr-section">Single tasks</p>`;
+  }
   function treeNavHtml(rows){
     if(!rows.length)return '';
+    return (sidebarQuery?'':bundlesHtml(rows))+treeTasksHtml(rows);
+  }
+  function treeTasksHtml(rows){
     const current=selectedDev||selectedRun,lobby=window.Lobby?.enabled||DEMO_PEOPLE;
     const tasks=new Map();for(const r of rows){const k=r.task_id||taskTitle(r);if(!tasks.has(k))tasks.set(k,[]);tasks.get(k).push(r);}
     return [...tasks].sort((a,b)=>recentOf(b[1])-recentOf(a[1])).map(([task,list])=>{
@@ -918,21 +988,25 @@
   // Sample runs for ?demo=ranking: copies of a real run's row with made-up owners, results, tokens and time on the page.
   // They live only in this page (nothing is stored or sent) and open nothing.
   function sampleRankingRuns(list){
-    const tasks=[...new Set(list.filter(d=>d.lobby).map(d=>d.task_id))].slice(0,3);if(!tasks.length)return [];
-    const people=['Alice','Bruno','Chen','Dana','Eli'],now=Date.now()/1000;
-    // [scenes solved, input tokens (M), output tokens (k), minutes on the page, ended]
-    const plans=[[3,6,90,4,1],[3,14,200,25,1],[2,3,60,2,1],[1,9,150,40,1],[0,2,30,1,1],[0,0.5,8,0,0]];
-    const out=[];
-    tasks.forEach((task,ti)=>{const base=list.find(d=>d.lobby&&d.task_id===task);plans.forEach(([k,inM,outK,mins,ended],i)=>{  // a copy of this task's own run keeps it in this task
-      const who=people[(i+ti)%people.length],id=`sample-${task}-${i}`,exp=`devexp-sample-${ti}${i}`;
-      const solved=k===3,state=!ended?'running':solved?'completed':'failed',reason=!ended?null:solved?'native_success':'budget_exhausted';
-      out.push({...base,session_id:id,experiment_id:exp,key:id,task_id:task,state,reason,created_at:now-3600*(2+i+ti*3),updated_at:now-600,
-        model:'parcc/GLM',versions:[{version:1,scenes_total:3,scenes_passed:k,native_success:solved}],jobs:[],history_deleted_at:null,attempts_limit:5,
+    const base=list.find(d=>d.lobby);if(!base)return [];
+    const people=['Alice','Bruno','Chen','Dana'],now=Date.now()/1000,out=[];
+    const setups=[['Alice','reactive_help'],['Bruno','autonomous'],['Chen','reactive_help'],['Dana','retry_k_then_ask']];
+    // per bundle tier, per setup: scenes solved on each of the 5 tasks (-1 = not run), and how heavy the run was
+    const plan={easy:[[3,3,3,2,3],[3,3,2,-1,3],[3,1,3,3,0],[2,2,-1,-1,3]],medium:[[3,1,2,0,1],[2,0,1,-1,0],[3,3,0,1,-1],[1,-1,-1,-1,0]],
+      hard:[[1,0,3,0,0],[0,0,0,-1,-1],[0,-1,0,0,0],[-1,-1,-1,-1,-1]]};
+    TASK_BUNDLES.forEach((bundle,bi)=>plan[bundle.id].forEach((row,si)=>row.forEach((k,ti)=>{
+      if(k<0)return;
+      const [who,policy]=setups[si],task=bundle.tasks[ti],id=`sample-${bundle.id}-${si}-${ti}`,exp=`devexp-sample-${bi}${si}${ti}`;
+      const solved=k===3,running=bundle.id==='hard'&&si===0&&ti===1,ended=!running,heavy=1+((si*7+ti*3+bi)%5);
+      const cfg={...(base.locked?.config||{}),task_id:task,task_name:bundleTaskName(task),policy_id:policy};
+      out.push({...base,session_id:id,experiment_id:exp,key:id,task_id:task,state:running?'running':solved?'completed':'failed',reason:running?null:solved?'native_success':'budget_exhausted',
+        created_at:now-3600*(2+si+ti+bi*5),updated_at:now-600,model:'parcc/GLM',policy_id:policy,policy_ids:[policy],policy_segments:[policy],
+        locked:{...(base.locked||{}),config:cfg},versions:[{version:1,scenes_total:3,scenes_passed:Math.max(0,k),native_success:solved}],jobs:[],history_deleted_at:null,
         best_scene:{passed_of:k,total:3,version_id:'v0001'},first_success:solved?{version:1}:null,scenes_v3:true,
-        token_usage:{dev:{input:inM*1e6,cached_input:inM*0.6e6,output:outK*1e3,unsplit:0},calls:0},owner_active_seconds:mins*60,
+        token_usage:{dev:{input:heavy*2.5e6,cached_input:heavy*1.5e6,output:heavy*40e3,unsplit:0},calls:0},owner_active_seconds:heavy*120,
         lobby:{...base.lobby,run_id:exp,experiment_id:exp,nickname:`SAMPLE · ${who}`,person:who,task_key:task,task_title:task,state:ended?'finished':'running',
-          result:solved?'solved':ended?'unsolved':null,mine:i===2,real:false,manage:false,started_at:now-3600*(2+i+ti*3),ended_at:ended?now-600:null,robot:null}});
-    });});
+          result:solved?'solved':ended?'unsolved':null,mine:who===people[2],real:false,manage:false,started_at:now-3600*(2+si+ti+bi*5),ended_at:ended?now-600:null,robot:null}});
+    })));
     return out;
   }
   function navigateRecord(id){
