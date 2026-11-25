@@ -1436,6 +1436,6 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 #attentionbench-clear .ab-tr-escore{white-space:nowrap;font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);font-variant-numeric:tabular-nums}
 #attentionbench-clear .ab-tr-escore b{color:var(--sh-ink);margin-right:4px}
 #attentionbench-clear .ab-tr-ebody{margin:2px 0 8px 14px;padding-left:8px;border-left:2px solid var(--sh-line)}
-#attentionbench-clear .ab-tr-btask{display:flex;align-items:baseline;gap:6px;margin:8px 4px 2px;font:600 11.5px "DM Sans",system-ui,sans-serif;color:var(--sh-ink)}
+#attentionbench-clear .ab-tr-btask{display:flex;align-items:baseline;gap:6px;margin:4px 0;padding:6px 8px;font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut)}
 #attentionbench-clear .ab-tr-btask small{color:var(--sh-mut);font-weight:500}
 #attentionbench-clear .ab-tr-btask .ab-tr-out{margin-left:auto}

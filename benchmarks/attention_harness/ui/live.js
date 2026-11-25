@@ -703,15 +703,17 @@
     const word=recordStatus(r);
     return `<span class="ab-tr-out" data-o="${tone==='failed'?'no':'idle'}">${esc(/^paused/i.test(word)?'Paused':tone==='failed'?'Not solved':tone==='waiting'?'Stopped':/^(planned|not_started|ready)$/i.test(word)?'Not started':word)}</span>`;
   }
-  function treeRow(r,rank=null){
+  // inBundle (11-25, user): inside a bundle entry every run has the same person, help mode and model, so the row names only
+  // its task, when, money and result; no place within the task.
+  function treeRow(r,rank=null,inBundle=null){
     const viewing=r.development?r.session_id===selectedDev:!selectedDev&&r.run_id===selectedRun;
     const target=r.development?`data-dev-session="${esc(r.session_id)}"`:`data-view-run="${esc(r.run_id)}"`;
     const ids=runPolicy(r),last=ids.at(-1);
     const tag=last?`<span class="ab-tr-pol" data-pol="${esc(POLICY_TONE[last]||'other')}" title="${esc('Help policy: '+ids.map(policyTitle).join(' → '))}">${esc(ids.length>1?`${policyShort(ids[0],true)} → ${policyShort(last,true)}`:policyShort(last))}</span>`:'';
     // 11-25 (user: "53 min" read like the run's length): the card says when the run started, "53 min ago".
     const when=recordIsActive(r)?'now':relativeTime(r.created_at??r.started_at,shortRecordTime(r)).split(' · ')[0];
-    const meta=[String(r.session_id||'').startsWith('sample-')?'SAMPLE':'',runOwnName(r),modelShort(r.model),when].filter(Boolean).join(' · ');
-    return `<article class="ab-tr-run" data-run-entry="${esc(r.run_id)}" data-viewing="${viewing}" data-tone="${recordTone(r)}"><button type="button" class="ab-tr-main" ${target} aria-current="${viewing?'page':'false'}" title="${esc(`${displayRun(r)}\nStarted ${dateTime(r.created_at??r.started_at)}${r.seed!=null?` · seed ${r.seed}`:''}`)}">${rank?treeRank(r,rank):''}${tag}<span class="ab-tr-meta">${esc(meta)}</span>${rank?treeScore(rank):''}${treeOutcome(r)}</button></article>`;
+    const meta=inBundle?[inBundle.name,when].join(' · '):[String(r.session_id||'').startsWith('sample-')?'SAMPLE':'',runOwnName(r),modelShort(r.model),when].filter(Boolean).join(' · ');
+    return `<article class="ab-tr-run" data-run-entry="${esc(r.run_id)}" data-viewing="${viewing}" data-tone="${recordTone(r)}"><button type="button" class="ab-tr-main" ${target} aria-current="${viewing?'page':'false'}" title="${esc(`${displayRun(r)}\nStarted ${dateTime(r.created_at??r.started_at)}${r.seed!=null?` · seed ${r.seed}`:''}`)}">${rank&&!inBundle?treeRank(r,rank):''}${inBundle?'':tag}<span class="ab-tr-meta"${inBundle?.more?` title="${esc(`Best of ${inBundle.more+1} runs of this task with this setup`)}"`:''}>${esc(meta)}</span>${rank?treeScore(rank):''}${treeOutcome(r)}</button></article>`;
   }
   // 11-25 (user): "in each task, it should be ranked by who did the best ... put a user logo on left of every run ... a score
   // (simply money ... lowest get ranked first)". The place, the owner's avatar and the money score (lite_model.js runScore).
@@ -791,9 +793,9 @@
     const why=`${bundleTasksSolved(e.scenes)} of ${bundle.tasks.length} tasks solved (${e.scenes} of ${max} scenes; each scene is a third of a task), ${e.tasks} of ${bundle.tasks.length} tasks tried · ${money}: tokens + time on the page of each task's best run${e.unpriced?' (* some runs have no price)':''}`;
     const tasks=bundle.tasks.map(t=>{
       const x=e.best.get(t),name=bundleTaskName(t,x?.row);
-      if(!x)return `<div class="ab-tr-btask" data-bundle-task="${esc(t)}"><b>${esc(name)}</b><span class="ab-tr-out" data-o="idle">Not run yet</span></div>`;
+      if(!x)return `<div class="ab-tr-btask" data-bundle-task="${esc(t)}"><span>${esc(name)}</span><span class="ab-tr-out" data-o="idle">Not run yet</span></div>`;
       const more=e.all.filter(r=>r.task_id===t).length-1;
-      return `<div class="ab-tr-btask" data-bundle-task="${esc(t)}"><b>${esc(name)}</b>${more>0?`<small>best of ${more+1}</small>`:''}</div>${treeRow(x.row,ranksByTask.get(t)?.get(x.row)||x)}`;
+      return treeRow(x.row,x,{name,more});
     }).join('');
     return `<details class="ab-tr-entry" data-tree-node="${esc(key)}" data-live="${e.live}" ${open?'open':''}><summary title="${esc(why)}"><span class="ab-tr-rank" title="Place ${e.place} in the ${esc(bundle.name.toLowerCase())}">${e.place}</span>${window.Lobby?.avatar?window.Lobby.avatar(e.person,'sm'):''}<span class="ab-tr-elabel">${esc(label)}</span><span class="ab-tr-escore"><b>${bundleTasksSolved(e.scenes)}/${bundle.tasks.length}</b> ${esc(money)}</span></summary><div class="ab-tr-ebody">${tasks}</div></details>`;
   }
