@@ -3,32 +3,36 @@
   "task_id": "wash_fruit_colander",
   "family": "pick_place_then_faucet",
   "difficulty": "hard",
-  "title": "Put the fruit in the colander in the sink and run water over it",
+  "title": "Put the colander in the sink, the fruit in it, and run the water",
   "steps": [
-    "Put the colander in the sink.",
-    "Put the apple in the colander.",
-    "Turn the faucet on so water runs over the colander."
+    "Find the sink, the colander and every fruit named in the instruction (there may be one, two or three) with yolo; all start on the counter beside the sink.",
+    "Grasp the colander by its rim top-down, carry it over the basin and lower it into the sink; release.",
+    "Pick each named fruit top-down, carry it over the colander and release it just above it, one fruit at a time.",
+    "Turn the faucet handle on (from the front, short checked steps); look that the water falls on the colander and push the spout toward it if it does not."
   ],
-  "base_placement": "Facing the sink, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
-  "approach": "From above.",
-  "grasp": "Colander by its rim; apple centred from above.",
+  "base_placement": "Facing the sink with the counter beside it inside reach; one base pose usually covers the counter, the colander and the handle.",
+  "approach": "Top-down for the colander and every fruit (TCP +z pointing down); the handle from the front (TCP +z pointing forward). (Approach = the gripper TCP +z axis; the fingers close along TCP x.)",
+  "grasp": "Colander: pinch the rim wall between the fingers, nearly closed. Fruit: fingers around the middle of the fruit, closing horizontally.",
   "pitfalls": [
-    "The demo does not show how the spout is aimed at the colander."
+    "The colander goes into the sink first; fruit put in before it is moved falls out.",
+    "Count the fruit in the instruction: each named fruit must end in the colander.",
+    "Release fruit low over the colander so it does not bounce out.",
+    "The water goes on last, after all the fruit is in."
   ],
   "sources": [
     {
-      "kind": "robocasa_demo_captions",
-      "what": "RoboCasa human demo for WashFruitColander: colander into the sink, apple into it, sink handle turned."
+      "kind": "robocasa_demo_replays",
+      "what": "Replay of eight random RoboCasa human demos: in all eight the colander is moved into the basin first, then each fruit is placed into it top-down, and the faucet handle is turned fully on last; the spout is nudged toward the colander in two of eight."
     },
     {
-      "kind": "task_card",
-      "what": "Put the colander in the sink, the apple in the colander, and run water over it."
+      "kind": "robocasa_task_setup",
+      "what": "RoboCasa setup: one to three fruits and the colander are placed on the counter beside the sink; the faucet starts off."
     }
   ],
   "review": {
-    "status": "draft",
-    "author": "claude (skill-notes, 2026-11-25)",
-    "reviewer": null,
-    "reviewed_at": null
+    "status": "reviewed",
+    "author": "claude (skill-notes-fill, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25; fill approved 2026-11-25)",
+    "reviewed_at": "2026-11-25"
   }
 }

@@ -5,30 +5,35 @@
   "difficulty": "medium",
   "title": "Put the lid back on the blender",
   "steps": [
-    "Find the blender jar and its lid with yolo; the lid may sit beside the jar.",
-    "Grasp the lid by its rim or knob, lift it and carry it above the jar.",
-    "Align the lid with the jar opening, lower it straight down and release."
+    "Find the blender jar and its loose lid with yolo: the lid starts on the counter beside the blender, not on it.",
+    "Move above the lid, open the gripper, descend top-down onto the small handle on top of the lid and close on it.",
+    "Lift the lid well above the jar height (the jar is much taller than the lid on the counter).",
+    "Carry it over the jar opening, keep it level, line it up with the opening and lower it straight down until it sits on the jar.",
+    "Release and lift the hand straight up."
   ],
-  "base_placement": "Facing the blender, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
-  "approach": "From above, keeping the lid level.",
-  "grasp": "By the lid knob or rim from above.",
+  "base_placement": "Facing the blender with both the jar and the lid inside reach with the elbow bent; the lid is usually within an arm's sweep of the jar, so one base pose is enough.",
+  "approach": "Top-down for the grasp, the transfer and the placement: TCP +z pointing down the whole time, lid kept level. (Approach = the gripper TCP +z axis; the fingers close along TCP x.)",
+  "grasp": "Close on the handle knob on top of the lid, fingers level (horizontal closing), gripper only partly closed around the knob.",
   "pitfalls": [
-    "The demo does not show where the lid starts or how it is held; check with the cameras first."
+    "Grabbing the lid rim instead of its handle tilts the lid; use the handle on top.",
+    "Lowering before the lid is centred over the jar leaves it resting on the jar edge; line it up first, then lower.",
+    "Keep the arm clear of the cabinet doors above the counter while lifting.",
+    "Release only once the lid sits on the jar."
   ],
   "sources": [
     {
-      "kind": "robocasa_demo_captions",
-      "what": "RoboCasa human demo for CloseBlenderLid: the captions only say the gripper works at the blender."
+      "kind": "robocasa_demo_replays",
+      "what": "Replay of eight random RoboCasa human demos: in all eight the lid starts on the counter beside the blender and ends resting on the jar, lifted roughly arm-high; the hand grasps the lid handle top-down with level fingers in every one."
     },
     {
-      "kind": "task_card",
-      "what": "Place the lid securely on top of the blender."
+      "kind": "robocasa_task_setup",
+      "what": "RoboCasa setup: the blender lid is a loose part placed on the counter region next to the blender."
     }
   ],
   "review": {
-    "status": "draft",
-    "author": "claude (skill-notes, 2026-11-25)",
-    "reviewer": null,
-    "reviewed_at": null
+    "status": "reviewed",
+    "author": "claude (skill-notes-fill, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25; fill approved 2026-11-25)",
+    "reviewed_at": "2026-11-25"
   }
 }
