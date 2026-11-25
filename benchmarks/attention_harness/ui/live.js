@@ -6337,7 +6337,8 @@
     const devNote = snapshot.dev_session && !DEBUG_VIEW && root.dataset.remote !== '1' ? '<span class="op-title-dev" title="Development test · not counted in comparisons">Dev test</span>' : '';
     // 11-18 ui改动: Run again / Continue from an attempt sit in a ⋯ menu next to New run.
     const pair = snapshot.dev_v2_selection?.dev_mode === 'agent' ? runAgainButton(snapshot) + continueButton(snapshot) : '';
-    const more = pair ? `<details class="op-more-menu"><summary aria-label="More actions" title="More actions">⋯</summary><div>${pair}</div></details>` : '';
+    // 11-25 (user): no ⋯ menu beside New run; Run again and Continue from a submission sit at the top of the Details tab (runActionsHtml).
+    const more = '';
     const fork = snapshot.dev_v2_selection?.fork;
     const forkSource = fork ? navigationRecords().find(r => r.session_id === `v2-${fork.cell}`) : null;
     const forkWhen = forkSource ? relativeTime(forkSource.created_at) : '';
@@ -6971,7 +6972,12 @@
       return `<aside class="c2 c2-panel" data-c2 data-open="true" data-tab="chat" aria-label="Conversation and details"><div class="c2-body"><div class="c2-pane" data-pane="chat"><div class="c2-feed" data-c2-feed><p class="op-memory-error" role="alert" data-render-failed="conversation">The conversation could not be drawn: ${esc(error&&error.message||String(error))}</p></div></div></div></aside>`;
     }
   }
+  function runActionsHtml(snapshot){
+    const pair=snapshot.dev_v2_selection?.dev_mode==='agent'?runAgainButton(snapshot)+continueButton(snapshot):'';
+    return pair?`<div class="op-run-actions" data-run-actions>${pair}</div>`:'';
+  }
   function chatSectionUnsafe(snapshot,detailsHtml=''){
+    if(detailsHtml)detailsHtml=runActionsHtml(snapshot)+detailsHtml;
     if(!chatActive(snapshot))return '';
     let m;
     try{m=LiteModel.build({view:snapshot.rawCell,exp:snapshot.rawExperiment||{},now:Date.now()/1000});}
@@ -7377,7 +7383,8 @@
     const setup=`<section class="panel op-part op-setup-resources" data-part="setup" aria-label="Setup and resources">${operatorHeading('03','SETUP &amp; RESOURCES','')}<div class="op-part-cols">${untitle(settings)}${untitle(resources)}</div></section>`;
     // 11-18 (user, 03 split): no Setup & resources section; the same content opens from ⓘ Run details beside the title.
     // With the right panel, ⓘ Details opens its Details tab; without it (older runs) a small popover.
-    if(title){const details=chat?`<button type="button" class="op-run-details-btn" data-c2-tab-open="details" title="Setup and resources of this run"><span aria-hidden="true">ⓘ</span> Details</button>`:`<details class="op-run-details" data-run-details><summary title="Setup and resources of this run"><span aria-hidden="true">ⓘ</span> Details</summary><div class="op-run-details-body">${compactRunDetails(snapshot,settings,resources)}</div></details>`;
+    // 11-25 (user): with the left column, its Details tab is the way in; no ⓘ Details button in the header.
+    if(title){const details=chat?'':`<details class="op-run-details" data-run-details><summary title="Setup and resources of this run"><span aria-hidden="true">ⓘ</span> Details</summary><div class="op-run-details-body">${compactRunDetails(snapshot,settings,resources)}</div></details>`;
       return title.replace(/<\/div><\/header>$/,`${details}</div></header>`)+execution+progress+chat;}
     return title+execution+progress+setup+chat;
   }

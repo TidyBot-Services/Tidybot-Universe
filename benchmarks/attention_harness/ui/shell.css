@@ -1439,3 +1439,7 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 #attentionbench-clear .ab-tr-btask{display:flex;align-items:baseline;gap:6px;margin:4px 0;padding:6px 8px;font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut)}
 #attentionbench-clear .ab-tr-btask small{color:var(--sh-mut);font-weight:500}
 #attentionbench-clear .ab-tr-btask .ab-tr-out{margin-left:auto}
+
+/* 11-25 (user): Run again / Continue from a submission at the top of the Details tab (were in the header's ⋯ menu). */
+#attentionbench-clear .op-run-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+#attentionbench-clear .op-run-actions>*{margin:0}
