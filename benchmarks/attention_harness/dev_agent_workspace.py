@@ -380,6 +380,9 @@ class Workspace:
         if config.get('agent_policy_version')=='agent-policy-v2':
             # 11-13 try speed-up item 3: short first reads; frozen v1 TOOLS bytes stay unchanged.
             tools+=OUTPUT_RULE
+            # 11-25 (owner): what a policy may import, call and assign, from the validator's own tables.
+            from .dev_agent_source_rules import rules_text
+            tools+=rules_text(config)
             for module in ('dev_agent_diagnose.py', 'dev_agent_exec_summary.py'):
                 self.publish('docs/'+module, Path(__file__).with_name(module).read_bytes())
         if not franka and not (config.get('agent_policy_version')=='agent-policy-v2' and config.get('agent_policy_id')=='trace_aware_hint_only'):
