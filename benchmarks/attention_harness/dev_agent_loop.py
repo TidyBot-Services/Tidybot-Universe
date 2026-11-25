@@ -8,7 +8,8 @@ import time
 import traceback
 from .dev_agent_broker import Broker, FakeEvaluator
 from .dev_agent_ledger import AgentLedger, LedgerBudget
-from .dev_agent_quota import QuotaMonitor, RUN_CAP_POINTS, probe_weekly_quota, quota_stop_reason
+from .dev_agent_quota import QuotaMonitor, probe_weekly_quota, quota_stop_reason
+from .dev_agent_token_caps import TokenCaps, accepted_versions
 from .dev_agent_replay import freeze_origin
 from .dev_agent_session import CodexAgentSession
 from .dev_agent_workspace import Workspace, atomic_write, encode
@@ -92,7 +93,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
           agent_policy_version='agent-policy-v1', validation=False, advisor_client_constructed=False, sim_token=None,
           prespawn=False, cross_seed=None, scene_evaluator_factory=None, first_success=lambda rec:None,
           scene_best=lambda best:None, tier_marks=lambda marks:None, eval_precision=lambda value:None,
-          scene_prober_factory=None, scene_executor_factory=None, own_config=None):
+          scene_prober_factory=None, scene_executor_factory=None, own_config=None, token_caps=None):
     """Injectable offline seam; production always supplies a preflighted session."""
     if agent_policy_version not in ('agent-policy-v1','agent-policy-v2'):
         raise ValueError('unsupported agent policy version')
@@ -105,6 +106,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
     if state_path.exists():
         state=json.loads(state_path.read_bytes());delivered=state['delivered'];idle=state['idle'];events=state['events']
         quiet_turns=state.get('quiet_turns',0);saved_streak=state.get('rejection_streak')
+        if token_caps is not None:token_caps.restore(state.get('token_caps'))
     if memory_visible and memory is not None and hasattr(memory,'store'):
         memory_errors=list(memory.store.cell(memory.key).get('memory_errors',[]))
     def cross_seed_marks():
@@ -115,7 +117,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
     def save():
         streak=broker.rejection_streak if broker is not None else saved_streak
         atomic_write(workspace.private,'loop.json',encode(dict(delivered=delivered,idle=idle,events=events,
-            quiet_turns=quiet_turns,rejection_streak=streak)))
+            quiet_turns=quiet_turns,rejection_streak=streak,**({'token_caps':token_caps.state()} if token_caps is not None else {}))))
     def memory_error(number,exc,phase):
         # Advice failure is recoverable for ordinary runs, but never a valid
         # empty treatment. Persist before continuing/returning, even without export.
@@ -482,13 +484,17 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             if any(snap['remaining'][k] is not None and snap['remaining'][k]<=0 for k in ('formal_versions','moving_executions')):
                 stop='budget_exhausted';break
             if quota:quota.check('before_resume' if session.thread_id else 'before_turn')
+            if token_caps is not None:
+                capped=token_caps.check(accepted_versions(broker));save()
+                if capped:stop=capped;break
             jid='turn:t%06d'%(session.turn+1)
             ledger.reserve(jid,'model_turn',{'model_turns':1});ledger.claim(jid)
-            before=len(broker.records);last_sample=time.monotonic();failure=None;progress_before=moved(snap)
+            before=len(broker.records);last_sample=last_cap=time.monotonic();failure=None;progress_before=moved(snap)
             try:
                 stream=session.resume(session.thread_id,prompt) if session.thread_id else session.start(prompt)
                 for event in stream:
                     if event and quota:quota.event(event,session=True,count=getattr(session,'provider',None) is None)
+                    if event and token_caps is not None:token_caps.event(event)
                     command=control()
                     if command in ('cancel','pause'):
                         broker.stop_reason='operator_cancel' if command=='cancel' else 'operator_paused'
@@ -500,6 +506,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                         except Exception as exc:
                             broker.stop_reason=quota_stop_reason(exc)
                         last_sample=time.monotonic()
+                    if token_caps is not None and broker.stop_reason is None and time.monotonic()-last_cap>=quota_interval:
+                        broker.stop_reason=token_caps.check(accepted_versions(broker));last_cap=time.monotonic()
                     if ledger.snapshot()['wall_remaining']<=0 or (external_deadline is not None and time.time()>=external_deadline):
                         broker.stop_reason='wall_stop';broker.closing.set()
                     if broker.stop_reason is None and stalled():broker.stop_reason='no_progress'
@@ -529,6 +537,9 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             else:quiet_turns+=1
             save()
             if quiet_turns>=QUIET_TURN_LIMIT:stop='no_progress_turns';break
+            if token_caps is not None:
+                capped=token_caps.check(accepted_versions(broker));save()
+                if capped:stop=capped;break
             unseen=events[delivered:];delivered=len(events)
             prompt=('No formal submission yet; ' if not broker.histories['versions'] else '')+'Continue the task. History files are authoritative. '
             if failure:prompt='The previous turn ended with an error: '+failure[:300]+'. '+prompt
@@ -557,6 +568,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             r=broker.repeated_rejection
             result['stop_detail']=('Stopped automatically: the same rejection came back on %d consecutive requests (%s).'
                 %(r['count'],public_rejection(r)))
+        if stop in ('tokens_without_version','token_total_cap') and token_caps is not None:
+            result['stop_detail']=token_caps.detail(stop)
         if stop=='no_progress_turns':
             last=next((rec['response'] for rec in reversed(list(broker.records.values())) if rec['response'].get('status')=='rejected'),None)
             result['stop_detail']=QUIET_TURNS_MESSAGE+(' Last rejection: %s.'%public_rejection(last) if last else '')
@@ -730,7 +743,8 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         if identity_path.exists() and json.loads(identity_path.read_bytes())!=identity:raise IsolationUnavailable('runtime_identity_changed')
         atomic_write(workspace.private,'codex-identity.json',encode(identity))
         ledger.settle(setup_id,dict(status='prepared'));setup_id=None
-        quota=QuotaMonitor(workspace.private,ledger,stop_percent=manifest['quota_stop_percent'],probe=probe_weekly_quota,run_cap_points=RUN_CAP_POINTS*max(1,ledger.limits['formal_versions']/10))
+        # 11-25 (owner): the per-run cap is in tokens for every provider (TokenCaps); the weekly-quota stop stays here.
+        quota=QuotaMonitor(workspace.private,ledger,stop_percent=manifest['quota_stop_percent'],probe=probe_weekly_quota,run_cap_points=None)
         providers=providers_for_run(manifest,allow_private_hosts=allow_private_hosts,public_gateway_mode=public_gateway_mode)
         if all(providers[r] is not None for r in ('dev','eval','advisor')):quota=None
         provider_options={'provider':providers['dev']} if 'agent_provider' in manifest else {}
@@ -805,7 +819,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         scene_executor_factory=(lambda seed:Executor(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
             runner_factory=runner_factory)) if cross_seed and cross_seed.v3 else None
         result=drive(workspace,session,ledger,executor=Executor(config,sim_python=SIM_PYTHON,runner_factory=runner_factory,**execution_options),
-            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,policy=cell['policy_id'],
+            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,token_caps=TokenCaps(ledger),policy=cell['policy_id'],
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,

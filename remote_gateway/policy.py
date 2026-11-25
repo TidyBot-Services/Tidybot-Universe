@@ -153,13 +153,16 @@ def board(listing, *, owners, nicknames, queue, viewer, limits, busy_seconds=0, 
                 counts=dict(needs_you=sum(c['mine'] and c['state'] == 'waiting_human' for c in opened), queued=len(line), running=len(opened)), limits=dict(help_wait_seconds=limits.human_reply_seconds, active_runs=limits.active_runs))
 
 
+RUN_TOKEN_CAPS = dict(without_version_m=50, total_m=200)  # dev_agent_token_caps.TOKENS_WITHOUT_VERSION / TOKENS_PER_RUN
+
+
 def filter_options(options, limits, *, lab_codex=None):
     v2 = options.get('dev_v2') or {}
     keep = ('enabled', 'budget_tier', 'tasks', 'fixture_tasks', 'agent_policies', 'registered_scene_seeds', 'default_cell_budget', 'default_max_iterations', 'profiles', 'franka')
     hosted = dict(limits=limits.public())
     if lab_codex is not None:
-        # The harness's per-run quota cap (benchmarks.attention_harness.dev_agent_quota.RUN_CAP_POINTS).
-        hosted['lab_codex'] = dict(model=lab_codex['model'], models=offered_lab_models(lab_codex), reasoning_effort=lab_codex['effort'], quota_stop_percent=lab_codex['stop_percent'], run_cap_points=5)
+        # The harness's per-run token caps (benchmarks.attention_harness.dev_agent_token_caps, 11-25), for every provider.
+        hosted['lab_codex'] = dict(model=lab_codex['model'], models=offered_lab_models(lab_codex), reasoning_effort=lab_codex['effort'], quota_stop_percent=lab_codex['stop_percent'], run_token_caps=RUN_TOKEN_CAPS)
     return dict(dev_v2={**scrub({k: v2[k] for k in keep if k in v2}), 'goal_key': 'set-by-host'}, hosted=hosted)
 
 
