@@ -2790,6 +2790,11 @@ html[data-lobby="1"] .ab-shell-top .ab-pages a{min-width:70px;padding:0 10px!imp
 #attentionbench-clear .tp-pics{display:grid;grid-template-columns:minmax(0,1fr) 22px minmax(0,1fr);align-items:center;width:100%;align-self:stretch;flex:none;background:#0b0d0b}
 #attentionbench-clear .tp-pic{position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden}
 #attentionbench-clear .tp-pic img,#attentionbench-clear .tp-pic .tp-marks{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* 11-25: a bundle's preview keeps a task card's 16:9 picture area, holding the five tasks' start pictures. */
+#attentionbench-clear .tp-pic.tp-bundle-pics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:2px;background:#0b0d0b}
+#attentionbench-clear .tp-bundle-tile{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;overflow:hidden;padding:6px;box-sizing:border-box;color:#e8ece8;font:600 11.5px/1.3 var(--body,inherit);text-align:center}
+#attentionbench-clear .tp-bundle-count{background:#1b201b;letter-spacing:.06em;text-transform:uppercase}
+#attentionbench-clear .tp-bundle-tasks{margin:8px 0 0;padding-left:20px;display:grid;gap:2px;font-size:13px}
 #attentionbench-clear .tp-nopic{display:flex;align-items:center;justify-content:center;padding:22px 10px 8px;background:repeating-linear-gradient(45deg,#2f342e 0 10px,#343a33 10px 20px);color:#d9d7cf;font-size:12px;line-height:1.35;text-align:center;overflow-wrap:anywhere}
 #attentionbench-clear .tp-between{color:#9a9e92;text-align:center;font-size:16px}
 #attentionbench-clear .tp-tag{position:absolute;left:6px;top:6px;padding:1px 7px;border-radius:5px;background:#000000b3;color:#fff;font:500 10px/1.6 var(--mono,monospace);letter-spacing:.06em}
