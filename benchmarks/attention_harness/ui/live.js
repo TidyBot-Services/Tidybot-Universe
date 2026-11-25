@@ -700,8 +700,8 @@
     const target=r.development?`data-dev-session="${esc(r.session_id)}"`:`data-view-run="${esc(r.run_id)}"`;
     const ids=runPolicy(r),last=ids.at(-1);
     const tag=last?`<span class="ab-tr-pol" data-pol="${esc(POLICY_TONE[last]||'other')}" title="${esc('Help policy: '+ids.map(policyTitle).join(' → '))}">${esc(ids.length>1?`${policyShort(ids[0],true)} → ${policyShort(last,true)}`:policyShort(last))}</span>`:'';
-    // 11-25 (user: "53 min" read like the run's length): the card says when the run started, "53 min ago".
-    const when=recordIsActive(r)?'now':relativeTime(r.created_at??r.started_at,shortRecordTime(r)).split(' · ')[0];
+    // 11-25 (user: "53 min" read like the run's length): the card shows when the run started, "Nov 24 16:05", as the chat does.
+    const startAt=epoch(r.created_at??r.started_at),when=recordIsActive(r)?'now':startAt==null?shortRecordTime(r):`${new Date(startAt*1000).toLocaleDateString('en-US',{month:'short',day:'numeric'})} ${LiteModel.clock(startAt)}`;
     const meta=[runOwnName(r),modelShort(r.model),when].filter(Boolean).join(' · ');
     return `<article class="ab-tr-run" data-run-entry="${esc(r.run_id)}" data-viewing="${viewing}" data-tone="${recordTone(r)}"><button type="button" class="ab-tr-main" ${target} aria-current="${viewing?'page':'false'}" title="${esc(`${displayRun(r)}\nStarted ${dateTime(r.created_at??r.started_at)}${r.seed!=null?` · seed ${r.seed}`:''}`)}">${tag}<span class="ab-tr-meta">${esc(meta)}</span>${treeOutcome(r)}</button></article>`;
   }
