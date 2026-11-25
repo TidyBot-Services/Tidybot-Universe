@@ -49,6 +49,8 @@ class CodexAgentSession(AgentSession):
             state=json.loads(self.state_path.read_bytes())
             if state.get('dev_context_profile','baseline')!=self.dev_context_profile:raise SessionError('dev_context_profile_changed')
             self.thread_id=state['thread_id'];self.turn=state['turn']
+            self.previous_threads=list(state.get('previous_threads',[]))
+        if not hasattr(self,'previous_threads'):self.previous_threads=[]
         self.messages=[]
         self._quiesce_lock=threading.RLock();self._quiesce_depth=0
 
@@ -79,8 +81,16 @@ class CodexAgentSession(AgentSession):
         return command
 
     def _save(self):
+        # previous_threads only once a thread was ended (fresh_session_per_version); older files keep their bytes.
         atomic_write(self.private,'session.json',encode(dict(thread_id=self.thread_id,turn=self.turn,
-            **self._profile_evidence())))
+            **self._profile_evidence(),**({'previous_threads':self.previous_threads} if self.previous_threads else {}))))
+
+    def new_thread(self):
+        """End the current Codex thread; the next turn starts a fresh one (item 10, owner 11-25).
+        Turn numbering continues, so turn folders and ledger turn ids stay unique across threads."""
+        if self.process is not None and self.process.poll() is None:raise SessionError('turn_in_progress')
+        if self.thread_id:self.previous_threads.append(self.thread_id)
+        self.thread_id=None;self.messages=[];self._save()
 
     def _profile_evidence(self):
         # v1 baseline evidence retains its original bytes; v2 records even the default.
