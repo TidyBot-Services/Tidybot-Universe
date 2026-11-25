@@ -6343,7 +6343,7 @@
     const {baseline,step}=model,R=24;
     // Agent runs caption each segment at baseline+26 ("26 checks · 5 previews"); keep the cost bars clear of it (10-30).
     // 11-18 (user): Agent runs carry the human time in the Help label, so nothing is drawn below the captions.
-    const costBottom=snapshot.agent?86:74,height=snapshot.agent?baseline+52:model.height+costBottom-74;
+    const costBottom=snapshot.agent?86:74,height=snapshot.agent?baseline+68:model.height+costBottom-74;  // 11-25: +16 for the time row
     const x=index=>model.xs?(model.xs[index]??(index<0?model.startX:model.xs.at(-1)+150)):model.left+index*step;
     const lines=model.attempts.slice(0,-1).map((_,i)=>`<line x1="${x(i)+R}" x2="${x(i+1)-R}" y1="${baseline}" y2="${baseline}" class="op-attn-connector"/>`).join('');
     const start=snapshot.agent?`<g class="op-attn-endpoint"><circle cx="${(model.startX??model.left-160)}" cy="${baseline}" r="6"/><text x="${(model.startX??model.left-160)}" y="${baseline+44}" text-anchor="middle">Start</text></g><line x1="${(model.startX??(model.startX??model.left-160))+6}" x2="${model.left-R}" y1="${baseline}" y2="${baseline}" class="op-attn-connector"/>`:model.before?`<g class="op-attn-endpoint"><circle cx="${x(-1)}" cy="${baseline}" r="6"/><text x="${x(-1)}" y="${baseline+44}" text-anchor="middle">Start</text></g><line x1="${x(-1)+6}" x2="${x(0)-R}" y1="${baseline}" y2="${baseline}" class="op-attn-connector"/>`:'';
@@ -6449,8 +6449,8 @@
     const selKey=a=>a.id||`n:${a.index+1}`;
     const circles=model.attempts.map(a=>`<g class="op-attn-attempt ${a.state}${snapshot.agent&&stored(`attention.flow-attempt:${runId}`)===selKey(a)&&!selected&&!stored(`attention.try:${runId}`)&&!stored(`attention.flow-try:${runId}`)?' selected':''}" data-attn-attempt="${a.index+1}" data-attn-sel="${esc(selKey(a))}"${a.id?` data-attn-watch="${esc(a.id)}" role="button" tabindex="0" aria-label="Watch ${esc(attemptWord(a))}"`:''}>${a.id?`<title>Watch ${esc(attemptWord(a))}</title>`:''}<circle cx="${x(a.index)}" cy="${baseline}" r="${R}"/>${halfFill(a)}${firstMark(a)}<text x="${x(a.index)}" y="${baseline+7}" text-anchor="middle">${a.state==='solved'?'✓':a.state==='failed'?'✕':a.state==='running'?'●':''}</text>${snapshot.agent?`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+42}" text-anchor="middle">Submission ${a.index+1}<tspan class="op-agent-reason ${a.state}">${esc(flowShort(snapshot,a.index+1))?' · '+esc(flowShort(snapshot,a.index+1)):''}</tspan></text>`:`<text class="op-attn-attempt-name" x="${x(a.index)}" y="${baseline+44}" text-anchor="middle">Submission ${a.index+1}</text>`}</g>`).join('');
     // 11-18 (b1 test): with no help request there is nothing above the circles or in the cost row, so the drawing is cropped to the circles and their names.
-    const cropped=!model.requests.length&&model.attempts.length>0,vy=cropped?Math.max(0,baseline-R-10):0,vh=cropped?baseline+(snapshot.agent?52:54)-vy:height;
-    const strip=model.attempts.length?`<div class="op-attn-scroll" tabindex="0" aria-label="Submissions and help requests; scroll for more"><svg viewBox="0 ${vy} ${model.width} ${vh}" style="--nw:${model.width}px;${snapshot.agent?`width:${model.width}px;height:${vh}px;min-width:${model.width}px`:`width:100%;min-width:${model.natural}px;max-width:${model.width}px`}" preserveAspectRatio="xMinYMin meet" role="group" aria-label="Submissions and help requests in order">${start}${lines}${endMark}${extra}${marks}${activity}${circles}</svg></div>`:'<p class="op-attn-empty">Submissions will appear here when the run starts.</p>';
+    const cropped=!model.requests.length&&model.attempts.length>0,vy=cropped?Math.max(0,baseline-R-10):0,vh=cropped?baseline+(snapshot.agent?68:54)-vy:height;
+    const strip=model.attempts.length?`<div class="op-attn-scroll" tabindex="0" aria-label="Submissions and help requests; scroll for more"><svg viewBox="0 ${vy} ${model.width} ${vh}" style="--nw:${model.width}px;${snapshot.agent?`width:${model.width}px;height:${vh}px;min-width:${model.width}px`:`width:100%;min-width:${model.natural}px;max-width:${model.width}px`}" preserveAspectRatio="xMinYMin meet" role="group" aria-label="Submissions and help requests in order">${start}${lines}${endMark}${extra}${marks}${activity}${circles}${snapshot.agent?flowTimeMarks(snapshot,model,x,baseline+60):''}</svg></div>`:'<p class="op-attn-empty">Submissions will appear here when the run starts.</p>';
     const next=selected&&g.attempts.find(a=>a.index===selected.nextIndex);
     const number=selected?g.rows.indexOf(selected)+1:0;
     const whoTitle=selected?(snapshot.agent&&selected.state==='rejected'?'Refused · not delivered':selected.effect==='no_reply'?'No reply given':selected.state==='pending'?'Waiting for a '+(selected.responder==='human'?'person':'automatic advisor'):selected.responder==='human'?'Person':selected.responder==='human_assisted'?'Assisted (not a person)':'Automatic advisor'):'';
@@ -8029,6 +8029,23 @@
     const ords=capsules.map(c=>c.label),label=ords.length===1?`Practice ${ords[0]}`:`Practices ${Math.min(...ords)}–${Math.max(...ords)}`;
     const caption=dots>capsules.length?`${label} · ${dots} scenes`:label,extra=agentActivityCaption(activity);
     return `<g data-agent-interval="${a.index+1}">${parts}<text class="op-agent-activity op-try-caption" x="${(gapA+gapB)/2}" y="${model.baseline+26}" text-anchor="middle">${extra?`<title>${esc(extra)}</title>`:''}${caption}</text></g>`;
+  }
+  // 11-25 (user): elapsed times along the flow, roughly where things happened: Start and every submission, and a practice
+  // where there is room (not every practice). Times count from the run's start; the points are not drawn to time scale.
+  const FLOW_TIME_GAP=52;
+  function flowClock(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=String(sec%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${s}`:`${m}:${s}`;}
+  function flowTimeMarks(snapshot,model,x,y) {
+    if(!snapshot.agent||!snapshot.rawCell||typeof LiteModel==='undefined')return '';
+    let m;try{m=LiteModel.build({view:snapshot.rawCell,exp:snapshot.rawExperiment||{},now:Date.now()/1000});}catch(_){return '';}
+    const t0=Number(m.start);if(!Number.isFinite(t0)||t0<=0)return '';
+    const firstAt=new Map();
+    for(const r of snapshot.rawCell.agent?.timeline||[])if(r?.execution_id&&Number.isFinite(r.at)&&r.at>0&&!(firstAt.get(r.execution_id)<=r.at))firstAt.set(r.execution_id,r.at);
+    const must=[{x:model.startX??model.left-160,t:t0}];
+    model.attempts.forEach((a,i)=>{const end=Number(m.attempts[i]?.end);if(Number.isFinite(end)&&end>=t0)must.push({x:x(a.index),t:end});});
+    const chosen=[...must];
+    const practices=[...(model.tryX||new Map())].map(([n,px])=>({x:px,t:firstAt.get('e'+String(n).padStart(6,'0'))})).filter(p=>Number.isFinite(p.t)&&p.t>=t0).sort((a,b)=>a.x-b.x);
+    for(const p of practices)if(chosen.every(c=>Math.abs(c.x-p.x)>=FLOW_TIME_GAP))chosen.push(p);
+    return chosen.map(c=>`<text class="op-attn-time" x="${c.x}" y="${y}" text-anchor="middle">${flowClock(c.t-t0)}</text>`).join('');
   }
   function agentActivityMarks(snapshot,model) {
     // 11-18 (user, ui改动 02): each try is a small Attempt-style circle (dot = ran through / ✕ = stopped by a safety limit; no ✓, a try that
