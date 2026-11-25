@@ -1457,7 +1457,7 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 #attentionbench-clear .op-wage-field{display:inline-flex;align-items:center;gap:1px;padding:0 8px 0 7px;border-left:1px solid var(--sh-line)}
 #attentionbench-clear .op-wage-field b{font-weight:600;color:var(--sh-ink)}
 #attentionbench-clear .op-wage input{width:3.2em;border:0;background:transparent;font:600 12.5px "DM Sans",system-ui,sans-serif;color:var(--sh-ink);text-align:right;font-variant-numeric:tabular-nums;padding:0;-moz-appearance:textfield}
-#attentionbench-clear .op-wage input::-webkit-inner-spin-button{opacity:.6}
+#attentionbench-clear .op-wage input::-webkit-inner-spin-button,#attentionbench-clear .op-wage input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 #attentionbench-clear .op-wage input:focus{outline:none}
 #attentionbench-clear .op-wage-presets:focus-within{border-color:var(--orange,#e05a2b)}
 #attentionbench-clear .op-wage{gap:5px;margin-right:6px}
