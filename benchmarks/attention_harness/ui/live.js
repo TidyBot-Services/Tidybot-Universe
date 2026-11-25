@@ -6551,9 +6551,10 @@
       credits:credits&&credits.used!=null?credits:{used:rows.length,limit:null},hits:rows.filter(r=>r.effect==='fixed').length,judged:judged.length,
       anyHuman:rows.some(r=>r.responder==='human'),terminal:isTerminal(snapshot)||(dev&&['stopped','budget_exhausted','failed','needs_review','completed','cancelled'].includes(dev.state))};
   }
+  // 11-25 (user): help time is shown in minutes (was seconds): 0.2 min, 1.5 min, 12 min.
+  function helpMin(seconds){const m=Math.max(0,Number(seconds)||0)/60;return `${m>=10?Math.round(m):m.toFixed(1)} min`;}
   function attentionTime(seconds) {
-    const v=Math.max(0,Number(seconds)||0);
-    return v<60?`${Math.round(v)}s`:operatorTime(v);
+    return helpMin(seconds);
   }
   function attentionStripModel(ledger,minWidth=900) {
     const ended=!!ledger.terminal&&ledger.attempts.length>0;
@@ -6657,16 +6658,16 @@
     const state=g.solved?'solved':g.terminal?'unsolved':'running';
     const filter=['all','human','paid','rate'].includes(stored(`attention.efficiency.filter:${runId}`))?stored(`attention.efficiency.filter:${runId}`):'all';
     const selected=g.rows.find(r=>String(r.id)===stored(`attention.efficiency.help:${runId}`));
-    const time=snapshot.agent?`${g.humanSeconds.toFixed(1)} s`:attentionTime(g.humanSeconds).replace(/s$/,' s');
+    const time=helpMin(g.humanSeconds);
     const delivered=g.rows.filter(r=>r.state==='answered').length;
-    const corrections=snapshot.agent?g.rows.filter(r=>r.help.cost_corrected).map(r=>`corrected; recorded ${Number(r.help.recorded_hint_human_seconds).toFixed(2)} s`).join(' · '):'';
+    const corrections=snapshot.agent?g.rows.filter(r=>r.help.cost_corrected).map(r=>`corrected; recorded ${helpMin(r.help.recorded_hint_human_seconds)}`).join(' · '):'';
     const requestSummary=g.requests?`${g.requests} help request${g.requests===1?'':'s'}`:'no help requested';
     const creditSummary=`${g.credits.used} credit${g.credits.used===1?'':'s'}`;
     const humanSummary=!snapshot.agent&&g.requests&&!g.anyHuman?`answered by the automatic advisor, 0 s of human time`:`${time} of human time`;
     let rate,rateNote;
     if(g.solved&&!g.requests){rate='No help needed';rateNote='solved with zero human attention';}
     // 11-11: shown as human time per solved task; tasks per human-minute rounded every real run to 0.0.
-    else if(g.solved&&g.humanSeconds>0){rate=g.humanSeconds<60?`${Math.round(g.humanSeconds)} s`:`${(g.humanSeconds/60).toFixed(1)} min`;rateNote='of human attention for 1 solved task';}
+    else if(g.solved&&g.humanSeconds>0){rate=helpMin(g.humanSeconds);rateNote='of human attention for 1 solved task';}
     else if(g.solved){rate=`${g.requests} help`;rateNote=`request${g.requests===1?'':'s'} for 1 solved task`;}
     else {rate='—';const ns=g.terminal?'not solved':'not solved yet';rateNote=g.requests?`${ns} · ${g.anyHuman?attentionTime(g.humanSeconds)+' of human time':g.requests+' help request'+(g.requests===1?'':'s')} spent`:ns;}
     const hit=snapshot.agent?`${g.hits} of ${delivered} delivered`:g.judged?`${g.hits} / ${g.judged}`:'—';
@@ -6707,12 +6708,12 @@
       const paid=group.filter(q=>q.help.delivered||q.help.charged===true),secs=paid.reduce((t,q)=>t+(Number(q.seconds)||0),0);
       const nums=group.map(q=>q.number);
       const label=sel?`Help #${sel.number}`:`Help #${Math.min(...nums)}–#${Math.max(...nums)}`;
-      const selPaid=sel&&(sel.help.delivered||sel.help.charged===true);const shown=`${label}${sel?(selPaid?` · ${Number(sel.seconds).toFixed(1)} s`:''):paid.length?` · ${secs.toFixed(1)} s`:''} ▾`;
+      const selPaid=sel&&(sel.help.delivered||sel.help.charged===true);const shown=`${label}${sel?(selPaid?` · ${helpMin(sel.seconds)}`:''):paid.length?` · ${helpMin(secs)}`:''} ▾`;
       return {shown,pill:Math.max(80,shown.length*6.6+22),paid,secs};
     };
     const singleLabel=r=>{
       const tag=`${r.kind==='demo'?'Example #':'Help #'}${r.number}`;
-      const cost=snapshot.agent?((r.help.delivered||r.help.charged===true)?`${r.seconds.toFixed(1)} s`:'not delivered'):r.responder==='human'?attentionTime(r.seconds).replace(/s$/,' s'):'1 credit';
+      const cost=snapshot.agent?((r.help.delivered||r.help.charged===true)?helpMin(r.seconds):'not delivered'):r.responder==='human'?helpMin(r.seconds):'1 credit';
       // 11-18 (user): Agent runs show the human time inside the Help label ("Help #1 · 420.1 s"), no bar below.
       const shown=snapshot.agent&&(r.help.delivered||r.help.charged===true)?`${tag} · ${cost}`:tag;
       return {tag,cost,shown,pill:Math.max(66,shown.length*6.6+18)};
@@ -6745,7 +6746,7 @@
         const cxMid=labelX.get(r.id)??(pxs.length?(Math.min(...pxs)+Math.max(...pxs))/2:r.x);
         const {shown,pill}=groupLabel(group,sel);
         const person=group.some(q=>q.responder==='human');
-        const rows=group.map(q=>{const n=helpTryNumber(snapshot,q);return {id:String(q.id),number:q.number,after:n,cost:(q.help.delivered||q.help.charged===true)?`${Number(q.seconds).toFixed(1)} s`:'not delivered',who:q.state==='rejected'?'Refused':q.responder==='human'?'Person replied':q.responder==='human_assisted'?'Assisted reply':'Automatic advisor'};});
+        const rows=group.map(q=>{const n=helpTryNumber(snapshot,q);return {id:String(q.id),number:q.number,after:n,cost:(q.help.delivered||q.help.charged===true)?helpMin(q.seconds):'not delivered',who:q.state==='rejected'?'Refused':q.responder==='human'?'Person replied':q.responder==='human_assisted'?'Assisted reply':'Automatic advisor'};});
         const tip=`${group.length} help requests · click to list them`;
         const stems=pxs.map(px=>{const tipY=tips.get(px);return `<path class="op-attn-arc op-attn-pointer" d="M ${Math.max(cxMid-pill/2+10,Math.min(cxMid+pill/2-10,px))} ${apex+11} L ${px} ${tipY}"/><path class="op-attn-pointer-head" d="M ${px-4.5} ${tipY-6} L ${px} ${tipY} L ${px+4.5} ${tipY-6}"/>`;}).join('');
         return `<g class="op-attn-help op-attn-help-point op-attn-help-group ${person?'person':'automatic'}${sel?' selected':''}" role="button" tabindex="0" data-help-group='${esc(JSON.stringify(rows))}' aria-haspopup="listbox" aria-label="${esc(tip)}"><title>${esc(tip)}</title>${stems}<rect class="op-attn-help-label" x="${cxMid-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${cxMid}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text></g>`;
@@ -6793,8 +6794,8 @@
     const whoTitle=selected?(snapshot.agent&&selected.state==='rejected'?'Refused · not delivered':selected.effect==='no_reply'?'No reply given':selected.state==='pending'?'Waiting for a '+(selected.responder==='human'?'person':'automatic advisor'):selected.responder==='human'?'Person':selected.responder==='human_assisted'?'Assisted (not a person)':'Automatic advisor'):'';
     const position=selected?g.rows.indexOf(selected):-1;
     const effectCls=selected?effect[selected.effect][1]:'';
-    const costMain=selected?(snapshot.agent?(selected.help.delivered?`${selected.seconds.toFixed(1)} s`:'Not charged'):selected.responder==='human'?attentionTime(selected.seconds).replace(/s$/,' s'):'1 credit'):'';
-    const costNote=selected?(snapshot.agent?(selected.responder==='human_assisted'?'Assisted reply · no human attention':selected.help.cost_corrected?`corrected; recorded ${Number(selected.help.recorded_hint_human_seconds).toFixed(2)} s`:selected.help.delivered?'Recorded human attention':'Refused · not delivered'):selected.responder==='human'?'of human time · 1 credit':'no human time'):'';
+    const costMain=selected?(snapshot.agent?(selected.help.delivered?helpMin(selected.seconds):'Not charged'):selected.responder==='human'?helpMin(selected.seconds):'1 credit'):'';
+    const costNote=selected?(snapshot.agent?(selected.responder==='human_assisted'?'Assisted reply · no human attention':selected.help.cost_corrected?`corrected; recorded ${helpMin(selected.help.recorded_hint_human_seconds)}`:selected.help.delivered?'Recorded human attention':'Refused · not delivered'):selected.responder==='human'?'of human time · 1 credit':'no human time'):'';
     const detail=snapshot.agent?agentTimelineDetail(snapshot,selected):selected?`<div class="op-attn-detail-head"><h5><span class="op-attn-detail-num">${selected.kind==='demo'?'Example #'+number:'Help #'+number}</span><span class="op-attn-detail-who">${esc(whoTitle)}${selected.kind!=='demo'&&selected.kind!=='advisor'?' · '+esc(kind[selected.kind]||label(selected.kind)):''}</span></h5><div class="op-attn-detail-nav"><button type="button" class="op-attn-round" data-attn-step="-1" aria-label="Previous help request"${position<=0?' disabled':''}>‹</button><span class="op-attn-count">${position+1} / ${g.rows.length}</span><button type="button" class="op-attn-round" data-attn-step="1" aria-label="Next help request"${position>=g.rows.length-1?' disabled':''}>›</button><button type="button" class="op-attn-round" data-attn-close aria-label="Close details">×</button></div></div><div class="op-attn-tiles"><div class="op-attn-tile"><span>Why it was asked</span><b>${esc(selected.reason?label(selected.reason):'No reason recorded')}</b></div><div class="op-attn-tile"><span>Cost</span><b>${esc(costMain)}</b><small>${esc(costNote)}</small></div><div class="op-attn-tile effect ${effectCls}"><span>Effect</span><b>${effect[selected.effect][0]}</b></div><div class="op-attn-tile"><span>Replay</span>${next?`<a href="#" class="op-attn-watch" data-history-select="${esc(next.attempt_id)}">Watch Submission ${next.index+1}</a>`:'<b class="op-attn-detail-note">Not started yet</b>'}</div></div>`:'<p>Click a help request to see why it was asked, what it cost and whether the next submission improved.</p>';
     const helpLeft=snapshot.agent?.limits?.help!=null?Math.max(0,snapshot.agent.limits.help-(snapshot.agent.counts?.help??g.requests)):null;
     const kpis=[['all','progress',String(g.requests),`Help requests${g.assistedRows?' · '+g.assistedRows+' assisted':''}${helpLeft!=null?` · ${helpLeft} left`:''}`,''],['human','spent',time,'Human attention',snapshot.agent?'Recorded attention estimates; assisted replies are counted separately. '+corrections:'Time from a help request to a person\'s reply. Automatic-advisor replies count as credits, not human time.'],['paid','hit',hit,'Help that paid off',''],['rate','rate',rate,'Attention per solve',`${rateNote}. Human attention ÷ tasks solved; pass/fail only, no partial credit.`]].filter(([key])=>!(key==='rate'&&rate==='—')).map(([key,hook,value,name,note])=>`<button type="button" class="op-attn-filter" data-attn-filter="${key}" data-kpi="${hook}" aria-pressed="${filter===key}"${note?` title="${esc(note)}"`:''}><b>${esc(value)}</b><span>${name}</span></button>`).join('');
@@ -8600,7 +8601,7 @@
     const story=version.story||{},activity=version.before_attempt||{},help=version.help_content;
     const passed=version.evaluator_review?.passed;
     const result=`${version.native_success===true?'Solved':'Not solved'} · Eval ${passed===true?'pass':passed===false?'fail':version.eval_unavailable?'did not run':'unavailable'}`;
-    return `<div data-agent-attempt-card="${version.version}"><div class="op-agent-card-head"><b>Submission ${version.version}</b><span class="op-agent-chip ${version.native_success===true?'solved':'failed'}">${esc(result)}</span>${passed===false&&agentStoryReason(version)?`<span class="op-agent-chip failed" data-agent-failure-reason>${esc(agentStoryReason(version))}</span>`:''}${version.eval_unavailable?`<span class="op-agent-chip refused" data-eval-did-not-run>Eval did not run · ${esc(version.eval_unavailable)}</span>`:''}${snapshot?continueButton(snapshot,version.version):''}</div>${before?`<div class="op-agent-before"><span>Before this submission</span>${help?`<span class="op-agent-chip ${help.delivered?'advisor':'refused'}">${help.delivered?`${help.provider==='human'?'Person replied':help.provider==='human_assisted'?'Assisted reply':'Advisor hint'} · ${(help.provider==='human_assisted'?0:Number(help.hint_human_seconds)||0).toFixed(1)} s`:'help not delivered'}</span>`:''}${agentTrySummary(activity)}</div>`:''}</div>`;
+    return `<div data-agent-attempt-card="${version.version}"><div class="op-agent-card-head"><b>Submission ${version.version}</b><span class="op-agent-chip ${version.native_success===true?'solved':'failed'}">${esc(result)}</span>${passed===false&&agentStoryReason(version)?`<span class="op-agent-chip failed" data-agent-failure-reason>${esc(agentStoryReason(version))}</span>`:''}${version.eval_unavailable?`<span class="op-agent-chip refused" data-eval-did-not-run>Eval did not run · ${esc(version.eval_unavailable)}</span>`:''}${snapshot?continueButton(snapshot,version.version):''}</div>${before?`<div class="op-agent-before"><span>Before this submission</span>${help?`<span class="op-agent-chip ${help.delivered?'advisor':'refused'}">${help.delivered?`${help.provider==='human'?'Person replied':help.provider==='human_assisted'?'Assisted reply':'Advisor hint'} · ${helpMin(help.provider==='human_assisted'?0:Number(help.hint_human_seconds)||0)}`:'help not delivered'}</span>`:''}${agentTrySummary(activity)}</div>`:''}</div>`;
   }
   function agentTryCard(snapshot,number) {
     const tries=snapshot.agent?.tries||[],t=tries.find(x=>x.number===number);if(!t)return '';

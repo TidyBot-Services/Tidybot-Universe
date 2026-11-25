@@ -354,7 +354,7 @@ test('agent cost bars sit clear of the segment caption above them (10-30)',async
   const snapshot=await timelineSnapshot(),{api}=apiFor(snapshot,{sessionStorage:memoryStorage()});
   const html=api.attentionEfficiency(snapshot);
   assert.doesNotMatch(html,/class="op-attn-cost/);
-  assert.match(html,/<text x="[^"]+" y="[^"]+" text-anchor="middle">Help #2 · [\d.]+ s<\/text>/);  // delivered: time in the label
+  assert.match(html,/<text x="[^"]+" y="[^"]+" text-anchor="middle">Help #2 · [\d.]+ min<\/text>/);  // delivered: time in the label
   assert.match(html,/text-anchor="middle">Help #1<\/text>/);  // refused: no time
   const height=Number(html.match(/<svg viewBox="0 0 [\d.]+ ([\d.]+)"/)[1]);
   const texts=[...html.matchAll(/<text class="op-(?:attn-attempt-name|agent-reason)[^"]*" x="[^"]+" y="([\d.]+)"/g)].map(m=>Number(m[1]));
