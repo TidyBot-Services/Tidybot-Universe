@@ -1479,4 +1479,4 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 
 /* 11-25 (user): no run selected: an empty right side with only New run, top right as on a run page. */
 #attentionbench-clear .op-no-run{display:flex;justify-content:flex-end;align-items:flex-start;padding:18px 0 0;min-height:60vh}
-#attentionbench-clear .op-no-run>.op-new-run{flex:none;height:auto;width:auto}
+#attentionbench-clear .op-no-run>.op-page-title{margin:0;border:0;padding:0;background:none}

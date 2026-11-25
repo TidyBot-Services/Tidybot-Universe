@@ -8050,7 +8050,7 @@
     // 11-25 (user): with no run selected (and none starting) the right side stays empty; the list on the left is the page.
     if (!DEBUG_VIEW && !launch) {
       // Only New run stays, where it sits on a run page (Home's "start a run" link opens it too).
-      view.innerHTML = `<div class="op-no-run" data-core-region="status" data-phase="empty" aria-label="No run selected">${launchButton(null,true)}</div>`;
+      view.innerHTML = `<div class="op-no-run" data-core-region="status" data-phase="empty" aria-label="No run selected"><div class="op-page-title">${launchButton(null,true)}</div></div>`;
       document.title = 'HAIL'; bindLaunch(); openRequestedLaunch(); refreshMoreDialog();
       return;
     }
