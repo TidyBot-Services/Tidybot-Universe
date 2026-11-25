@@ -1469,3 +1469,4 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 #attentionbench-clear .op-wage-presets button:focus-visible{outline:2px solid var(--orange,#e05a2b);outline-offset:-2px}
 @media (max-width:1599px){#attentionbench-clear .op-wage-word{display:none}}
 @media (max-width:1359px){#attentionbench-clear .op-wage-field,#attentionbench-clear .op-wage-unit{display:none}}
+@media (max-width:1259px){#attentionbench-clear .op-wage{display:none}}
