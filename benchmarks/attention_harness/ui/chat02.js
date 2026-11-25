@@ -106,7 +106,7 @@
       return ask + `<div class="c2-msg you"><div class="c2-bubble"><div class="c2-meta">You · hint ${h.hintNo} · ${when(h.at)}${h.late ? ' · ' + esc(h.lateText) : ''}</div>${content}</div><div class="c2-av you">Y</div></div>`;
     }
     const why = h.late ? h.lateText : m.waitSeconds ? `you did not reply within ${m.waitSeconds} s` : 'answered for you';
-    return ask + `<div class="c2-msg you"><div class="c2-bubble adv"><div class="c2-meta">AI advisor · ${when(h.at)} · ${esc(why)} · <b>0 s of your attention</b></div>${content}</div><div class="c2-av adv">AI</div></div>`;
+    return ask + `<div class="c2-msg you"><div class="c2-bubble adv"><div class="c2-meta">AI advisor · ${when(h.at)} · ${esc(why)} · <b>0 min of your attention</b></div>${content}</div><div class="c2-av adv">AI</div></div>`;
   }
 
   function attempt(m, a, ids, scenes, ownSeed) {
