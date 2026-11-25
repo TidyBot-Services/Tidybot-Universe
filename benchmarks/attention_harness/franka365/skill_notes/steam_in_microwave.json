@@ -1,0 +1,38 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "steam_in_microwave",
+  "family": "pick_place_then_close_button",
+  "difficulty": "hard",
+  "title": "Steam a vegetable in the microwave",
+  "steps": [
+    "Find the vegetable in the sink, the bowl and the open microwave with yolo and convert the detections to world with yolo.to_world.",
+    "Pick the vegetable from the sink basin from above and place it in the bowl.",
+    "Grasp the bowl by its rim, lift it and slide it into the microwave horizontally; release on the microwave floor and withdraw.",
+    "Close the microwave door by pushing it shut along its arc from the outside.",
+    "Press the start button with the fingertips in short checked pushes, then pull the hand away."
+  ],
+  "base_placement": "Between the sink and the microwave if both are reachable; otherwise one pose per step, moving the base only with the hand clear of the sink and microwave.",
+  "approach": "Sink and bowl: from above. Microwave: horizontally from the front. Door: from its outer side, along the arc.",
+  "grasp": "Vegetable: around its middle. Bowl: pinch the rim wall on the near side.",
+  "pitfalls": [
+    "Withdraw the hand fully before pushing the door, or the door hits the arm.",
+    "Keep the bowl level going in; tilting drops the vegetable.",
+    "The button is pressed only after the door is shut."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for SteamInMicrowave: vegetable from the sink into the bowl, bowl into the microwave, close the door."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put the vegetable in the bowl, the bowl in the microwave, close the door and press start."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

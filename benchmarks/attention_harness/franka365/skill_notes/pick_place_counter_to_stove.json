@@ -1,0 +1,38 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "pick_place_counter_to_stove",
+  "family": "pick_place_onto_cookware",
+  "difficulty": "easy",
+  "title": "Move an item from the counter into a pan on the stove",
+  "steps": [
+    "Find the named item and the pan on the stove with yolo and convert the detections to world with yolo.to_world.",
+    "Grasp the item from above and close gently; small items such as an egg need a centred grasp.",
+    "Lift well clear of the counter before any sideways move.",
+    "Carry it over the pan and lower it until it is just above the pan bottom.",
+    "Release and lift the hand straight up."
+  ],
+  "base_placement": "Facing the counter next to the stove so both the item and the pan are reachable; close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From above (top-down) for items standing on a surface; descend straight down onto the item.",
+  "grasp": "Centred on the item from above, fingers on either side of its narrow width.",
+  "pitfalls": [
+    "Releasing from high up makes round items roll out of the pan; release just above the bottom.",
+    "Aim for the middle of the pan, not its rim.",
+    "Do not drag the item across the stove; lift, carry, lower."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for PickPlaceCounterToStove: grasp the item from the plate, lift, carry to the pan, lower, release."
+    },
+    {
+      "kind": "task_card",
+      "what": "Pick the named item and place it in the pan on the stove."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "stack_bowls_cabinet",
+  "family": "stack_into_cabinet",
+  "difficulty": "hard",
+  "title": "Nest two bowls and shelve the stack in the cabinet",
+  "steps": [
+    "Find both bowls on the counter and the open cabinet with yolo; decide which bowl is smaller from the detection sizes.",
+    "Pick the smaller bowl by its rim, lift it clear and carry it over the larger bowl.",
+    "Lower it into the larger bowl while the larger bowl stays on the counter, then release: the two bowls are now nested.",
+    "Re-grasp the rim of the larger bowl (the small one rides inside it).",
+    "Lift the whole stack, raise it to shelf height outside the cabinet, move straight in and lower it onto the shelf.",
+    "Release and withdraw straight out."
+  ],
+  "base_placement": "One base position facing the counter where both bowls and the cabinet opening are reachable is best; if the cabinet is above the counter, stand close enough that reaching up does not need a fully stretched arm. Move the base only between steps, never while carrying the stack inside the cabinet.",
+  "approach": "From above for both rim grasps; into the cabinet horizontally from the front at shelf height, keeping the stack level the whole time.",
+  "grasp": "Pinch the rim wall between the fingers, one finger inside the bowl and one outside, on the side nearest the robot. For the larger bowl, grasp where the small bowl inside does not block the inner finger.",
+  "pitfalls": [
+    "Stacking in the cabinet one bowl at a time is much harder than nesting on the counter first and moving the stack once.",
+    "Putting the larger bowl on top of the smaller one does not follow the instruction: smaller always goes on top.",
+    "Tilting while carrying spills the small bowl out; keep the hand level and move slowly with the stack.",
+    "A rim grasp on the far side makes the stack swing into the cabinet frame; grasp the near side.",
+    "Release the stack only after it rests on the shelf, then back straight out."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for StackBowlsCabinet: small bowl into the large bowl on the counter, re-grasp the large bowl rim, lift the nested pair into the open cabinet."
+    },
+    {
+      "kind": "task_card",
+      "what": "Stack the bowls in the open cabinet with the smaller bowl on top of the larger one."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

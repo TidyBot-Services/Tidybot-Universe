@@ -1,0 +1,33 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "open_stand_mixer_head",
+  "family": "lever_open",
+  "difficulty": "medium",
+  "title": "Tilt the stand mixer head up",
+  "steps": [
+    "Find the stand mixer and its head with yolo.",
+    "Grasp or lift the front of the head and raise it along its arc."
+  ],
+  "base_placement": "Facing the stand mixer, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From the front of the mixer head, lifting up and back.",
+  "grasp": "Under or around the front of the head.",
+  "pitfalls": [
+    "The demo does not show where the hand holds the head or how far it must tilt; observe first."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for OpenStandMixerHead: the captions only say the gripper works at the mixer and the head opens."
+    },
+    {
+      "kind": "task_card",
+      "what": "Open the stand mixer head."
+    }
+  ],
+  "review": {
+    "status": "draft",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": null,
+    "reviewed_at": null
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "stir_vegetables",
+  "family": "place_then_tool_use",
+  "difficulty": "hard",
+  "title": "Put vegetables in a pot and stir with a spatula",
+  "steps": [
+    "Find the vegetables, the pot and the spatula with yolo and convert the detections to world with yolo.to_world.",
+    "Pick each vegetable from above and place it in the pot, one at a time.",
+    "Grasp the spatula by its handle, lift it and lower its blade into the pot.",
+    "Move it gently back and forth among the vegetables a few times without lifting it out."
+  ],
+  "base_placement": "Facing the counter next to the stove so the vegetables, the pot and the spatula are reachable.",
+  "approach": "From above for all picks; the spatula blade enters the pot from above.",
+  "grasp": "Vegetables: around their middle. Spatula: on the handle near its end, blade pointing down.",
+  "pitfalls": [
+    "The blade has to be inside the pot among the vegetables when stirring.",
+    "Stir gently; large strokes knock vegetables out of the pot.",
+    "Lower each vegetable into the pot before releasing."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for StirVegetables: both vegetables into the pot, then the spatula moved up and down inside the pot."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put the vegetables in the pot, then stir them lightly with the spatula."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

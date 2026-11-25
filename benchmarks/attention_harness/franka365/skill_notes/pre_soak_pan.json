@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "pre_soak_pan",
+  "family": "pick_place_then_faucet",
+  "difficulty": "hard",
+  "title": "Put a pan and a sponge in the sink, then run the water",
+  "steps": [
+    "Find the pan, the sponge and the sink with yolo and convert the detections to world with yolo.to_world.",
+    "Grasp the pan by its handle, lift it and lower it into the sink basin, then release.",
+    "Pick the sponge from above and place it in the sink.",
+    "Turn the faucet handle on in short checked steps, then release and pull the hand away."
+  ],
+  "base_placement": "Facing the sink with the counter items in reach. close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From above for the sponge; the pan by its handle from above; faucet from above its handle.",
+  "grasp": "Pan: close on the handle near the pan. Sponge: across its narrow width.",
+  "pitfalls": [
+    "Hold the pan level and low; a pan held far out on the handle tips and slips.",
+    "Lift the hand out of the basin before reaching for the faucet.",
+    "Release the faucet handle before pulling away, or the water turns off again."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for PreSoakPan: place the pan in the sink, then the sponge, then turn the sink handle on."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put the pan and the sponge in the sink, then turn on the water."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

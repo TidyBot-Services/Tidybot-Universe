@@ -1,0 +1,42 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "navigate_kitchen",
+  "family": "navigate",
+  "difficulty": "easy",
+  "title": "Drive the base to face a named appliance",
+  "steps": [
+    "Find the named fixture with yolo; if it is not in view, turn the base in place and look again with each camera.",
+    "Plan the route around counters and islands: go along aisles, not diagonally across furniture.",
+    "Drive in long checked base moves, then make short corrections near the end.",
+    "Finish close in front of the fixture, facing it squarely, and stop still before the last observation."
+  ],
+  "base_placement": "End directly in front of the named fixture, close to it and facing it; near corners, angle the base slightly toward the fixture so the rear clears side cabinets.",
+  "approach": "Approach along the aisle that leads to the front of the fixture; avoid diagonal paths that clip island ends.",
+  "grasp": "No grasp; keep the arm folded while driving.",
+  "pitfalls": [
+    "Stopping beside the fixture or at an angle does not count as facing it; finish square to its front.",
+    "Islands and cabinet handles block diagonal and sideways moves near the end; go around with full aisle moves.",
+    "Turning close to a fridge or tall cabinet can be refused for clearance; turn in the open aisle first.",
+    "Re-find the fixture with the cameras after the last move to confirm the final pose."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for NavigateKitchen: base drives straight to the named fixture and stops in front of it."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "Our successful Franka navigation run: turn to find the target, go around islands along aisles, angle the base at corners, hold still before the last look."
+    },
+    {
+      "kind": "task_card",
+      "what": "Navigate to the named fixture."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

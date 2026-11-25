@@ -1,0 +1,33 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "rinse_sink_basin",
+  "family": "faucet_aim",
+  "difficulty": "hard",
+  "title": "Run the faucet over the whole sink basin",
+  "steps": [
+    "Turn the faucet on.",
+    "Move the spout so the water reaches each part of the basin."
+  ],
+  "base_placement": "Facing the sink, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From above the faucet.",
+  "grasp": "On the faucet handle and on the spout.",
+  "pitfalls": [
+    "The demo does not show how the spout is moved or what counts as all locations."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for RinseSinkBasin: the captions only show the sink being turned back and forth."
+    },
+    {
+      "kind": "task_card",
+      "what": "Turn on the sink and move the spout to wash all locations of the basin."
+    }
+  ],
+  "review": {
+    "status": "draft",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": null,
+    "reviewed_at": null
+  }
+}

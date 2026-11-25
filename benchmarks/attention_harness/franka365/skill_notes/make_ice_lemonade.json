@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "make_ice_lemonade",
+  "family": "multi_pick_into_glass",
+  "difficulty": "hard",
+  "title": "Add an ice cube and a lemon wedge to the lemonade",
+  "steps": [
+    "Find the ice bowl, the glass of lemonade and the fridge.",
+    "Pick one ice cube from the bowl from above and drop it into the glass from just above its rim.",
+    "Open the fridge door (short arc pulls on the handle), find the lemon wedge and pick it from above.",
+    "Carry it out, drive to the glass and release it just above the glass opening."
+  ],
+  "base_placement": "Facing the counter with the bowl and the glass in reach; then in front of the fridge, shifted toward its handle side.",
+  "approach": "From above for all picks and for releasing over the glass.",
+  "grasp": "Ice cube and wedge: centred, gentle close.",
+  "pitfalls": [
+    "Only one ice cube is wanted; take one.",
+    "Line up over the glass opening before releasing.",
+    "Lift fully out of the fridge before turning the base."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for MakeIceLemonade: ice cube from the bowl into the glass, then open the fridge, take the lemon wedge into the glass."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put one ice cube and a lemon wedge from the fridge in the glass of lemonade."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

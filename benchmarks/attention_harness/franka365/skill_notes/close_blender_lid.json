@@ -1,0 +1,34 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "close_blender_lid",
+  "family": "lid_place",
+  "difficulty": "medium",
+  "title": "Put the lid back on the blender",
+  "steps": [
+    "Find the blender jar and its lid with yolo; the lid may sit beside the jar.",
+    "Grasp the lid by its rim or knob, lift it and carry it above the jar.",
+    "Align the lid with the jar opening, lower it straight down and release."
+  ],
+  "base_placement": "Facing the blender, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From above, keeping the lid level.",
+  "grasp": "By the lid knob or rim from above.",
+  "pitfalls": [
+    "The demo does not show where the lid starts or how it is held; check with the cameras first."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for CloseBlenderLid: the captions only say the gripper works at the blender."
+    },
+    {
+      "kind": "task_card",
+      "what": "Place the lid securely on top of the blender."
+    }
+  ],
+  "review": {
+    "status": "draft",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": null,
+    "reviewed_at": null
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "coffee_setup_mug",
+  "family": "pick_place_under_dispenser",
+  "difficulty": "easy",
+  "title": "Put a mug under the coffee dispenser",
+  "steps": [
+    "Find the mug and the coffee machine dispenser with yolo and convert the detections to world with yolo.to_world.",
+    "Grasp the mug from above or from the side, keeping it upright.",
+    "Lift well clear of the counter before any sideways move.",
+    "Carry the mug upright to just in front of the machine, then slide it in under the dispenser at drip-tray height.",
+    "Release near the tray surface and withdraw the hand horizontally, away from the machine."
+  ],
+  "base_placement": "Facing the counter between the mug and the coffee machine, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "Into the dispenser area horizontally from the front, mug upright and low over the drip tray.",
+  "grasp": "Around the side of the mug (not the handle), below the rim; keep the mug upright the whole time.",
+  "pitfalls": [
+    "Releasing from high up tips the mug over; release just above the tray.",
+    "Lifting the hand straight up after release can hit the dispenser; withdraw horizontally first.",
+    "Carrying low and upright keeps the grasp; large fast swings lose it."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for CoffeeSetupMug: grasp the mug, lift, place it under the dispenser, release."
+    },
+    {
+      "kind": "own_successful_runs",
+      "what": "An earlier successful coffee run: carry the mug low and upright, release near the tray, withdraw the open hand horizontally."
+    },
+    {
+      "kind": "task_card",
+      "what": "Set the mug under the coffee machine dispenser."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

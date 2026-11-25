@@ -1,0 +1,33 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "wash_lettuce",
+  "family": "pick_place_then_faucet",
+  "difficulty": "hard",
+  "title": "Rinse the lettuce under the faucet",
+  "steps": [
+    "Put the lettuce in the sink.",
+    "Run water over it."
+  ],
+  "base_placement": "Facing the sink, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "From above.",
+  "grasp": "Around the lettuce from above.",
+  "pitfalls": [
+    "The demo captions contradict each other (a colander appears) and do not show where the lettuce must be under the water."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for WashLettuce: captions mix the lettuce and a colander."
+    },
+    {
+      "kind": "task_card",
+      "what": "Wash the lettuce in the sink by running water over it."
+    }
+  ],
+  "review": {
+    "status": "draft",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": null,
+    "reviewed_at": null
+  }
+}

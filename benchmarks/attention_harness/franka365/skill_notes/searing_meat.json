@@ -1,0 +1,37 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "searing_meat",
+  "family": "cabinet_pick_then_stove",
+  "difficulty": "hard",
+  "title": "Put a pan on a burner, the steak in it, and turn it on",
+  "steps": [
+    "Find the pan in the cabinet; reach in horizontally, grasp its handle and pull it straight out.",
+    "Carry the pan level to the named burner and set it down; release.",
+    "Pick the steak from its plate from above and place it in the pan.",
+    "Find the knob for that burner and turn it on with short checked turns; release fully and withdraw."
+  ],
+  "base_placement": "Facing the cabinet for the pan, then facing the stove; move the base only with the hand out of the cabinet.",
+  "approach": "Cabinet: horizontally from the front. Stove: from above.",
+  "grasp": "Pan: on the handle close to the pan. Steak: across its narrow width from above.",
+  "pitfalls": [
+    "Use the burner the instruction names; match its knob before turning.",
+    "Grasping the plate instead of the steak moves the plate; look before closing.",
+    "Hold the pan level and close to the handle root."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for SearingMeat: take the pan from the cabinet to the front burner, put the steak on it, turn the stove knob."
+    },
+    {
+      "kind": "task_card",
+      "what": "Put the pan from the cabinet on the named burner, put the steak on it and turn that burner on."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}

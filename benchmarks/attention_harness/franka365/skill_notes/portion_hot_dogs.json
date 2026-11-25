@@ -1,0 +1,36 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "portion_hot_dogs",
+  "family": "portion_onto_plates",
+  "difficulty": "hard",
+  "title": "Put one bun and one sausage on each plate",
+  "steps": [
+    "Find the buns, the sausages in the bowl and both plates with yolo and convert the detections to world with yolo.to_world.",
+    "Place one bun on each plate.",
+    "Then place one sausage on each plate.",
+    "Look at both plates after each placement to keep the count right."
+  ],
+  "base_placement": "Facing the counter with the bowl and both plates in reach.",
+  "approach": "From above for every pick and place.",
+  "grasp": "Bun and sausage: across their narrow width near the middle.",
+  "pitfalls": [
+    "Each plate needs exactly one of each; check before placing.",
+    "Lower onto the plate before releasing so items stay on it."
+  ],
+  "sources": [
+    {
+      "kind": "robocasa_demo_captions",
+      "what": "RoboCasa human demo for PortionHotDogs: one bun per plate, then one sausage per plate."
+    },
+    {
+      "kind": "task_card",
+      "what": "Place one bun and one sausage from the bowl on each plate."
+    }
+  ],
+  "review": {
+    "status": "reviewed",
+    "author": "claude (skill-notes, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25)",
+    "reviewed_at": "2026-11-25"
+  }
+}
