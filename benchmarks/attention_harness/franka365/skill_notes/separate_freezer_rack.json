@@ -3,31 +3,37 @@
   "task_id": "separate_freezer_rack",
   "family": "freezer_racks",
   "difficulty": "hard",
-  "title": "Put two containers on the named freezer racks",
+  "title": "Shelve the meat and the vegetable containers on the freezer racks",
   "steps": [
-    "Pick the meat container and place it on the second highest freezer rack.",
-    "Pick the vegetable container and place it on the highest rack."
+    "Find both food containers on the counter near the fridge and the open freezer compartment with yolo; read which container holds the meat and which the vegetables.",
+    "Grasp one container by its rim top-down (either order works), lift it level with its food inside.",
+    "Drive the base to face the open freezer, carrying the container clear of the counter.",
+    "Meat container: slide it onto the second highest rack. Vegetable container: lift it higher and slide it onto the highest rack.",
+    "Release, withdraw straight out, drive back and do the other container."
   ],
-  "base_placement": "In front of the freezer.",
-  "approach": "Horizontally into the freezer.",
-  "grasp": "Around the container.",
+  "base_placement": "First facing the counter in front of the two containers; then square in front of the open freezer compartment, close enough that the top rack is reachable with the arm raised.",
+  "approach": "Top-down grasp on the rim (TCP +z pointing down); into the freezer horizontally from the front at rack height. (Approach = the gripper TCP +z axis; the fingers close along TCP x.)",
+  "grasp": "Pinch the container wall at its rim between the fingers, nearly closed, on the side nearest the robot; carry the container with its food in it, do not take the food out.",
   "pitfalls": [
-    "The demo does not show the freezer door state or the rack heights, and its captions name a lemon rather than the container."
+    "The freezer door already starts open; do not close it.",
+    "The highest rack is well above the counter; raise the vegetable container before moving in, or it hits the rack edge.",
+    "Moving the base while the hand is inside the freezer is refused or collides; withdraw first.",
+    "Each container keeps its own food: move the containers, not the food items."
   ],
   "sources": [
     {
-      "kind": "robocasa_demo_captions",
-      "what": "RoboCasa human demo for SeparateFreezerRack: captions show a container and then a lemon moved to the side-by-side fridge."
+      "kind": "robocasa_demo_replays",
+      "what": "Replay of eight random RoboCasa human demos: in all eight both containers are grasped by the rim top-down, carried with their food to the freezer and set on racks; the meat container ends a little above counter height, the vegetable container clearly higher; the freezer door is already open."
     },
     {
-      "kind": "task_card",
-      "what": "Put the meat container on the second highest freezer rack and the vegetable container on the highest rack."
+      "kind": "robocasa_task_setup",
+      "what": "RoboCasa setup: the freezer compartment is opened at the start; the two food containers stand on the counter next to the fridge, the robot starting near the meat container."
     }
   ],
   "review": {
-    "status": "draft",
-    "author": "claude (skill-notes, 2026-11-25)",
-    "reviewer": null,
-    "reviewed_at": null
+    "status": "reviewed",
+    "author": "claude (skill-notes-fill, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25; fill approved 2026-11-25)",
+    "reviewed_at": "2026-11-25"
   }
 }

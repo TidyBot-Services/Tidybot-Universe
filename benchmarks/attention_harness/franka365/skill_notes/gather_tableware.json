@@ -3,31 +3,37 @@
   "task_id": "gather_tableware",
   "family": "sort_into_cabinet",
   "difficulty": "hard",
-  "title": "Gather the tableware into one cabinet, sorted",
+  "title": "Bring the lone mug into the main cabinet and keep mugs and bowl apart",
   "steps": [
-    "Collect every glass and bowl into one cabinet.",
-    "Sort glasses and bowls to different sides."
+    "Both cabinets start open. Look into each with yolo: one cabinet holds two mugs and a bowl, the other holds a single mug.",
+    "Grasp the single mug in the second cabinet, lift it a little and pull it straight out.",
+    "Drive the base to the cabinet with the other mugs and the bowl, carrying the mug low and upright.",
+    "Place it next to the other mugs, on the side away from the bowl.",
+    "If the mugs are not together on one side with the bowl on the other, move a mug inside the cabinet so they are."
   ],
-  "base_placement": "Facing each cabinet in turn.",
-  "approach": "Horizontally into the cabinets.",
-  "grasp": "Around each item.",
+  "base_placement": "Square in front of each cabinet in turn, close enough that the back of the shelf is reachable; drive between the cabinets with the hand out of the cabinet.",
+  "approach": "Into the cabinets from the front and above (TCP +z pointing forward and down). (Approach = the gripper TCP +z axis; the fingers close along TCP x.)",
+  "grasp": "Pinch the mug wall at its rim between the fingers, nearly closed; keep the mug upright.",
   "pitfalls": [
-    "The demo moves only one mug; how many items exist and where each side is are not shown."
+    "The bowl stays where it is in every demo; move mugs, not the bowl.",
+    "Put the carried mug beside the other mugs, not between them and the bowl.",
+    "Withdraw from the cabinet before driving the base.",
+    "Move mugs inside the cabinet with short lifts, without knocking the others."
   ],
   "sources": [
     {
-      "kind": "robocasa_demo_captions",
-      "what": "RoboCasa human demo for GatherTableware: one mug moved from one cabinet to the other."
+      "kind": "robocasa_demo_replays",
+      "what": "Replay of eight random RoboCasa human demos: in all eight the single mug from the second cabinet is carried into the cabinet with the other items; in four of eight the other mugs are also shifted together; the bowl never moves; mugs are pinched at the rim."
     },
     {
-      "kind": "task_card",
-      "what": "Gather all items into one cabinet and sort glasses and bowls to different sides."
+      "kind": "robocasa_task_setup",
+      "what": "RoboCasa setup: both cabinets are opened at the start; one holds a mug at each side and a bowl in the middle, the other holds one mug."
     }
   ],
   "review": {
-    "status": "draft",
-    "author": "claude (skill-notes, 2026-11-25)",
-    "reviewer": null,
-    "reviewed_at": null
+    "status": "reviewed",
+    "author": "claude (skill-notes-fill, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25; fill approved 2026-11-25)",
+    "reviewed_at": "2026-11-25"
   }
 }
