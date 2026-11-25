@@ -31,6 +31,13 @@ SDK_DOCS_REVISION = '2026-11-25'
 OPENARM_BUILTINS_TEXT = 'Allowed builtins max,min,abs,range,len,str,list,dict,float,int,print,enumerate,sum,zip.'
 
 
+OPENARM_METHODS_TEXT = 'Only dict.get/keys/items/values, detection-result helpers and declared SDK methods; no str.lower/list.append/numpy/math/imports/classes/private attributes/files/network.'
+OPENARM_METHODS_TEXT_EXTRAS = ('Only dict.get/keys/items/values, list append/extend/pop/index, str lower/upper/strip/split/'
+    'startswith/endswith/replace/join, literal-string .format, `import math` / `from math import name`, detection-result '
+    'helpers and declared SDK methods (exact list: docs/tools.md, Policy source rules); no numpy/other imports/classes/'
+    'private attributes/files/network.')
+
+
 def sdk_docs_revised(config):
     value = (config or {}).get('sdk_docs_revision')
     if value not in (None, SDK_DOCS_REVISION):raise ValueError('unknown sdk_docs_revision')
@@ -189,6 +196,11 @@ def dev_sdk_prompt(config=None):
     if sdk_docs_revised(config):
         if OPENARM_BUILTINS_TEXT not in prompt:raise ValueError('sdk_docs_revision: builtins text changed')
         prompt=prompt.replace(OPENARM_BUILTINS_TEXT,openarm_builtins_text())
+    from openarm365_dev_v2.python_extras import enabled as extras
+    if extras(config):
+        # item 8 (owner 11-25): python_extras ON; docs/tools.md "Policy source rules" lists the exact names.
+        if OPENARM_METHODS_TEXT not in prompt:raise ValueError('python_extras: methods text changed')
+        prompt=prompt.replace(OPENARM_METHODS_TEXT,OPENARM_METHODS_TEXT_EXTRAS)
     return prompt
 
 

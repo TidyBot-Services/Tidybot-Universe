@@ -271,6 +271,10 @@ def main():
     def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
         if name == "robot_sdk" and level == 0:
             return module
+        if name == "math" and level == 0:
+            # Only reachable for runs with python_extras ON: the validator rejects `math` imports otherwise.
+            import math
+            return math
         raise ImportError("policy imports are restricted to robot_sdk")
 
     def policy_print(*args, **kwargs):

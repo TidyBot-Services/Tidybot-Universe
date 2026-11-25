@@ -16,6 +16,10 @@ FRANKA = dict(embodiment='franka')
 OPENARM = {}
 FIXTURE = dict(execution_settings=dict(profile=__import__('curobo_v2.fixture_interaction', fromlist=['PROFILE']).PROFILE))
 CONFIGS = [FRANKA, OPENARM, FIXTURE]
+# item 8 (11-25): the same pins with the python_extras capability switched on.
+EXTRAS = dict(dev_capabilities=dict(python_extras=True))
+CONFIGS_ALL = CONFIGS + [dict(FRANKA, **EXTRAS), dict(OPENARM, **EXTRAS)]
+IDS_ALL = ['franka', 'openarm', 'openarm-fixtures', 'franka-extras', 'openarm-extras']
 
 
 def accepted(code, config):
@@ -31,25 +35,29 @@ def pool(config):
     return {n for n in names if n.isidentifier() and not n.startswith('_')}
 
 
-@pytest.mark.parametrize('config', CONFIGS, ids=['franka', 'openarm', 'openarm-fixtures'])
+@pytest.mark.parametrize('config', CONFIGS_ALL, ids=IDS_ALL)
 def test_documented_method_names_are_exactly_what_the_validator_accepts(config):
     sdk = rules.sdk_import(config)
     ok = {n for n in pool(config) if accepted(f'{sdk}\nx = sensors\nx.{n}()\n', config)}
     assert ok == rules.allowed_methods(config)
     text = rules.rules_text(config)
     for name in rules.allowed_methods(config):assert name in text
-    for example in ('append', 'extend', 'join', 'format', 'split', 'sqrt', 'tolist'):
+    examples = (('sort', 'insert', 'remove', 'update', 'count', 'title', 'tolist') if rules.extras(config) else
+                ('append', 'extend', 'join', 'format', 'split', 'sqrt', 'tolist'))
+    for example in examples:
         assert example in text and example not in ok
 
 
-@pytest.mark.parametrize('config', CONFIGS, ids=['franka', 'openarm', 'openarm-fixtures'])
+@pytest.mark.parametrize('config', CONFIGS_ALL, ids=IDS_ALL)
 def test_documented_import_form_is_the_only_one_accepted(config):
     sdk = rules.sdk_import(config)
     assert sdk in rules.rules_text(config) and accepted(sdk + '\n', config)
     groups = list(rules.operations(config))
     assert accepted(f'from robot_sdk import {groups[0]}\n', config)  # any subset
-    for bad in ('import math\n', f'from robot_sdk import {groups[0]} as g\n', 'from robot_sdk import nothing_here\n'):
+    for bad in ('import numpy\n', 'import math as m\n', 'from json import loads\n', 'from math import sqrt as s\n',
+                f'from robot_sdk import {groups[0]} as g\n', 'from robot_sdk import nothing_here\n'):
         assert not accepted(sdk + '\n' + bad, config)
+    assert accepted(sdk + '\nimport math\nfrom math import sqrt, pi\n', config) == rules.extras(config)
     assert not accepted('x = 1\n', config)  # SDK_import_required
 
 

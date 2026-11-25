@@ -21,15 +21,26 @@ def operations(config=None):
 
 class Validator(LegacyValidator):
     def __init__(self, config=None):
+        from .python_extras import enabled
         self.operations = operations(config)
+        self.extras = enabled(config)  # item 8: math and common list/str methods, only when switched on
+
+    def visit_Import(self, node):
+        from .python_extras import import_ok
+        if not import_ok(node, self.extras):super().visit_Import(node)
 
     def visit_ImportFrom(self, node):
+        from .python_extras import importfrom_ok
+        if importfrom_ok(node, self.extras):return
         if node.module != 'robot_sdk' or node.level != 0 or any(
                 a.name not in self.operations or a.asname for a in node.names):
             raise GeneratedPolicyError('only RoboCasa365 SDK imports allowed')
 
     def visit_Call(self, node):
-        if 'yolo' in self.operations and isinstance(node.func, ast.Attribute) and node.func.attr in RESULT_HELPERS:
+        from .python_extras import call_ok
+        if call_ok(node, self.extras):
+            self.generic_visit(node)
+        elif 'yolo' in self.operations and isinstance(node.func, ast.Attribute) and node.func.attr in RESULT_HELPERS:
             # These pure result helpers do not grant additional RPC operations.
             self.generic_visit(node)
         else:
