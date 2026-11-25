@@ -57,3 +57,11 @@ def test_robot_tool_kinds():
     assert [tool(s) for s in ('submit', 'observe', 'segment_camera_3d', 'ik_check', 'wait', 'mystery')] == [
         'Submitted a version', 'Looked through the robot camera', 'Located objects in the camera view', 'Checked the arm can reach',
         'Waited for the robot', 'Used the robot tools']
+
+
+def test_a_receipt_that_is_not_a_process_record_belongs_to_no_live_process():
+    """11-25: stage 2 once wrote a `null` worker receipt; reading it refused every later start with a TypeError."""
+    from benchmarks.attention_harness.dev_loop import owner_alive, process_identity
+    assert owner_alive(process_identity())
+    for bad in (None, [], 'x', {}, {'pid': None}, {'pid': '1'}):
+        assert owner_alive(bad) is False, bad
