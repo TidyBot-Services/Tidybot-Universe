@@ -153,7 +153,7 @@ def board(listing, *, owners, nicknames, queue, viewer, limits, busy_seconds=0, 
                 counts=dict(needs_you=sum(c['mine'] and c['state'] == 'waiting_human' for c in opened), queued=len(line), running=len(opened)), limits=dict(help_wait_seconds=limits.human_reply_seconds, active_runs=limits.active_runs))
 
 
-RUN_TOKEN_CAPS = dict(without_version_m=50, total_m=200)  # dev_agent_token_caps.TOKENS_WITHOUT_VERSION / TOKENS_PER_RUN
+RUN_TOKEN_CAPS = dict(before_first_version_m=100, without_version_m=50, total_m=200)  # dev_agent_token_caps.TOKENS_*
 
 
 def filter_options(options, limits, *, lab_codex=None):

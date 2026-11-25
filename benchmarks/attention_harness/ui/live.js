@@ -506,9 +506,12 @@
     if(reason==='no_progress_turns')return {title:'Ended · 连续 10 轮没有执行也没有新版本，已停止',short:'连续 10 轮没有执行也没有新版本，已停止',key:'no_progress_turns',
       explanation:(detail||'10 model turns in a row ran no execution and produced no new version, so the run stopped itself.')+' Nobody cancelled it.'};
     // 11-25 (owner): per-run token caps, for every provider (they replace the 5-points-per-10-versions Codex cap).
-    if(reason==='tokens_without_version')return {title:'Ended · 50M tokens without a new version',short:'50M tokens without a new version',key:'tokens_without_version',
+    // Before the first accepted version the allowance is 100M; after each later version, 50M until the next one.
+    if(reason==='tokens_before_first_version')return {title:'Ended · 100M tokens before the first version · 第一个版本前用满 1 亿 tokens，已停止',short:'100M tokens before the first version',key:'tokens_before_first_version',
+      explanation:(detail||'This run used 100M tokens without producing its first accepted version, so it stopped itself.')+' Nobody cancelled it.'};
+    if(reason==='tokens_without_version')return {title:'Ended · 50M tokens without a new version · 5000 万 tokens 没有新版本，已停止',short:'50M tokens without a new version',key:'tokens_without_version',
       explanation:(detail||'This run used 50M tokens since its last new accepted version, so it stopped itself.')+' Nobody cancelled it.'};
-    if(reason==='token_total_cap')return {title:'Ended · 200M tokens used (run limit)',short:'200M tokens used (run limit)',key:'token_total_cap',
+    if(reason==='token_total_cap')return {title:'Ended · 200M tokens used (run limit) · 整个 run 用满 2 亿 tokens，已停止',short:'200M tokens used (run limit)',key:'token_total_cap',
       explanation:(detail||'This run used its 200M-token limit, so it stopped itself.')+' Nobody cancelled it.'};
     const approval=/^motion approval (rejected|timed_out|cancelled|invalidated|authorization_exhausted)(; unresolved work retained)?$/.exec(reason);
     if(approval){
@@ -3818,7 +3821,7 @@
         if(!meter.hidden){meter.querySelector('i').style.width=`${used}%`;meter.querySelector('b').style.left=`${stop}%`;}
         if(select.value==='codex'&&labCodex){
           help.textContent=`${labCodex.models.length>1?`Dev, Eval and Advisor each run on the model picked below (${labCodex.models.join(', ')})`:`Dev, Eval and Advisor run on ${labCodex.model}`}, reasoning ${labCodex.reasoning_effort||'high'}. Results are not comparable with PARCC results.`;
-          name.textContent=labCodex.label;note.innerHTML=`Uses the lab's Codex quota. The run stops at <span data-quota-stop-label>${stop}</span>% of the weekly quota${labCodex.run_token_caps?`; every run also stops after ${labCodex.run_token_caps.without_version_m}M tokens without a new version or ${labCodex.run_token_caps.total_m}M tokens in total`:''}.`;
+          name.textContent=labCodex.label;note.innerHTML=`Uses the lab's Codex quota. The run stops at <span data-quota-stop-label>${stop}</span>% of the weekly quota${labCodex.run_token_caps?`; every run also stops after ${labCodex.run_token_caps.before_first_version_m}M tokens before its first version, ${labCodex.run_token_caps.without_version_m}M tokens without a new version after that, or ${labCodex.run_token_caps.total_m}M tokens in total`:''}.`;
         }else if(select.value==='codex'){
           help.textContent='Codex results are not comparable with PARCC results and use the Codex subscription quota.';
           name.textContent='Codex subscription';note.innerHTML=`The run stops at <span data-quota-stop-label>${stop}</span>% of the quota.`;
@@ -5354,7 +5357,7 @@
     const end=s&&devEndSummary(s);
     if(end?.key==='action_approval')return end.explanation+(end.review?'; review required for unresolved work':'');
     // Remote time-share: the run stopped itself; a failed state must not read as a system problem or a cancel.
-    if(key==='repeated_rejection'||key==='no_progress_turns'||key==='tokens_without_version'||key==='token_total_cap')return 'it stopped itself: '+end.short+' — '+end.explanation;
+    if(key==='repeated_rejection'||key==='no_progress_turns'||key==='tokens_before_first_version'||key==='tokens_without_version'||key==='token_total_cap')return 'it stopped itself: '+end.short+' — '+end.explanation;
     if(key==='no_progress')return 'it stopped itself: no new practice, submission or help request for 2 hours (nobody cancelled it, and it was not a system problem)';
     if (['executions','model_calls','dev_calls','max_attempts'].includes(key)) return `it used all ${maximum} allowed submissions`;
     if (/help|assistance/.test(key || '')) return 'it used all help requests';

@@ -33,7 +33,9 @@ def run(ws, scripts, token_caps, *, ledger=None, session=None, control=lambda:No
 
 
 def test_owner_numbers_and_page_text():
+    assert caps.TOKENS_BEFORE_FIRST_VERSION == 100_000_000  # owner 11-25: 1 亿 before the first version
     assert caps.TOKENS_WITHOUT_VERSION == 50_000_000 and caps.TOKENS_PER_RUN == 200_000_000
+    assert '100M tokens before the first version' in caps.BEFORE_FIRST_MESSAGE
     assert '50M tokens without a new version' in caps.WITHOUT_VERSION_MESSAGE
     assert '200M tokens used (run limit)' in caps.TOTAL_MESSAGE
 
@@ -46,20 +48,21 @@ def test_total_cap_stops_the_run_and_says_why(ws):
     assert result['stop_detail'].startswith('Stopped automatically: ') and 'tokens used (run limit)' in result['stop_detail']
 
 
-def test_tokens_without_a_version_stop_the_run(ws):
+def test_before_the_first_version_the_larger_allowance_applies_and_is_named(ws):
     ledger = AgentLedger(ws.private / 'experiment.sqlite', 'cell')
-    tc = TokenCaps(ledger, without_version=3 * TURN, total=None, rollout_reader=cumulative(ws))
+    tc = TokenCaps(ledger, before_first=6 * TURN, without_version=3 * TURN, total=None, rollout_reader=cumulative(ws))
     result, session = run(ws, [OBSERVE], tc)
-    assert result['reason'] == 'tokens_without_version' and session.turn == 3
-    assert 'tokens without a new version' in result['stop_detail']
+    assert result['reason'] == 'tokens_before_first_version' and session.turn == 6  # not 3: no version yet
+    assert result['stop_detail'].startswith('Stopped automatically: ') and 'tokens before the first version' in result['stop_detail']
 
 
 def test_a_new_accepted_version_restarts_the_count(ws):
     ledger = AgentLedger(ws.private / 'experiment.sqlite', 'cell')
-    tc = TokenCaps(ledger, without_version=3 * TURN, total=None, rollout_reader=cumulative(ws))
+    tc = TokenCaps(ledger, before_first=6 * TURN, without_version=3 * TURN, total=None, rollout_reader=cumulative(ws))
     result, session = run(ws, [OBSERVE, "tool('submit'); import time; time.sleep(3)", OBSERVE], tc)
-    # The version lands in turn 2, so the count restarts there: 3 more turns, stop after turn 5.
+    # The version lands in turn 2, so the count restarts there with the smaller allowance: stop after turn 5.
     assert result['reason'] == 'tokens_without_version' and session.turn == 5
+    assert 'tokens without a new version' in result['stop_detail']
     assert loop_state(ws)['token_caps']['versions'] == 1
 
 

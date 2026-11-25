@@ -568,7 +568,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             r=broker.repeated_rejection
             result['stop_detail']=('Stopped automatically: the same rejection came back on %d consecutive requests (%s).'
                 %(r['count'],public_rejection(r)))
-        if stop in ('tokens_without_version','token_total_cap') and token_caps is not None:
+        if stop in ('tokens_before_first_version','tokens_without_version','token_total_cap') and token_caps is not None:
             result['stop_detail']=token_caps.detail(stop)
         if stop=='no_progress_turns':
             last=next((rec['response'] for rec in reversed(list(broker.records.values())) if rec['response'].get('status')=='rejected'),None)

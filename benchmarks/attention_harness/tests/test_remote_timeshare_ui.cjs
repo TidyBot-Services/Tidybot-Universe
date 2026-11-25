@@ -206,6 +206,12 @@ test('11-25: a run stopped by a token cap says which one, and not "ran out of AI
   assert.equal(a.key,'tokens_without_version');
   assert.match(a.title,/50M tokens without a new version/);
   assert.match(a.explanation,/120M/);
+  assert.match(a.title,/5000 万 tokens 没有新版本，已停止/);
+  const first=devEndSummary({reason:'tokens_before_first_version',state:'failed'});
+  assert.equal(first.key,'tokens_before_first_version');
+  assert.match(first.title,/100M tokens before the first version/);
+  assert.match(first.title,/第一个版本前用满 1 亿 tokens，已停止/);
+  assert.doesNotMatch(first.title,/50M/);
   const b=devEndSummary({reason:'token_total_cap',state:'failed'});
   assert.equal(b.key,'token_total_cap');
   assert.match(b.title,/200M tokens used \(run limit\)/);
@@ -213,4 +219,6 @@ test('11-25: a run stopped by a token cap says which one, and not "ran out of AI
   const said=operatorEndReason({dev_session:{reason:'tokens_without_version',state:'failed'},run:{status:'failed'},attempts:[]},10);
   assert.match(said,/stopped itself: 50M tokens without a new version/);
   assert.doesNotMatch(said,/ran out of AI budget/);
+  const early=operatorEndReason({dev_session:{reason:'tokens_before_first_version',state:'failed'},run:{status:'failed'},attempts:[]},10);
+  assert.match(early,/stopped itself: 100M tokens before the first version/);
 });

@@ -2,7 +2,7 @@
 
 Each role (Dev, Eval, Advisor) runs on what the person chose in New run: PARCC stays PARCC, "Lab Codex · gpt-6.1-sol"
 runs on gpt-6.1-sol with reasoning high. Nothing is replaced behind the form. Every run stops at 77% of the weekly Codex
-quota; the harness also stops every run after 50M tokens without a new version or 200M tokens in total (RUN_TOKEN_CAPS).
+quota; the harness also stops every run after 100M tokens before its first version, 50M without a new version after that, or 200M in total (RUN_TOKEN_CAPS).
 
 The public gateway refuses Codex on purpose, and that does not change: nothing else starts this file, and neither its
 defaults nor its deploy templates know about it.
