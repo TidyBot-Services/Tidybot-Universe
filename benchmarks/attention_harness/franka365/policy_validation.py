@@ -2,11 +2,12 @@
 import ast
 from openarm365_dev.policy_validation import Validator as BaseValidator
 from benchmarks.attention_harness.robocasa_native.policy_sandbox import GeneratedPolicyError
-from .sdk import OPERATIONS
+from .sdk import operations as sdk_operations
 
 
 def operations(config=None):
-    return {group: set(ops) for group, ops in OPERATIONS.items()}
+    # 11-25: switched-on motion tools (dev_capabilities) extend the frozen table.
+    return {group: set(ops) for group, ops in sdk_operations(config).items()}
 
 
 class Validator(BaseValidator):

@@ -13,7 +13,7 @@ def build_sdk(owner, record_event, *, config=None):
             event = dict(embodiment='franka', source=group, operation=operation, arguments=dict(args=list(args), kwargs=kwargs))
             try:
                 value = owner.rpc(group, operation, args, kwargs)
-                if group not in ('sensors', 'yolo'):
+                if group not in ('sensors', 'yolo') and (group, operation) != ('base', 'placements'):
                     from openarm365_dev_v2.perception_boundary import public_action_result
                     value = public_action_result(value)
                 rejected = isinstance(value, dict) and value.get('rejected') is True

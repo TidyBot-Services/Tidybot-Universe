@@ -161,6 +161,9 @@ def completion(value, root, rid, full=False):
 # (this file is published standalone into the workspace, so it cannot import the harness; a test pins them equal).
 PROBES = ('observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run')
 FRANKA_PROBES = ('observe', 'segment_camera_3d')
+# 11-25: a Franka run whose dev_capabilities switch on planning probes / base placement lists them in task.json
+# ("probes"); only these names are ever accepted from there.
+FRANKA_OPTIONAL_PROBES = ('ik_check', 'plan_dry_run', 'base_placement')
 
 
 def main():
@@ -172,6 +175,9 @@ def main():
         cameras = ['overview', 'right_wrist', 'robot0_agentview_left', 'robot0_agentview_right',
                    'robot0_agentview_center', 'robot0_eye_in_hand']
         probes = FRANKA_PROBES  # The Franka broker answers unsupported_probe to every other probe.
+        listed = json.loads(task_file.read_text()).get('probes')
+        if isinstance(listed, list):
+            probes = FRANKA_PROBES + tuple(p for p in FRANKA_OPTIONAL_PROBES if p in listed)
     parser.add_argument('op', choices=['submit', 'run', *probes, 'ask_help', 'status', 'wait', 'diagnose', 'notes'])
     parser.add_argument('id', nargs='?')
     parser.add_argument('--entry'); parser.add_argument('--reason', default='')
@@ -180,12 +186,13 @@ def main():
     parser.add_argument('--question', default=''); parser.add_argument('--no-eval', action='store_true')
     for name in ('target', 'action', 'start-joints', 'base-offset'):
         parser.add_argument('--' + name, type=json.loads)
+    parser.add_argument('--top', type=int, help='base_placement: how many poses (1..8)')
     parser.add_argument('--timeout', type=float, default=3000)
     parser.add_argument('--request-id')
     parser.add_argument('--scene',type=int,action='append',choices=(1,2,3))
     parser.add_argument('--full', action='store_true', help='print the whole response (default: long arrays elided)')
     args = parser.parse_args()
-    if args.scene and args.op not in ('run','observe','segment_camera_3d','ik_check','plan_dry_run'):
+    if args.scene and args.op not in ('run','observe','segment_camera_3d','ik_check','plan_dry_run','base_placement'):
         parser.error('--scene is only for run and scene probes')
     if args.scene and args.op != 'run' and len(args.scene)!=1:
         parser.error('probes accept exactly one --scene')
@@ -222,7 +229,7 @@ def main():
         # Only an explicit --scene is sent, so requests without it stay byte-identical to older runs.
         if args.scene and args.op == 'run':payload['scene']=args.scene
         elif args.scene:payload['scene']=args.scene[0]
-        for name in ('target', 'action', 'start_joints', 'base_offset', 'text_prompt', 'camera_id'):
+        for name in ('target', 'action', 'start_joints', 'base_offset', 'text_prompt', 'camera_id', 'top'):
             value = getattr(args, name)
             if value is not None: payload[name] = value
         request = dict(schema=SCHEMA, request_id=rid, op=args.op, payload=payload)

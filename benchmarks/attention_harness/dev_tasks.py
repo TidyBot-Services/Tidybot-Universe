@@ -73,7 +73,7 @@ BASE_PROMPT = ('base.move_delta(dx, dy, dyaw) takes three finite numeric argumen
 
 def dev_sdk(config=None):
     if (config or {}).get('embodiment')=='franka':
-        from .franka365.sdk import SDK as FRANKA_SDK
+        from .franka365.sdk import metadata as franka_metadata;FRANKA_SDK=franka_metadata(config)
         return {**FRANKA_SDK, 'sdk_calls':config['sdk_call_limit'],
                 'control_steps':config['horizon'], 'attempt_seconds':config['attempt_wall_seconds']}
     from openarm365_dev_v2.diag_budget import task_limits

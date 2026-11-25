@@ -23,10 +23,10 @@ from .sim_timeshare import SimWaitCancelled
 from .planner_slots import PlannerSlotsBusy
 
 SCHEMA = 'attentionbench.dev-agent-request.v1'
-OPS = {'submit', 'run', 'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run', 'ask_help', 'status'}
-PROBES = {'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run'}
+OPS = {'submit', 'run', 'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run', 'base_placement', 'ask_help', 'status'}
+PROBES = {'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run', 'base_placement'}  # each prober validates its own
 TIMEOUTS = dict(validation=5., observe=10., segment_camera_3d=10., ik_check=240.,
-                plan_dry_run=240., run=1920., submit=1920., evaluate=900., ask_help=120.,
+                plan_dry_run=240., base_placement=240., run=1920., submit=1920., evaluate=900., ask_help=120.,
                 # A cold probe owner builds the simulator scene first (~55 s measured).
                 probe_startup=300.)
 HELP_TIMEOUT_MARGIN = 10.  # Public-view preparation and durable receipt writes.
