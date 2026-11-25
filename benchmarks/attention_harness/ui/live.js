@@ -751,10 +751,7 @@
   // when you click on a place on the leaderboard it should open another list of the 5 tasks, so a live user can interact
   // with each run." The 15 tasks are the notes' plans/task-bundle-15.md. An entry is one person's setup (person, help mode,
   // model) and counts that setup's best run on each task: most scenes solved first (of 15), then least money.
-  const TASK_BUNDLES=[
-    {id:'easy',name:'Easy bundle',tasks:['pick_place_counter_to_stove','turn_on_electric_kettle','turn_off_stove','slide_dishwasher_rack','stack_bowls_cabinet']},
-    {id:'medium',name:'Medium bundle',tasks:['open_drawer','open_cabinet','open_stand_mixer_head','coffee_setup_mug','searing_meat']},
-    {id:'hard',name:'Hard bundle',tasks:['turn_on_sink_faucet','close_toaster_oven_door','scrub_cutting_board','load_dishwasher','separate_freezer_rack']}];
+  // TASK_BUNDLES is with the task picker helpers (New run starts a bundle too).
   function bundleTaskName(id,row){
     if(row)return taskTitle(row);
     const official=launchOptions?.dev_v2?.franka?.tasks?.find(t=>t.id===id);
@@ -3060,6 +3057,53 @@
         pictures:new Map((m?.seeds||[]).filter(s=>s.pictures).map(s=>[s.seed,s])),missing:new Map((m?.seeds||[]).filter(s=>!s.pictures).map(s=>[s.seed,s.reason||'']))};
     });
   }
+  // 11-25: the three 5-task bundles of the notes' plans/task-bundle-15.md. The run list's bundle leaderboards and
+  // New run's bundle start both use this list.
+  const TASK_BUNDLES=[
+    {id:'easy',name:'Easy bundle',tasks:['pick_place_counter_to_stove','turn_on_electric_kettle','turn_off_stove','slide_dishwasher_rack','stack_bowls_cabinet']},
+    {id:'medium',name:'Medium bundle',tasks:['open_drawer','open_cabinet','open_stand_mixer_head','coffee_setup_mug','searing_meat']},
+    {id:'hard',name:'Hard bundle',tasks:['turn_on_sink_faucet','close_toaster_oven_door','scrub_cutting_board','load_dishwasher','separate_freezer_rack']}];
+  // 11-25 (user): "new run button should have bundle start as well ... as the first option, since that is hopefully
+  // where most people will land on". Franka New run lists the bundles first (All tab only, and only when the search
+  // matches the bundle or one of its tasks); a bundle starts one run per task, one request each (the gateway takes one
+  // task per run). Each run's request key is the dialog's key plus the task, so pressing again never starts a task twice.
+  const BUNDLE_NOTE='Starts 5 runs, one per task, all with the help mode and model you choose next.';
+  function taskPickerBundles(cards,tab,query) {
+    if(tab&&tab!=='all')return [];
+    const byTask=new Map(cards.map(c=>[c.value,c]));
+    const q=String(query||'').trim().toLowerCase().replaceAll('_',' ');
+    return TASK_BUNDLES.filter(b=>b.tasks.every(t=>byTask.has(t)))
+      .filter(b=>!q||b.name.toLowerCase().includes(q)||b.tasks.some(t=>taskPickerMatches(byTask.get(t),'all',query)));
+  }
+  function bundleListHtml(bundles,chosen) {
+    if(!bundles.length)return '';
+    return `<p class="tp-list-h">Bundles</p>${bundles.map(b=>`<button type="button" class="tp-item tp-bundle-item${b.id===chosen?' is-selected':''}" role="radio" aria-checked="${b.id===chosen}" data-task-bundle="${esc(b.id)}"><b class="tp-title">${esc(b.name)}</b><span class="tp-item-sub">${b.tasks.length} tasks</span></button>`).join('')}`;
+  }
+  // The preview keeps a task card's shape (a 16:9 picture area, then the text), so pointing from a bundle to a task
+  // never changes the preview's height: the picture area holds the five tasks' start pictures.
+  function bundlePreviewHtml(bundle,cards,seedOf=()=>null) {
+    const byTask=new Map(cards.map(c=>[c.value,c]));
+    const tiles=bundle.tasks.map(t=>{
+      const c=byTask.get(t),shown=c?(c.pictures.get(seedOf(c))||c.pictures.get(7)||[...c.pictures.values()][0]):null;
+      const name=c?.title||String(t).replace(/_/g,' ');
+      return shown?.start?`<span class="tp-bundle-tile"><img src="./tasks/${esc(shown.start)}" alt="Start of ${esc(name)}" width="640" height="360" decoding="sync" data-tp-img></span>`:`<span class="tp-bundle-tile tp-bundle-tile-text">${esc(name)}</span>`;
+    }).join('');
+    const names=bundle.tasks.map(t=>`<li>${esc(byTask.get(t)?.title||String(t).replace(/_/g,' '))}</li>`).join('');
+    return `<div class="tp-card tp-preview-card tp-bundle-card" data-task-preview-card="bundle:${esc(bundle.id)}"><span class="tp-pics"><span class="tp-pic tp-bundle-pics">${tiles}<span class="tp-bundle-tile tp-bundle-count">${bundle.tasks.length} tasks</span></span></span>`
+      +`<span class="tp-body"><span class="tp-title-row"><b class="tp-title">${esc(bundle.name)}</b><span class="tp-selected">${bundle.tasks.length} runs</span></span><span class="tp-sentence">${BUNDLE_NOTE}</span><ol class="tp-bundle-tasks">${names}</ol></span></div>`;
+  }
+  // One request per task not started yet, in the bundle's order; the same selection except the task and the key.
+  function bundleRunRequests(base,bundle,requestKey,done=new Map()) {
+    return bundle.tasks.filter(t=>!done.has(t)).map(t=>({task:t,position:bundle.tasks.indexOf(t)+1,selection:{...base,tasks:[t],request_key:`${requestKey}-${t}`.slice(0,100)}}));
+  }
+  // Sends them one at a time; the first failure stops the rest (done keeps what started, for the next press).
+  async function startBundleRuns(runs,{send,progress=()=>{},done}) {
+    for(const run of runs){
+      progress(run);
+      done.set(run.task,await send(run.selection));
+    }
+    return done;
+  }
   function taskPickerFamilies(cards) {
     const counts=new Map();
     for(const c of cards)if(c.family)counts.set(c.family,{label:c.family_label,n:(counts.get(c.family)?.n||0)+1});
@@ -3173,10 +3217,11 @@
     return `<button type="button" class="tp-item${selected?' is-selected':''}" role="radio" aria-checked="${selected}" data-task-card="${esc(card.value)}"><b class="tp-title">${esc(card.title)}</b><span class="tp-item-sub">${esc(plain)}</span></button>`;
   }
   // With many tasks the list is grouped by family under "All" (11-10: 14 tasks); a single family needs no headings.
-  function taskListGroupsHtml(cards,chosen){
-    const families=[...new Set(cards.map(c=>c.family_label||''))];
-    if(families.length<2)return cards.map(c=>taskListItemHtml(c,c.value===chosen)).join('');
-    return families.map(f=>`<p class="tp-list-h">${esc(f||'Other')}</p>${cards.filter(c=>(c.family_label||'')===f).map(c=>taskListItemHtml(c,c.value===chosen)).join('')}`).join('');
+  function taskListGroupsHtml(cards,chosen,bundles=[],bundle=null){
+    const families=[...new Set(cards.map(c=>c.family_label||''))],head=bundleListHtml(bundles,bundle);
+    if(bundle)chosen=null;  // a chosen bundle: no single task is chosen
+    if(families.length<2)return head+(head&&cards.length?'<p class="tp-list-h">Tasks</p>':'')+cards.map(c=>taskListItemHtml(c,c.value===chosen)).join('');
+    return head+families.map(f=>`<p class="tp-list-h">${esc(f||'Other')}</p>${cards.filter(c=>(c.family_label||'')===f).map(c=>taskListItemHtml(c,c.value===chosen)).join('')}`).join('');
   }
   // extra: the seed chips, shown inside the card when it previews the chosen task (11-10: no loose seed row).
   function taskPreviewHtml(card,seed,extra=''){
@@ -3197,6 +3242,7 @@
     return profile.seed_options.map(row=>`<option value="${row.seed}" ${row.enabled?'':'disabled'}>${esc(String(row.seed)+(row.enabled?'':' · '+row.reason))}</option>`).join('');
   }
   function launchCreationError(error) {
+    if(error?.cause==='bundle')return error.message;  // a bundle says which runs started and which did not
     return `Could not create run: ${error?.message||String(error)}`;
   }
   function fixtureSceneNotice(config) {
@@ -4021,7 +4067,15 @@
         fixtureRunMode(selectedProfile(),form.v2_mode);
         const blocked=syncAgentOptions();
         const profile = selectedProfile();
-        form.querySelector('[data-launch-name-preview]').textContent = `${taskName(selectedProfile()?.task_id||form.task_id.value)}${form.name_suffix.value.trim()?` -- ${form.name_suffix.value.trim()}`:''}`;
+        const bundle=chosenBundle();
+        if(!submitting){
+          const left=bundle?bundle.tasks.filter(t=>!bundleDone.has(t)).length:0;
+          const yes=form.querySelector('[data-start-yes]'),no=form.querySelector('[data-start-no]');
+          if(yes)yes.textContent=!bundle?'Start run':left===bundle.tasks.length?`Start ${left} runs`:`Start the other ${left} run${left===1?'':'s'}`;
+          if(no)no.textContent=bundle?`Create ${left} runs only`:'Create only';
+        }
+        if(bundle)form.querySelector('[data-launch-name-preview]').textContent=`${bundle.name}: ${bundle.tasks.length} runs, each named after its task${form.name_suffix.value.trim()?` -- ${form.name_suffix.value.trim()}`:''}`;
+        else form.querySelector('[data-launch-name-preview]').textContent = `${taskName(selectedProfile()?.task_id||form.task_id.value)}${form.name_suffix.value.trim()?` -- ${form.name_suffix.value.trim()}`:''}`;
         const iterations = Number(form.max_attempts.value);
         drawBudget();
         form.sdk_calls.value=profile?Number(profile.sdk_call_limit||0)*iterations:0;
@@ -4034,7 +4088,8 @@
         const stopLabel=form.querySelector('[data-quota-stop-label]');
         if(stopLabel)stopLabel.textContent=form.quota_stop_percent.value;
         updateSummary();
-        for(const button of form.querySelectorAll('button[type=submit]'))button.disabled=submitting||!profile?.enabled||!budget.valid||!!blocked||!!fork&&!fork.ready();
+        const bundleOff=bundle&&!bundleProfiles(bundle).every(p=>p?.enabled);
+        for(const button of form.querySelectorAll('button[type=submit]'))button.disabled=submitting||!profile?.enabled||!budget.valid||!!blocked||!!fork&&!fork.ready()||!!bundleOff;
         // A blocked continuation cannot move past the source step either.
         const nextStep=form.querySelector('[data-wizard-next]');if(nextStep&&fork)nextStep.disabled=!fork.ready();
         window.Lobby.syncJoin(form,profile);
@@ -4062,6 +4117,9 @@
         const profile=selectedProfile(),preview=form.querySelector('[data-launch-preview]');
         if(!profile){preview.textContent='';return;}
         // 11-24 (user): the Franka form says it all above; no summary line at the bottom (a reduced budget is noted next to it).
+        // A bundle is the exception: the footer says which bundle the button starts.
+        const bundle=chosenBundle();
+        if(frankaMode&&bundle){preview.hidden=false;preview.textContent=`${bundle.name}: ${bundle.tasks.length} runs, one per task.`;return;}
         if(frankaMode){preview.textContent='';preview.hidden=true;return;}
         preview.hidden=false;
         const mine=keys.summary();
@@ -4112,7 +4170,12 @@
         renderTaskPicker(true);
       }
       // Task picker: cards drive the hidden Task select and the Seed select, which stay the form's values.
-      const picker={tab:'all',query:'',manifest:null,html:''};
+      // 11-25 (user): a fresh Franka New run starts on the Easy bundle; fork, Run again and a linked configuration do not offer bundles.
+      const bundleOffer=frankaMode&&!forkStart&&!repeat&&!linkedConfiguration;
+      const picker={tab:'all',query:'',manifest:null,html:'',bundle:null};
+      const bundleDone=new Map();  // task -> the created run, kept across presses of Start 5 runs
+      const chosenBundle=()=>bundleOffer&&picker.bundle?TASK_BUNDLES.find(b=>b.id===picker.bundle)||null:null;
+      const bundleProfiles=bundle=>bundle.tasks.map(t=>devProfiles.find(p=>p.task_id===t));
       function cardSeeds(value) {
         if(frankaMode)return [Number(form.seed.value)];
         const matching=devProfiles.filter(p=>p.suite===form.benchmark.value&&fixtureTaskKey(p)===value);
@@ -4142,15 +4205,18 @@
         } else box.querySelectorAll('[data-task-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.taskTab===picker.tab)));
         const seed=Number(form.seed.value);
         const visible=cards.filter(c=>taskPickerMatches(c,picker.tab,picker.query));  // 11-11 (user): only the tab's own tasks
+        const bundles=bundleOffer?taskPickerBundles(cards,picker.tab,picker.query):[];
+        const listedBundle=bundles.find(b=>b.id===picker.bundle);
         const showSeed=c=>c.value===form.task_id.value&&c.seeds.includes(seed)?seed:(c.seeds.find(s=>c.pictures.has(s))??c.seeds[0]??null);
-        picker.rest=(visible.find(c=>c.value===form.task_id.value)||visible[0])?.value||form.task_id.value;  // shown when the pointer leaves the list
+        picker.rest=listedBundle?`bundle:${listedBundle.id}`:(visible.find(c=>c.value===form.task_id.value)||visible[0])?.value||form.task_id.value;  // shown when the pointer leaves the list
+        const pointedBundle=bundles.find(b=>`bundle:${b.id}`===picker.preview)||(!visible.some(c=>c.value===picker.preview)&&listedBundle)||null;
         const previewed=visible.find(c=>c.value===picker.preview)||visible.find(c=>c.value===form.task_id.value)||visible[0];
         picker.showSeed=showSeed;
         const seedOptions=[...(form.seed.options||[])].filter(o=>!o.disabled).map(o=>Number(o.value));
         // Remote: the seed is fixed per task, so there is nothing to choose and no seed chips.
         const chips=frankaMode||root.dataset.remote==='1'&&seedOptions.length<=1?'':taskSeedChipsHtml(seedOptions,form.seed.value,form.seed.disabled);
         picker.chips=chips;
-        const html=visible.length?`<div class="tp-list" role="radiogroup" aria-label="Task">${taskListGroupsHtml(visible,form.task_id.value)}</div><div class="tp-preview" data-task-preview aria-live="polite">${previewed?taskPreviewHtml(previewed,showSeed(previewed),previewed.value===form.task_id.value?picker.chips:''):''}</div>`
+        const html=visible.length||bundles.length?`<div class="tp-list" role="radiogroup" aria-label="Task">${taskListGroupsHtml(visible,form.task_id.value,bundles,picker.bundle)}</div><div class="tp-preview" data-task-preview aria-live="polite">${pointedBundle?bundlePreviewHtml(pointedBundle,cards,showSeed):previewed?taskPreviewHtml(previewed,showSeed(previewed),previewed.value===form.task_id.value?picker.chips:''):''}</div>`
           :'<p class="tp-empty">No task matches. Clear the search or choose All.</p>';
         if(html+chips===picker.html)return;
         picker.html=html+chips;
@@ -4165,14 +4231,14 @@
           const note=document.createElement('span');note.textContent=`Picture could not load (${img.getAttribute('src')})`;img.replaceWith(note);
         },{once:true}));
         if(refocus)box.querySelector(refocus)?.focus();
-        steadyTaskPreview(visible,showSeed);
+        steadyTaskPreview(visible,showSeed,bundles.map(b=>bundlePreviewHtml(b,cards,showSeed)));
       }
       // 11-10 flicker fix: preload each listed task's pictures and keep the preview column as tall as the tallest
       // listed task's card, so pointing at another task never moves the list. 11-11 (user): the card itself fits
       // its own text (no empty box under a short task); on a phone (one column) nothing is reserved.
-      function steadyTaskPreview(visible,showSeed) {
+      function steadyTaskPreview(visible,showSeed,extra=[]) {
         const box=form.querySelector('[data-task-preview]');if(!box||!box.clientWidth)return;  // hidden form: nothing to measure
-        const pages=visible.map(c=>taskPreviewHtml(c,showSeed(c),c.value===form.task_id.value?picker.chips||'':''));
+        const pages=[...extra,...visible.map(c=>taskPreviewHtml(c,showSeed(c),c.value===form.task_id.value?picker.chips||'':''))];
         pages.forEach(html=>taskPictureSources(html).forEach(loadTaskPicture));
         const measure=document.createElement('div');
         measure.style.cssText=`position:absolute;visibility:hidden;pointer-events:none;left:-10000px;top:0;width:${box.clientWidth}px`;
@@ -4197,10 +4263,19 @@
       }
       form.querySelector('[data-task-picker]')?.addEventListener('click',event=>{
         const card=event.target.closest('[data-task-card]'),tab=event.target.closest('[data-task-tab]'),chip=event.target.closest('[data-task-seed]');
-        if(card&&form.task_id.value!==card.dataset.taskCard){
+        const bundleItem=event.target.closest('[data-task-bundle]');
+        if(bundleItem){
+          // The bundle's first task becomes the form's task, so everything that follows the task keeps working.
+          const bundle=TASK_BUNDLES.find(b=>b.id===bundleItem.dataset.taskBundle);if(!bundle)return;
+          picker.bundle=bundle.id;picker.html='';
+          if(form.task_id.value!==bundle.tasks[0]){form.task_id.value=bundle.tasks[0];form.task_id.dispatchEvent(new Event('change',{bubbles:true}));}
+          else updatePreview();
+        } else if(card&&(form.task_id.value!==card.dataset.taskCard||picker.bundle)){
+          const same=form.task_id.value===card.dataset.taskCard;
+          picker.bundle=null;picker.html='';
           form.task_id.value=card.dataset.taskCard;
-          form.task_id.dispatchEvent(new Event('change',{bubbles:true}));
-        } else if(tab){picker.tab=tab.dataset.taskTab;pickFirstListed();}
+          if(same)updatePreview();else form.task_id.dispatchEvent(new Event('change',{bubbles:true}));
+        } else if(tab){const cleared=tab.dataset.taskTab!=='all'&&!!picker.bundle;if(cleared){picker.bundle=null;picker.html='';}picker.tab=tab.dataset.taskTab;pickFirstListed();if(cleared)updatePreview();}
         else if(chip&&!chip.disabled&&form.seed.value!==chip.dataset.taskSeed){
           form.seed.value=chip.dataset.taskSeed;
           form.seed.dispatchEvent(new Event('change',{bubbles:true}));
@@ -4209,16 +4284,19 @@
       // Pointing at (or tabbing to) a task previews it; leaving the list returns to the chosen task.
       const previewTask=value=>{
         const box=form.querySelector('[data-task-preview]');if(!box||!picker.manifest&&!frankaMode)return;
-        const card=pickerCards().find(c=>c.value===value);if(!card)return;
+        const cards=pickerCards(),bundle=String(value).startsWith('bundle:')?TASK_BUNDLES.find(b=>`bundle:${b.id}`===value):null;
+        const card=bundle?null:cards.find(c=>c.value===value);if(!card&&!bundle)return;
         picker.preview=value;  // set first, so a slower earlier request never swaps in after this one
         if(box.firstElementChild?.dataset.taskPreviewCard===value)return;
-        const html=taskPreviewHtml(card,picker.showSeed?picker.showSeed(card):null,value===form.task_id.value?picker.chips||'':'');
+        const html=bundle?bundlePreviewHtml(bundle,cards,picker.showSeed||(()=>null)):taskPreviewHtml(card,picker.showSeed?picker.showSeed(card):null,value===form.task_id.value?picker.chips||'':'');
         const swap=()=>{if(picker.preview===value&&box.isConnected)box.innerHTML=html;};
         // Keep the current card until the new pictures are decoded; a failed picture still swaps (its error card shows).
         Promise.all(taskPictureSources(html).map(loadTaskPicture)).then(swap);
       };
-      form.querySelector('[data-task-picker]')?.addEventListener('pointerover',event=>{const item=event.target.closest?.('.tp-item[data-task-card]');if(item)previewTask(item.dataset.taskCard);});
-      form.querySelector('[data-task-picker]')?.addEventListener('focusin',event=>{const item=event.target.closest?.('.tp-item[data-task-card]');if(item)previewTask(item.dataset.taskCard);});
+      const pointedItem=event=>event.target.closest?.('.tp-item[data-task-card],.tp-item[data-task-bundle]');
+      const itemValue=item=>item.dataset.taskBundle?`bundle:${item.dataset.taskBundle}`:item.dataset.taskCard;
+      form.querySelector('[data-task-picker]')?.addEventListener('pointerover',event=>{const item=pointedItem(event);if(item)previewTask(itemValue(item));});
+      form.querySelector('[data-task-picker]')?.addEventListener('focusin',event=>{const item=pointedItem(event);if(item)previewTask(itemValue(item));});
       form.querySelector('[data-task-picker]')?.addEventListener('pointerleave',()=>{picker.preview=null;previewTask(picker.rest||form.task_id.value);});
       // 11-10 (user, design C): pointing at a step shows only that step on the picture.
       const showStep=(card,k)=>{
@@ -4233,8 +4311,8 @@
       });
       // 11-10 (user): leaving a task row shows the chosen task again at once, unless the pointer went to another row.
       form.querySelector('[data-task-picker]')?.addEventListener('pointerout',event=>{
-        const from=event.target.closest?.('.tp-item[data-task-card]');if(!from)return;
-        const to=event.relatedTarget?.closest?.('.tp-item[data-task-card]');if(to===from||to)return;
+        const from=event.target.closest?.('.tp-item[data-task-card],.tp-item[data-task-bundle]');if(!from)return;
+        const to=event.relatedTarget?.closest?.('.tp-item[data-task-card],.tp-item[data-task-bundle]');if(to===from||to)return;
         picker.preview=null;previewTask(picker.rest||form.task_id.value);
       });
       form.querySelector('[data-task-picker]')?.addEventListener('input',event=>{
@@ -4244,9 +4322,9 @@
       });
       form.querySelector('[data-task-picker]')?.addEventListener('keydown',event=>{
         // Arrow keys move between cards like a radio group; Enter/Space press the focused button.
-        const card=event.target.closest?.('[data-task-card]');
+        const card=event.target.closest?.('[data-task-card],[data-task-bundle]');
         if(!card||!['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(event.key))return;
-        const all=[...form.querySelectorAll('.tp-item[data-task-card]')],i=all.indexOf(card);
+        const all=[...form.querySelectorAll('.tp-item[data-task-card],.tp-item[data-task-bundle]')],i=all.indexOf(card);
         const next=all[(i+(event.key==='ArrowRight'||event.key==='ArrowDown'?1:-1)+all.length)%all.length];
         if(next){event.preventDefault();next.focus();}
       });
@@ -4273,6 +4351,10 @@
         form.execution_arm.value = sourceProfile.execution_arm;
         syncProfile();
         if(frankaMode||[...(form.seed.options||[])].some(option=>Number(option.value)===source.seed))form.seed.value=String(source.seed);
+      }
+      if(bundleOffer){
+        const easy=TASK_BUNDLES[0];
+        if(bundleProfiles(easy).every(Boolean)){picker.bundle=easy.id;form.task_id.value=easy.tasks[0];syncTask();}
       }
       if(repeat && sourceProfile) {
         const set=(name,value)=>{if(value!=null)form[name].value=String(value);};
@@ -4350,7 +4432,8 @@
         // Creating a run checks the task, the scene and the models first, which can take several seconds.
         const startButton=form.querySelector('[data-start-yes]'),startLabel=startButton?.textContent;
         if(startButton)startButton.textContent='Starting…';
-        form.querySelector('#ab-launch-message').textContent='Starting your run. Checking the task, the scene and the models; this can take up to a minute.';
+        const bundle=chosenBundle();
+        form.querySelector('#ab-launch-message').textContent=bundle?`Starting the ${bundle.name}. Each run checks its task, its scene and the models; this can take up to a minute per run.`:'Starting your run. Checking the task, the scene and the models; this can take up to a minute.';
         const starting=launchStartAnimation(launchDialog);
         try {
           if(!budget.valid)throw new Error(Object.values(budget.errors)[0]);
@@ -4369,14 +4452,37 @@
           if(helpMode&&selection.dev_mode==='agent')selection.help_mode=selection.mode==='interactive'?helpMode:'ai';
           const provider=keys.selection();if(provider)selection.agent_provider=provider;
           if(form.name_suffix.value.trim()&&options?.dev_v2?.bridge_schema!=='main-dev-v3')selection.name_suffix=form.name_suffix.value.trim();
-          if(window.Lobby.enabled&&window.Lobby.snap?.demo){
-            const made=await Lobby.send('/api/lobby/runs',{task_key:profile.task_id,strategy:'reactive_help',dev_source:Lobby.devSource(provider,form.model_source.value),share_replies:true});
-            if(!made.ok)throw new Error(Lobby.errorText(made.value));
-            keys.clearSecrets();await starting.ready();starting.stop();launchDialog.close();lastRendered='';await refresh();Lobby.open(made.value.experiment_id);return;
-          }
-          const response = await controlFetch('/api/dev-v2/experiments',{method:'POST',headers:{'Content-Type':'application/json','X-Attention-Token':root.dataset.controlToken || ''},body:JSON.stringify({selection,start})});
-          const result = await response.json();
-          if (!response.ok) throw new Error(providerErrorText(result)||`HTTP ${response.status}`);
+          const demo=window.Lobby.enabled&&window.Lobby.snap?.demo;
+          const send=async chosen=>{
+            if(demo){
+              const made=await Lobby.send('/api/lobby/runs',{task_key:chosen.tasks[0],strategy:'reactive_help',dev_source:Lobby.devSource(provider,form.model_source.value),share_replies:true});
+              if(!made.ok)throw new Error(Lobby.errorText(made.value));
+              return {demo:true,experiment_id:made.value.experiment_id};
+            }
+            const response = await controlFetch('/api/dev-v2/experiments',{method:'POST',headers:{'Content-Type':'application/json','X-Attention-Token':root.dataset.controlToken || ''},body:JSON.stringify({selection:chosen,start})});
+            const result = await response.json();
+            if (!response.ok) throw new Error(providerErrorText(result)||`HTTP ${response.status}`);
+            return result;
+          };
+          let result;
+          if(bundle){
+            const foot=()=>launchDialog.querySelector('.ab-start-foot span');
+            const runs=bundleRunRequests(selection,bundle,requestKey,bundleDone);
+            try {
+              await startBundleRuns(runs,{done:bundleDone,send,progress:run=>{
+                const text=`${start?'Starting':'Creating'} run ${run.position} of ${bundle.tasks.length}: ${taskName(run.task)}…`;
+                form.querySelector('#ab-launch-message').textContent=text;if(foot())foot().textContent=text;
+              }});
+            } catch(error) {
+              const started=bundle.tasks.filter(t=>bundleDone.has(t)),failed=bundle.tasks.find(t=>!bundleDone.has(t));
+              const list=started.map(t=>`${bundle.tasks.indexOf(t)+1} (${taskName(t)})`).join(', ');
+              const left=bundle.tasks.length-started.length;
+              throw new Error(`${started.length?`Runs ${list} ${start?'started':'were created'}. `:''}Run ${bundle.tasks.indexOf(failed)+1} (${taskName(failed)}) did not ${start?'start':'get created'}: ${String(error?.message||error).replace(/\.?$/,'.')} Press the button again to ${start?'start':'create'} the other ${left} run${left===1?'':'s'}; the runs above are not started twice.`,{cause:'bundle'});
+            }
+            result=bundleDone.get(bundle.tasks[0]);
+            toast(start?`Started the ${bundle.name}: ${bundle.tasks.length} runs. Runs wait in line when all run slots are taken.`:`Created the ${bundle.name}: ${bundle.tasks.length} runs.`,'info');
+          } else result=await send(selection);
+          if(result.demo){keys.clearSecrets();await starting.ready();starting.stop();launchDialog.close();lastRendered='';await refresh().then(()=>Lobby.open(result.experiment_id));return;}
           keys.clearSecrets();
           await starting.ready();
           // Remote: the new run is drawn only once the lobby knows it, or 02 offers no Stop to someone already in line.

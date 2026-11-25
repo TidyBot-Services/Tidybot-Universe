@@ -32,7 +32,7 @@ function launchForm(remote=false){
   for(const [name,value] of Object.entries({v2_start:'yes',seed:'1',v2_policy:'x',v2_mode:'interactive',help_count:'0',goal_id:'',dev_model:'x',eval_model:'x',advisor_model:'x',name_suffix:'',model_source:'parcc'}))form[name]={value};
   const requests=[],context={form,window:{Lobby:{enabled:remote,snap:{demo:false}}},
     document:{createElement:node},requestAnimationFrame(){},esc:String,
-    launchDialog:{querySelector:()=>null},selectedProfile:()=>({enabled:true,task_id:'x',channel:'dev_v2'}),
+    launchDialog:{querySelector:()=>null},selectedProfile:()=>({enabled:true,task_id:'x',channel:'dev_v2'}),chosenBundle:()=>null,
     frankaMode:false,submitting:false,updatePreview(){},launchStartAnimation:()=>({stop(){}}),budget:{valid:true,limits:{}},requestKey:'test',
     options:{dev_v2:{}},agentLaunchSelection:selection=>selection,fork:null,keys:{selection:()=>null},root:{dataset:{}},
     controlFetch:async(url,options)=>{requests.push({url,...JSON.parse(options.body)});return {ok:false,json:async()=>({})};},

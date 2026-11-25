@@ -110,7 +110,7 @@ test('marks are drawn from numbers only; one group per step, no numbers on the p
 
 test('the form still submits the same task_id and seed; the select stays, cards only set it',()=>{
   assert.match(source,/<label class="ab-launch-field" hidden data-task-select>Task<select name="task_id" aria-label="Task" required><\/select><\/label>/);
-  assert.match(source,/form\.task_id\.value=card\.dataset\.taskCard;\s*form\.task_id\.dispatchEvent\(new Event\('change',\{bubbles:true\}\)\);/);
+  assert.match(source,/form\.task_id\.value=card\.dataset\.taskCard;\s*(?:if\(same\)updatePreview\(\);else )?form\.task_id\.dispatchEvent\(new Event\('change',\{bubbles:true\}\)\);/);
   assert.match(source,/form\.seed\.value=chip\.dataset\.taskSeed;\s*form\.seed\.dispatchEvent\(new Event\('change',\{bubbles:true\}\)\);/);
   assert.match(source,/tasks:\[profile\.task_id\],seeds:\[Number\(form\.seed\.value\)\]/);
   // Errors loading the pictures are shown, and the cards fall back to text.
@@ -133,14 +133,14 @@ test('H3 (user 11-10): text list on the left, pointed task previewed large with 
   assert.match(live,/taskCardHtml\(card,\{selected:false,seed\}\)\.replace/,'the preview reuses the card with its marks');
   assert.match(live,/addEventListener\('pointerover'/);
   assert.match(live,/addEventListener\('pointerleave',\(\)=>\{picker\.preview=null;previewTask\(picker\.rest\|\|form\.task_id\.value\);\}\)/,'leaving returns to the chosen task (or the first listed one while a search hides it)');
-  assert.match(live,/querySelectorAll\('\.tp-item\[data-task-card\]'\)/,'arrow keys move along the list');
+  assert.match(live,/querySelectorAll\('\.tp-item\[data-task-card\](?:,\.tp-item\[data-task-bundle\])?'\)/,'arrow keys move along the list (11-25: and the bundles)');
 });
 
 test('the task list is as tall as the preview and scrolls inside; families head the list (user 11-10)',()=>{
   assert.match(html,/#attentionbench-clear \.tp-list\{display:flex;flex-direction:column;gap:8px;height:0;min-height:100%;overflow-y:auto/);
   assert.match(html,/\.tp-grid\{display:grid;grid-template-columns:minmax\(200px,280px\) minmax\(0,1fr\);gap:16px;align-items:stretch\}/);
   const live=require('node:fs').readFileSync(require('node:path').join(__dirname,'../ui/live.js'),'utf8');
-  assert.match(live,/function taskListGroupsHtml\(cards,chosen\)/);
+  assert.match(live,/function taskListGroupsHtml\(cards,chosen[,)]/);
 });
 
 
@@ -176,7 +176,7 @@ test('a family tab lists only its own tasks and moves a filtered-out choice to i
   assert.match(live,/const visible=cards\.filter\(c=>taskPickerMatches\(c,picker\.tab,picker\.query\)\)/);
   assert.match(live,/picker\.tab=tab\.dataset\.taskTab;pickFirstListed\(\)/);
   assert.match(live,/picker\.query=event\.target\.value;renderTaskPicker\(\)/,'typing never changes the chosen task');
-  assert.match(live,/picker\.rest=\(visible\.find\(c=>c\.value===form\.task_id\.value\)\|\|visible\[0\]\)/,'leaving the list shows a listed task');
+  assert.match(live,/picker\.rest=(?:listedBundle\?`bundle:\$\{listedBundle\.id\}`:)?\(visible\.find\(c=>c\.value===form\.task_id\.value\)\|\|visible\[0\]\)/,'leaving the list shows a listed task');
   assert.match(live,/if\(listed\.length&&!listed\.some\(c=>c\.value===form\.task_id\.value\)\)\{\s*form\.task_id\.value=listed\[0\]\.value;/);
 });
 

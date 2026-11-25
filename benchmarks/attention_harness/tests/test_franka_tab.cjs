@@ -65,7 +65,7 @@ function submitted(franka=false, rules=false, fork=null, seed=null) {
   const form={seed:field(seed??(franka?(fork?19:7):102)),v2_policy:field('autonomous'),v2_mode:field(fork?'interactive':'experiment'),help_count:field(5),goal_id:field('test-goal'),
     dev_model:field('gpt-6.1-sol'),eval_model:field('gpt-6.1-sol'),advisor_model:field('gpt-6-astra'),name_suffix:field(''),querySelector:()=>({value:'ai'})};
   const start=live.indexOf('          let selection={request_key:requestKey');
-  const end=live.indexOf('          if(window.Lobby.enabled',start);
+  const end=live.indexOf('          const demo=window.Lobby.enabled',start);
   return vm.runInNewContext(live.slice(start,end)+'\nJSON.stringify({selection,start:true})',{
     frankaMode:franka,profile,form,requestKey:'fixed-client-key',budget:{limits:null},fork,keys:{selection:()=>null},
     options,agentLaunchSelection:api.agentLaunchSelection});
