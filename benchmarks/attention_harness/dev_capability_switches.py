@@ -15,6 +15,9 @@ CAPABILITIES = {
     'motion_primitives': (('franka',), 'arm.move_to / base.navigate_to / gripper.grasp light primitives (item 7)'),
     'python_extras': (('franka', 'openarm'), 'math module, common list/str methods in policies (item 8)'),
     'skill_notes': (('franka',), 'reviewed per-task-family skill notes in Memory (item 9)'),
+    # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
+    'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
+                                  'seeded with the brief, notes.md and a harness summary of that version (item 10)'),
 }
 
 

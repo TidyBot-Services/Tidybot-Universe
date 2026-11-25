@@ -15,9 +15,9 @@ from openarm365_dev_v2 import dev_config as dc
 
 def test_defaults_overrides_and_rejections():
     assert caps.normalize(None, 'franka') == {k: True for k in caps.CAPABILITIES}
-    assert caps.normalize(None, 'openarm') == {'python_extras': True}
+    assert caps.normalize(None, 'openarm') == {'python_extras': True, 'fresh_session_per_version': True}
     assert caps.normalize({'motion_probes': False}, 'franka')['motion_probes'] is False
-    assert caps.normalize({'motion_probes': False}, 'openarm') == {'python_extras': True}
+    assert caps.normalize({'motion_probes': False}, 'openarm') == {'python_extras': True, 'fresh_session_per_version': True}
     for bad in ({'teleport': True}, {'motion_probes': 1}, ['motion_probes']):
         with pytest.raises(ValueError):caps.normalize(bad, 'franka')
     with pytest.raises(ValueError):caps.normalize({'motion_probes': True}, 'openarm')

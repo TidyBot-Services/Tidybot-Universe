@@ -10,6 +10,7 @@ from .dev_agent_broker import Broker, FakeEvaluator
 from .dev_agent_ledger import AgentLedger, LedgerBudget
 from .dev_agent_quota import QuotaMonitor, probe_weekly_quota, quota_stop_reason
 from .dev_agent_token_caps import TokenCaps, accepted_versions
+from .dev_capability_switches import enabled as capability_enabled
 from .dev_agent_replay import freeze_origin
 from .dev_agent_session import CodexAgentSession
 from .dev_agent_workspace import Workspace, atomic_write, encode
@@ -93,7 +94,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
           agent_policy_version='agent-policy-v1', validation=False, advisor_client_constructed=False, sim_token=None,
           prespawn=False, cross_seed=None, scene_evaluator_factory=None, first_success=lambda rec:None,
           scene_best=lambda best:None, tier_marks=lambda marks:None, eval_precision=lambda value:None,
-          scene_prober_factory=None, scene_executor_factory=None, own_config=None, token_caps=None):
+          scene_prober_factory=None, scene_executor_factory=None, own_config=None, token_caps=None, fresh_session=False):
     """Injectable offline seam; production always supplies a preflighted session."""
     if agent_policy_version not in ('agent-policy-v1','agent-policy-v2'):
         raise ValueError('unsupported agent policy version')
@@ -101,11 +102,13 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
     if agent_policy_version=='agent-policy-v2' and not validation:
         from .dev_agent_policies import memory_exposed
         memory_visible=memory_exposed(policy)
+    thread_versions=None  # item 10: accepted versions when the current Dev thread began (fresh_session runs only)
     stop=None;successful={};completion_failures={};delivered=0;idle=0;quiet_turns=0;saved_streak=None;broker=None;events=[];session_failures=0;export_errors=[];memory_errors=[]
     state_path=workspace.private/'loop.json'
     if state_path.exists():
         state=json.loads(state_path.read_bytes());delivered=state['delivered'];idle=state['idle'];events=state['events']
         quiet_turns=state.get('quiet_turns',0);saved_streak=state.get('rejection_streak')
+        thread_versions=state.get('thread_versions')
         if token_caps is not None:token_caps.restore(state.get('token_caps'))
     if memory_visible and memory is not None and hasattr(memory,'store'):
         memory_errors=list(memory.store.cell(memory.key).get('memory_errors',[]))
@@ -117,7 +120,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
     def save():
         streak=broker.rejection_streak if broker is not None else saved_streak
         atomic_write(workspace.private,'loop.json',encode(dict(delivered=delivered,idle=idle,events=events,
-            quiet_turns=quiet_turns,rejection_streak=streak,**({'token_caps':token_caps.state()} if token_caps is not None else {}))))
+            quiet_turns=quiet_turns,rejection_streak=streak,**({'token_caps':token_caps.state()} if token_caps is not None else {}),
+            **({'thread_versions':thread_versions} if fresh_session else {}))))
     def memory_error(number,exc,phase):
         # Advice failure is recoverable for ordinary runs, but never a valid
         # empty treatment. Persist before continuing/returning, even without export.
@@ -441,7 +445,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             seal_controller(memory,helper,broker,advisor_client_constructed=advisor_client_constructed)
         unknown=ledger.recover()
         if broker.quarantined or unknown:raise ValueError('unresolved_agent_work')
-        if cross_seed and cross_seed.v3 and not session.thread_id:
+        if cross_seed and cross_seed.v3 and not session.thread_id and not (fresh_session and broker.histories['versions']):
             cross_seed.bootstrap_scenes(workspace,own_config or getattr(prober,'config',{}),prober,scene_prober_factory)
         for path in (workspace.private/'versions').glob('*.json'):
             saved_row=json.loads(path.read_bytes())
@@ -455,7 +459,15 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             time.sleep(.02)
         if broker.stop_reason=='operator_paused':stop='operator_paused'
         initial_help=helper.initial() if helper and hasattr(helper,'initial') else None
-        prompt=bootstrap(workspace,ledger,policy) if not session.thread_id else continuation()
+        if fresh_session and thread_versions is None:thread_versions=accepted_versions(broker)
+        if fresh_session and session.thread_id and accepted_versions(broker)>thread_versions:
+            # Paused after a version was accepted but before the boundary: the boundary happens now, not a turn later.
+            session.new_thread();thread_versions=accepted_versions(broker);save()
+        if fresh_session and not session.thread_id and accepted_versions(broker):
+            # Paused between a version boundary and the new thread's first turn: start that new thread now.
+            from .dev_agent_fresh_session import fresh_prompt
+            prompt=fresh_prompt(bootstrap(workspace,ledger,policy),workspace,broker.histories['versions'][-1],accepted_versions(broker))
+        else:prompt=bootstrap(workspace,ledger,policy) if not session.thread_id else continuation()
         if validation:prompt+='\nContinue from origin/policy.py and origin/public-feedback.json; work/main.py contains the failed origin policy.'
         if memory and memory_visible:
             try:prompt+='\n'+memory.start()
@@ -470,7 +482,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                 prompt+='\nMemory error: '+clean(row)['error']+'. Continuing without Memory for this version.'
                 if not isinstance(exc,PermissionError) and hasattr(memory,'clear'):
                     memory.clear(number,getattr(memory,'previous',None) or getattr(memory,'initial_source',''))
-        if session.thread_id:
+        if session.thread_id or (fresh_session and broker.histories['versions']):
             prompt+=' Unseen events: '+json.dumps(events[delivered:],sort_keys=True)+'. Budgets left: '+json.dumps(ledger.snapshot()['remaining'],sort_keys=True)
             delivered=len(events);save()
         if initial_help:prompt+='\nPre-task demo: '+json.dumps(initial_help,ensure_ascii=False)
@@ -542,6 +554,13 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                 if capped:stop=capped;break
             unseen=events[delivered:];delivered=len(events)
             prompt=('No formal submission yet; ' if not broker.histories['versions'] else '')+'Continue the task. History files are authoritative. '
+            if fresh_session and accepted_versions(broker)>(thread_versions or 0):
+                # item 10: a new accepted version ends this Dev thread; the next turn starts a fresh one with the brief,
+                # notes.md and the harness summary of that version. Counters live outside the thread and carry over.
+                from .dev_agent_fresh_session import fresh_prompt
+                session.new_thread();thread_versions=accepted_versions(broker)
+                prompt=fresh_prompt(bootstrap(workspace,ledger,policy),workspace,broker.histories['versions'][-1],thread_versions)+'\n'
+                failure=None
             if failure:prompt='The previous turn ended with an error: '+failure[:300]+'. '+prompt
             prompt+='Unseen events: '+json.dumps(unseen,sort_keys=True)+'. Budgets left: '+json.dumps(ledger.snapshot()['remaining'],sort_keys=True)
             if memory and memory_visible:prompt+='\n'+memory.message
@@ -820,6 +839,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
             runner_factory=runner_factory)) if cross_seed and cross_seed.v3 else None
         result=drive(workspace,session,ledger,executor=Executor(config,sim_python=SIM_PYTHON,runner_factory=runner_factory,**execution_options),
             prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,token_caps=TokenCaps(ledger),policy=cell['policy_id'],
+            fresh_session=agent_policy_version=='agent-policy-v2' and capability_enabled(config,'fresh_session_per_version'),
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
             agent_policy_version=agent_policy_version,validation=validation is not None,advisor_client_constructed=advisor is not None,
