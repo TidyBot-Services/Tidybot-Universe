@@ -127,7 +127,7 @@ def probes(config=None):
 # Verified from robosuite panda_gripper.xml: grip_site sits in `eef` (identity in right_gripper); the finger
 # bodies are rotated +90 deg about z and slide along their y, i.e. along the TCP x axis.
 GRIPPER_FRAME = dict(tcp='gripper0_right_grip_site', approach_axis='tcp +z', closing_axis='tcp x',
-                     fingertip_past_tcp_m=.02, top_down_quaternion_xyzw='[cos(yaw/2), sin(yaw/2), 0, 0]')
+                     pad_past_tcp_m=.0044, fingertip_past_tcp_m=.013, top_down_quaternion_xyzw='[cos(yaw/2), sin(yaw/2), 0, 0]')
 
 
 def metadata(config=None):
@@ -143,7 +143,7 @@ def metadata(config=None):
 
 GRIPPER_FRAME_TEXT = '''Gripper frame: get_eef_pose()/move_to_pose use the TCP (grip site, between the finger pads).
 Its +z axis is the approach direction (out of the hand toward the fingertips); both fingers close
-along its x axis; y = z cross x. Fingertips reach about 2 cm past the TCP along +z. A top-down
+along its x axis; y = z cross x. The finger pads reach ~0.5 cm, the finger tips ~1.3 cm past the TCP along +z. A top-down
 grasp whose fingers close along WORLD direction yaw (radians from world +x) has
 x = (cos yaw, sin yaw, 0), y = (sin yaw, -cos yaw, 0), z = (0, 0, -1), i.e. quaternion
 xyzw = (cos(yaw/2), sin(yaw/2), 0, 0). Close across the object's SHORT side.

@@ -510,7 +510,10 @@ class FrankaExecutor:
             rotation = tools.top_down_rotation(heading)
             if measured is not None:
                 x, y = measured['position'][:2]
-                z = max(min(measured['position'][2], measured['top_z'] - .02), measured['bottom_z'] + .02)
+                # TCP at the visible centre height (at most 4 cm below the top), and the finger pads (which reach
+                # ~0.5 cm past the TCP; the finger tips ~1.3 cm) clear of the support. 11-25 sim: bottom + 2 cm put the
+                # TCP 4 mm under a drumstick's top, pads mostly above it, and the object slipped on lift.
+                z = max(min(measured['position'][2], measured['top_z'] - .04), measured['bottom_z'] + .008)
             else:
                 x, y, z = target
             contact = np.array([x, y, z])
