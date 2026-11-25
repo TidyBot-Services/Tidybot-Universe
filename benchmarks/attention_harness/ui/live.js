@@ -501,6 +501,12 @@
     // Remote time-share: the run stopped itself. Not a person pressing Stop, so it never reads as one.
     if(reason==='no_progress')return {title:'Ended · Stopped automatically · No new practice, submission or help request for 2 hours',short:'No progress for 2 h',key:'no_progress',
       explanation:'This run had no new execution, version or help request for 2 hours of active time (time spent waiting for the robot is not counted), so it stopped itself. Nobody cancelled it.'};
+    // 11-25 (owner): a run stuck on rejected requests stops itself; the detail carries the last rejection, already screened.
+    const detail=String(s.agent?.stop_detail||s.stop_detail||'');
+    if(reason==='repeated_rejection')return {title:'Ended · 提交连续被拒，已停止',short:'提交连续被拒，已停止',key:'repeated_rejection',
+      explanation:(detail||'The same rejection came back on 5 requests in a row, so the run stopped itself.')+' Nobody cancelled it.'};
+    if(reason==='no_progress_turns')return {title:'Ended · 连续 10 轮没有执行也没有新版本，已停止',short:'连续 10 轮没有执行也没有新版本，已停止',key:'no_progress_turns',
+      explanation:(detail||'10 model turns in a row ran no execution and produced no new version, so the run stopped itself.')+' Nobody cancelled it.'};
     const approval=/^motion approval (rejected|timed_out|cancelled|invalidated|authorization_exhausted)(; unresolved work retained)?$/.exec(reason);
     if(approval){
       const exhausted=approval[1]==='authorization_exhausted',review=!!approval[2]||s.state==='needs_review';
@@ -5385,6 +5391,7 @@
     const end=s&&devEndSummary(s);
     if(end?.key==='action_approval')return end.explanation+(end.review?'; review required for unresolved work':'');
     // Remote time-share: the run stopped itself; a failed state must not read as a system problem or a cancel.
+    if(key==='repeated_rejection'||key==='no_progress_turns')return 'it stopped itself: '+end.short+' — '+end.explanation;
     if(key==='no_progress')return 'it stopped itself: no new practice, submission or help request for 2 hours (nobody cancelled it, and it was not a system problem)';
     if (['executions','model_calls','dev_calls','max_attempts'].includes(key)) return `it used all ${maximum} allowed submissions`;
     if (/help|assistance/.test(key || '')) return 'it used all help requests';

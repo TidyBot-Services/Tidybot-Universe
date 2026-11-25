@@ -466,8 +466,8 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
         if live:result['agent']['live']=live
     if run.get('wall_unlimited'):
         result['agent'].update(wall_unlimited=True,sim_wait_seconds=round(run.get('sim_wait_seconds',0)),no_progress_seconds=7200,
-            robot=clean({k:robot[k] for k in ('state','ahead','waited_seconds','reason','slot','slots') if k in robot}) if robot else None,
-            stop_detail=clean(cell.get('stop_detail')))
+            robot=clean({k:robot[k] for k in ('state','ahead','waited_seconds','reason','slot','slots') if k in robot}) if robot else None)
+    if cell.get('stop_detail'):result['agent']['stop_detail']=clean(cell['stop_detail'])
     if selection.get('agent_provider'):
         from .dev_agent_config import display_source
         result['agent']['model_source']=display_source(selection)
