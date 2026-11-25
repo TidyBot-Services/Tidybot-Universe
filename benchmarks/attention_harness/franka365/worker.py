@@ -278,6 +278,11 @@ def main(argv=None):
                                   arm_motion=config.get('arm_motion', 'short'),
                                   cancel_check=stop.is_set, frame_callback=capture,
                                   held_base_motion=held_base_motion_enabled(config))
+        from ..dev_capability_switches import enabled as capability_enabled
+        if capability_enabled(config, 'uncapped_moves'):
+            # 11-25 (owner, item 13): no per-call delta size cap; every physical check still applies.
+            from openarm365_dev.base_motion import uncap
+            uncap(executor)
         from tidybot_sdk.perception import ModeBoundPerceptionBackend
         from .oracle_perception import FrankaPerception
         executor.perception = ModeBoundPerceptionBackend(executor, mode='vision', target='robocasa_sim',

@@ -17,6 +17,8 @@ CAPABILITIES = {
     'skill_notes': (('franka',), 'reviewed per-task-family skill notes in Memory (item 9)'),
     'held_base_motion': (('franka',), 'base moves while grasping: a grasped drawer/door handle is attached to the '
                          'gripper for the base clearance check (item 11)'),
+    'uncapped_moves': (('franka', 'openarm'), 'no per-call arm/base move_delta size cap; collision, joint, velocity, '
+                       'path and budget checks still bound each move (item 13)'),
     # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
     'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
                                   'seeded with the brief, notes.md and a harness summary of that version (item 10)'),
@@ -48,8 +50,11 @@ def normalize(value, embodiment):
 
 
 # Capabilities added after runs with a dev_capabilities block already existed: a stored block may lack them
-# (that run was created without them, so they are OFF there) and still validates.
-ADDED_LATER = frozenset({'held_base_motion'})
+# (that run was created without them, so they are OFF there) and still validates. One name per line.
+ADDED_LATER = frozenset({
+    'held_base_motion',
+    'uncapped_moves',
+})
 
 
 def validate(block, embodiment):

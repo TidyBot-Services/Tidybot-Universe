@@ -1,33 +1,39 @@
 {
   "schema": "attentionbench.franka-skill-note.v1",
   "task_id": "wash_lettuce",
-  "family": "pick_place_then_faucet",
+  "family": "carry_under_faucet",
   "difficulty": "hard",
-  "title": "Rinse the lettuce under the faucet",
+  "title": "Hold the lettuce colander under the running faucet",
   "steps": [
-    "Put the lettuce in the sink.",
-    "Run water over it."
+    "Find the sink, its faucet handle and the lettuce; the lettuce starts inside a colander on the counter beside the sink.",
+    "Turn the faucet handle on first (push the lever from the front in short checked steps until the water runs).",
+    "Grasp the colander by its rim, top-down, with the lettuce inside it.",
+    "Lift it and carry it over the sink basin, under the stream of water, keeping it level.",
+    "Hold it there while the water runs over the lettuce for a while; the demos end still holding it."
   ],
-  "base_placement": "Facing the sink, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
-  "approach": "From above.",
-  "grasp": "Around the lettuce from above.",
+  "base_placement": "Facing the sink with the colander on the counter beside it inside reach; one base pose usually covers both the counter and the basin.",
+  "approach": "Handle: from the front (TCP +z pointing forward). Colander: top-down (TCP +z pointing down). (Approach = the gripper TCP +z axis; the fingers close along TCP x.)",
+  "grasp": "Pinch the colander rim wall between the fingers (one inside, one outside) on the side nearest the robot; the gripper ends nearly closed on the thin wall.",
   "pitfalls": [
-    "The demo captions contradict each other (a colander appears) and do not show where the lettuce must be under the water."
+    "Carrying the lettuce alone tends to drop leaves; carry the whole colander with the lettuce in it.",
+    "Turn the water on before carrying, so the free hand is not needed later.",
+    "The water has to fall on the lettuce: hold it under the spout, not just anywhere over the basin.",
+    "Keep the colander level so the lettuce stays inside."
   ],
   "sources": [
     {
-      "kind": "robocasa_demo_captions",
-      "what": "RoboCasa human demo for WashLettuce: captions mix the lettuce and a colander."
+      "kind": "robocasa_demo_replays",
+      "what": "Replay of eight random RoboCasa human demos: in all eight the faucet handle is turned on first, then the colander holding the lettuce is grasped by its rim top-down and carried over the basin, and the episode ends while it is held under the water."
     },
     {
-      "kind": "task_card",
-      "what": "Wash the lettuce in the sink by running water over it."
+      "kind": "robocasa_task_setup",
+      "what": "RoboCasa setup: the lettuce is placed in a colander on the counter beside the sink; the task docstring says the lettuce is washed under the running water over time."
     }
   ],
   "review": {
-    "status": "draft",
-    "author": "claude (skill-notes, 2026-11-25)",
-    "reviewer": null,
-    "reviewed_at": null
+    "status": "reviewed",
+    "author": "claude (skill-notes-fill, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25; fill approved 2026-11-25)",
+    "reviewed_at": "2026-11-25"
   }
 }

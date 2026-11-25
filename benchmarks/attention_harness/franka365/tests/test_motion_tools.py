@@ -72,7 +72,8 @@ def test_probe_validation_follows_the_switches():
            ('plan_dry_run', dict(action=dict(group='base', operation='move_delta', args=[.7, 0., 0.], kwargs={}))),
            ('plan_dry_run', dict(action=dict(group='arm', operation='move_joints', args=[[0.] * 6], kwargs={})))]
     for op, payload in bad:
-        with pytest.raises(ValueError):agent_probe.validate(op, payload, config=ON)
+        # per-call size caps apply when uncapped_moves (item 13) is off; test_uncapped_moves covers it on
+        with pytest.raises(ValueError):agent_probe.validate(op, payload, config=dict(ON, dev_capabilities=dict(default('franka'), uncapped_moves=False)))
     agent_probe.validate('ik_check', dict(target=target, base_offset=dict(dx=.4, dy=.2, dyaw=.8)), config=ON)
     agent_probe.validate('plan_dry_run', dict(action=dict(group='arm', operation='move_to_pose',
                          args=[[.5, 0., 1.], [0., 0., 0., 1.]], kwargs={})), config=ON)

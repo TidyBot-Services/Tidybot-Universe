@@ -36,15 +36,34 @@ PROBE_OFFSET_TRANSLATION_M = 0.6
 PROBE_OFFSET_YAW_RAD = 0.9
 
 
-def probe_offset(dx, dy, dyaw):
-    """Probe-only bound; the offset is checked as equal steps within the per-call limit."""
-    from openarm365_dev.base_motion import BASE_TRANSLATION_LIMIT_M, BASE_YAW_LIMIT_RAD
+def probe_offset(dx, dy, dyaw, uncapped=False):
+    """Probe-only bound; the offset is checked as equal steps within the per-call limit.
+    11-25 uncapped_moves: no probe limit beyond the numeric sanity bound (base_motion.UNCAPPED_BASE_LIMITS)."""
+    from openarm365_dev.base_motion import BASE_TRANSLATION_LIMIT_M, BASE_YAW_LIMIT_RAD, UNCAPPED_BASE_LIMITS
     values=[dx,dy,dyaw]
     if any(type(v) not in (int,float) or not math.isfinite(v) for v in values):raise ValueError('invalid_base_offset')
-    if math.hypot(dx,dy) > PROBE_OFFSET_TRANSLATION_M + 1e-12 or abs(dyaw) > PROBE_OFFSET_YAW_RAD + 1e-12:
-        raise ValueError('base_offset exceeds the probe limit 0.6 m / 0.9 rad')
+    translation,yaw=UNCAPPED_BASE_LIMITS if uncapped else (PROBE_OFFSET_TRANSLATION_M,PROBE_OFFSET_YAW_RAD)
+    if math.hypot(dx,dy) > translation + 1e-12 or abs(dyaw) > yaw + 1e-12:
+        raise ValueError('base_offset exceeds the probe limit 0.6 m / 0.9 rad' if not uncapped else
+                         'base_offset exceeds the numeric sanity bound 10 m / 2 pi rad')
     steps=max(1,math.ceil(max(math.hypot(dx,dy)/BASE_TRANSLATION_LIMIT_M, abs(dyaw)/BASE_YAW_LIMIT_RAD)-1e-9))
     return steps,[v/steps for v in values]
+
+
+def uncapped_config(config):
+    """11-25 item 13: True when the run's dev_capabilities switch uncapped_moves on (config or the probe's own view)."""
+    if (config or {}).get('uncapped_moves') is True:return True
+    from benchmarks.attention_harness.dev_capability_switches import enabled
+    return enabled(config, 'uncapped_moves')
+
+
+from openarm365_dev.base_motion import UNCAPPED_BASE_LIMITS as UNCAPPED_BASE
+
+
+def arm_limits(config):
+    from openarm365_dev.base_motion import UNCAPPED_ARM_TRANSLATION_M, UNCAPPED_ARM_ROTATION_RAD
+    if uncapped_config(config):return UNCAPPED_ARM_TRANSLATION_M, UNCAPPED_ARM_ROTATION_RAD
+    return (.30 if (config or {}).get('arm_motion')=='long' else .05), .5
 
 
 def validate(op, payload, *, config=None):
@@ -59,7 +78,7 @@ def validate(op, payload, *, config=None):
         if op not in ('ik_check','plan_dry_run') or not isinstance(offset,dict) or set(offset)!={'dx','dy','dyaw'}:
             raise ValueError('invalid_base_offset')
         vector([offset[k] for k in ('dx','dy','dyaw')],3)
-        probe_offset(offset['dx'],offset['dy'],offset['dyaw'])
+        probe_offset(offset['dx'],offset['dy'],offset['dyaw'],uncapped=uncapped_config(config))
     if 'start_joints' in payload:
         joints = payload['start_joints']
         if not isinstance(joints, dict) or not joints: raise ValueError('invalid_start_joints')
@@ -87,13 +106,14 @@ def validate(op, payload, *, config=None):
         if action['group']=='bimanual':
             if len(args)!=1:raise ValueError('one_target_required')
             vector(args[0],14)
-        elif action['group']=='base': vector(args,3);base_limit(*args,'base action',(.60,.60) if (config or {}).get('arm_motion')=='long' else None)
+        elif action['group']=='base': vector(args,3);base_limit(*args,'base action',UNCAPPED_BASE if uncapped_config(config) else (.60,.60) if (config or {}).get('arm_motion')=='long' else None)
         else:
             if len(args) not in (3,4):raise ValueError('invalid_delta')
             vector(args[:3],3)
             if len(args)==4:vector(args[3],3)
-            if any(abs(v)>(.30 if (config or {}).get('arm_motion')=='long' else .05) for v in args[:3]):raise ValueError('translation_limit')
-            if len(args)==4 and any(abs(v)>.5 for v in args[3]):raise ValueError('rotation_limit')
+            translation,rotation=arm_limits(config)
+            if any(abs(v)>translation for v in args[:3]):raise ValueError('translation_limit')
+            if len(args)==4 and any(abs(v)>rotation for v in args[3]):raise ValueError('rotation_limit')
 
 
 def state_fingerprint(env, executor):
@@ -117,7 +137,8 @@ def probe(env, executor, planner, observe, request):
     op, payload = request['op'],request['payload'];validate(op,payload,config=(
         {'execution_settings':{'profile':getattr(settings,'profile',None)},
          # 11-12: the run's arm limit; without it a long-move run's dry runs were held to 0.05 m.
-         **({'arm_motion':'long'} if getattr(executor,'arm_motion','short')=='long' else {})}))
+         **({'arm_motion':'long'} if getattr(executor,'arm_motion','short')=='long' else {}),
+         **({'uncapped_moves':True} if getattr(executor,'uncapped_moves',False) else {})}))
     if executor.sequence != 0 or executor.physics_steps != 0:raise ValueError('probe_owner_must_be_reset')
     base = dict(state_basis='reset_scene', physics_steps=0)
     held=executor.held
@@ -151,7 +172,7 @@ def probe(env, executor, planner, observe, request):
             from openarm365_dev.base_motion import check_exact_base_path,validate_delta,base_joint_delta
             from openarm365_dev.world import snapshot
             # The exact execution check, unchanged, on each per-call-sized step in turn.
-            steps,step=probe_offset(**payload['base_offset'])
+            steps,step=probe_offset(**payload['base_offset'],uncapped=getattr(executor,'uncapped_moves',False))
             delta=validate_delta(*step);indexes=env.robots[0]._ref_base_joint_pos_indexes
             accepted=True;worst=None;checked=0
             for index in range(steps):
@@ -201,7 +222,7 @@ def probe(env, executor, planner, observe, request):
             action=payload['action'];group=action['group'];args=action_arguments(action)
             if group=='base':
                 from openarm365_dev.base_motion import validate_delta
-                lim=getattr(executor,'base_limits',None) if getattr(executor,'arm_motion','short')=='long' else None
+                lim=getattr(executor,'base_limits',None) if getattr(executor,'arm_motion','short')=='long' or getattr(executor,'uncapped_moves',False) else None
                 from openarm365_dev.base_motion import check_exact_base_path
                 from openarm365_dev.world import snapshot
                 result=check_exact_base_path(env,snapshot(env,chassis_binding=planner.chassis_binding),

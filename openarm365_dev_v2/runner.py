@@ -51,7 +51,11 @@ class OpenArm365DevRunnerV2:
         return record
 
     def safety_limits(self,config):
-        return config['safety_limits']
+        from benchmarks.attention_harness.dev_capability_switches import enabled
+        if not enabled(config,'uncapped_moves'):return config['safety_limits']
+        # 11-25 (owner, item 13): the receipt reports what this run enforced: no per-call delta cap.
+        return dict(config['safety_limits'],uncapped_moves=True,arm_delta_per_axis_m=None,arm_rotation_per_axis_rad=None,
+                    base_translation_per_call_m=None,base_yaw_per_call_rad=None)
 
     def make_owner(self,**kwargs):
         return NativeOwner(**kwargs)

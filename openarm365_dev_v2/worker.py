@@ -186,6 +186,11 @@ def main():
             bimanual_collaboration=c.get('bimanual_collaboration','none'),
             **({} if c.get('arm_motion')!='long' else dict(arm_motion='long')),
             **({} if execution_settings is None else dict(execution_settings=execution_settings)))
+        from benchmarks.attention_harness.dev_capability_switches import enabled as capability_enabled
+        if capability_enabled(c, 'uncapped_moves'):
+            # 11-25 (owner, item 13): no per-call delta size cap, short or long; every physical check still applies.
+            from openarm365_dev.base_motion import uncap
+            uncap(executor)
         capture(0)
         from .oracle_perception import OraclePerception
         from tidybot_sdk.perception import ModeBoundPerceptionBackend

@@ -5,33 +5,33 @@
   "difficulty": "easy",
   "title": "Press the microwave start button",
   "steps": [
-    "Find the microwave and its start button with yolo.",
-    "Press the button with closed fingertips."
+    "Find the microwave and its control panel with yolo; the start button is on the panel beside the door.",
+    "Bring the fingertips together (gripper.move_to with a small width) before approaching.",
+    "Point the hand straight at the panel and move in until the fingertips touch the start button.",
+    "Press briefly, look, and pull the hand straight back well away from the microwave."
   ],
-  "base_placement": "Facing the microwave, close enough that the target is inside arm reach with the elbow bent; if the arm cannot reach, move the base first instead of stretching the arm.",
-  "approach": "Along the direction the button faces.",
-  "grasp": "No grasp. Bring the fingertips together first (gripper.move_to with a small width), approach along the direction the button faces, press in short pushes and look between pushes; once it is on, pull the hand well away from the button.",
+  "base_placement": "Facing the microwave front, close enough that the control panel is inside reach with the elbow bent.",
+  "approach": "Straight into the front of the panel (TCP +z pointing forward, horizontal). (Approach = the gripper TCP +z axis; the fingers close along TCP x.)",
+  "grasp": "No grasp: press with the closed fingertips; the closing direction does not matter once the fingers are together.",
   "pitfalls": [
-    "The demo captions do not show the button or the press; observe the panel first."
+    "Pressing the door instead of the button does nothing; find the start button on the panel first.",
+    "The press is short: touch, look, then pull back.",
+    "Pull the hand well away from the microwave after pressing."
   ],
   "sources": [
     {
-      "kind": "robocasa_demo_captions",
-      "what": "RoboCasa human demo for TurnOnMicrowave: the captions only say the arm is near the microwave."
+      "kind": "robocasa_demo_replays",
+      "what": "Replay of eight random RoboCasa human demos: in all eight the fingertips touch the start button with the hand pointing horizontally into the panel; the gripper is closed or nearly closed in seven of eight and the contact is brief."
     },
     {
-      "kind": "own_successful_runs",
-      "what": "An earlier successful microwave run: fingertips together, approach along the button face, short checked presses, retreat."
-    },
-    {
-      "kind": "task_card",
-      "what": "Press the start button on the microwave."
+      "kind": "robocasa_task_setup",
+      "what": "RoboCasa setup: an item sits inside the closed microwave; the task is only the start button."
     }
   ],
   "review": {
-    "status": "draft",
-    "author": "claude (skill-notes, 2026-11-25)",
-    "reviewer": null,
-    "reviewed_at": null
+    "status": "reviewed",
+    "author": "claude (skill-notes-fill, 2026-11-25)",
+    "reviewer": "owner (approved style 2026-11-25; fill approved 2026-11-25)",
+    "reviewed_at": "2026-11-25"
   }
 }

@@ -42,8 +42,8 @@ form p{margin:0;font-size:15px;color:var(--muted)}
 label{display:grid;gap:7px;margin-top:6px;font:600 12px "IBM Plex Mono",monospace;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
 input{width:100%;min-height:54px;padding:10px 14px;border:1px solid #ffffff33;border-radius:10px;background:#0d0f12;color:var(--ink);font:500 18px "IBM Plex Mono",monospace;letter-spacing:.04em;transition:border-color .16s,box-shadow .16s}
 input:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 3px #ec6a4340}
-button{display:flex;align-items:center;justify-content:center;gap:10px;min-height:54px;border:0;border-radius:999px;background:var(--fill);color:#fff;font:700 22px "Barlow Condensed",Impact,sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;box-shadow:0 12px 30px -10px #d94d27cc;transition:transform .16s cubic-bezier(.2,.8,.2,1),background .16s}
-button:hover{background:#c44420;transform:translateY(-2px)}button span{transition:transform .16s}button:hover span{transform:translateX(4px)}
+button,a.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:54px;border:0;border-radius:999px;background:var(--fill);color:#fff;font:700 22px "Barlow Condensed",Impact,sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;box-shadow:0 12px 30px -10px #d94d27cc;transition:transform .16s cubic-bezier(.2,.8,.2,1),background .16s}
+a.btn{text-decoration:none}button:hover,a.btn:hover{background:#c44420;transform:translateY(-2px)}button span,a.btn span{transition:transform .16s}button:hover span,a.btn:hover span{transform:translateX(4px)}
 button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 strong{padding:9px 12px;border:1px solid #e2604f88;border-radius:10px;background:#e2604f22;color:#ffd0c9;font-size:14px;font-weight:500}strong:empty{display:none}
 /* 11-22 (user, ui-style v1): every secondary link on the card is one footer row in the page's own type: question muted, link bold. */
@@ -66,8 +66,8 @@ __FORM__
 INVITE_FORM = '''<form method="post" action="/login"><h2>Invite only</h2><p>Enter your email and invite code to start a run.</p>
 <label>Email<input name="email" type="email" autocomplete="email" maxlength="254" spellcheck="false" required autofocus></label>
 <label>Invite code<input name="code" autocomplete="off" spellcheck="false" required></label>
-<label>Your name <small>(optional, shown to others)</small><input name="name" autocomplete="nickname" maxlength="32" spellcheck="false" placeholder="e.g. Yifei"></label>
-<p class="note">Others see your name next to your runs; leave it blank to keep your current one. We keep your email only to reach you about your runs. Other people never see it.</p>
+<label>Nickname <small>(optional, shown to others)</small><input name="name" autocomplete="nickname" maxlength="32" spellcheck="false" placeholder="e.g. Yifei"></label>
+<p class="note">Others see your nickname next to your runs; leave it blank to keep your current one. We keep your email only to reach you about your runs. Other people never see it.</p>
 <strong role="alert">__MESSAGE__</strong><button type="submit">Continue<span aria-hidden="true">→</span></button>
 <div class="more"><p>No code yet?<a href="/ui/">Watch the runs →</a></p>
 <p>Lab administrator?<a href="/login?mode=admin">Administrator sign-in →</a></p></div></form>
@@ -82,19 +82,20 @@ ADMIN_FORM = '''<form class="admin" method="post" action="/login"><h2>Administra
 '''
 # 11-25 (user: "make them log in with a google account", limited to the allowed email suffixes): Google first. A GET form
 # (no script): the gateway sends the browser on to Google. The invite form is one link away.
-GOOGLE_FORM = '''<form method="get" action="/login/google"><h2>Sign in</h2><p>Use your __SUFFIXES__ Google account.</p>
+# 11-25: a link, not a form: the page's form-action 'self' blocks a form whose answer redirects to accounts.google.com (the click did nothing).
+GOOGLE_FORM = '''<form><h2>Sign in</h2><p>Use your __SUFFIXES__ Google account.</p>
 <p class="note">We keep only your email address and an account number from Google, never your name, picture or contacts. Other people never see your email.</p>
-<strong role="alert">__MESSAGE__</strong><button type="submit">Sign in with Google<span aria-hidden="true">→</span></button>
+<strong role="alert">__MESSAGE__</strong><a class="btn" href="/login/google">Sign in with Google<span aria-hidden="true">→</span></a>
 <div class="more"><p>Just looking?<a href="/ui/">Watch the runs →</a></p>
 <p>Have an invite code?<a href="/login?mode=invite">Invite sign-in →</a></p>
 <p>Lab administrator?<a href="/login?mode=admin">Administrator sign-in →</a></p></div></form>
 '''
-# After a first Google sign-in: both answers optional; the box starts unticked.
-WELCOME_FORM = '''<form method="post" action="/login/welcome"><h2>Welcome</h2><p>Two optional questions, then you are in.</p>
+# After a first Google sign-in: one optional question. 11-25 (user): no "you may email me" box here; people who have not
+# seen the study yet would not tick it, so we ask later (contact stays unanswered, '-' in abctl emails).
+WELCOME_FORM = '''<form method="post" action="/login/welcome"><h2>Welcome</h2><p>One optional question, then you are in.</p>
 <input type="hidden" name="csrf" value="__CSRF__">
-<label>Your name <small>(optional, shown to others)</small><input name="name" autocomplete="nickname" maxlength="32" spellcheck="false" placeholder="e.g. Yifei" autofocus></label>
-<p class="note">Others see this name next to your runs. Leave it blank and your runs show without one.</p>
-<label style="display:flex;align-items:flex-start;gap:12px;text-transform:none;letter-spacing:0;font:500 15px 'DM Sans',system-ui,sans-serif;color:var(--ink)"><input type="checkbox" name="contact" value="yes" style="width:20px;min-height:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--fill)">You may email me about this study, e.g. to ask whether I'd share more information. Optional; you can sign in either way.</label>
+<label>Nickname <small>(optional, shown to others)</small><input name="name" autocomplete="nickname" maxlength="32" spellcheck="false" placeholder="e.g. Yifei" autofocus></label>
+<p class="note">Others see this nickname next to your runs. Leave it blank and your runs show without one.</p>
 <strong role="alert">__MESSAGE__</strong><button type="submit">Continue<span aria-hidden="true">→</span></button></form>
 '''
 # The answer to Google's redirect: it sets the session and moves on by itself (same site, so the session cookie goes along).

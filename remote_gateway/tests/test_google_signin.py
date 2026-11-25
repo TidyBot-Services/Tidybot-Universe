@@ -167,7 +167,7 @@ def test_a_first_sign_in_asks_two_optional_questions_then_later_sign_ins_go_home
     # the answer to Google's redirect moves on by itself (the session cookie is SameSite=Strict)
     assert status == 200 and b'content="0;url=/login/welcome"' in content and response.getheader('Set-Cookie').startswith('ab_session=')
     page = browser.send('GET', '/login/welcome')[1].decode()
-    assert 'You may email me about this study' in page and 'type="checkbox" name="contact" value="yes"' in page and ' checked' not in page
+    assert 'Nickname' in page and 'email me' not in page and 'name="contact"' not in page  # 11-25 (user): no contact box at sign-up
     csrf = page.split('name="csrf" value="')[1].split('"')[0]
     form = lambda **f: browser.send('POST', '/login/welcome', raw=urlencode(f).encode(), headers={'Content-Type': 'application/x-www-form-urlencoded'})
     assert form(name='Ann', contact='yes')[0] == 403  # no csrf
@@ -177,17 +177,17 @@ def test_a_first_sign_in_asks_two_optional_questions_then_later_sign_ins_go_home
     user = browser.json('GET', '/api/session')[1]['user']
     assert store.nicknames()[user] == 'Ann'
     [row] = store.emails()
-    assert row['email'] == 'ann@upenn.edu' and row['contact'] is True and row['user_id'] == user
+    assert row['email'] == 'ann@upenn.edu' and row['contact'] is None and row['user_id'] == user
     # the same Google account later: the same person, straight home
     again = Browser(gw.port)
     status, content, _, _ = gw.finish(again, code='code-2')
     assert status == 200 and b'content="0;url=/ui/home.html"' in content and again.json('GET', '/api/session')[1]['user'] == user
-    # someone else who leaves the box empty
+    # someone else who leaves the nickname empty
     other = Browser(gw.port)
     gw.finish(other, dict(sub='222', email='bo@seas.upenn.edu'), code='code-3')
     csrf = other.send('GET', '/login/welcome')[1].decode().split('name="csrf" value="')[1].split('"')[0]
     other.send('POST', '/login/welcome', raw=urlencode(dict(csrf=csrf, name='')).encode(), headers={'Content-Type': 'application/x-www-form-urlencoded'})
-    assert {r['email']: r['contact'] for r in store.emails()} == {'ann@upenn.edu': True, 'bo@seas.upenn.edu': False}
+    assert {r['email']: r['contact'] for r in store.emails()} == {'ann@upenn.edu': None, 'bo@seas.upenn.edu': None}
     # without a session the welcome page goes to sign-in
     assert where(Browser(gw.port).send('GET', '/login/welcome')[2]) == '/login'
 
@@ -283,3 +283,10 @@ def test_the_operator_email_list_says_who_agreed_to_be_contacted(tmp_path, capsy
     source = (UI.parents[2] / 'remote_gateway/__main__.py').read_text()
     assert "contact {({True: 'yes', False: 'no'}).get(row.get('contact'), '-')}" in source
     assert cli is not None
+
+
+def test_google_button_is_a_link_not_a_form_submit():
+    # 11-25: the login page's CSP has form-action 'self'; a form whose answer redirects to Google is blocked by browsers.
+    from remote_gateway import pages
+    assert 'href="/login/google"' in pages.GOOGLE_FORM
+    assert 'action="/login/google"' not in pages.GOOGLE_FORM

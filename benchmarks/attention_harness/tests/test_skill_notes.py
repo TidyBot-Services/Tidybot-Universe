@@ -45,9 +45,18 @@ def test_steps_and_pitfalls_are_checked_too():
     with pytest.raises(notes.SkillNoteRejected, match=r'pitfalls\[5\]'):notes.check(note)
 
 
-# Sources too thin for a confident note (11-25): kept as drafts, never delivered.
-THIN = {'close_blender_lid', 'open_stand_mixer_head', 'turn_on_microwave', 'rinse_sink_basin', 'wash_lettuce',
-        'gather_tableware', 'separate_freezer_rack', 'wash_fruit_colander'}
+# Sources too thin for a confident note: kept as drafts, never delivered. The 8 drafts of 11-25 were filled the
+# same day from replays of RoboCasa human demos (owner: "补齐吧"), so none is left.
+THIN = set()
+FILLED = {'close_blender_lid', 'open_stand_mixer_head', 'turn_on_microwave', 'rinse_sink_basin', 'wash_lettuce',
+          'gather_tableware', 'separate_freezer_rack', 'wash_fruit_colander'}
+
+
+def test_filled_notes_cite_the_demo_replays_and_the_task_setup():
+    for task in FILLED:
+        kinds = {s['kind'] for s in sample(task)['sources']}
+        assert {'robocasa_demo_replays', 'robocasa_task_setup'} <= kinds
+        assert 'TCP +z' in sample(task)['approach']
 
 
 def test_all_fifty_tasks_have_a_note_and_only_thin_ones_are_drafts():
@@ -61,10 +70,13 @@ def test_all_fifty_tasks_have_a_note_and_only_thin_ones_are_drafts():
         assert n['review']['reviewer'].startswith('owner') and n['review']['reviewed_at'] == '2026-11-25'
 
 
-def test_only_reviewed_notes_are_delivered():
-    assert notes.load('close_blender_lid') is None  # draft
+def test_only_reviewed_notes_are_delivered(tmp_path, monkeypatch):
     assert notes.load('open_drawer')['review']['status'] == 'reviewed'
-    note = sample('close_blender_lid');note['review'] = dict(note['review'], status='reviewed')
+    note = sample('close_blender_lid');note['review'] = dict(note['review'], status='draft', reviewer=None, reviewed_at=None)
+    (tmp_path / 'close_blender_lid.json').write_text(json.dumps(note))
+    monkeypatch.setattr(notes, 'DIRECTORY', tmp_path)
+    assert notes.load('close_blender_lid') is None and notes.load('close_blender_lid', reviewed_only=False)
+    note['review'] = dict(note['review'], status='reviewed')
     with pytest.raises(notes.SkillNoteRejected, match='reviewer'):notes.check(note)
     note['review'].update(reviewer='owner', reviewed_at='2026-11-25')
     assert notes.check(note)
