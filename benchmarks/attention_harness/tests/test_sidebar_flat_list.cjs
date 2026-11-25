@@ -19,7 +19,8 @@ test('sections, chips and card subline',()=>{
   assert.match(live,/<span class="ab-fcard-sub" data-run-sub>/,'mockup card: task · seed · time under the name');
   assert.match(live,/\(c\|\|customRunName\(r\)\)&&!sidebarTask\?taskTitle\(r\)/,'a picked task is not repeated on every card');
   assert.match(live,/list\.map\(flatCard\)/,'the flat list uses its own card');
-  assert.ok(live.includes("${DEBUG_VIEW?'':window.Lobby?.simPanelHtml?.()||''}<nav aria-label=\"Tasks\">"),'the simulators panel sits above the task list, fixed (11-23 sim-panel)');
+  // 11-25: the All runs | Mine toggle sits between the simulators panel and the list
+  assert.ok(live.includes("${DEBUG_VIEW?'':window.Lobby?.simPanelHtml?.()||''}${flatView&&!DEBUG_VIEW?treeWhoHtml():''}<nav aria-label=\"Tasks\">"),'the simulators panel sits above the task list, fixed (11-23 sim-panel)');
   assert.match(live,/data-flat-robot>\$\{esc\(simWord\)\}<\/p>/,'the robot box becomes one line');
   assert.match(live,/simulators · \$\{[^`]*runs open`:`One robot · /,'several simulators are counted; an older host keeps the one-robot line');
 });

@@ -133,6 +133,10 @@
   function checkUrl() {const u = url();if (u !== lastUrl) {lastUrl = u;add('url', u);}}
   checkUrl();
 
+  // 11-25 (user): the run header's "Your time" clock asks the same question the gateway asks of each beat
+  // (remote_gateway/attention_log.py ActiveClock: shown, focused, hand input in the last 60 s), so it never shows a
+  // different rule from what is counted.
+  global.HailActive = {active: () => doc.visibilityState === 'visible' && doc.hasFocus() && now() - lastInput < 60000};
   // Heartbeat: shown, focused, and ms since the last hand input, so long still periods are visible even with no events.
   setInterval(() => {checkUrl();add('beat', doc.visibilityState, doc.hasFocus(), now() - lastInput);}, BEAT_MS);
   setInterval(checkUrl, 1000);

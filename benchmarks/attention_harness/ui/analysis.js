@@ -7,26 +7,13 @@
   const FINISHED = new Set(['completed', 'failed', 'cancelled', 'needs_review']);
   const GROUPS = [['none', 'No help'], ['advisor', 'AI help'], ['human', 'Human help'], ['unknown', 'Help, helper not recorded']];
   const POLL_MS = 30000, KEY = 'hail.analysis.wage';
-  // $ per 1M tokens: [new input, cached input, output]. OpenRouter list prices read 2026-11-23.
-  const PRICES = {
-    'gpt-6.1-sol': {label: 'gpt-6.1-sol', p: [2, 0.10, 10]},
-    'parcc/GLM': {label: 'GLM-5.3', p: [0.07, 0.0689, 1.40]},
-    'parcc/Qwen': {label: 'Qwen3.6-35B-A3B', p: [0.05, 0.025, 0.70]},
-    'openai/gpt-oss-120b': {label: 'gpt-oss-120b', p: [0.05, 0.05, 0.25]}
-  };
+  // Prices and the token cost of a run are shared with the run list's score (lite_model.js, 11-25).
+  const PRICES = global.LiteModel.PRICES;
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const num = v => (typeof v === 'number' && isFinite(v) ? v : 0);
   let runs = [], signature = '', loadedAt = null, failed = false;
 
-  const roleModel = (s, role) => (((s.locked || {}).config || {}).agent_provider || {}).roles?.[role]?.model;
-  // Token cost of one run in dollars, or null when its token use is not recorded (or its model has no price).
-  function tokenCost(s) {
-    const u = s.token_usage;if (!u || !u.dev) return null;
-    const dev = PRICES[s.model || roleModel(s, 'dev')], call = PRICES[roleModel(s, 'advisor') || roleModel(s, 'eval') || s.model];
-    if (!dev || !call) return null;
-    const d = u.dev, fresh = Math.max(0, num(d.input) - num(d.cached_input));
-    return (fresh * dev.p[0] + num(d.cached_input) * dev.p[1] + num(d.output) * dev.p[2] + num(d.unsplit) * dev.p[0] + num(u.calls) * call.p[0]) / 1e6;
-  }
+  const tokenCost = global.LiteModel.tokenCost;
   const tokenCount = s => s.token_usage ? num(s.token_usage.dev?.input) + num(s.token_usage.dev?.output) + num(s.token_usage.dev?.unsplit) + num(s.token_usage.calls) : null;
 
   function summarize(s) {
@@ -104,9 +91,16 @@
     $('an-status').textContent = failed ? 'Could not reach the run list; showing the last results.' : loadedAt ? `Updated ${loadedAt.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})} · ${all.length} finished runs` : 'Loading runs…';
   }
 
+  // 11-25 (user): prices are OpenRouter's, read by the server once a day; the table lists the models the runs used.
+  let serverPrices = null;
   function renderPrices() {
+    const rows = serverPrices && Object.keys(serverPrices.models || {}).length
+      ? Object.entries(serverPrices.models).sort(([a], [b]) => a.localeCompare(b)).map(([id, p]) => ({label: id, p}))
+      : Object.values(PRICES);
     $('an-prices').innerHTML = '<thead><tr><th>Model</th><th>New input</th><th>Cached input</th><th>Output</th></tr></thead><tbody>' +
-      Object.values(PRICES).map(m => `<tr><td>${esc(m.label)}</td>${m.p.map(v => `<td>$${v < 0.1 ? v.toFixed(3) : v.toFixed(2)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+      rows.map(m => `<tr><td>${esc(m.label)}</td>${m.p.map(v => `<td>$${v < 0.1 ? v.toFixed(3) : v.toFixed(2)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+    const when = $('an-prices-read');
+    if (when) when.textContent = serverPrices && serverPrices.read_at ? new Date(serverPrices.read_at * 1000).toLocaleDateString('en-US', {year: 'numeric', month: 'short', day: 'numeric'}) : 'not yet (built-in copy)';
   }
 
   async function load() {
@@ -114,6 +108,7 @@
       const response = await global.fetch('/api/runs', {credentials: 'same-origin', cache: 'no-store'});
       if (!response.ok) throw new Error(String(response.status));
       const data = await response.json(), finished = (data.dev_sessions || []).filter(s => FINISHED.has(s.state));
+      if (data.prices && global.LiteModel.setPrices) {global.LiteModel.setPrices(data.prices.models);serverPrices = data.prices;renderPrices();signature = '';}
       const next = finished.map(s => (s.experiment_id || s.session_id) + ':' + s.state + ':' + (tokenCount(s) || 0)).sort().join('|');
       failed = false;loadedAt = new Date();
       if (next !== signature) {signature = next;runs = finished.map(summarize);}

@@ -33,7 +33,7 @@
 
 <section class="pg-card">
 <h2>Token prices</h2>
-<p class="pg-muted">Public list prices per million tokens from <a href="https://openrouter.ai/models" rel="noopener" target="_blank">OpenRouter</a>, read 2026-11-23. Lab models (GLM, Qwen, gpt-oss on Penn's cluster) are free to us; they are priced at what the same model costs to rent.</p>
+<p class="pg-muted">Public list prices per million tokens from <a href="https://openrouter.ai/models" rel="noopener" target="_blank">OpenRouter</a>, read by the site once a day (last read: <span id="an-prices-read">…</span>). Every run is priced at OpenRouter's price for its model, whoever served it. Lab models (GLM, Qwen, gpt-oss on Penn's cluster) are free to us; they are priced at what the same model costs to rent.</p>
 <div class="an-table-wrap"><table class="an-table" id="an-prices"></table></div>
 </section>
 
@@ -42,5 +42,5 @@
 <p class="pg-muted">A run is finished once it ends for any reason; it is solved when the simulator's own check passes on all three scenes. Cost of a run = the agent's tokens at list price (Dev, Eval and the AI Advisor) + the time a person spent answering × the wage. Dev's tokens are split into new input, cached input and output; Eval and Advisor calls are recorded only as a total, so they are priced as new input (an upper bound). AI help costs only its tokens; "if a person had helped" prices the same help at the wage, using the benchmark's estimate of the time it would take (video shown, words read and written). Cost of a solved task = the group's total cost ÷ its solved runs, so failed runs are paid for too.</p>
 </section>
 </main>
-<script src="./shell.js" defer></script><script src="./analysis.js" defer></script>
+<script src="./shell.js" defer></script><script src="./lite_model.js" defer></script><script src="./analysis.js" defer></script>
 </body></html>
