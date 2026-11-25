@@ -21,22 +21,22 @@ function api(extra={}) {
       navigationRecords:()=>[],taskTitle:()=> 'Task',taskName:String,displayRun:s=>s.task_id,relativeTime:()=> 'now',policyTitle:String,selectedDev:null,selectedRun:null,
       launchButton:()=>'',agentStoryReason:()=>'',loadTaskPickerManifest:()=>Promise.resolve(MANIFEST),loadFrankaTaskPickerManifest:()=>Promise.resolve(FRANKA_MANIFEST),...extra});
 }
-test('continuation is limited to ended, owned local Agent runs with valid attempts',()=>{
+test('continuation is limited to ended, owned local Agent runs with valid submissions',()=>{
   const a=api(),s=snapshot();assert.equal(a.canContinue(s),true);
   for(const change of [{run:{status:'running'}},{lobby:{mine:false}},{dev_v2_selection:{dev_mode:'one_call'}},{dev_v2:{versions:[{version:1,valid:false}]}}])
     assert.equal(a.canContinue({...s,...change}),false);
   assert.equal(api({root:{dataset:{remote:'1'}}}).canContinue(s),false);
   assert.equal(api({launchOptions:{dev_v2:{}}}).canContinue(s),false);
-  assert.match(a.continueButton(s),/data-continue-attempt data-open-fork.*Continue from an attempt…/);
+  assert.match(a.continueButton(s),/data-continue-attempt data-open-fork.*Continue from a submission…/);
   assert.match(a.continueButton(s,3),/class="op-continue op-continue-ghost" data-continue-attempt data-open-fork data-fork-version="3"[\s\S]*<svg[\s\S]*Continue from here<\/button>/);
   assert.equal(a.continueButton(s,2),'');
   assert.match(css,/\[data-lobby-view="other"\][^\n]*\[data-continue-attempt\]/);
 });
-test('valid attempt cards carry a ghost button in the header row and invalid attempts have no continuation',()=>{
+test('valid submission cards carry a ghost button in the header row and invalid submissions have no continuation',()=>{
   const a=api(),s=snapshot();
   const card=v=>a.agentAttemptCard({version:v,native_success:false,evaluator_review:{passed:false}},false,s);
   // The button is the last child of the header row: no separate row under the card title.
-  assert.match(card(3),/data-agent-attempt-card="3"><div class="op-agent-card-head"><b>Attempt 3<\/b>[\s\S]*<button[^>]*data-continue-attempt[\s\S]*<svg[\s\S]*Continue from here<\/button><\/div><\/div>$/);
+  assert.match(card(3),/data-agent-attempt-card="3"><div class="op-agent-card-head"><b>Submission 3<\/b>[\s\S]*<button[^>]*data-continue-attempt[\s\S]*<svg[\s\S]*Continue from here<\/button><\/div><\/div>$/);
   assert.doesNotMatch(card(3),/op-continue-row/);
   assert.match(css,/\.op-agent-card-head \.op-continue-ghost[^{]*\{[^}]*margin-left:auto/);
   assert.doesNotMatch(card(2),/data-continue-attempt/);
@@ -46,13 +46,13 @@ test('agent title offers both actions and preserves the source lineage',()=>{
   const s=snapshot();s.dev_v2_selection.fork={experiment_id:'devexp-'+'c'.repeat(24),cell:'d'.repeat(64),version:3};
   const html=api().operatorTitle(s);
   assert.match(html,/Run again with the same settings<\/button><button[^>]*data-continue-attempt/);
-  assert.match(html,/class="op-lineage"[^>]*>(<svg[^>]*>[\s\S]*?<\/svg>)Continued from Attempt 3<\/a><span class="op-excluded">Excluded from comparison/);
+  assert.match(html,/class="op-lineage"[^>]*>(<svg[^>]*>[\s\S]*?<\/svg>)Continued from Submission 3<\/a><span class="op-excluded">Excluded from comparison/);
   assert.doesNotMatch(html.replace(/<[^>]*>/g,''),/devexp-/);  // the id stays in the link target only
   assert.match(source,/data-run-badge="continued">Continued/);
   // The source run's age follows when its record is known.
   s.dev_v2_selection.fork.cell='d'.repeat(64);
   const known=api({navigationRecords:()=>[{session_id:'v2-'+'d'.repeat(64),created_at:1},{session_id:'v2-other',created_at:2}],relativeTime:v=>v===1?'2 days ago':'wrong'}).operatorTitle(s);
-  assert.match(known,/Continued from Attempt 3 · 2 days ago<\/a>/);
+  assert.match(known,/Continued from Submission 3 · 2 days ago<\/a>/);
   // The link uses the page's orange, not the old blue pill.
   assert.match(css,/\.op-page-title \.op-lineage\{[^}]*color:var\(--orange\)[^}]*text-decoration:underline/);
   assert.doesNotMatch(css,/\.op-lineage\{[^}]*#24507e/);
@@ -86,10 +86,10 @@ async function dialog({blocked=false,start=null,fail=false,offered=true,fixture=
   const form={...fields,querySelector:selector=>selector==='[data-task-picker]'?picker:selector==='[data-fork-panel]'?panel:null};
   const urls=[];let response={attempts:s.dev_v2.versions.map(v=>({...v,outcome:'unsuccessful'})),blocked,
     created_at:1794379610,checks:[{id:'scene',level:blocked?'block':'ok',title:blocked?'Scene changed':'Scene and task match the source run (seed 102).'},
-      {id:'sdk',level:'ok',title:'The SDK text the AI sees is the same as in the source attempt.'},
+      {id:'sdk',level:'ok',title:'The SDK text the AI sees is the same as in the source submission.'},
       {id:'execution_settings',level:'warn',title:'Execution settings differ from the source run: planner_deployment changed.',body:'The code will run with the new settings and may behave differently.'},
       {id:'excluded',level:'warn',title:'Excluded from comparison.',body:'A run that continues earlier work reuses its attention and time.'}],
-    prompt_includes:['policy.py from Attempt 3 · 131 lines, as version 1','Eval’s verdict']};
+    prompt_includes:['policy.py from Submission 3 · 131 lines, as version 1','Eval’s verdict']};
   let fork,disabled=true;
   const a=api({frankaMode:franka,currentSnapshot:s,launchDialog:{querySelector:()=>({querySelector:selector=>selector==='.kicker'?header.kicker:header.title})},
     fetch:async url=>{urls.push(url);if(fail)throw new Error('Offline');return {ok:true,json:async()=>response};}});
@@ -102,7 +102,7 @@ async function dialog({blocked=false,start=null,fail=false,offered=true,fixture=
   const carry=value=>panel.listeners.change({target:{name:'fork_carry',value}});
   return {fork,form,panel,urls,picker,header,pick,carry,disabled:()=>disabled,setResponse:value=>{response=value;}};
 }
-test('fork dialog defaults to the last valid attempt, locks task and seed, and previews feedback',async()=>{
+test('fork dialog defaults to the last valid submission, locks task and seed, and previews feedback',async()=>{
   const d=await dialog();
   assert.equal(d.fork.request().version,3);assert.equal(d.fork.request().carry,'feedback');assert.equal(d.fork.ready(),true);
   assert.match(d.urls[0],/fork-preview\?cell=b+&version=3&carry=feedback$/);
@@ -111,9 +111,9 @@ test('fork dialog defaults to the last valid attempt, locks task and seed, and p
   assert.equal(d.picker.hidden,true);
   const html=d.panel.innerHTML;
   // Source strip: task title, source date, attempt count and outcome; the raw run id is not shown.
-  assert.match(html,/data-fork-source><span class="fk-src-icon"><svg[\s\S]*CONTINUING[\s\S]*Counter to sink · [A-Z][a-z]{2} \d+, \d\d:\d\d · 3 attempts · Not solved<\/span><span class="fk-chip fk-excluded"[^>]*>Excluded from comparison<\/span>/);
+  assert.match(html,/data-fork-source><span class="fk-src-icon"><svg[\s\S]*CONTINUING[\s\S]*Counter to sink · [A-Z][a-z]{2} \d+, \d\d:\d\d · 3 submissions · Not solved<\/span><span class="fk-chip fk-excluded"[^>]*>Excluded from comparison<\/span>/);
   assert.doesNotMatch(html,/devexp-/);
-  assert.match(html,/<h4>Pick the starting attempt<\/h4><small>Its code becomes version 1 of the new run\. Task and scene stay the same\.<\/small>/);
+  assert.match(html,/<h4>Pick the starting submission<\/h4><small>Its code becomes version 1 of the new run\. Task and scene stay the same\.<\/small>/);
   // Attempts are cards (radio buttons), the chosen one selected, the invalid one disabled.
   assert.match(html,/class="tp-item fk-att is-selected" role="radio" aria-checked="true" data-fork-attempt-card="3"/);
   assert.match(html,/class="tp-item fk-att" role="radio" aria-checked="false" data-fork-attempt-card="1" >/);
@@ -122,11 +122,11 @@ test('fork dialog defaults to the last valid attempt, locks task and seed, and p
   // Task panel: locked task, seed, robot and mode.
   assert.match(html,/data-fork-conditions[\s\S]*<b class="tp-title">Counter to sink<\/b>[\s\S]*Fixed to the source run[\s\S]*class="tp-seed" aria-pressed="true" disabled>[\s\S]*102<\/button><span>· OpenArm365 · both arms · interactive<\/span>/);
   // Carry: two option cards over real radio inputs.
-  assert.match(html,/class="fk-opt is-on"><input type="radio" name="fork_carry" value="feedback" checked>[\s\S]*Code \+ earlier feedback[\s\S]*what happened in Attempts 1–3/);
-  assert.match(html,/class="fk-opt"><input type="radio" name="fork_carry" value="code" >[\s\S]*Code only[\s\S]*Just policy\.py from Attempt 3/);
+  assert.match(html,/class="fk-opt is-on"><input type="radio" name="fork_carry" value="feedback" checked>[\s\S]*Code \+ earlier feedback[\s\S]*what happened in Submissions 1–3/);
+  assert.match(html,/class="fk-opt"><input type="radio" name="fork_carry" value="code" >[\s\S]*Code only[\s\S]*Just policy\.py from Submission 3/);
   // What Dev will see: numbered list from prompt_includes.
-  assert.match(html,/What Dev will see[\s\S]*<ol class="fk-see" data-fork-prompt><li><span class="fk-n" aria-hidden="true">1<\/span><span>policy\.py from Attempt 3<em class="fk-muted"> · 131 lines, as version 1<\/em><\/span><\/li><li><span class="fk-n" aria-hidden="true">2<\/span><span>Eval’s verdict<\/span>/);
-  assert.match(html,/Not carried: anything after Attempt 3, the old Dev conversation, Memory notes from this run\./);
+  assert.match(html,/What Dev will see[\s\S]*<ol class="fk-see" data-fork-prompt><li><span class="fk-n" aria-hidden="true">1<\/span><span>policy\.py from Submission 3<em class="fk-muted"> · 131 lines, as version 1<\/em><\/span><\/li><li><span class="fk-n" aria-hidden="true">2<\/span><span>Eval’s verdict<\/span>/);
+  assert.match(html,/Not carried: anything after Submission 3, the old Dev conversation, Memory notes from this run\./);
   assert.equal(api().forkLineHtml('Plain line'),'Plain line');
   assert.equal(api().forkLineHtml('Help <hints> · text only'),'Help &lt;hints><em class="fk-muted"> · text only</em>');
   // Checks are chips: ok green check, warn mark, short labels, full text in the tooltip; "excluded" lives in the strip.
@@ -181,7 +181,7 @@ test('an unoffered source remains the locked source and blocks creation even whe
   const unavailableSeed=a.launchSourceProfile(origin,[{...fixtureProfile(),seeds:[101]}],{});
   assert.equal(unavailableSeed.profile,null);assert.match(unavailableSeed.reason,/102 is unavailable/);
 });
-test('attempt and carry changes recheck; a blocking check disables creation',async()=>{
+test('submission and carry changes recheck; a blocking check disables creation',async()=>{
   const d=await dialog({start:1});assert.equal(d.fork.request().version,1);
   d.setResponse({attempts:[],blocked:true,checks:[{level:'block',title:'Scene changed'}],prompt_includes:[]});
   d.carry('code');assert.equal(d.disabled(),true);assert.equal(d.fork.ready(),false);
@@ -192,7 +192,7 @@ test('attempt and carry changes recheck; a blocking check disables creation',asy
   d.pick(3);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(d.fork.request().version,3);assert.equal(d.fork.ready(),true);
-  assert.match(d.panel.innerHTML,/Not carried: earlier feedback, anything after Attempt 3, the old Dev conversation, Memory notes from this run\./);
+  assert.match(d.panel.innerHTML,/Not carried: earlier feedback, anything after Submission 3, the old Dev conversation, Memory notes from this run\./);
   // A disabled (invalid) attempt card and the already chosen one do not reload the preview.
   const calls=d.urls.length;
   d.panel.listeners.click({target:{closest:()=>({disabled:true,dataset:{forkAttemptCard:'2'}})}});d.pick(3);
@@ -208,7 +208,7 @@ test('preview errors keep creation disabled and launcher serialization gates rea
 
 test('the fork dialog is the normal four-step wizard with a source step 01',()=>{
   // Steps 02-04 are the normal ones; only step 01 is renamed.
-  assert.match(source,/const FORK_WIZARD_STEPS=\[\{\.\.\.LAUNCH_WIZARD_STEPS\[0\],key:'source',label:'Source',note:'Attempt and carry'\},\.\.\.LAUNCH_WIZARD_STEPS\.slice\(1\)\];/);
+  assert.match(source,/const FORK_WIZARD_STEPS=\[\{\.\.\.LAUNCH_WIZARD_STEPS\[0\],key:'source',label:'Source',note:'Submission and carry'\},\.\.\.LAUNCH_WIZARD_STEPS\.slice\(1\)\];/);
   assert.match(source,/function bindLaunchWizard\(dialog,form,steps=LAUNCH_WIZARD_STEPS\)/);
   // The normal path keeps its original call (test_launch_wizard.cjs anchors on it); only a fork passes its steps.
   assert.match(source,/if\(forkStart\)bindLaunchWizard\(launchDialog,form,FORK_WIZARD_STEPS\);else bindLaunchWizard\(launchDialog,form\);/);

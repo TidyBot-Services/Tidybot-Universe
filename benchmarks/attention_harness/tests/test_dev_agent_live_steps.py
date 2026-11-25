@@ -34,7 +34,7 @@ def test_only_words_and_plain_action_kinds_leave_the_server(tmp_path):
         ('act', ('Looked at files', 'done', 2)),
         ('act', ('Edited files', 'done', 2)),
         ('act', ('Ran a script', 'failed', 1)),
-        ('act', ('Started a practice run', 'running', 1))]
+        ('act', ('Started a practice', 'running', 1))]
     text = json.dumps(live)
     for hidden in ('SECRET OUTPUT', 'PRIVATE REASONING', 'task.json', 'devtool', 'main.py', 'scratch', '/home/qifei'):
         assert hidden not in text, hidden
@@ -55,7 +55,7 @@ def test_bad_turn_names_and_missing_logs_give_nothing(tmp_path):
 def test_robot_tool_kinds():
     tool = lambda sub: live_action(dict(type='command_execution', command=f'/usr/bin/python3 docs/devtool.py {sub} --x 1'))
     assert [tool(s) for s in ('submit', 'observe', 'segment_camera_3d', 'ik_check', 'wait', 'mystery')] == [
-        'Submitted a version', 'Looked through the robot camera', 'Located objects in the camera view', 'Checked the arm can reach',
+        'Made a submission', 'Looked through the robot camera', 'Located objects in the camera view', 'Checked the arm can reach',
         'Waited for the robot', 'Used the robot tools']
 
 

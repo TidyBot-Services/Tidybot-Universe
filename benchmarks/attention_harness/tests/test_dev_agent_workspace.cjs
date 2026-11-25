@@ -69,7 +69,7 @@ test('agent keeps five regions and selected-attempt evidence without duplicate a
   assert.ok(!html.includes('Saved static frame'));
   assert.doesNotMatch(html,/&quot;outcome&quot;|&quot;diagnostics&quot;|data-agent-timeline|\/home\/|\/private\//);
   // 10-30: region 03 has no Attempt details (code, citations, instruments) any more.
-  assert.doesNotMatch(html,/data-agent-attempt-details|data-agent-attempt-errors|data-agent-code|data-agent-citations|data-instrument-canvas|>Attempt details<|>Errors \(/);
+  assert.doesNotMatch(html,/data-agent-attempt-details|data-agent-attempt-errors|data-agent-code|data-agent-citations|data-instrument-canvas|>Submission details<|>Errors \(/);
   assert.doesNotMatch(html,/Download agent report|Download data \(CSV\)/);  // 11-10: no download link on an Agent run
   assert.doesNotMatch(html,/\/export.csv/);
 });
@@ -78,15 +78,15 @@ test('one intended one-call visual change: P3 PLAN row replaces revision; every 
   const html=api.workspaceHTML(golden.snapshot,null);
   const expectedPlan='<details class="op-plan" data-plan-row data-persist-detail="operator-plan:1"><summary><b>PLAN</b><span>Use smaller movements.</span></summary><div data-plan-note>Use smaller movements.</div></details>';
   assert.ok(html.includes(expectedPlan));
-  assert.doesNotMatch(html,/What changed in this attempt|class="op-revision"/);
-  const oldRevision='<details class="op-revision" data-persist-detail="operator-revision:1"><summary>What changed in this attempt (version 1)</summary><div class="op-clamp six" data-operator-copy>Use smaller movements.</div><button type="button" class="op-more" data-operator-expand>Show more</button></details>';
+  assert.doesNotMatch(html,/What changed in this submission|class="op-revision"/);
+  const oldRevision='<details class="op-revision" data-persist-detail="operator-revision:1"><summary>What changed in this submission (version 1)</summary><div class="op-clamp six" data-operator-copy>Use smaller movements.</div><button type="button" class="op-more" data-operator-expand>Show more</button></details>';
   assert.ok(golden.html.includes(oldRevision));
   // Second intended change (10-30): region headings drop their question line; 02 keeps only the model source.
   const heading=h=>h.replace(/(<\/h3><span>)[^<]*(<\/span>)/g,'$1$2');
   assert.doesNotMatch(html,/What is the robot trying to do\?|How is it going\?|where did it go wrong\?|Do I need to do anything\?|How much budget is left\?/);
   // Third intended change (10-30): the attention legend lists only the marks the run shows.
   const legendOf=h=>(h.match(/<div class="op-attn-legend">([^]*?)<\/div>/)||[])[1]||'';
-  assert.doesNotMatch(legendOf(html),/Failed attempt|<i class="solved">|Bar under each help/);
+  assert.doesNotMatch(legendOf(html),/Failed submission|<i class="solved">|Bar under each help/);
   const noLegend=h=>h.replace(/<div class="op-attn-legend">[^]*?<\/div>/g,'');
   assert.equal(noLegend(heading(html.replace(expectedPlan,''))),noLegend(heading(golden.html.replace(oldRevision,''))));
   assert.match(html,/<div class="ab-history-events"[^>]*><details class="op-plan"/);
@@ -112,13 +112,13 @@ test('agent help uses two post-attempt boundaries, refused vs delivered, and per
   assert.deepEqual(Array.from(strip.requests,r=>r.after),[0,1]);
   assert.equal(ledger.rows[0].seconds,0);assert.equal(ledger.rows[0].effect,'no_reply');
   const html=api.workspaceHTML(snapshot,null);
-  for(const text of ['Completed on attempt 3 of 10','on attempt 3 of 10','274.8 s','corrected; recorded 1231.96 s','1 of 1 delivered','not delivered'])assert.ok(html.includes(text),text);
+  for(const text of ['Completed on submission 3 of 10','on submission 3 of 10','274.8 s','corrected; recorded 1231.96 s','1 of 1 delivered','not delivered'])assert.ok(html.includes(text),text);
   // 10-30: the "N delivered and charged, M refused" line is gone; corrections stay in the Human attention tooltip.
   assert.doesNotMatch(html,/delivered and charged|refused and not charged|data-agent-attention-detail/);
-  assert.match(html,/After attempt 1<\/b><small> · refused \(evaluation-derived text rejected at Dev boundary\)/);
-  assert.match(html,/After attempt 2<\/b><small>Answered( in [^<]+)?<\/small>/);
+  assert.match(html,/After submission 1<\/b><small> · refused \(evaluation-derived text rejected at Dev boundary\)/);
+  assert.match(html,/After submission 2<\/b><small>Answered( in [^<]+)?<\/small>/);
   assert.ok(!html.includes('all undefined cells') && html.includes('This run has ended. The help the robot received is listed below.'));
-  assert.doesNotMatch(html,/Closed without a reply|closed before anyone|After attempt 3<\/b>|of 40|Reviews requested/);
+  assert.doesNotMatch(html,/Closed without a reply|closed before anyone|After submission 3<\/b>|of 40|Reviews requested/);
   const resources=api.resourceDetails(snapshot);
   for(const [name,used,limit] of [['Versions',3,10],['Executions',4,40],['Probes',2,300],['Help',1,1],['Eval',3,10]]){
     assert.match(resources,new RegExp(`<span>${name}</span><b><em[^>]*>${used}</em> <small>/ ${limit}</small>`));
@@ -137,7 +137,7 @@ test('agent desktop entry restores TASKS layout and formal-version card; subsequ
   api.renderSidebar();assert.match(sidebar.innerHTML,/<h2>Tasks<\/h2>/);assert.match(sidebar.innerHTML,/3\/10 versions/);assert.match(sidebar.innerHTML,/>Solved<\/span>/);
   const record=api.devNavigationRecord(session);assert.equal(record.attempts_used,3);assert.equal(record.attempts_limit,10);
   const oneCall=api.devNavigationRecord({...session,dev_mode:'one_call',used:{executions:2},budget:{executions:7}});
-  assert.match(api.sidebarRunBadges(oneCall),/>2\/7 attempts<\/span>/);
+  assert.match(api.sidebarRunBadges(oneCall),/>2\/7 submissions<\/span>/);
   sidebar.hidden=true;workspace.dataset.sidebarOpen='false';
   apiFor(snapshot,overrides).api.enterAgentWorkspace(snapshot);
   assert.equal(sidebar.hidden,true);assert.equal(workspace.dataset.sidebarOpen,'false');
@@ -176,7 +176,7 @@ test('r6 timeline shows request-sequence dots, short verdicts and clean selected
   api.selectAgentAttempt(snapshot,snapshot.attempts[1].attempt_id);
   const card=api.agentTimelineDetail(snapshot,null);
   // 11-18: the card summarises tries (count + safety stops); checks/previews stay on the chart caption's tooltip.
-  for(const text of ['Attempt 2','Not solved · Eval fail','out of reach','Before this attempt','help not delivered','<b>1 try</b>','gripper speed limit'])assert.ok(card.includes(text),text);
+  for(const text of ['Submission 2','Not solved · Eval fail','out of reach','Before this submission','help not delivered','<b>1 practice</b>','gripper speed limit'])assert.ok(card.includes(text),text);
   assert.doesNotMatch(card,/<button|e000|v000|stdout|\.json|RuntimeError|Details \(/);
   assert.match(card,/op-agent-chip refused/);
   assert.ok(!card.includes(r6.versions[1].story.sentence));
@@ -192,7 +192,7 @@ test('r6 timeline shows request-sequence dots, short verdicts and clean selected
   const refused=api.agentTimelineDetail(snapshot,api.attentionLedger(snapshot).rows[0]);
   assert.match(refused,/Not delivered/);assert.match(refused,/refused before reaching the advisor/);
 });
-test('02 attempt click and 03 replay click share selection and clear a selected help',async()=>{
+test('02 submission click and 03 replay click share selection and clear a selected help',async()=>{
   const snapshot=await timelineSnapshot(),sessionStorage=memoryStorage();
   const clicks=new Map(),circle={dataset:{attnWatch:snapshot.attempts[1].attempt_id},addEventListener:(name,fn)=>clicks.set('circle:'+name,fn)};
   const tab={dataset:{historySelect:snapshot.attempts[0].attempt_id},addEventListener:(name,fn)=>clicks.set('tab:'+name,fn)};
@@ -214,7 +214,7 @@ test('02 attempt click and 03 replay click share selection and clear a selected 
   assert.match(api.agentTimelineDetail(snapshot,null),/data-agent-attempt-card="1"/);
   assert.equal(rendered,2);
 });
-test('full story follows Start, explore, attempt, help, completion and closes without rendering the page',async()=>{
+test('full story follows Start, explore, submission, help, completion and closes without rendering the page',async()=>{
   const snapshot=await timelineSnapshot(),sessionStorage=memoryStorage(),events=new Map();
   let focus=0,rendered=0;
   const close={addEventListener:(name,fn)=>events.set('close:'+name,fn)};
@@ -224,7 +224,7 @@ test('full story follows Start, explore, attempt, help, completion and closes wi
   const {api}=apiFor(snapshot,{sessionStorage,view,render:()=>rendered++});
   api.selectAgentAttempt(snapshot,snapshot.attempts[1].attempt_id);
   const html=api.agentFullStory(snapshot),text=visibleText(html);
-  assert.match(text,/Start[^]*Explore &amp; try[^]*Attempt 1[^]*Help\s*#1[^]*Explore &amp; try[^]*Attempt 2[^]*Help\s*#2[^]*Explore &amp; try[^]*Attempt 3[^]*Completed/);
+  assert.match(text,/Start[^]*Explore &amp; practice[^]*Submission 1[^]*Help\s*#1[^]*Explore &amp; practice[^]*Submission 2[^]*Help\s*#2[^]*Explore &amp; practice[^]*Submission 3[^]*Completed/);
   assert.doesNotMatch(text,/e000|v000|stdout|state_log|RuntimeError/);
   assert.match(html,/<dialog[^>]*aria-labelledby="agent-story-title"/);
   api.bindAgentStory(snapshot);events.get('open:click')();assert.equal(dialog.open,true);
@@ -249,7 +249,7 @@ test('ten agent versions grow horizontally with the same timeline height and one
   assert.equal(api.agentActivityCaption({checks:0,previews:0}),'');
 });
 
-test('r6 S3 strip follows each selected attempt under its video, with P3 plan first in steps',async()=>{
+test('r6 S3 strip follows each selected submission under its video, with P3 plan first in steps',async()=>{
   const snapshot=await timelineSnapshot(),sessionStorage=memoryStorage(),{api}=apiFor(snapshot,{sessionStorage});
   for(let i=0;i<3;i++){
     api.selectAgentAttempt(snapshot,snapshot.attempts[i].attempt_id);
@@ -260,11 +260,11 @@ test('r6 S3 strip follows each selected attempt under its video, with P3 plan fi
     assert.doesNotMatch(html,/class="op-plan"|data-plan-row|<b>PLAN<\/b>/);
     assert.match(html,/<aside class="ab-viewer-trace">[^]*<div class="ab-history-events"/);
     assert.ok(version.plan.note.length>=version.plan.summary.length);
-    assert.doesNotMatch(html,/What changed in this attempt|What went wrong \(objective\)|Reference suggestion \(for the advisor\)|Read objective reason|Read reference suggestion/);
+    assert.doesNotMatch(html,/What changed in this submission|What went wrong \(objective\)|Reference suggestion \(for the advisor\)|Read objective reason|Read reference suggestion/);
     const strip=html.match(/<section class="op-eval-strip"[^]*?<\/section>/)[0];
     assert.doesNotMatch(strip,/stdout\.txt|trace\.json|state_log\.json/);
-    if(i===2){assert.doesNotMatch(strip,/op-eval-stage failed|op-eval-stage unreached|Try next:/);assert.match(strip,/>Completed<\/span>/);}
-    else{assert.equal((strip.match(/op-eval-stage failed/g)||[]).length,1);assert.match(strip,i===0?/Stopped at Close<\/b> · grasp not confirmed/:/Stopped at Descent<\/b> · out of reach/);assert.match(strip,/Try next:/);}
+    if(i===2){assert.doesNotMatch(strip,/op-eval-stage failed|op-eval-stage unreached|Next:/);assert.match(strip,/>Completed<\/span>/);}
+    else{assert.equal((strip.match(/op-eval-stage failed/g)||[]).length,1);assert.match(strip,i===0?/Stopped at Close<\/b> · grasp not confirmed/:/Stopped at Descent<\/b> · out of reach/);assert.match(strip,/Next:/);}
     assert.doesNotMatch(html,/data-agent-attempt-details|data-agent-instrument/);
   }
 });

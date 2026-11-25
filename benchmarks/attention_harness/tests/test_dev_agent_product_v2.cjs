@@ -39,12 +39,12 @@ test('v2 keeps multiple practice help requests, stable eid identities and charge
 test('v2 help panel shows all required states and errors, including non-delivered actual fees',async()=>{
  const s=await snapshot(),api=apiFor(s),html=api.workspaceHTML(s,null);
  const visible=html.replace(/<[^>]*>/g,'');
- for(const text of ['Try 1','Try 2','Try 3','Forced question','Agent initiated question','The agent asked for help','The attempt failed its review','Delivered','Not delivered','23.0 s','Must ask before next attempt','Submit held: ask first (no charge)','Asked automatically · before the next attempt','Automatic ask skipped: time limit reached (no charge)','DriveError: synthetic visible failure'])assert.ok(visible.includes(text),text);
+ for(const text of ['Practice 1','Practice 2','Practice 3','Forced question','Agent initiated question','The agent asked for help','The submission failed its review','Delivered','Not delivered','23.0 s','Must ask before next submission','Submission held: ask first (no charge)','Asked automatically · before the next submission','Automatic ask skipped: time limit reached (no charge)','DriveError: synthetic visible failure'])assert.ok(visible.includes(text),text);
  for(const code of ['agent_requested','eval_failed','pending_ask','ask_required','forced_fallback · next_submit','forced_fallback_blocked: wall_stop']){
    assert.ok(!visible.includes(code),code);
    assert.ok(html.includes(`title="${code}"`),code);
  }
- assert.match(html,/<small>Try 4<\/small>/);
+ assert.match(html,/<small>Practice 4<\/small>/);
  assert.doesNotMatch(html,/data-agent-policy-errors/);
  const story=api.agentFullStory(s);assert.equal((story.match(/data-agent-help-id=/g)||[]).length,3);
 });
@@ -63,12 +63,12 @@ test('v2 help reasons use readable text with original codes on hover',()=>{
    same_failure_after_code_change:'The same failure continued after a code change',
    unchanged_repeated_failure:'Unchanged code repeated the previous failure',
    cause_unresolved:'The cause remains unresolved',
-   request_after_each_failure:'Help is requested after each failed attempt',
+   request_after_each_failure:'Help is requested after each failed submission',
    retry_threshold_reached:'The retry limit was reached',
-   budget_matched_random_slot:'This attempt was selected for random help',
+   budget_matched_random_slot:'This submission was selected for random help',
    trusted_memory_matches:'Saved guidance matches this situation',
    agent_requested:'The agent asked for help',
-   eval_failed:'The attempt failed its review'
+   eval_failed:'The submission failed its review'
  };
  for(const [code,text] of Object.entries(reasons)){
    for(const fields of [{reason:code},{decision:{reason:code}}]){
@@ -97,7 +97,7 @@ test('a waiting help request offers a reply form and a reply from a person is la
  // 11-10 run page: a help card is the reply itself (no try, kind, delivery, fee or reason line).
  const card=api.agentHelpCard({agent_policy_version:'agent-policy-v2',delivered:true,provider:'human',ask_kind:'forced',execution_id:'e000004',reason:'request_after_each_failure',content:'Lift <slowly>',actual_cost_known:true,hint_human_seconds:356.1,actual_help_count:1},1);
  assert.ok(card.includes('aria-label="Help #1"')&&card.includes('<b>#1</b>')&&card.includes('Lift &lt;slowly&gt;'));
- for(const gone of ['Try 4','Forced question','Delivered','Person replied','help charged','Reason:'])assert.ok(!card.includes(gone),gone);
+ for(const gone of ['Practice 4','Forced question','Delivered','Person replied','help charged','Reason:'])assert.ok(!card.includes(gone),gone);
  assert.ok(api.agentHelpCard({agent_policy_version:'agent-policy-v2',delivered:false},1).includes('Not delivered'));
 });
 
@@ -112,10 +112,10 @@ test('assisted help stays separately counted with zero human attention',async()=
 });
 // 11-10 run page: the story strip is no longer drawn in 02 (the attempt pills in 01 and the timeline replace it);
 // agentStory itself is still used by the debug view, so its wording stays covered here.
-test('a few tries are counted on their card, many keep the most common failure as its name',async()=>{
+test('a few practices are counted on their card, many keep the most common failure as its name',async()=>{
  const s=await snapshot(),api=apiFor(s),tries=n=>Array.from({length:n},(_,i)=>({execution_id:`e${i}`,number:i+1,submitted:false,ok:false,kind:'reach',why:'x'}));
- s.agent.tries=tries(3);assert.ok(api.agentStory(s.agent).includes('<b>3 tries'));
- s.agent.tries=tries(1);assert.ok(api.agentStory(s.agent).includes('<b>1 try'));
+ s.agent.tries=tries(3);assert.ok(api.agentStory(s.agent).includes('<b>3 practices'));
+ s.agent.tries=tries(1);assert.ok(api.agentStory(s.agent).includes('<b>1 practice'));
  s.agent.tries=tries(9);assert.ok(api.agentStory(s.agent).includes("<b>Can't reach")||api.agentStory(s.agent).includes('<b>Can&#39;t reach'));
  assert.ok(!api.agentPolicyHelp(s).includes('data-agent-history'));
 });
@@ -123,7 +123,7 @@ test('the history reads as chapters with plain names, never internal ids',async(
  const s=await snapshot(),api=apiFor(s);
  s.agent.tries=[{execution_id:'e000001',number:1,submitted:false,ok:false,kind:'reach',why:'x'},{execution_id:'e000002',number:2,submitted:false,ok:false,kind:'reach',why:'x',help:{content:'y'}},{execution_id:'e000003',number:3,submitted:true,attempt:1,passed:false,ok:false,kind:'hold',why:'z'},{execution_id:'e000004',number:4,submitted:false,ok:false,kind:'hold',why:'z'}];
  const html=api.agentStory(s.agent);
- assert.ok(html.includes('data-agent-history')&&html.includes('Try 1–2')&&html.includes('2 tries')&&html.includes('Help 1')&&html.includes('After Try 2')&&html.includes('Attempt 1')&&html.includes('Not passed'));
+ assert.ok(html.includes('data-agent-history')&&html.includes('Practice 1–2')&&html.includes('2 practices')&&html.includes('Help 1')&&html.includes('After Practice 2')&&html.includes('Submission 1')&&html.includes('Not passed'));
  assert.equal((html.match(/data-story-part/g)||[]).length,4);
  assert.ok(!html.includes('Technical details')&&!html.includes('Help replies'));
  assert.ok(!html.slice(html.indexOf('data-agent-history'),html.indexOf('data-story-caption')).includes('e00000'));
@@ -134,7 +134,7 @@ test('v2 automatic ask notices cover success, blocked limits and unknown codes',
  s.agent.forced_fallback={execution_id:'e000005',fallback_trigger:'next_submit'};
  let html=api.agentPolicyHelp(s);
  assert.ok(html.includes('title="stuck_within_version">The same failure repeated in this version'));
- assert.ok(html.includes('title="forced_fallback · next_submit">Asked automatically · before the next attempt'));
+ assert.ok(html.includes('title="forced_fallback · next_submit">Asked automatically · before the next submission'));
  const blocked={
    wall_stop:'time limit reached',quota_stop:'quota limit reached',quota_unavailable:'quota unavailable',
    assistance_budget_exhausted:'help budget exhausted',public_view_unavailable:'the help context is unavailable',

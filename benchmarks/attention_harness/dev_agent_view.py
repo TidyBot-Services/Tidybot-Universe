@@ -67,7 +67,7 @@ FRAME_SUFFIXES=('.png','.jpg')  # .png: runs before 11-08; .jpg: exported frames
 # of each action. Command text, outputs, prompts, reasoning and file contents are never returned.
 LIVE_ITEMS=8
 LIVE_TEXT=320
-LIVE_TOOL={'run':'Started a practice run','submit':'Submitted a version','observe':'Looked through the robot camera',
+LIVE_TOOL={'run':'Started a practice','submit':'Made a submission','observe':'Looked through the robot camera',
            'segment_camera_3d':'Located objects in the camera view','ik_check':'Checked the arm can reach',
            'plan_dry_run':'Dry-ran a motion plan','diagnose':'Diagnosed the last run','status':'Checked on the robot',
            'wait':'Waited for the robot','ask_help':'Asked for help','notes':'Read its notes'}

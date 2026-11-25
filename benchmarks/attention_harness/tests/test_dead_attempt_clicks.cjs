@@ -10,22 +10,22 @@ const live=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
 const {view}=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/died-after-submit-view-franka.json'),'utf8'));
 const versions=view.dev_v2_compat.versions;
 
-test('the real shape: two submits, one recorded version, scene records for both',()=>{
+test('the real shape: two sends, one recorded version, scene records for both',()=>{
   const flow=LiteModel.agentFlow(view.agent,versions);
   assert.equal(flow.attempts.length,2);
   assert.deepEqual(flow.attempts.map(a=>a.submit?.execution_id),['e000004','e000005']);
-  assert.deepEqual(versions.map(v=>v.execution_id),['e000004'],'no version for the second submit');
+  assert.deepEqual(versions.map(v=>v.execution_id),['e000004'],'no version for the second send');
   assert.deepEqual(Object.keys(view.agent.scenes).sort(),['v0001','v0002']);
-  assert.ok(view.agent.tries.find(t=>t.execution_id==='e000005').video,'the second submit has its own recording');
+  assert.ok(view.agent.tries.find(t=>t.execution_id==='e000005').video,'the second send has its own recording');
 });
-test('a submit without a recorded version keeps its recording playable (as a try)',()=>{
+test('a send without a recorded version keeps its recording playable (as a practice)',()=>{
   const line=live.split('\n').find(l=>l.includes('const tries=(cell.agent.tries||[]).filter('));
   assert.match(line,/t\.video&&\(!t\.submitted\|\|!versioned\.has\(t\.execution_id\)\)/);
   const versioned=new Set(versions.map(v=>v.execution_id).filter(Boolean));
   const playable=view.agent.tries.filter(t=>t.video&&(!t.submitted||!versioned.has(t.execution_id))).map(t=>t.execution_id);
-  assert.deepEqual(playable,['e000003','e000005'],'e000004 is Attempt 1 itself; e000005 has no attempt, so it is kept');
+  assert.deepEqual(playable,['e000003','e000005'],'e000004 is Submission 1 itself; e000005 has no submission, so it is kept');
 });
-test('attempt circles, attempt cards and scene chips resolve by id, never by waiting for a button that may not exist',()=>{
+test('submission circles, submission cards and scene chips resolve by id, never by waiting for a button that may not exist',()=>{
   assert.match(live,/const attemptReplayOf=n=>attemptIdOf\(n\)\|\|submitRecordingOf\(n\);/);
   assert.match(live,/const openAttempt=n=>\{const id=attemptReplayOf\(n\);if\(openReplay\(id\)\)return true;\s*showNoReplay\(n,\{kind:'attempt'/);
   assert.match(live,/if\(button\)button\.click\(\);else\{selectAgentAttempt\(currentSnapshot,id\);render\(currentSnapshot\);\}/);
@@ -33,11 +33,11 @@ test('attempt circles, attempt cards and scene chips resolve by id, never by wai
   assert.match(live,/showNoReplay\(n\|\|0,\{kind:'scene'/);
   assert.match(live,/e\.preventDefault\(\);e\.stopPropagation\(\);openAttempt\(att\.dataset\.attnAttempt\);/,'timeline circle');
   assert.match(live,/openScene\(id,base,sceneButton\.textContent/,'scene chip');
-  assert.match(live,/if\(card\.classList\.contains\('c2-msg'\)\)openAttempt\(card\.dataset\.feedAttempt\);/,'attempt card');
+  assert.match(live,/if\(card\.classList\.contains\('c2-msg'\)\)openAttempt\(card\.dataset\.feedAttempt\);/,'submission card');
   assert.doesNotMatch(live,/let left=40;const go=\(\)=>/,'the old 2-second wait for the scene strip is gone');
 });
 test('the no-replay panel names what has nothing to play',()=>{
   const i=live.indexOf('  function noReplayViewer(');const body=live.slice(i,live.indexOf('\n  }\n',i));
-  assert.match(body,/<b>No replay for this \$\{esc\(gap\.kind\|\|'try'\)\}<\/b>/);
+  assert.match(body,/<b>No replay for this \$\{esc\(gapNoun\(gap\.kind\)\)\}<\/b>/);
   assert.match(body,/<h4>\$\{esc\(gap\.title\|\|tryTitle\(gap\.n\)\)\}<\/h4>/);
 });

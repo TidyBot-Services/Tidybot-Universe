@@ -18,12 +18,12 @@ test('a message that cannot be drawn becomes a short line; the rest of the conve
   const m=model();
   const help={at:1,human:false,question:'q',content:'The cup slipped.',reasonText:'',get executionId(){return id(1);}};
   m.helps=[help];
-  Object.defineProperty(m.current.tries[1],'why',{get(){throw new Error('boom in a try');}});   // poisons the tries bubble only
+  Object.defineProperty(m.current.tries[1],'why',{get(){throw new Error('boom in a practice');}});   // poisons the tries bubble only
   const html=window.Chat02.feed(m,{});
   assert.match(html,/data-render-failed="tries"/);
   assert.match(html,/This message could not be drawn\./);
   assert.match(html,/The cup slipped\./,'the help exchange next to it is still there');
-  assert.ok(logged.some(a=>a[0]==='[attention] render failed'&&a[1]==='tries'&&/boom in a try/.test(String(a[3]||a[2]))),'the cause and what was being drawn go to the console');
+  assert.ok(logged.some(a=>a[0]==='[attention] render failed'&&a[1]==='tries'&&/boom in a practice/.test(String(a[3]||a[2]))),'the cause and what was being drawn go to the console');
 });
 test('a failing conversation panel is replaced by a notice with the cause, not by an empty column',()=>{
   const a=live.indexOf('  function chatSection(snapshot,detailsHtml=\'\'){'),b=live.indexOf('  function chatSectionUnsafe(');
@@ -69,13 +69,13 @@ test('the flow refit stops itself when the layout never settles',()=>{
   assert.ok(logged.some(x=>/refit loop/.test(String(x[1]))));
 });
 
-test('the real view of the run that froze (1 finished try, a request in flight, no attempt) draws its conversation',()=>{
+test('the real view of the run that froze (1 finished practice, a request in flight, no submission) draws its conversation',()=>{
   const real=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/frozen-run-view-franka.json'),'utf8'));   // read from qifei, devexp-68fc4b45…
   const view=JSON.parse(JSON.stringify(real.view));
   view.agent.tries=view.agent.tries.slice(0,1);view.agent.timeline=view.agent.timeline.filter(r=>r.kind!=='formal_version');view.agent.executing='e000002';
   const m=LiteModel.build({view,exp:{selection:real.exp_selection},now:Date.now()/1000});
   const html=window.Chat02.feed(m,{});
-  assert.match(html,/Before Attempt 1/);assert.match(html,/data-c2-try="1"/);assert.doesNotMatch(html,/data-render-failed/);
+  assert.match(html,/Before Submission 1/);assert.match(html,/data-c2-try="1"/);assert.doesNotMatch(html,/data-render-failed/);
 });
 
 test('leaving one run for another reloads the page on the new run (fresh-load state); a first open or a repeat press does not',()=>{

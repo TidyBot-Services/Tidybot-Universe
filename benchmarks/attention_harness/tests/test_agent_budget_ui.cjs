@@ -65,7 +65,7 @@ test('05 starts at the official budget, only lowers, and a repaint leaves the ed
   assert.match(nodes['[data-agent-reason]'].textContent,/^2 formal versions .* 2 hours /);
 });
 
-test('submit is blocked and the server is never asked for a budget above the envelope',()=>{
+test('send is blocked and the server is never asked for a budget above the envelope',()=>{
   assert.match(source,/if\(!budget\.valid\)throw new Error\(Object\.values\(budget\.errors\)\[0\]\)/);
   assert.match(source,/button\.disabled=submitting\|\|!profile\?\.enabled\|\|!budget\.valid/);
   assert.match(source,/limits:budget\.limits/);
@@ -122,7 +122,7 @@ const resourceFns=vm.runInNewContext(
 const unlimitedSnapshot={agent:{counts:{formal_versions:1,moving_executions:61,read_only_probes:451,help:0,eval_runs:1},
   limits:{formal_versions:15,moving_executions:null,read_only_probes:null,help:5,eval_runs:15}},resources:{}};
 
-test('Tries and Probes show counts with no limit in resource cards, compact details, and lite setup',()=>{
+test('Practices and Probes show counts with no limit in resource cards, compact details, and lite setup',()=>{
   const rows=resourceFns.resourceRows(unlimitedSnapshot);
   for(const key of ['executions','probes']){
     const [,name,value]=rows.find(row=>row[0]===key);
@@ -134,7 +134,7 @@ test('Tries and Probes show counts with no limit in resource cards, compact deta
   const compact=resourceFns.compactRunDetails(unlimitedSnapshot,'','');
   assert.match(compact,/61 · no limit/);assert.match(compact,/451 · no limit/);assert.match(compact,/1 \/ 15/);
   const lite=require('../ui/lite_model.js').build({view:{...unlimitedSnapshot,key:'c',experiment_id:'e'}});
-  assert.equal(lite.setup.find(([name])=>name==='Tries')[1],'61 · no limit');
+  assert.equal(lite.setup.find(([name])=>name==='Practices')[1],'61 · no limit');
   assert.equal(lite.setup.find(([name])=>name==='Probes')[1],'451 · no limit');
 });
 

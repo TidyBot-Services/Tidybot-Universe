@@ -91,7 +91,7 @@ test('held Dev v2 model call explains review in status and replies with a safe r
  const api=operatorAPI(),snap={run:{status:'needs_review'},dev_session:{reason:'unknown'},dev_v2:{reason:'ParccError: parcc/GLM failed after 1 attempts: TimeoutError: /private/key <script> timed out',jobs:[{kind:'model',state:'needs_review'}]},requests:[],attempts:[],responses:{}};
  const status=api.operatorOutcome(snap),help=api.operatorHelp(snap);
  for(const html of [status,help]){
-   assert.match(html,/This run stopped because a model call failed or timed out \(details below\)\. It cannot continue by itself, so no reply is needed\. Start a new run to try again\./);
+   assert.match(html,/This run stopped because a model call failed or timed out \(details below\)\. It cannot continue by itself, so no reply is needed\. Start a new run to retry\./);
    assert.match(html,/parcc\/GLM timed out/);
    assert.doesNotMatch(html,/private\/key|<script>|ParccError|Nothing to do/);
  }
@@ -110,12 +110,12 @@ for(const kind of ['formal','dev1','dev2'])test(`OPERATOR-01 presentation: six f
  // big text = the summary, small text = the explanation
  assert.match(html,/<b>Lift the cube<\/b><small>Lift the cube safely<\/small>/);
  assert.match(html,/Where it runs<\/span><b>Robosuite simulator<\/b><small>Scene seed 101/);
- assert.match(html,/Help strategy<\/span><b>Reactive help<\/b><small>Ask for help after each failed attempt · /);
+ assert.match(html,/Help strategy<\/span><b>Reactive help<\/b><small>Ask for help after each failed submission · /);
  if(kind==='formal')assert.match(html,/Dev agent<\/span><b>Fixed plan<\/b><small>Uses an approved fixed plan/);
- else assert.match(html,/Dev agent<\/span><b>GLM<\/b><small>AI rewrites its plan after each attempt/);
+ else assert.match(html,/Dev agent<\/span><b>GLM<\/b><small>AI rewrites its plan after each submission/);
  assert.match(html,/Eval agent<\/span><b>Simulator's own task check<\/b><small>Success is decided by the simulator, not by an AI model/);assert.doesNotMatch(html,/How the robot improves|Who judges success/);
  assert.doesNotMatch(html,/<pre|<code|Run details|Configuration locked|false|data-policy-host/);
- assert.match(html,kind==='formal'?/Uses an approved fixed plan/:/AI rewrites its plan after each attempt/);
+ assert.match(html,kind==='formal'?/Uses an approved fixed plan/:/AI rewrites its plan after each submission/);
 });
 test('OPERATOR privacy mappings follow GOAL and refuse unknown identifiers',()=>{
  const api=operatorAPI();assert.equal(api.plainAction('sensors.find_objects'),'Looked for the objects');assert.equal(api.plainAction('right_arm.move_delta'),'Moved right arm a small step');assert.equal(api.plainAction('secret_sdk.fn'),'Robot action');assert.equal(api.plainAction('secret_sdk.fn',true),'secret_sdk.fn');
@@ -202,7 +202,7 @@ test('Current view keeps its tab selected and holds the first recording frame wh
  assert.match(html,/data-history-select="live" aria-pressed="true"/);
  assert.match(html,/data-history-select="a1" aria-pressed="false"/);
  // 11-18 (user): one label on the picture; the "Watch Attempt N's recording" link is gone
- assert.match(html,/class="op-start-tag" data-current-replay-note>Starting scene · the next attempt begins here</);
+ assert.match(html,/class="op-start-tag" data-current-replay-note>Starting scene · the next submission begins here</);
  assert.match(html,/data-starting-video[^>]*preload="metadata"[^>]*src="\/replay\.mp4"/);
  assert.doesNotMatch(html,/'s recording<\/button>/);
  assert.doesNotMatch(html,/data-history-replay|<video[^>]*controls/);
@@ -240,7 +240,7 @@ test('Current view switches to the next active execution preview without a repla
  assert.match(html,/data-preview-url="\/current-preview\.png"/);
  assert.doesNotMatch(html,/data-current-replay-note|data-starting-scene|data-history-replay/);
 });
-test('Selecting an attempt presses its tab without a Current view replay note',()=>{
+test('Selecting a submission presses its tab without a Current view replay note',()=>{
  const snap=rendererSnapshot('dev2');snap.run.suite='robocasa365';snap.run.status='running';
  const html=rendererAPI(snap,false,{sessionStorage:{getItem:()=> 'a1'}}).executionViewer(snap);
  assert.match(html,/data-history-select="live" aria-pressed="false"/);
@@ -249,7 +249,7 @@ test('Selecting an attempt presses its tab without a Current view replay note',(
  assert.doesNotMatch(html,/data-current-replay-note|data-starting-scene/);
 });
 // 11-10 run page (user decision): an ended run has no Live entry and opens on the attempt that decided it.
-test('An ended run opens on its deciding attempt instead of the starting scene',()=>{
+test('An ended run opens on its deciding submission instead of the starting scene',()=>{
  const snap=rendererSnapshot('dev2');snap.run.suite='robocasa365';
  const html=rendererAPI(snap,false,{sessionStorage:{getItem:()=> 'live'}}).executionViewer(snap);
  assert.doesNotMatch(html,/data-history-select="live"/);
@@ -289,7 +289,7 @@ test('OPERATOR a still picture while the planner thinks is explained, not report
  assert.doesNotMatch(stale('planner_prepare',39.6)+stale('x',1),/Frame not updated|phase:|unavailable|error/i);
  assert.match(source,/DEBUG_VIEW \? `Frame not updated · \$\{seconds\}; phase: \$\{phase\}`/,'technical wording stays in the debug view');
 });
-test('Live 3D view: the running attempt of an Agent run gets a 3D button that names its live route, a finished one keeps its replay route',()=>{
+test('Live 3D view: the running submission of an Agent run gets a 3D button that names its live route, a finished one keeps its replay route',()=>{
  const cell=`/api/dev-v2/experiments/devexp-${'a'.repeat(24)}/cells/${'b'.repeat(64)}`;
  const snap=rendererSnapshot('dev2');snap.run.suite='robocasa365';snap.run.status='running';snap.agent={tries:[]};
  Object.assign(snap.station,{camera_url:cell+'/live/frame',camera_preview_url:cell+'/live/frame',camera_state_url:cell+'/live',camera_monitor_v2:true,

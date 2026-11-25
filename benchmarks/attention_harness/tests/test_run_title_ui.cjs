@@ -106,11 +106,11 @@ test('host drift and differing hosts are visible on the run page', () => {
   assert.match(html,/host differs/);
 });
 
-test('between tries an Agent run keeps its black stage with the last frame and what the AI is doing', () => {
+test('between practices an Agent run keeps its black stage with the last frame and what the AI is doing', () => {
   const start = source.indexOf('  function operatorHeldStage(');
   const held = source.slice(source.indexOf('  function isFrankaSession('), source.indexOf('  function newRunProfiles(')) + source.slice(start, source.indexOf('\n  }\n', start) + 4);
   const stage = (snapshot, frame = null, attempts = [{attempt_id: 'a', try_number: 2}]) => vm.runInNewContext(held + '\noperatorHeldStage(snapshot,attempts,"model",{short:"Model working",text:"The robot is not executing it."})', {
-    esc, snapshot, attempts, heldFrame: () => frame, attemptName: a => `Try ${a.try_number}`,
+    esc, snapshot, attempts, heldFrame: () => frame, attemptName: a => `Practice ${a.try_number}`,
   });
   const base = {run: {run_id: 'r'}, station: {}, traces: {}};
   const empty = stage(base, null, []);
@@ -119,11 +119,11 @@ test('between tries an Agent run keeps its black stage with the last frame and w
   assert.doesNotMatch(empty, /<img|<video|Last frame/);
   const live = stage(base, {url: 'blob:x', transform: ''});
   assert.match(live, /<img data-held-frame[^>]*src="blob:x"/);
-  assert.match(live, /Last frame · Try 2/);
+  assert.match(live, /Last frame · Practice 2/);
   const reopened = stage({...base, traces: {t: {attempt_id: 'a', evidence: [{kind: 'advisor_replay', media_url: '/m.mp4', mime_type: 'video/mp4'}]}}});
   assert.match(reopened, /<video data-held-video[^>]*src="\/m.mp4"/);
   const review = vm.runInNewContext(held + '\noperatorHeldStage(snapshot,[],"eval",null)', {esc, snapshot: base, heldFrame: () => null, attemptName: String});
-  assert.match(review, /The Eval agent is reviewing the last try<\/b><p>The robot is not moving\.<\/p>/);
+  assert.match(review, /The Eval agent is reviewing the last practice<\/b><p>The robot is not moving\.<\/p>/);
 });
 
 test('a redraw changes nothing the eye can catch', () => {

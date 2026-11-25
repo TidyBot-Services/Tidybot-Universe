@@ -58,7 +58,7 @@
       known=new Set(server.map(n=>n.id));first=false;
     }
     button.onclick=()=>{panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden))};
-    function clientError(thing) {const label=String(thing||'page data').replace(/[^a-zA-Z ]/g,'').slice(0,40)||'page data';const id='client-'+label;if(!client.has(id))client.set(id,{id,level:'warning',source:'client',title:`The page could not load ${label}`,detail:'Please try again in a moment.',hint:'Refresh the page if this continues.',since:new Date().toISOString()});render()}
+    function clientError(thing) {const label=String(thing||'page data').replace(/[^a-zA-Z ]/g,'').slice(0,40)||'page data';const id='client-'+label;if(!client.has(id))client.set(id,{id,level:'warning',source:'client',title:`The page could not load ${label}`,detail:'Please retry in a moment.',hint:'Refresh the page if this continues.',since:new Date().toISOString()});render()}
     function clientOk(thing) {if(client.delete('client-'+thing))render()}
     let timer=null,inflight=false,resumeRefresh=false;
     async function poll() {if(document.hidden||inflight)return;inflight=true;try{const exp=experiment?.(),selectedRun=run?.();const query=exp?'?exp='+encodeURIComponent(exp):selectedRun?'?run='+encodeURIComponent(selectedRun):'';const response=await global.fetch('/api/notices'+query,{cache:'no-store',credentials:'same-origin'});if(!response.ok)throw Error('notices unavailable');const payload=await response.json();server=Array.isArray(payload.notices)?payload.notices:[];clientOk('notices');render()}catch(_){clientError('notices')}finally{inflight=false;if(resumeRefresh&&!document.hidden){resumeRefresh=false;poll();}else if(!document.hidden)timer=setTimeout(poll,10000)}}

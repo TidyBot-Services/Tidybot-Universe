@@ -65,7 +65,7 @@ test(`DAILY-365-HELP9: ${taskId} permits nine help credits and rejects ten at ${
 });
 
 for (const width of [1280,390]) for (const taskId of ['pick_place_counter_to_sink','open_cabinet'])
-test(`DAILY-365-10: ${taskId} permits ten attempts and rejects eleven at ${width}px`,async t=>{
+test(`DAILY-365-10: ${taskId} permits ten submissions and rejects eleven at ${width}px`,async t=>{
   const next=path.join(repo,'openarm_bimanual/launch_configs/main-ui-365-attempt10-v1/catalog.json');
   const catalog=fs.existsSync(next)?next:path.join(repo,'benchmarks/attention_harness/protocol/v2/skill_graphs/main_ui_with_robocasa365_v1/catalog.json');
   const options=JSON.parse(execFileSync('/home/truares/桌面/attentionbench-week2-clean-venv/bin/python',[
@@ -124,7 +124,7 @@ test(`MAIN-365-01: published main catalog routes ${taskId} with frozen budgets a
   assert.deepEqual(state.posts[0].payload,{profile_id:selected,seed:101,execution_target:'robocasa365_sim',attention_policy:'reactive_help',assistance_mode:'live_human_first',max_attempts:2,assistance_credits:1,token_limit:8000,human_deadline_seconds:30,overall_deadline_seconds:300});
 });
 
-for(const width of [1280,390])test(`RESOLUTION-01: task choices omit camera variants and submit the approved 1080p profile at ${width}px`,async t=>{
+for(const width of [1280,390])test(`RESOLUTION-01: task choices omit camera variants and send the approved 1080p profile at ${width}px`,async t=>{
   const {page,state}=await fixture(t,{styled:true,fullDocument:true,viewport:{width,height:900},beforeNavigate:(_,s)=>{
     s.launchOptions={profiles:[
       {id:'legacy-small',suite:'robosuite',task:'cube_lift',execution_target:'robosuite_sim',seed:101,camera_width:64,camera_height:64},
@@ -205,7 +205,7 @@ for(const width of [1280,390])test(`BENCHMARK-TASK-01: benchmark stays visible a
   assert.equal(state.posts.length,0);
 });
 
-for(const width of [1280,390])test(`BENCHMARK-TASK-02: switching benchmarks clears stale task, preserves drafts and submits the original contract at ${width}px`,async t=>{
+for(const width of [1280,390])test(`BENCHMARK-TASK-02: switching benchmarks clears stale task, preserves drafts and sends the original contract at ${width}px`,async t=>{
   const {page,state,tick}=await fixture(t,{styled:true,fullDocument:true,viewport:{width,height:900},beforeNavigate:benchmarkTaskOptions});
   const draft=page.locator('#ab-hint-content');
   await draft.fill('Keep my reply draft');await draft.evaluate(e=>e.setSelectionRange(5,10));
@@ -250,7 +250,7 @@ test('BENCHMARK-TASK-03: dependent selections retain RoboCasa365 frozen budgets 
   assert.equal(await form.locator('[name=seed]').inputValue(),'103');
   assert.equal(await form.locator('[name=max_attempts]').inputValue(),'10');
   assert.equal(await form.locator('[name=token_limit]').getAttribute('max'),'100000');
-  assert.match(await form.locator('[name=overall_deadline_seconds]').evaluate(e=>e.closest('label').textContent),/Execution deadline per attempt/);
+  assert.match(await form.locator('[name=overall_deadline_seconds]').evaluate(e=>e.closest('label').textContent),/Execution deadline per submission/);
   assert.equal(state.posts.length,0);
 });
 
@@ -626,7 +626,7 @@ for(const width of [1280,390])test(`EN-08: English example hint fills an English
   await evidence(page,`EN-preset-${width}`);
   await page.locator('[data-respond=hint]').click();
   assert.equal(state.posts.length,1);
-  assert.equal(state.posts[0].payload.content,englishCubeHint,'Submit the exact English hint the user sees');
+  assert.equal(state.posts[0].payload.content,englishCubeHint,'Send the exact English hint the user sees');
 });
 
 // English product copy is audited in text, accessibility names, placeholders,
@@ -671,7 +671,7 @@ for(const width of [1280,390])test(`EN-01: English workspace, accessibility, dia
   assert.equal(await page.locator('[data-hint-preset=en]').getAttribute('data-preset-text'),englishCubeHint);
   await evidence(page,`EN-workspace-${width}`);
   await page.locator('[data-open-launch]').click();await assertEnglishProduct(page);
-  assert.match(await page.locator('[data-launch-preview]').innerText(),/Up to 10 attempts/);
+  assert.match(await page.locator('[data-launch-preview]').innerText(),/Up to 10 submissions/);
   assert.ok(await page.locator('.ab-launch-shell').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   await evidence(page,`EN-launch-${width}`);await page.locator('[data-close-launch]').first().click();
   await showNode(page,'attempt');await page.locator('[data-skill-node=detect]').click();
@@ -823,7 +823,7 @@ for(const width of [1280,390])test(`STYLE-01: agent models are visible by defaul
   snap.eval={status:'failed',model:'parcc/GLM',native_success:true};await tick();
   assert.equal(await page.locator('[data-developer-model]').count(),0);
   assert.match(await page.locator('[data-agent-role=developer]').innerText(),/Using an approved policy/);
-  assert.doesNotMatch(await page.locator('[data-agent-role=developer]').innerText(),/Attempt|Not recorded/);
+  assert.doesNotMatch(await page.locator('[data-agent-role=developer]').innerText(),/Submission|Not recorded/);
   assert.equal(await page.locator('[data-evaluator-model]').innerText(),'parcc/GLM');
   assert.doesNotMatch(await page.locator('[data-run-settings]').innerText(),/Execution type|formal-generated-policy|native_evaluator/);
   assert.match(await page.locator('[data-agent-role=evaluator]').innerText(),/Diagnostic failed/);
@@ -971,14 +971,14 @@ function dagFor(attemptId, {revision='a', childStatus='executed'}={}) {
     {node_id:'open',name:'open',label:'张开',description:'夹爪张开',development_status:'done',dependencies:[],execution_status:'unknown',goal_status:'unconfirmed',event_ids:[]},
     {node_id:'grasp',name:'grasp',label:'抓取',description:'实际抓取任务',development_status:'done',dependencies:['detect','open'],execution_status:'running',goal_status:'unconfirmed',event_ids:[]}]}};
 }
-test('FLOW-01: separate attempts connect through persisted human reply; next attempt stays planned',async t=>{
+test('FLOW-01: separate submissions connect through persisted human reply; next submission stays planned',async t=>{
   const {page,state}=await fixture(t,{initialSnapshot:flowSnapshot(),styled:true});
   assert.equal(await page.locator('[data-flow-kind=attempt]').count(),2);
-  assert.match(await page.locator('[data-flow-kind=attempt][data-entity-id=old-a0]').innerText(),/Attempt 1.*Unsuccessful/s);
-  assert.match(await page.locator('[data-flow-kind=attempt][data-entity-id=old-a1]').innerText(),/Attempt 2.*Running/s);
+  assert.match(await page.locator('[data-flow-kind=attempt][data-entity-id=old-a0]').innerText(),/Submission 1.*Unsuccessful/s);
+  assert.match(await page.locator('[data-flow-kind=attempt][data-entity-id=old-a1]').innerText(),/Submission 2.*Running/s);
   assert.match(await page.locator('[data-flow-kind=response]').innerText(),/Your reply/);
   assert.equal(await page.locator('[data-flow-edge][data-from="response:old-r"][data-to="attempt:old-a1"]').getAttribute('data-state'),'confirmed');
-  assert.match(await page.locator('[data-flow-kind=planned]').innerText(),/Attempt 3.*Possible/s);
+  assert.match(await page.locator('[data-flow-kind=planned]').innerText(),/Submission 3.*Possible/s);
   assert.equal(state.posts.length,0);await evidence(page,'FLOW-human-linked');
 });
 test('FLOW-02: proxy and unconfirmed association never become human reply or a confirmed link',async t=>{
@@ -989,7 +989,7 @@ test('FLOW-02: proxy and unconfirmed association never become human reply or a c
   assert.equal(await edge.getAttribute('data-state'),'unconfirmed');
   assert.match(await edge.textContent(),/Unconfirmed/);
 });
-test('FLOW-03: no-help attempts connect directly; terminal hides future plan and exposes verified result',async t=>{
+test('FLOW-03: no-help submissions connect directly; terminal hides future plan and exposes verified result',async t=>{
   const snap=flowSnapshot();snap.requests=[];snap.responses={};snap.response_evidence={};
   const {page,state,tick}=await fixture(t,{initialSnapshot:snap});
   assert.equal(await page.locator('[data-flow-edge][data-from="attempt:old-a0"][data-to="attempt:old-a1"]').getAttribute('data-state'),'confirmed');
@@ -999,7 +999,7 @@ test('FLOW-03: no-help attempts connect directly; terminal hides future plan and
   assert.match(await page.locator('[data-node-detail]').innerText(),/Task unsuccessful/);
   assert.equal(state.posts.length,0);
 });
-test('FLOW-04: attempt DAG keeps parallel dependencies and separates development from robot outcome',async t=>{
+test('FLOW-04: submission DAG keeps parallel dependencies and separates development from robot outcome',async t=>{
   const snap=flowSnapshot();snap.attempt_dags={'old-a0':dagFor('old-a0')};
   const {page}=await fixture(t,{initialSnapshot:snap,styled:true});
   await page.locator('[data-flow-kind=attempt][data-entity-id=old-a0]').click();
@@ -1014,7 +1014,7 @@ test('FLOW-04: attempt DAG keeps parallel dependencies and separates development
   assert.match(await page.locator('[data-skill-state=goal]').innerText(),/Outcome.*Unconfirmed/);
   await evidence(page,'FLOW-dag-parallel');
 });
-test('FLOW-05: old attempt selection preserves its DAG version and missing DAG is an honest gap',async t=>{
+test('FLOW-05: old submission selection preserves its DAG version and missing DAG is an honest gap',async t=>{
   const snap=flowSnapshot();snap.attempt_dags={'old-a0':dagFor('old-a0'),'old-a1':dagFor('old-a1',{revision:'b'})};
   const {page,tick}=await fixture(t,{initialSnapshot:snap});
   await page.locator('[data-flow-kind=attempt][data-entity-id=old-a0]').click();
@@ -1026,7 +1026,7 @@ test('FLOW-05: old attempt selection preserves its DAG version and missing DAG i
   await page.locator('[data-flow-kind=attempt][data-entity-id=old-a1]').click();
   assert.match(await page.locator('[data-attempt-dag-dialog]').innerText(),/No skill graph recorded/);
 });
-test('FLOW-06: skill evidence seeks only its bound attempt video and unknown timing stays unseekable',async t=>{
+test('FLOW-06: skill evidence seeks only its bound submission video and unknown timing stays unseekable',async t=>{
   const snap=flowSnapshot();snap.attempt_dags={'old-a0':dagFor('old-a0')};
   snap.traces['old-t0'].events=[{event_id:'sdk-2',timestamp:1,timestamp_basis:'relative',event_type:'skill.finished',operation:'find_objects',status:'completed',arguments:{skill_id:'detect'}}];
   snap.traces['old-t0'].evidence=[{media_url:'/replay.mp4',mime_type:'video/mp4',kind:'camera_recording',evidence_id:'video'}];
@@ -1054,7 +1054,7 @@ test('FLOW-08: node details default to compact language; raw IDs and comparison 
   await page.locator('[data-flow-kind=response]').click();
   const visible=await page.locator('[data-node-detail]').innerText();
   assert.doesNotMatch(visible,/old-a1|old-e1|reply-1|trace_digests|SDK/);
-  assert.match(visible,/Received|Submitted/);
+  assert.match(visible,/Received|Sent/);
   assert.match(visible,/Unconfirmed|Unconfirmed/);
   await page.locator('[data-node-technical] > summary').click();
   assert.match(await page.locator('[data-node-technical]').innerText(),/reply-1|old-a1/);
@@ -1080,7 +1080,7 @@ for(const width of [1280,390])test(`FLOW-10: production graph and node details f
   await page.locator('[data-close-attempt-dag]').click();
   await evidence(page,'FLOW-production-'+width);
 });
-test('FLOW-11: unknown skill timing never seeks and foreign attempt DAG is rejected',async t=>{
+test('FLOW-11: unknown skill timing never seeks and foreign submission DAG is rejected',async t=>{
   const snap=flowSnapshot();snap.attempt_dags={'old-a0':dagFor('old-a0')};
   snap.traces['old-t0'].events=[{event_id:'sdk-2',timestamp:0,timestamp_basis:'unknown',status:'completed'}];
   snap.traces['old-t0'].evidence=[{media_url:'/replay.mp4',mime_type:'video/mp4',kind:'camera_recording'}];
@@ -1129,7 +1129,7 @@ test('FLOW-13: keyboard selection preserves focus through refresh and isolates s
   await page.locator('[data-close-attempt-dag]').click();
   await first.click();assert.equal(await page.locator('[data-skill-node=detect]').getAttribute('aria-pressed'),'true');
 });
-test('FLOW-14: candidate attempt ID alone is not a confirmed reply association',async t=>{
+test('FLOW-14: candidate submission ID alone is not a confirmed reply association',async t=>{
   const snap=flowSnapshot();snap.response_evidence['old-r'].association.status='unconfirmed';
   const {page}=await fixture(t,{initialSnapshot:snap});
   assert.equal(await page.locator('[data-flow-edge][data-from="response:old-r"][data-to="attempt:old-a1"]').getAttribute('data-state'),'unconfirmed');
@@ -1147,13 +1147,13 @@ test('FLOW-15: resource blockage and nonterminal diagnosis cannot imply future e
 });
 
 
-test('FLOW-16: DAG is absent by default; one attempt click opens only its child dialog',async t=>{
+test('FLOW-16: DAG is absent by default; one submission click opens only its child dialog',async t=>{
   const snap=flowSnapshot();snap.attempt_dags={'old-a0':dagFor('old-a0'),'old-a1':dagFor('old-a1',{revision:'b'})};
   const {page,state}=await fixture(t,{initialSnapshot:snap,styled:true});
   assert.equal(await page.locator('[data-attempt-dag]').count(),0);
   assert.equal(await page.locator('[data-attempt-dag-dialog]').isVisible(),false);
   await page.locator('[data-flow-kind=attempt][data-entity-id=old-a1]').click();
-  assert.equal(await page.getByRole('dialog',{name:'Attempt 2 · Skill flow'}).isVisible(),true);
+  assert.equal(await page.getByRole('dialog',{name:'Submission 2 · Skill flow'}).isVisible(),true);
   assert.equal(await page.locator('[data-attempt-dag]').count(),1);
   assert.equal(await page.locator('[data-attempt-dag]').getAttribute('data-attempt-id'),'old-a1');
   assert.equal(await page.locator('.view [data-attempt-dag]').count(),0);
@@ -1267,7 +1267,7 @@ test('CURSOR-01: full page reload restores a manual playhead paused and retains 
   assert.match(await page.locator('[data-replay-status]').innerText(),/Replay position restored/);
   assert.equal(state.posts.length,0);
 });
-test('CURSOR-02: identical media URLs never share a playhead across attempts or runs',async t=>{
+test('CURSOR-02: identical media URLs never share a playhead across submissions or runs',async t=>{
   const snap=timelineSnapshot();
   snap.attempts.push({attempt_id:'old-a1',index:1,status:'failed'});
   snap.traces['old-t1']={...structuredClone(snap.traces['old-t0']),trace_id:'old-t1',attempt_id:'old-a1'};
@@ -1481,7 +1481,7 @@ test('SLIM-02: on-demand reply evidence stays separate, survives polling and clo
   const snap=flowSnapshot();const {page,state,tick}=await fixture(t,{initialSnapshot:snap,styled:true});
   await showNode(page,'response');
   assert.equal(await page.locator('[data-feedback-layer]').count(),4);
-  assert.match(await page.locator('[data-feedback-layer=association]').innerText(),/Linked to attempt 2/);
+  assert.match(await page.locator('[data-feedback-layer=association]').innerText(),/Linked to submission 2/);
   assert.match(await page.locator('[data-feedback-layer=control]').innerText(),/Insufficient evidence/);
   assert.match(await page.locator('[data-feedback-layer=native]').innerText(),/Unconfirmed/);
   const summary=page.locator('[data-node-technical]>summary');await summary.click();
@@ -1500,7 +1500,7 @@ test('SLIM-02: on-demand reply evidence stays separate, survives polling and clo
   await page.reload();assert.equal(await page.locator('[data-node-detail]').count(),0);
   assert.equal(state.posts.length,0);
 });
-test('SLIM-03: attempt metadata and native outcome share its skill child window; replay links its own video',async t=>{
+test('SLIM-03: submission metadata and native outcome share its skill child window; replay links its own video',async t=>{
   const snap=timelineSnapshot();snap.attempt_dags={'old-a0':dagFor('old-a0')};
   snap.eval={status:'completed',native_outcomes:{'old-a0':{evaluated:true,native_success:false}}};
   snap.attempts[0].started_at=1791300000;snap.attempts[0].ended_at=1791300002;snap.attempts[0].status_source='persisted_attempt';
@@ -1749,7 +1749,7 @@ test('IA-08: fallback and insufficient control evidence are distinct from human 
   await showNode(page,'response');
   assert.equal(await page.locator('[data-feedback-layer]').count(),4);
   assert.match(await page.locator('[data-node-detail]').innerText(),/fallback/);
-  assert.doesNotMatch(await page.locator('[data-feedback-layer=submission]').innerText(),/Human submitted/);
+  assert.doesNotMatch(await page.locator('[data-feedback-layer=submission]').innerText(),/Human sent/);
   assert.match(await page.locator('[data-feedback-layer=control]').innerText(),/Insufficient evidence|Unconfirmed/);
   assert.match(await page.locator('[data-feedback-layer=native]').innerText(),/Unconfirmed/);
 });
@@ -1893,7 +1893,7 @@ test('UI-02: draft survives defer, refresh, focus restoration and page reload', 
   await page.reload(); await page.locator('#ab-hint-content').waitFor();
   assert.equal(await page.locator('#ab-hint-content').inputValue(), '自动刷新草稿：请从物体中心上方接近。');
 });
-test('UI-03: old page renews rotated token and submits once after explicit 403', async t => {
+test('UI-03: old page renews rotated token and sends once after explicit 403', async t => {
   const {page, state} = await fixture(t); state.token = 'token-after-restart';
   await page.locator('#ab-hint-content').fill('请缓慢抬起。'); await page.locator('[data-respond=hint]').click();
   await page.waitForFunction(() => !document.querySelector('[data-respond=hint]') || !document.querySelector('[data-respond=hint]').disabled);
@@ -1909,12 +1909,12 @@ test('UI-05: unknown or relative trace time never becomes a 1970 date', async t 
   const trace = await page.locator('.trace').innerText(); await evidence(page, 'UI-05-clock');
   assert.doesNotMatch(trace, /1970/); assert.match(trace, /Time not recorded/); assert.match(trace, /\+1\.25\s*s/);
 });
-test('UI-06: latest execution belongs to latest attempt, never old request trace', async t => {
+test('UI-06: latest execution belongs to latest submission, never old request trace', async t => {
   const {page, state, tick} = await fixture(t);
   state.snapshots.old.attempts.push({attempt_id: 'old-a1', index: 1, status: 'succeeded'});
   await tick();
   await page.locator('[data-persist-detail=execution] > summary').click();
-  assert.match(await page.locator('.station-tile').filter({hasText:'LATEST EXECUTION'}).innerText(), /Current attempt execution ID not recorded/);
+  assert.match(await page.locator('.station-tile').filter({hasText:'LATEST EXECUTION'}).innerText(), /Current submission execution ID not recorded/);
   state.snapshots.old.station.latest_execution = {attempt_id: 'old-a1', execution_id: 'old-e1'};
   await tick(); await evidence(page, 'UI-06-latest');
   const tile = page.locator('.station-tile').filter({hasText: 'LATEST EXECUTION'});
@@ -1970,7 +1970,7 @@ test('four evidence layers remain separate with later replay while raw audits st
   await tick();
   await showNode(page,'request');
   const panel=await page.locator('[data-adoption-evidence]').innerText();
-  assert.match(panel,/Submitted/); assert.match(panel,/Linked to attempt 2/);
+  assert.match(panel,/Submitted/); assert.match(panel,/Linked to submission 2/);
   assert.match(panel,/Visible commands changed/); assert.match(panel,/Actual action changes unconfirmed/); assert.match(panel,/Task successful/);
   assert.match(await page.locator('.ab-evidence-limit').innerText(),/caused.*needs verification/);
   assert.doesNotMatch(panel,/human-response|old-a1|Adopted/);
@@ -2128,10 +2128,10 @@ for (const width of [1280,390]) test(`CASA-02: camera startup, unmeasured previe
   await page.locator('#ab-hint-content').fill('Keep this RoboCasa reply draft');
   await page.locator('[data-history-select="old-a0"]').first().click();
   assert.match(await viewer.innerText(),/No execution video recorded/);
-  assert.match(await viewer.innerText(),/Execution history · Attempt 1/);
+  assert.match(await viewer.innerText(),/Execution history · Submission 1/);
   assert.doesNotMatch(await viewer.innerText(),/History replay/);
   assert.equal(await viewer.locator('video').count(),0,'A static frame must never be presented as a replay video');
-  assert.match(await viewer.innerText(),/Saved static frame for this attempt · not a video/);
+  assert.match(await viewer.innerText(),/Saved static frame for this submission · not a video/);
   assert.match(await viewer.innerText(),/move_to_sink/);
   snap.resources.tokens.used = 1; await tick();
   assert.equal(await page.locator('[data-history-select="old-a0"]').first().getAttribute('aria-pressed'),'true');
@@ -2226,7 +2226,7 @@ test('CLARITY-01: terminal zero-budget run states ended and no human participati
   assert.equal(await hero.locator('[data-human-stage]').getAttribute('data-phase'), 'skipped');
   assert.equal(await page.locator('[data-answer-current]').count(), 0);
   const bounds = await hero.boundingBox(); assert.ok(bounds.y+100 < 720);
-  assert.doesNotMatch(await page.locator('[data-agent-role=developer]').innerText(), /Attempt unsuccessful/);
+  assert.doesNotMatch(await page.locator('[data-agent-role=developer]').innerText(), /Submission unsuccessful/);
   assert.match(await hero.innerText(), /Unsuccessful/);
   await evidence(page,'CLARITY-01-ended');
 });
@@ -2241,10 +2241,10 @@ test('CLARITY-02: pending human request is prominent and reply action focuses it
   assert.match(await page.locator('#ab-hint-content').getAttribute('data-draft-key'), /old:old-r/);
   assert.equal(state.posts.length,0);
 });
-test('CLARITY-03: running attempts are distinguished from waiting for a person', async t => {
+test('CLARITY-03: running submissions are distinguished from waiting for a person', async t => {
   const {page, state, tick} = await fixture(t);
   state.snapshots.old.requests = []; state.snapshots.old.attempts[0].status='running'; await tick();
-  assert.match(await page.locator('[data-run-overview]').innerText(), /Execution in progress.*Attempt 1/s);
+  assert.match(await page.locator('[data-run-overview]').innerText(), /Execution in progress.*Submission 1/s);
   assert.doesNotMatch(await page.locator('[data-run-overview]').innerText(), /Awaiting your reply/);
   assert.equal(await page.locator('[data-answer-current]').count(),0);
 });
@@ -2268,7 +2268,7 @@ test('CLARITY-05: terminal takes priority over stale pending request, success re
   assert.equal(await page.locator('[data-answer-current]').count(),0);
   state.snapshots.old.eval.native_success=true; await tick();
   assert.match(await hero.innerText(),/Task successful/);
-  assert.match(await hero.innerText(),/No human replies submitted yet/);
+  assert.match(await hero.innerText(),/No human replies sent yet/);
 });
 test('CLARITY-06: human-test defaults and zero-credit preview are visible before submission', async t => {
   const {page,state}=await fixture(t);
@@ -2296,7 +2296,7 @@ test('CLARITY-07: proxy replies and later run switching never imply a human has 
   const snap=state.snapshots.old;
   snap.requests[0].state='fallback'; snap.responses={'proxy-r':{responder:'advisor_proxy'}};
   snap.run.status='failed'; await tick();
-  assert.match(await page.locator('[data-run-overview]').innerText(), /No human replies submitted yet/);
+  assert.match(await page.locator('[data-run-overview]').innerText(), /No human replies sent yet/);
   state.snapshots.new=snapshot('new'); state.runs.push({run_id:'new'}); await tick();
   await switchViewingRun(page,'new');
   await page.waitForFunction(()=>document.querySelector('[data-run-overview]')?.textContent.includes('Awaiting your reply'));
@@ -2328,20 +2328,20 @@ test('CLARITY-08: a new run that ends before first poll still announces completi
   await evidence(page,'CLARITY-08-fast-end');
 });
 
-test('HISTORY-01: attempts without any request have independent history and arguments', async t => {
+test('HISTORY-01: submissions without any request have independent history and arguments', async t => {
   const {page,state,tick}=await fixture(t), snap=state.snapshots.old;
   snap.requests=[]; snap.traces['old-t0'].events[0].arguments={position:[0.1,0.2,0.3]};
   await tick();
   await page.locator('[data-history-select="old-a0"]').first().click();
   const panel=page.locator('[data-execution-viewer]');
-  assert.match(await panel.innerText(),/Attempt 1|Attempt 1/);
+  assert.match(await panel.innerText(),/Submission 1|Submission 1/);
   assert.match(await panel.innerText(),/move_to_pose/);
   await panel.locator('[data-history-event]').first().locator('summary').click();
   assert.match(await panel.innerText(),/0.1/);
   assert.match(await panel.innerText(),/No execution video recorded/);
   assert.equal(state.posts.length,0);
 });
-test('HISTORY-02: selected past attempt survives new attempt, refresh and reload; run switch isolates it', async t => {
+test('HISTORY-02: selected past submission survives new submission, refresh and reload; run switch isolates it', async t => {
   const {page,state,tick}=await fixture(t);
   await page.locator('[data-history-select="old-a0"]').first().click();
   state.snapshots.old.attempts.push({attempt_id:'old-a1',index:1,status:'running'});
@@ -2395,11 +2395,11 @@ test('HISTORY-06: partial recording and source dimensions remain explicit withou
   assert.equal(await page.locator('[data-history-event]').first().getAttribute('open'),'');
 });
 
-test('HISTORY-07: cached camera preview is shown only for its own attempt',async t=>{
+test('HISTORY-07: cached camera preview is shown only for its own submission',async t=>{
   const {page,state,tick}=await fixture(t);
   state.snapshots.old.station.camera_attempt_id='old-a0';await tick();
   await page.locator('[data-history-select="old-a0"]').first().click();
-  assert.match(await page.locator('[data-execution-viewer]').innerText(),/Saved static frame for this attempt · not a video/);
+  assert.match(await page.locator('[data-execution-viewer]').innerText(),/Saved static frame for this submission · not a video/);
   await page.waitForFunction(()=>document.querySelector('[data-media-resolution]')?.textContent.includes('1 × 1'));
   assert.equal(await page.locator('[data-history-image]').evaluate(i=>i.getBoundingClientRect().width<=256),true);
   state.snapshots.old.attempts.push({attempt_id:'old-a1',index:1,status:'running'});
@@ -2415,14 +2415,14 @@ function preparingSnapshot(id = 'old') {
   snap.station.camera_attempt_id = null;
   return snap;
 }
-test('EMPTY-01: a new run with null latest_execution and no attempts renders on its first poll', async t => {
+test('EMPTY-01: a new run with null latest_execution and no submissions renders on its first poll', async t => {
   const {page,state,tick} = await fixture(t, {initialSnapshot:preparingSnapshot()});
   await evidence(page,'EMPTY-01-first-poll');
   const text = await page.locator('.view').innerText();
   assert.doesNotMatch(text,/Could not load run data|Could not read AttentionStore|null.*execution_id/);
   assert.equal(await page.locator('#ab-live-run').count(),1);
   await page.locator('[data-persist-detail=execution] > summary').click();
-  assert.match(await page.locator('[data-execution-viewer]').innerText(),/Current attempt execution ID not recorded/);
+  assert.match(await page.locator('[data-execution-viewer]').innerText(),/Current submission execution ID not recorded/);
   assert.equal(await page.locator('#ab-emergency-interrupt').isEnabled(),true);
   state.snapshots.old.attempts = [{attempt_id:'old-a0',index:0,status:'running'}];
   state.snapshots.old.station.latest_execution = {attempt_id:'old-a0',execution_id:'old-e0'};
@@ -2434,7 +2434,7 @@ test('EMPTY-02: switching to a preparing run clears the previous execution, then
   const {page,state,tick} = await fixture(t);
   state.snapshots.new = preparingSnapshot('new'); state.runs.push({run_id:'new'}); await tick();
   await switchViewingRun(page,'new');
-  await page.waitForFunction(() => document.querySelector('[data-execution-viewer]')?.textContent.includes('Current attempt execution ID not recorded') || document.querySelector('#ab-live-message')?.dataset.readError);
+  await page.waitForFunction(() => document.querySelector('[data-execution-viewer]')?.textContent.includes('Current submission execution ID not recorded') || document.querySelector('#ab-live-message')?.dataset.readError);
   await evidence(page,'EMPTY-02-switch');
   assert.doesNotMatch(await page.locator('.view').innerText(),/Could not read AttentionStore|old-e0/);
   assert.equal(await page.locator('[data-execution-viewer]').count(),1);
@@ -2444,7 +2444,7 @@ test('EMPTY-02: switching to a preparing run clears the previous execution, then
   await page.locator('[data-persist-detail=execution] > summary').click();
   assert.match(await page.locator('.station-tile').filter({hasText:'LATEST EXECUTION'}).innerText(),/new-e0/);
 });
-test('EMPTY-03: an execution without an attempt binding is never shown as the latest execution', async t => {
+test('EMPTY-03: an execution without a submission binding is never shown as the latest execution', async t => {
   const snap=preparingSnapshot();
   snap.station.latest_execution = {execution_id:'unbound-stale-execution'};
   snap.traces = {unbound:{execution_id:'unbound-stale-trace',events:[]}};
@@ -2452,7 +2452,7 @@ test('EMPTY-03: an execution without an attempt binding is never shown as the la
   await evidence(page,'EMPTY-03-unbound');
   await page.locator('[data-persist-detail=execution] > summary').click();
   const tile = await page.locator('.station-tile').filter({hasText:'LATEST EXECUTION'}).innerText();
-  assert.match(tile,/Current attempt execution ID not recorded/);
+  assert.match(tile,/Current submission execution ID not recorded/);
   assert.doesNotMatch(tile,/unbound-stale/);
 });
 test('EMPTY-04: a transient render failure retries an unchanged snapshot on the next refresh', async t => {
@@ -2501,7 +2501,7 @@ async function previewRoutes(page, value) {
   await page.route('**/preview-frame?**',route=>route.fulfill({contentType:'image/png',headers:{'X-Frame-Sequence':'3','X-Frame-Age':String(value.age_seconds ?? 0.3)},body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6Y9sAAAAASUVORK5CYII=', 'base64')}));
   await page.route('**/preview-state?**',route=>route.fulfill({contentType:'application/json',body:JSON.stringify(value)}));
 }
-test('LIVE-01: active attempt uses continuous preview with stable image across snapshot updates',async t=>{
+test('LIVE-01: active submission uses continuous preview with stable image across snapshot updates',async t=>{
   const {page,state,tick}=await fixture(t,{initialSnapshot:livePreviewSnapshot()});
   await previewRoutes(page,{state:'live',age_seconds:0.3,source_width:1920,source_height:1080,sequence:3});
   await page.reload();await page.locator('#ab-live-run').waitFor({state:'attached'});
@@ -2513,7 +2513,7 @@ test('LIVE-01: active attempt uses continuous preview with stable image across s
   assert.equal(await img.evaluate(el=>el===window.__previewImage),true);
   await page.evaluate(()=>window.__cameraTick());
   assert.match(await page.locator('[data-preview-freshness]').innerText(),/frame received about.*s/);
-  assert.match(await page.locator('[data-run-overview]').innerText(),/Execution in progress.*Attempt 1/s);
+  assert.match(await page.locator('[data-run-overview]').innerText(),/Execution in progress.*Submission 1/s);
   await evidence(page,'LIVE-01-active');
 });
 test('LIVE-02: stale or interrupted source cannot be labelled as fresh live video',async t=>{
@@ -2643,7 +2643,7 @@ test('SEEK-03: legacy video says approximate, keyboard seeks, and beyond-duratio
   assert.match(await page.locator('[data-replay-status]').innerText(),/outside/);
   assert.ok(Math.abs(await page.locator('video').evaluate(v=>v.currentTime)-1.3)<.01);
 });
-test('SEEK-04: last click wins before metadata and selection remains scoped to its attempt',async t=>{
+test('SEEK-04: last click wins before metadata and selection remains scoped to its submission',async t=>{
   const snap=timelineSnapshot();
   snap.attempts.push({attempt_id:'old-a1',index:1,status:'failed'});
   snap.traces['old-t1']={...snap.traces['old-t0'],trace_id:'old-t1',attempt_id:'old-a1',
@@ -2664,7 +2664,7 @@ test('SEEK-04: last click wins before metadata and selection remains scoped to i
   assert.equal(await page.locator('[data-replay-link][aria-current=true]').count(),0);
   assert.equal(await page.locator('video').evaluate(v=>v.currentTime),0);
 });
-test('SEEK-05: a request trace link selects its own attempt before seeking',async t=>{
+test('SEEK-05: a request trace link selects its own submission before seeking',async t=>{
   const snap=timelineSnapshot();snap.requests=snapshot().requests;
   const {page,state}=await fixture(t,{initialSnapshot:snap});
   if(await page.locator('[data-request-technical]').getAttribute('open')===null)await page.locator('[data-request-technical]>summary').click();
@@ -2674,7 +2674,7 @@ test('SEEK-05: a request trace link selects its own attempt before seeking',asyn
   assert.ok(Math.abs(await page.locator('video').evaluate(v=>v.currentTime)-.5)<.01);
   assert.equal(state.posts.length,0);
 });
-test('SEEK-06: switching attempts while an older video loads cannot seek the new video',async t=>{
+test('SEEK-06: switching submissions while an older video loads cannot seek the new video',async t=>{
   const snap=timelineSnapshot();
   snap.attempts.push({attempt_id:'old-a1',index:1,status:'failed'});
   snap.traces['old-t1']={...snap.traces['old-t0'],trace_id:'old-t1',attempt_id:'old-a1',
@@ -2749,9 +2749,9 @@ for(const width of [1280,390])test(`REQ-01: request panel uses concise English a
   }
   const visible=await panel.innerText();
   assert.doesNotMatch(visible,/request_after_each_failure|AB_CONTROL_V1|memory:private-debug-id|old-r|old-a0|find_objects|REQUEST EVENT|PRIORITY|unknown/);
-  assert.match(visible,/Previous attempt unsuccessful/);
+  assert.match(visible,/Previous submission unsuccessful/);
   assert.match(visible,/Reply time remaining:.*Reply deadline:/s);
-  assert.equal(await panel.locator('[data-respond=hint]').innerText(),'Submit guidance');
+  assert.equal(await panel.locator('[data-respond=hint]').innerText(),'Send guidance');
   assert.equal(await panel.locator('[data-hint-advanced]').getAttribute('open'),null);
   assert.equal(await panel.locator('[data-request-technical]').getAttribute('open'),null);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -2793,13 +2793,13 @@ test('REQ-03: folded evidence keeps focus and draft across polling and seeks its
   assert.equal(await page.locator('[data-core-region=request] [data-request-replay]').count(),0);
   assert.equal(state.posts.length,0);
 });
-test('REQ-04: request history shows attempt/type/state, without leaking IDs or shifting the active draft',async t=>{
+test('REQ-04: request history shows submission/type/state, without leaking IDs or shifting the active draft',async t=>{
   const snap=requestClaritySnapshot();
   snap.requests.push({...snap.requests[0],request_id:'archive-request-code',state:'cancelled',priority:'normal',created_at:1});
   const {page,state}=await fixture(t,{initialSnapshot:snap});
   await page.locator('[data-request-history]>summary').click();
   const row=page.locator('[data-live-request=archive-request-code]');
-  assert.match(await row.innerText(),/Attempt 1.*Help request.*Cancelled/s);
+  assert.match(await row.innerText(),/Submission 1.*Help request.*Cancelled/s);
   assert.doesNotMatch(await row.innerText(),/request_after|archive-request-code|old-a0|PRIORITY|DEADLINE|REQUEST EVENT|cancelled/);
   await page.locator('#ab-hint-content').fill('属于当前请求');await row.click();
   assert.match(await page.locator('#ab-hint-content').getAttribute('data-draft-key'),/old:old-r/);
@@ -2846,7 +2846,7 @@ for(const width of [1280,390])test(`HINT-01: recorded human hint is visible in t
   if(process.env.UI_EVIDENCE_DIR){await page.setViewportSize({width,height:2400});await page.evaluate(()=>scrollTo(0,0));await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));await panel.screenshot({path:path.join(process.env.UI_EVIDENCE_DIR,`HINT-default-${width}.png`)});await page.setViewportSize({width,height:900});}
   const reply=panel.locator('[data-request-reply]');
   assert.equal(await reply.count(),1);
-  assert.match(await reply.innerText(),/Your guidance.*Attempt 1.*先降低抓取高度，再夹紧并确认抓牢。/s);
+  assert.match(await reply.innerText(),/Your guidance.*Submission 1.*先降低抓取高度，再夹紧并确认抓牢。/s);
   assert.doesNotMatch(await reply.innerText(),/old-r|old-a0|reply-1|Adopted|ADOPTED/);
   assert.equal(await page.locator('[data-node-detail]').count(),0);
   assert.equal(await page.locator('[data-flow-detail-dialog]').isVisible(),false);
@@ -2919,10 +2919,10 @@ for(const width of [1280,390])test(`HIST-HINT-01: answered history uses its hint
   if(process.env.UI_EVIDENCE_DIR){await page.setViewportSize({width,height:2600});await page.evaluate(()=>scrollTo(0,0));await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));await history.screenshot({path:path.join(process.env.UI_EVIDENCE_DIR,`HIST-hint-${width}.png`)});await page.setViewportSize({width,height:900});}
   const row=page.locator('[data-live-request=past-request]');
   assert.match(await row.innerText(),/Answered.*Your guidance.*夹爪对准方块中心/s);
-  assert.doesNotMatch(await history.innerText(),/Previous attempt unsuccessful|request_after_each_failure/);
+  assert.doesNotMatch(await history.innerText(),/Previous submission unsuccessful|request_after_each_failure/);
   assert.match(await history.locator('.ab-request-context').innerText(),/Your guidance.*Answered.*夹爪对准方块中心/s);
   assert.equal(await history.locator('.ab-request-context>[data-request-reply]').count(),1);
-  assert.match(await page.locator('[data-core-region=request]>.ab-request-context [data-request-reason]').innerText(),/Previous attempt unsuccessful/);
+  assert.match(await page.locator('[data-core-region=request]>.ab-request-context [data-request-reason]').innerText(),/Previous submission unsuccessful/);
   await page.locator('#ab-hint-content').fill('当前请求的草稿');snap.resources.tokens.used=1;await tick();
   assert.equal(await page.locator('#ab-hint-content').inputValue(),'当前请求的草稿');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.equal(state.posts.length,0);
@@ -2934,7 +2934,7 @@ test('HIST-HINT-02: idle history shows a matching preview without duplicating th
   await page.locator('[data-request-history]>summary').click();await page.locator('[data-live-request=old-r]').click();
   assert.equal(await page.locator('[data-request-reply]').count(),1);
   assert.match(await page.locator('[data-request-history]').innerText(),/System guidance.*把夹爪移到方块正上方/s);
-  assert.doesNotMatch(await page.locator('[data-request-history]').innerText(),/Previous attempt unsuccessful|"(?:guidance|diagnosis)"\s*:/);
+  assert.doesNotMatch(await page.locator('[data-request-history]').innerText(),/Previous submission unsuccessful|"(?:guidance|diagnosis)"\s*:/);
   await page.locator('[data-request-history] [data-request-technical]>summary').click();
   assert.match(await page.locator('[data-request-history] [data-request-technical]').innerText(),/request_after_each_failure/);
   assert.equal(state.posts.length,0);
@@ -2944,7 +2944,7 @@ test('HIST-HINT-03: answered request with no recorded hint keeps its reason and 
   snap.responses.unrelated={response_id:'unrelated',responder:'human',content:'另一条回复的内容'};
   const {page,state}=await fixture(t,{initialSnapshot:snap});
   await page.locator('[data-request-history]>summary').click();
-  assert.match(await page.locator('[data-request-history]').innerText(),/Previous attempt unsuccessful/);
+  assert.match(await page.locator('[data-request-history]').innerText(),/Previous submission unsuccessful/);
   assert.doesNotMatch(await page.locator('[data-request-history]').innerText(),/另一条回复的内容/);
   assert.equal(await page.locator('[data-request-reply]').count(),0);
   assert.equal(state.posts.length,0);
@@ -2972,7 +2972,7 @@ test('DECISION-02: genuine execution errors remain visible; native failure alone
   assert.match(await page.locator('[data-core-region=status]').innerText(),/Task unsuccessful/);
   assert.equal(await page.locator('[data-overview-extra]').count(),0);
   snap.traces['old-t0'].failure={stage:'unknown',error_type:'TaskOutcomeFailure',message:'Execution completed, but the goal was not verified'};await tick();
-  assert.match(await page.locator('[data-overview-extra]').innerText(),/^Attempt result:/);
+  assert.match(await page.locator('[data-overview-extra]').innerText(),/^Submission result:/);
   assert.doesNotMatch(await page.locator('[data-overview-extra]').innerText(),/Execution error/);
   snap.traces['old-t0'].failure={stage:'execution',error_type:'RuntimeError',message:'Simulator command failed'};await tick();
   assert.match(await page.locator('[data-overview-extra]').innerText(),/Execution error: Simulator command failed/);
@@ -3215,7 +3215,7 @@ for(const width of [1280,390])test(`MOBILE-LIVE-01: three native camera routes, 
   assert.equal(state.posts.length,0);
 });
 
-for(const width of [1280,390])test(`MOBILE-DEFAULT-01: production catalog submits accepted mobile OpenArm and retains Franka at ${width}px`,async t=>{
+for(const width of [1280,390])test(`MOBILE-DEFAULT-01: production catalog sends accepted mobile OpenArm and retains Franka at ${width}px`,async t=>{
   const catalog=JSON.parse(fs.readFileSync(path.join(repo,'benchmarks/attention_harness/protocol/v2/skill_graphs/live_run_catalog.json'),'utf8'));
   const profiles=catalog.profiles.map(p=>{
     const cfg=JSON.parse(fs.readFileSync(p.config,'utf8'));
@@ -3259,7 +3259,7 @@ function badgeFixture(_,s){
     {session_id:'loop-old',channel:'dev_loop',state:'budget_exhausted',created_at:1791516200,locked:{config:cfg},versions:[],jobs:[],budget:{executions:3},used:{executions:3},
       attention_control:{active_policy:null,segments:[],binding:null}}];
 }
-for(const width of [1280,390])test(`SIDEBAR-BADGES: read-only strategy and attempt badges per record at ${width}px`,async t=>{
+for(const width of [1280,390])test(`SIDEBAR-BADGES: read-only strategy and submission badges per record at ${width}px`,async t=>{
   const {page}=await fixture(t,{operator:true,styled:true,fullDocument:true,viewport:{width,height:900},beforeNavigate:badgeFixture});
   if(!await page.locator('[data-sidebar]').isVisible())await page.locator('[data-sidebar-toggle]').click();
   await page.evaluate(()=>document.querySelectorAll('[data-sidebar] details').forEach(d=>{if(d.querySelector(':scope>.ab-task-summary'))d.open=true;}));
@@ -3278,13 +3278,13 @@ for(const width of [1280,390])test(`SIDEBAR-BADGES: read-only strategy and attem
   assert.equal(await page.locator('[data-run-entry="v2-mixed"]').getAttribute('data-tone'),'failed');
   assert.equal((await status('v2-nojobs').innerText()).trim(),'Not solved');
   assert.equal(await page.locator('[data-run-entry="v2-nojobs"]').getAttribute('data-tone'),'idle');
-  assert.equal(await badge('v2-mixed','attempts').innerText(),'2/3 attempts');
+  assert.equal(await badge('v2-mixed','attempts').innerText(),'2/3 submissions');
   assert.equal(await badge('v2-mixed','attempts').getAttribute('data-live'),'false');
   assert.equal(await badge('v2-live','strategy').innerText(),'Planner');
-  assert.equal(await badge('v2-live','attempts').innerText(),'Attempt 2/3');
+  assert.equal(await badge('v2-live','attempts').innerText(),'Submission 2/3');
   assert.equal(await badge('v2-live','attempts').getAttribute('data-live'),'true');
   assert.equal(await badge('loop-old','strategy').count(),0);
-  assert.equal(await badge('loop-old','attempts').innerText(),'3/3 attempts');
+  assert.equal(await badge('loop-old','attempts').innerText(),'3/3 submissions');
   assert.equal(await page.locator('[data-run-entry] .ab-run-badge :is(button,a)').count(),0);
   const fits=await page.locator('[data-run-entry] .ab-run-badge').evaluateAll(els=>els.every(e=>{const a=e.closest('article').getBoundingClientRect(),b=e.getBoundingClientRect();return b.width>0&&b.right<=a.right+0.5;}));
   assert.ok(fits,'every badge stays inside its record card');
@@ -3514,7 +3514,7 @@ test('BIMANUAL-UI-03: hands and handoff are shown from actual control samples wi
  assert.match(await page.locator('[data-run-settings]').innerText(),/Execution mode.*Both arms/s);
 });
 
-test('BIMANUAL-UI-04: historical hands follow the replay clock and never use another attempt current state',async t=>{
+test('BIMANUAL-UI-04: historical hands follow the replay clock and never use another submission current state',async t=>{
  const snap=snapshot();snap.run.suite='robocasa';snap.run.robot={model:'OpenArm',execution_arm:'both'};
  const sample=(step,phase,active)=>({step,epoch:0,handoff:{id:'0:h1',phase},arms:{left:{active:false,grasped:true},right:{active,grasped:!active,action_id:active?'0:r1':null}},grippers:{left:{driver_position_m:.024},right:{driver_position_m:.025}}});
  snap.station.arm_control=sample(999,'completed',false);
@@ -3562,14 +3562,14 @@ for(const width of [1280,390])test(`BIMANUAL-UI-07: observed task phase and each
  assert.equal(layout.display,'grid');assert.ok(layout.width<=layout.client);assert.deepEqual(layout.borders,['solid','solid']);
 });
 
-for(const width of [1280,390]) test(`RECORDING-365-CURRENT: ended attempt plays in current view at ${width}px`,async t=>{
+for(const width of [1280,390]) test(`RECORDING-365-CURRENT: ended submission plays in current view at ${width}px`,async t=>{
  const snap=timelineSnapshot();snap.run.suite='robocasa365';snap.run.status='failed';snap.attempts[0].ended_at=1791300010;
  snap.traces['old-t0'].recording={...snap.traces['old-t0'].recording,status:'saved',frame_count:20,sampled_seconds:3,video_saved:true};
  snap.traces['old-t0'].evidence.push(...['camera_initial','camera_final'].map(kind=>({kind,mime_type:'image/png',media_url:`/${kind}.png`})));
  const {page,tick}=await fixture(t,{initialSnapshot:snap,styled:true,viewport:{width,height:900}});
  assert.equal(await page.locator('[data-history-replay]').count(),1);
  assert.equal(await page.locator('[data-history-image]').count(),0);
- assert.match(await page.locator('[data-execution-viewer]').innerText(),/Current attempt replay/);
+ assert.match(await page.locator('[data-execution-viewer]').innerText(),/Current submission replay/);
  await page.locator('[data-history-select="old-a0"]').click();await tick();
  assert.match(await page.locator('[data-execution-viewer]').innerText(),/History replay/);
  assert.equal(await page.locator('[data-history-image]').count(),0);
@@ -3605,7 +3605,7 @@ for(const width of [1280,390])test(`OPENARM365-UI: approved robot selection appl
  await robot.selectOption('OpenArm');
  const form=page.locator('#ab-launch-form');assert.equal(await form.locator('[name=execution_arm]').inputValue(),'left');
  for(const [key,value] of Object.entries({max_attempts:1,assistance_credits:0,token_limit:0,overall_deadline_seconds:600}))assert.equal(await form.locator(`[name=${key}]`).inputValue(),String(value));
- assert.match(await form.innerText(),/each attempt ≤480 s/);
+ assert.match(await form.innerText(),/each submission ≤480 s/);
  assert.match(await form.innerText(),/Controller BASIC · configuration aaaaaaaaaaaa/);
  await form.locator('button[type=submit]').click();assert.equal(state.posts[0].payload.profile_id,'365-openarm');assert.equal(state.posts[0].payload.robot_model,'OpenArm');assert.equal(state.posts[0].payload.execution_arm,'left');
 });
@@ -3622,7 +3622,7 @@ function operatorSnapshot(kind,waiting=false) {
  snap.traces=Object.fromEntries(snap.attempts.map(a=>['t'+a.index,{trace_id:'t'+a.index,attempt_id:a.attempt_id,execution_id:'execution-secret',failure:{message:'RuntimeError: joint tracking exceeds 4 mrad'},events:[{operation:'sensors.get_observation',status:'completed',timestamp:.5,timestamp_basis:'relative'},{operation:'sensors.get_observation',status:'completed',timestamp:.7,timestamp_basis:'relative'},{operation:'right_arm.move_delta',status:'failed',timestamp:1.2,timestamp_basis:'relative',arguments:{private_key:3}}],evidence:[{media_url:'/replay.mp4',mime_type:'video/mp4'}]}]));
  snap.station={status:'ended'};snap.eval={native_success:false,stopped_reason:'max_attempts',native_outcomes:{}};
  snap.requests=[0,1].map(i=>({request_id:'old-r'+i,trace_id:'t'+i,attempt_id:'old-a'+i,request_type:'hint',state:'answered',mode:'automatic',response_id:'reply'+i,created_at:100+i*30}));
- snap.responses=Object.fromEntries([0,1].map(i=>['reply'+i,{response_id:'reply'+i,responder:'advisor_proxy',content:'Use smaller movements for attempt '+(i+1)+'.',created_at:114+i*30}]));
+ snap.responses=Object.fromEntries([0,1].map(i=>['reply'+i,{response_id:'reply'+i,responder:'advisor_proxy',content:'Use smaller movements for submission '+(i+1)+'.',created_at:114+i*30}]));
  snap.attention_control={active_policy:'reactive_help',read_only:!waiting,binding:{allowed_policies:['autonomous','reactive_help']},segments:[],events:[],hint_count:2,hint_limit:3};
  if(waiting&&kind==='formal')snap.requests.push({request_id:'pending-reply',trace_id:'t2',attempt_id:'old-a2',request_type:'hint',state:'pending',mode:'live_human_first',created_at:Date.now()/1000-3,deadline_at:Date.now()/1000+600});
  const resource=(used,limit)=>({used,limit,reserved:0,remaining:limit-used});
@@ -3641,7 +3641,7 @@ for(const kind of ['formal','dev1','dev2'])for(const width of [1280,390])test(`O
  // 4: The page has exactly one Tasks button.
  assert.equal(await page.getByRole('button',{name:'Tasks',exact:true}).count(),1);assert.equal(await page.getByRole('button',{name:'☰ Tasks',exact:true}).count(),0);
  // 5: Replies are rendered once, and the whole original body remains expandable.
- const help=await page.locator('[data-core-region=request]').innerText();for(const i of [1,2])assert.equal(help.split('Use smaller movements for attempt '+i+'.').length-1,1);
+ const help=await page.locator('[data-core-region=request]').innerText();for(const i of [1,2])assert.equal(help.split('Use smaller movements for submission '+i+'.').length-1,1);
  // 7: Existing transport seeks the same video to the saved event target.
  const video=page.locator('video[data-history-replay]').first();await video.evaluate(v=>{v.preload='auto';v.load();});await page.waitForFunction(()=>document.querySelector('video[data-history-replay]')?.readyState>=2);
  await page.locator('summary[data-replay-event="2"]').click();await page.waitForFunction(()=>Math.abs(document.querySelector('video[data-history-replay]').currentTime-1.2)<.08);
@@ -3675,14 +3675,14 @@ for(const width of [1280,390])test(`OPERATOR-POLISH ended ${width}px: Tasks firs
   const top=await page.evaluate(()=>{const toggle=document.querySelector('[data-sidebar-toggle]').getBoundingClientRect(),brand=document.querySelector('.top .brand').getBoundingClientRect();return {first:document.querySelector('.top').firstElementChild===document.querySelector('[data-sidebar-toggle]'),left:toggle.right<=brand.left+1};});
   assert.ok(top.first&&top.left,'Tasks must be the first control and sit left of the title');
   assert.match((await page.locator('.op-tabs button').first().innerText()).trim(),/Current view/);
-  assert.match((await page.locator('.op-tabs button[aria-pressed=true]').innerText()).trim(),/Attempt 3/);
+  assert.match((await page.locator('.op-tabs button[aria-pressed=true]').innerText()).trim(),/Submission 3/);
   assert.doesNotMatch(await page.locator('.ab-history-events').innerText(),/Checked arm position/);
   assert.match(await page.title(),/Failed/);
   // Current view on an ended run is an honest idle card that leads back to the last attempt.
   await page.locator('.op-tabs [data-history-select="live"]').click();
   assert.match(await page.locator('.op-idle').innerText(),/Nothing is running right now/);
-  await page.getByRole('button',{name:'Watch the last attempt'}).click();
-  assert.match((await page.locator('.op-tabs button[aria-pressed=true]').innerText()).trim(),/Attempt 3/);
+  await page.getByRole('button',{name:'Watch the last submission'}).click();
+  assert.match((await page.locator('.op-tabs button[aria-pressed=true]').innerText()).trim(),/Submission 3/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
 for(const width of [1280,390])test(`OPERATOR-POLISH running ${width}px: Current view opens live, LOADING fills the black stage and fades when the first frame arrives`,async t=>{
@@ -3739,7 +3739,7 @@ test('OPERATOR-POLISH system problem: a run that never started is not reported a
   const {page}=await fixture(t,{operator:true,initialSnapshot:snap,styled:true,fullDocument:true,viewport:{width:1280,height:900}});
   const banner=await page.locator('[data-operator-outcome]').innerText();
   assert.match(banner,/SYSTEM PROBLEM/);assert.match(banner,/never started/);assert.match(banner,/not the robot's fault/);
-  assert.doesNotMatch(banner,/NOT COMPLETED|execution error|human check|attempts failed/);
+  assert.doesNotMatch(banner,/NOT COMPLETED|execution error|human check|submissions failed/);
   assert.match(await page.locator('.op-flow').innerText(),/Not started/);
   assert.match(await page.locator('.op-flow').innerText(),/System problem/);
   assert.doesNotMatch(await page.locator('.view').innerText(),/infrastructure|dispatch|DevConflict/);
@@ -3781,7 +3781,7 @@ for(const width of [1280,390])test(`OPERATOR-POLISH policy change during a run g
   await page.waitForFunction(()=>document.querySelector('[data-attention-policy="autonomous"]')?.dataset.state==='Requested');
   assert.equal(state.posts.filter(p=>p.pathname.endsWith('/switch')).length,1);
   const post=state.posts.find(p=>p.pathname.endsWith('/switch'));assert.equal(post.pathname,'/api/dev-v2/experiments/experiment1/switch');assert.deepEqual(post.payload,{cell:'cell1',policy:'autonomous'});
-  assert.match(await page.locator('.op-policy-intro').innerText(),/Change requested: Never asks for help.*next attempt/);
+  assert.match(await page.locator('.op-policy-intro').innerText(),/Change requested: Never asks for help.*next submission/);
   assert.match(await page.locator('.op-toast').innerText(),/Change requested/);
   assert.equal(await page.locator('.op-policy-list>button:not([disabled])').count(),0,'a pending request locks the other options, so repeated clicks cannot pile up');
   await tick();await tick();   // background refreshes must not wipe the pending state

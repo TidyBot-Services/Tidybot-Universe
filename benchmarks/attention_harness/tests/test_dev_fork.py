@@ -196,8 +196,8 @@ def test_agent_sdk_check_uses_recorded_seals_without_model_input(tmp_path,seal):
     row=next(r for r in rows if r['id']=='sdk')
     assert row['level']==('warn' if seal in ('changed','missing') else 'ok')
     assert row['title']==('The SDK text the AI sees changed after the source run.' if seal=='changed' else
-        'The SDK text of the source attempt was not recorded.' if seal=='missing' else
-        'The SDK text the AI sees is the same as in the source attempt.')
+        'The SDK text of the source submission was not recorded.' if seal=='missing' else
+        'The SDK text the AI sees is the same as in the source submission.')
     fork=dev_fork.materialize(s.root,tmp_path/'child',dict(experiment_id=s.eid,cell=s.cell,version=2,carry='feedback'))
     record=dev_fork.load(fork)
     assert rows==dev_fork.apply(record,{f'{TASK}:102':dev_fork.preview_config(source.config)}, {},mode='interactive',tasks=[TASK],seeds=[102])

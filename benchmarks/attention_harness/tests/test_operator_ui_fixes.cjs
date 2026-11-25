@@ -155,7 +155,7 @@ test('real review experiment overrides a planned cell throughout status and side
   const outcome=api.operatorOutcome(snapshot);
   assert.match(outcome,/data-operator-outcome="needs_review"/);
   assert.match(outcome,/Needs review: the worker stopped unexpectedly and the run cannot continue automatically\./);
-  assert.doesNotMatch(outcome,/RUNNING|Attempt 1 of 5 is starting/);
+  assert.doesNotMatch(outcome,/RUNNING|Submission 1 of 5 is starting/);
   const nav=vm.runInNewContext(source.slice(source.indexOf('  function devNavigationRecord('),source.indexOf('  function allNavigationRecords('))+'\n devNavigationRecord',{
     devV2State,devEndSummary:()=>null
   });
@@ -173,7 +173,7 @@ test('real review experiment overrides a planned cell throughout status and side
   for(const state of ['cancelled','condition_invalid'])assert.equal(devV2State('running',state),state);
 });
 
-test('real Attempt 4 final failed action seeks near saved recording end',()=>{
+test('real Submission 4 final failed action seeks near saved recording end',()=>{
   const experiment=real(plannerId,'experiment'),cell=real(plannerId,'view');
   assert.equal(experiment.state,'completed');
   assert.equal(cell.state,'completed');

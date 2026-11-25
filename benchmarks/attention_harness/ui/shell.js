@@ -163,8 +163,8 @@
   // Attempts the robot ran out of the allowed number, written like the main UI's badge.
   function attemptsText(r) {
     const used = Number(r.attempts) || 0, limit = r.attempts_limit;
-    if (!(limit > 0)) return `${used} attempt${used === 1 ? '' : 's'}`;
-    return r.state === 'running' && used < limit ? `Attempt ${used + 1}/${limit}` : `${used}/${limit} attempt${limit === 1 ? '' : 's'}`;
+    if (!(limit > 0)) return `${used} submission${used === 1 ? '' : 's'}`;
+    return r.state === 'running' && used < limit ? `Submission ${used + 1}/${limit}` : `${used}/${limit} submission${limit === 1 ? '' : 's'}`;
   }
 
   // Recent runs from /api/home/status, the same rows on the cover and in Memory.

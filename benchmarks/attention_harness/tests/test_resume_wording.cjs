@@ -10,12 +10,12 @@ const end = js.indexOf('\n  }\n', start) + 4;
 const copy = new Function(`${js.slice(start, end)}; return operatorLifecycleCopy;`)();
 const base = l => ({dev_v2: {lifecycle: l}, lobby: {state: 'running'}, run: {}, attempts: [], try_attempts: [], dev_session: {versions: []}});
 
-test('a resumed run that already has tries says Resuming', () => {
+test('a resumed run that already has practices says Resuming', () => {
   const s = base({phase: 'prepared'});s.try_attempts = [{}, {}];
   assert.equal(copy(s).short, 'Resuming');
 });
-test('a brand-new run still says it is starting its first attempt', () => {
-  assert.equal(copy(base({phase: 'prepared'})).short, 'Starting the first attempt');
+test('a brand-new run still says it is starting its first submission', () => {
+  assert.equal(copy(base({phase: 'prepared'})).short, 'Starting the first submission');
 });
 test('a queued run still says it is waiting in line', () => {
   const s = base({phase: 'prepared'});s.lobby.state = 'queued';s.try_attempts = [{}];

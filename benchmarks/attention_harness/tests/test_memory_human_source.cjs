@@ -20,5 +20,5 @@ test('reply checkbox is transmitted as a boolean without browser-chosen identity
 });
 test('reply failures remain visible and the user can retry',async()=>{
  const s=setup(true);s.handlers.submit({preventDefault(){}});await new Promise(setImmediate);
- assert.equal(s.message.textContent,'Reply not submitted: Request closed');assert.equal(s.buttons[0].disabled,false);
+ assert.equal(s.message.textContent,'Reply not sent: Request closed');assert.equal(s.buttons[0].disabled,false);
 });
