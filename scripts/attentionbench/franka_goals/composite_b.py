@@ -8,9 +8,9 @@ from .core import (goal, body_pos, put_on, put_inside, set_pose, settle, upright
 @goal('stack_bowls_cabinet')
 def stack_bowls_cabinet(env):
     env.cabinet.open_door(env)
-    put_inside(env, 'bowl1', env.cabinet, dz=0.02)
+    put_inside(env, 'bowl2', env.cabinet, dz=0.02)  # RoboCasa: the smaller bowl (bowl1) goes on top of the larger (bowl2)
     settle(env, 20)
-    put_on(env, 'bowl2', 'bowl1', dz=0.03)
+    put_on(env, 'bowl1', 'bowl2', dz=0.03)
 
 
 @goal('steam_in_microwave')
