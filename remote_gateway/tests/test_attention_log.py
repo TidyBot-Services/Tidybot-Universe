@@ -115,6 +115,28 @@ def test_only_a_visible_focused_recently_used_page_of_your_own_run_counts(tmp_pa
     assert clock.observe(beats(0, f'/ui/#exp={OWN}', ACTIVE, page='e' * 24), user=None, resolve=resolve, owner_of=owners) == 0
 
 
+def test_no_time_counts_on_an_ended_run(tmp_path):
+    """11-25 (user): "it should not tick the time for failed or stopped runs" (nor a solved one)."""
+    clock = ActiveClock(tmp_path / 'active-time.json')
+    args = dict(user='u1', resolve=lambda n: n[1], owner_of={OWN: 'u1'}.get)
+    ended = {OWN: False}
+    assert clock.observe(beats(0, f'/ui/#exp={OWN}', ACTIVE, ACTIVE), **args, ended=ended.get) == 30
+    ended[OWN] = True
+    assert clock.observe(beats(1, f'/ui/#exp={OWN}', ACTIVE, ACTIVE, start=30000), **args, ended=ended.get) == 0
+    assert clock.seconds() == {OWN: 30}
+
+
+def test_the_gateway_calls_a_run_ended_once_every_row_is_in_an_ended_state():
+    from remote_gateway import server
+    listing = {'dev_sessions': [{'experiment_id': OWN, 'state': 'running'}, {'experiment_id': OTHER, 'state': 'failed'}]}
+    gw = type('G', (), {'listing': lambda self: listing})()
+    ended = lambda eid: server.Gateway.run_ended(gw, eid)
+    assert ended(OWN) is False and ended(OTHER) is True and ended('devexp-' + 'f' * 24) is False
+    for state in ('completed', 'failed', 'cancelled', 'stopped', 'budget_exhausted', 'timed_out'):
+        listing['dev_sessions'][0]['state'] = state;assert ended(OWN) is True
+    listing['dev_sessions'][0].update(state='running', experiment_state='cancelled');assert ended(OWN) is True
+
+
 def test_a_batch_sent_twice_counts_once_and_totals_survive_a_restart(tmp_path):
     path = tmp_path / 'active-time.json'
     clock = ActiveClock(path)

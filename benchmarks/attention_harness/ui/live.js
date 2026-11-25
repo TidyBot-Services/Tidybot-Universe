@@ -7135,7 +7135,7 @@
   // goes back. The header carries no number (the run page is redrawn only when its HTML changes); attnClockTick fills it.
   const attnClock={key:null,base:0,local:0,shown:0,at:0};
   function attnClockHtml(){
-    return `<span class="op-attn-clock" data-attn-clock data-active="false" title="Your time on this run's page: it counts while the page is open, in front and you used the mouse or keys in the last minute, and adds $${LiteModel.WAGE}/h to this run's score."><i aria-hidden="true"></i><span>Your time</span> <b data-attn-clock-time></b><small data-attn-clock-state></small></span>`;
+    return `<span class="op-attn-clock" data-attn-clock data-active="false" title="Your time on this run's page while it ran: it counts while the run is going, the page is open and in front, and you used the mouse or keys in the last minute, and adds $${LiteModel.WAGE}/h to this run's score. It stops when the run ends."><i aria-hidden="true"></i><span>Your time</span> <b data-attn-clock-time></b><small data-attn-clock-state></small></span>`;
   }
   function attnClockText(sec){
     sec=Math.floor(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60,pad=n=>String(n).padStart(2,'0');
@@ -7147,12 +7147,14 @@
     const key=record?.session_id||record?.run_id||null,base=Number(record?.cost?.helpSeconds)||0,t=Date.now();
     if(key!==attnClock.key)Object.assign(attnClock,{key,base,local:0,shown:base,at:t});
     else if(base!==attnClock.base){attnClock.base=base;attnClock.local=0;}
-    const active=!!(chip&&globalThis.HailActive?.active?.());
+    // 11-25 (user): no time counts on an ended run (solved, failed, stopped...); the server stops counting it too.
+    const ended=!!(currentSnapshot?.run&&isTerminal(currentSnapshot));
+    const active=!!(chip&&!ended&&globalThis.HailActive?.active?.());
     if(active)attnClock.local+=Math.min(2,Math.max(0,(t-attnClock.at)/1000));
     attnClock.at=t;
     attnClock.shown=Math.max(attnClock.shown,attnClock.base+attnClock.local);
     if(!chip)return;
-    const time=attnClockText(attnClock.shown),word=active?'':'paused';
+    const time=attnClockText(attnClock.shown),word=ended?'run ended':active?'':'paused';
     if(chip.dataset.active!==String(active))chip.dataset.active=String(active);
     const b=chip.querySelector('[data-attn-clock-time]'),w=chip.querySelector('[data-attn-clock-state]');
     if(b&&b.textContent!==time)b.textContent=time;

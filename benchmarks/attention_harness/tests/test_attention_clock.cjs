@@ -11,7 +11,8 @@ const cut=(a,b)=>live.slice(live.indexOf(a),live.indexOf(b));
 function clock({records,selected='s1',active=()=>true}){
   const chip={dataset:{active:'false'},parts:{'[data-attn-clock-time]':{textContent:''},'[data-attn-clock-state]':{textContent:''}},querySelector(q){return this.parts[q];}};
   const ctx={view:{querySelector:q=>q==='[data-attn-clock]'?chip:null},navigationRecords:()=>records(),selectedDev:selected,selectedRun:null,
-    HailActive:{active},Date:{now:()=>ctx.t},t:1000,LiteModel:{WAGE:30},setInterval:()=>0};
+    HailActive:{active},Date:{now:()=>ctx.t},t:1000,LiteModel:{WAGE:30},setInterval:()=>0,
+    currentSnapshot:{run:{status:'running'}},isTerminal:s=>['completed','failed','cancelled','stopped','budget_exhausted','timed_out'].includes(s.run.status)};
   vm.runInNewContext(cut('  const attnClock={key:null','  function placeAttnSummary(){')+'\nthis.tick=attnClockTick;this.html=attnClockHtml;',ctx);
   return {ctx,chip,tick:()=>ctx.tick(),time:()=>chip.parts['[data-attn-clock-time]'].textContent,state:()=>chip.parts['[data-attn-clock-state]'].textContent};
 }
@@ -44,4 +45,13 @@ test('the page asks the same question the gateway counts by (shown, focused, inp
   assert.match(logjs,/global\.HailActive = \{active: \(\) => doc\.visibilityState === 'visible' && doc\.hasFocus\(\) && now\(\) - lastInput < 60000\};/);
   assert.match(server,/ACTIVE_IDLE_MS = 60_000/);
   assert.match(server,/values\[0\] == 'visible' and values\[1\] is True and type\(values\[2\]\) in \(int, float\) and values\[2\] < ACTIVE_IDLE_MS/);
+});
+test('an ended run (failed, stopped, solved...) does not tick and says so',()=>{
+  const c=clock({records:()=>[rec(300)]});
+  c.tick();c.ctx.t+=1000;c.tick();assert.equal(c.time(),'5:01');
+  for(const status of ['failed','stopped','cancelled','completed']){
+    c.ctx.currentSnapshot={run:{status}};c.ctx.t+=1000;c.tick();
+    assert.equal(c.time(),'5:01');assert.equal(c.state(),'run ended');assert.equal(c.chip.dataset.active,'false');
+  }
+  assert.match(c.ctx.html(),/It stops when the run ends/);
 });

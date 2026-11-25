@@ -225,6 +225,13 @@ class Gateway:
         except Exception:return None
         return next((row.get('experiment_id') for row in rows if row.get('session_id') == value), None)
 
+    def run_ended(self, experiment_id):
+        """11-25 (user: "it should not tick the time for failed or stopped runs"): True once every row of the run is in an
+        ended state (solved, failed, stopped, cancelled...), from the run list (cached 2 s). Unknown: not ended."""
+        try:rows = [row for row in self.listing().get('dev_sessions', []) if row.get('experiment_id') == experiment_id]
+        except Exception:return False
+        return bool(rows) and all((row.get('experiment_state') or row.get('state')) in policy.ENDED_STATES | {'timed_out'} for row in rows)
+
     def own_listing(self, listing):
         """The runs this gateway starts and counts slots for: on stage 2 only its own."""
         if not self.stage2:return listing
@@ -457,7 +464,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:raise policy.Refused('invalid_body', 'JSON required.', 400) from None
         try:result = self.gateway.attention_log.append(batch, user=self.user, session=self.session_tag, admin=self.admin, ua=self.headers.get('User-Agent'))
         except attention_log.Refused as refused:raise policy.Refused(refused.code, 'Not recorded.', refused.status) from None
-        try:self.gateway.active_clock.observe(batch, user=self.user, resolve=self.gateway.run_of_page, owner_of=self.gateway.store.owner)
+        try:self.gateway.active_clock.observe(batch, user=self.user, resolve=self.gateway.run_of_page, owner_of=self.gateway.store.owner, ended=self.gateway.run_ended)
         except Exception as error:print('active clock:', type(error).__name__, file=sys.stderr, flush=True)  # the log line is kept either way
         return self.send_json(result)
 
