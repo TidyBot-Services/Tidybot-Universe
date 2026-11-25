@@ -1,0 +1,31 @@
+{
+  "schema": "attentionbench.franka-skill-note.v1",
+  "task_id": "open_drawer",
+  "family": "drawer_open",
+  "difficulty": "easy",
+  "title": "Open a drawer by its handle",
+  "steps": [
+    "Find the named drawer and its handle with yolo (ask for 'drawer handle' and 'drawer'); check from the instruction that it is the right one (left/right, upper/lower).",
+    "Drive the base along the cabinet row until it is square in front of that drawer, facing it, with room behind the base for the pull.",
+    "Look again from the wrist camera; the handle is a bar on the drawer front.",
+    "Open the gripper, move to a pre-grasp pose a short way in front of the handle at handle height, then move straight in.",
+    "Close on the bar, then pull straight back toward the robot in several short strokes, keeping the hand level.",
+    "Keep pulling until the drawer is fully open, then release and back the arm away."
+  ],
+  "base_placement": "Directly in front of the drawer, base facing it, close enough that the handle is comfortably inside arm reach with the elbow bent; not so close that the pull runs the hand into the base. If the arm cannot reach, move the base first instead of stretching the arm.",
+  "approach": "Straight in along the drawer's outward direction (perpendicular to the drawer front), at handle height, palm facing the drawer front.",
+  "grasp": "Fingers close across the handle bar (one finger above and one below a horizontal bar), near the middle of the bar, not at its ends.",
+  "pitfalls": [
+    "Pulling at an angle binds the drawer; pull along the direction the drawer slides.",
+    "One long pull often loses the handle; short strokes with a check in between are more reliable.",
+    "The wrist slowly rotates while pulling; re-apply the starting orientation on each stroke.",
+    "Do not stop after the first stroke that barely moves the drawer: the first stroke takes up free play.",
+    "Opening the wrong drawer of a row is a common failure: re-read the instruction's left/right."
+  ],
+  "sources": [
+    {"kind": "robocasa_demo_captions", "what": "RoboCasa human demo for OpenDrawer: drive along the cabinet row, align in front of the drawer, close on the handle, pull back."},
+    {"kind": "own_successful_runs", "what": "An earlier successful drawer opening: short seated pull strokes, orientation re-applied per stroke, no stop after a weak first stroke."},
+    {"kind": "task_card", "what": "Open the named drawer."}
+  ],
+  "review": {"status": "draft", "author": "claude (skill-notes, 2026-11-25)", "reviewer": null, "reviewed_at": null}
+}

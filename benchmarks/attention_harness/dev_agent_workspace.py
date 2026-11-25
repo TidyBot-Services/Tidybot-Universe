@@ -390,6 +390,10 @@ class Workspace:
         if config_enabled(config):tools+='\nfind_fixtures: {}. Compatibility probe for visible overview fixture/part detections in the camera optical frame; no joint/door state.\n'
         from .dev_agent_config import dev_vision_enabled
         if config.get('dev_vision_enabled',dev_vision_enabled(config)):tools+=DEV_VISION_RULE
+        if franka:
+            # 11-25 (owner, item 9): reviewed per-task skill notes, only when the run's skill_notes capability is on.
+            from .franka365.skill_notes import publish as publish_skill_notes
+            tools+=publish_skill_notes(self,config)
         if success_condition:
             # Public semantic requirements, without fixed fixture coordinates.
             from openarm365_dev_v2.perception_boundary import (
