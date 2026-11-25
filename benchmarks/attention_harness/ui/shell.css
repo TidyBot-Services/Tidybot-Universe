@@ -1393,3 +1393,8 @@ html #attentionbench-clear[data-operator-view="true"] .op-held-note .op-held-sai
 /* 11-25 (user): elapsed times under the flow's captions (live.js flowTimeMarks). */
 #attentionbench-clear .op-attn-time{font:500 10.5px "DM Sans",system-ui,sans-serif;fill:var(--sh-mut,#7a7468);font-variant-numeric:tabular-nums;letter-spacing:.02em}
 
+/* 11-25 (user: in a narrow left column "All 7 free" ran out of the panel): the head wraps; the dots and the state go to a
+   second line when they do not fit, and the dots themselves wrap rather than overflow. */
+#attentionbench-clear .ab-sidebar .ab-simp-head{flex-wrap:wrap;row-gap:6px;min-width:0}
+#attentionbench-clear .ab-sidebar .ab-simp-dots{flex-wrap:wrap;min-width:0;max-width:100%}
+#attentionbench-clear .ab-sidebar .ab-simp-state{white-space:normal;text-align:right}
