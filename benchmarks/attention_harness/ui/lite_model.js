@@ -194,7 +194,7 @@
   // One reader for both. `now` is one plain line; `items` are the Dev agent's latest words and kinds of action in its
   // running turn (agent.live, sent only while that turn runs); `since` is when that turn started (epoch seconds).
   const ROBOT_OPS = {ik_check: 'Checking the arm can reach', plan_dry_run: 'Dry-running a motion plan', observe: 'Looking through the robot camera',
-    segment_camera_3d: 'Locating objects in the camera view', run: 'Practice', submit: 'Submission', ask_help: 'Asking for help', demo: 'Getting a worked example'};
+    segment_camera_3d: 'Locating objects in the camera view', run: 'Practice', submit: 'Submission', ask_help: 'Asking for help', demo: 'Watching the human demonstration'};
   function activityOf(view) {
     const a = (view && view.agent) || {}, phase = a.phase || '', robot = a.robot || {}, live = a.live || null;
     const rows = (a.timeline || []).filter(r => r && ['accepted', 'running'].includes(r.status) && r.kind !== 'help');
