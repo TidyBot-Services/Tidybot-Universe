@@ -417,13 +417,20 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         if any(snap['remaining'][k] is not None and snap['remaining'][k]<=0 for k in ('formal_versions','moving_executions')):
             broker.stop_reason=broker.stop_reason or 'budget_exhausted'
         progress(snap)
+    def scenes_start(response):
+        # Item 12 (owner 11-25): scenes 2 and 3 of this submission start now when slots are free (never twice:
+        # a restart with a sealed receipt reuses it, and prestart refuses a version it already started).
+        vid=response.get('version_id')
+        if not vid or (workspace.private/'cross-seed'/f'{vid}.json').exists():return
+        source=(workspace.private/'sources'/(response['request_id']+'.py')).read_bytes()
+        cross_seed.prestart(vid,source)
     try:
         broker=Broker(workspace,executor=executor,prober=prober,evaluator=evaluator or FakeEvaluator(),
             agent_mode=True,helper=helper,budget=LedgerBudget(ledger),quota=quota,on_cut=cut,on_version=version,
             on_execution=execution,on_settled=settled,quiesce=session.quiesce,memory=memory if memory_visible else None,
             before_step=before_step,agent_policy_version=agent_policy_version,validation=validation,sim_token=sim_token,
             prespawn=prespawn,cross_seed=cross_seed,scene_prober_factory=scene_prober_factory,
-            scene_executor_factory=scene_executor_factory)
+            scene_executor_factory=scene_executor_factory,on_scenes_start=scenes_start if cross_seed and cross_seed.v3 and sim_token is not None else None)
         broker.rejection_streak=saved_streak  # the same-rejection count survives pause/resume
         def stalled():
             snap=ledger.snapshot()

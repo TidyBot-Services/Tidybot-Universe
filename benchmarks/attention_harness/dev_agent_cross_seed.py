@@ -346,11 +346,44 @@ class Confirm:
             if self.slots()['slots'][str(number)].get('verified'):done.append(number)
         return done
 
+    def prestart(self,vid,source):
+        """Item 12 (owner 11-25): when scene 1 of a submission gets its simulator, start scenes 2 and 3 at once on
+        opportunistic slots (run_one(..., opportunistic=True)); confirm_v3 then uses those results. A scene that gets
+        no free slot is not started here and runs in confirm_v3 exactly as before. Same configs, sources and
+        directories, so records and evidence are the same as the serial path."""
+        if not getattr(self.run_one,'opportunistic',False) or vid in getattr(self,'_started',{}):return []
+        slots=self.slots()
+        # Only when nothing would be replaced or re-verified first: confirm_v3 must see the same slots.
+        if any(not slots['slots'][str(n)].get('verified') or slots['slots'][str(n)].get('pending') for n in (2,3)):return []
+        import threading
+        self._started=getattr(self,'_started',{});self._started[vid]={}
+        for number in (2,3):
+            seed=slots['slots'][str(number)]['seed'];box={}
+            ready=threading.Event();box['ready']=ready
+            def work(number=number,seed=seed,box=box):
+                try:
+                    box['row']=self.run_one(self.block['configs'][str(seed)],source,self.root/vid/str(seed),opportunistic=True)
+                except Exception as exc:
+                    box['row']=dict(outcome='env_error',status='exception',trace=[],error=type(exc).__name__+': '+str(exc))
+                finally:box['ready'].set()
+            threading.Thread(target=work,daemon=True,name=f'scene-{number}-{vid}').start()
+            self._started[vid][number]=box
+        return [2,3]
+
+    def _prestarted(self,vid,number):
+        """The prestarted scene's row, waiting for it; None when it was not started (no free slot)."""
+        box=getattr(self,'_started',{}).get(vid,{}).get(number)
+        if box is None:return None
+        box['ready'].wait()
+        return box.get('row')
+
     def confirm_v3(self,vid,source,*,on_scene=None,evaluate_scenes=None,on_replace=None,parallel=False):
         reverified=self.reverify_pending(on_replace) if on_replace else []
         slots=self.slots();results=[];errors=[];replaced=[];started=self.clock()
         def execute(number):
             slot=slots['slots'][str(number)];seed=slot['seed']
+            early=self._prestarted(vid,number)
+            if early is not None:return dict(early,seed=seed,tier=slot['tier'])
             try:
                 if not slot.get('verified'):
                     row=dict(outcome='env_error',status='condition_invalid',trace=[],error='scene_unverified')
@@ -472,13 +505,23 @@ def make_run_one(*, sim_python, runner_factory=None, sim_token=None, cancelled=l
     from .dev_agent_adapters import Executor
     from .dev_agent_loop import trusted_completion
 
-    def run_one(config, source, directory):
+    def run_one(config, source, directory, *, opportunistic=False):
         directory = Path(directory)
-        directory.mkdir(parents=True, exist_ok=True)
-        executor = Executor(config, sim_python=sim_python, runner_factory=runner_factory)
-        hold = sim_token.hold(cancelled=cancelled) if sim_token is not None else nullcontext()
+        if opportunistic:
+            # Item 12: start now only on a free slot nobody waits for; None = not started, confirm runs it as before.
+            from .sim_timeshare import try_hold
+            hold = try_hold(sim_token)
+        else:
+            hold = sim_token.hold(cancelled=cancelled) if sim_token is not None else nullcontext()
         started = time.monotonic()
-        with hold:
+        with hold as grant:
+            if opportunistic and grant is None:
+                print('parallel_scenes: %s/%s not started early (no free slot); runs after scene 1' % (directory.parent.name, directory.name), flush=True)
+                return None
+            if opportunistic:
+                print('parallel_scenes: %s/%s started with scene 1 on slot %s at %.3f' % (directory.parent.name, directory.name, grant.slot, time.time()), flush=True)
+            directory.mkdir(parents=True, exist_ok=True)
+            executor = Executor(config, sim_python=sim_python, runner_factory=runner_factory)
             if ledger:ledger.side_begin()
             try:public = executor.execute(source, directory, deadline=time.monotonic() + seconds)
             finally:
@@ -501,6 +544,7 @@ def make_run_one(*, sim_python, runner_factory=None, sim_token=None, cancelled=l
             return dict(row, outcome='env_error', error=type(exc).__name__ + ': ' + str(exc))
         return dict(row, outcome='pass' if ok else 'fail', execution_result=public)
     run_one.charges_side=ledger is not None
+    run_one.opportunistic=sim_token is not None  # only Remote time-share has slots to share
     return run_one
 
 

@@ -96,8 +96,9 @@ class Broker:
                  agent_mode=False, timeouts=None, quota=None, on_cut=None, on_version=None,
                  on_execution=None, on_settled=None, quiesce=nullcontext, memory=None, before_step=lambda kind:True,
                  agent_policy_version='agent-policy-v1', validation=False, sim_token=None, prespawn=False,
-                 cross_seed=None, scene_prober_factory=None, scene_executor_factory=None):
+                 cross_seed=None, scene_prober_factory=None, scene_executor_factory=None, on_scenes_start=None):
         if agent_mode is not True: raise ValueError('agent_mode_required')
+        self.on_scenes_start=on_scenes_start  # item 12: called once scene 1 of a submit holds its simulator
         # Try speed-up 2: pre-starting the next execution's worker is opt-in, local runs only (never Remote).
         if prespawn and (sim_token is not None or validation):raise ValueError('prespawn is for local runs only')
         self.prespawn_enabled=prespawn is True
@@ -662,6 +663,10 @@ class Broker:
                             active_executor.bind_execution(self.budget.ledger.cell,
                                 int(response['version_id'][1:]) if op == 'submit' else None, eid)
                         with self._robot() as robot:
+                            if op=='submit' and self.on_scenes_start is not None:
+                                # Item 12: scene 1 has its simulator; scenes 2 and 3 may start now on free slots.
+                                try:self.on_scenes_start(response)
+                                except Exception:__import__('traceback').print_exc()
                             try:
                                 side=self.budget.ledger if op=='submit' and self.cross_seed and self.cross_seed.v3 and hasattr(self.budget,'ledger') else None
                                 if side:side.side_begin()

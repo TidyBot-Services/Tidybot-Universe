@@ -211,6 +211,55 @@ class SimToken:
             self._local.slot = None
 
 
+def _try_hold(self, *, burst=3):
+    """Item 12 (owner 11-25): an opportunistic slot for an extra scene of a submission, or None, never waiting.
+    Granted only if it takes nothing anyone is waiting for: no exclusive ticket, this run holds < `burst`,
+    more free slots than other runs' waiting tickets (with one waiter at most free-1 is taken), the VRAM check
+    of hold(), and a free planner slot with nobody waiting for one. The 7-slot / planner caps are unchanged."""
+    grant = Grant();handles = None;seq = None;planner = None
+    with self.tx() as db:
+        self._drop_dead(db)
+        rows = db.execute('SELECT seq, label, granted_at, mode FROM tickets ORDER BY seq').fetchall()
+        shared = [r for r in rows if r[2] is not None and r[3] == 'shared']
+        mine = sum(r[1] == self.label for r in rows if r[2] is not None)
+        waiting_others = sum(r[2] is None and r[1] != self.label for r in rows)
+        free = self.slots - len(shared)
+        ok = (not any(r[3] is None for r in rows) and mine < burst and free > waiting_others and free > 0)
+        if ok:
+            memory = self.free_vram_mb()
+            recent = sum(self.clock() - r[2] < WARMUP_SECONDS for r in shared)
+            if memory is not None and memory - WARMUP_RESERVE_MB * recent < self.min_free_mb:ok = False
+        if ok:
+            handles, _ = self._try_lock()
+            if handles is not None:
+                grant.slot = handles[2]
+                seq = db.execute("INSERT INTO tickets (label, owner, requested_at, granted_at, mode, slot) VALUES (?,?,?,?,'shared',?)",
+                                 (self.label, json.dumps(self.identity, sort_keys=True), self.clock(), self.clock(), grant.slot)).lastrowid
+    if handles is not None and self.planners is not None:
+        planner = self.planners.try_acquire('execution')
+        if planner is None:
+            for handle in reversed(handles[:2]):fcntl.flock(handle, fcntl.LOCK_UN);handle.close()
+            with self.tx() as db:db.execute('DELETE FROM tickets WHERE seq=?', (seq,))
+            handles = None
+    return (grant, handles, seq, planner) if handles is not None else None
+
+
+@contextmanager
+def try_hold(token, *, burst=3):
+    """`with try_hold(token) as grant:` -> a Grant, or None when no opportunistic slot is free right now."""
+    held = _try_hold(token, burst=burst)
+    if held is None:
+        yield None;return
+    grant, handles, seq, planner = held
+    try:yield grant
+    finally:
+        if grant.kept:KEPT.extend(handles[:2])
+        else:
+            if planner is not None:token.planners.release(planner)
+            for handle in reversed(handles[:2]):fcntl.flock(handle, fcntl.LOCK_UN);handle.close()
+            with token.tx() as db:db.execute('DELETE FROM tickets WHERE seq=?', (seq,))
+
+
 def in_use(lock_path):
     """How many simulators the whole host runs now (both harnesses, cross-seed scenes, old exclusive tickets), for the lobby.
     Read-only: never creates the queue, never writes or locks it beyond SQLite's shared read. None when unreadable."""
