@@ -29,6 +29,19 @@ def vector(value, size):
     return result
 
 
+class MeasuredVelocityExceeded(RuntimeError):
+    """The measured arm velocity (not position) passed its URDF limit. Same message as before."""
+
+
+class MotionAborted(RuntimeError):
+    """This motion stopped on a measured check; the arm was brought to rest and verified safe, so later calls work."""
+
+
+# A failed move is unlatched only after the arm is held still and every state check passes (see recover()).
+RECOVERY_MAX_STEPS = 60
+RECOVERY_STILL_RAD_S = .01
+
+
 class FrankaExecutor:
     def __init__(self, env, planner, *, evidence, deadline, cancel_check, frame_callback=None, arm_motion='long'):
         from openarm365_dev.base_motion import base_limits
@@ -103,8 +116,10 @@ class FrankaExecutor:
         with (self.evidence / name).open('a') as stream:
             stream.write(json.dumps(value, allow_nan=False) + '\n')
 
+    recovering = False
+
     def check_live(self):
-        if self.failed or self.cancel_check() or time.monotonic() >= self.deadline:
+        if (self.failed and not self.recovering) or self.cancel_check() or time.monotonic() >= self.deadline:
             raise RuntimeError('Native executor stopped, cancelled, or deadline expired')
 
     def reject(self, reason, diagnostics=None):
@@ -165,9 +180,12 @@ class FrankaExecutor:
         q = self.planner.state()
         velocity = np.array([sim.data.qvel[sim.model.get_joint_qvel_addr(n)] for n in names.ARM_JOINTS])
         if (not np.isfinite(q).all() or not np.isfinite(velocity).all()
-                or np.any(q < self.limits[:, 0]) or np.any(q > self.limits[:, 1])
-                or np.any(abs(velocity) > np.array([self.max_speed[n] for n in self.planner.names]))):
+                or np.any(q < self.limits[:, 0]) or np.any(q > self.limits[:, 1])):
             raise RuntimeError('Measured Panda joint limits or velocity exceeded')
+        if np.any(abs(velocity) > np.array([self.max_speed[n] for n in self.planner.names])):
+            if self.recovering:
+                return  # braking to rest after an aborted move; recover() verifies the final state
+            raise MeasuredVelocityExceeded('Measured Panda joint limits or velocity exceeded')
         if abs(float(sim.data.qpos[self.torso_address]) - self.torso_hold) > .001:
             raise RuntimeError('Uncommanded torso drift exceeded 1mm')
         if not self.base_moving and np.max(abs(self.base_state() - self.base_hold)) > .001:
@@ -198,10 +216,54 @@ class FrankaExecutor:
             self.planner.ledger.invalidate('native_failure')
             self.log('native-actions.jsonl', dict(event='native_failure', sequence=self.sequence,
                      error=f'{type(exc).__name__}: {exc}'))
+            if isinstance(exc, MeasuredVelocityExceeded) and self.recover():
+                raise MotionAborted(f'{exc}; this motion stopped, the arm is held at rest and verified within its '
+                                    'joint limits, so later calls in this execution work') from exc
             raise
         finally:
             self.moving = False
+            self.recovering = False
             self.base_command = np.zeros(3)
+
+    def arm_velocity(self):
+        sim = self.env.sim
+        return np.array([sim.data.qvel[sim.model.get_joint_qvel_addr(n)] for n in names.ARM_JOINTS])
+
+    def recover(self):
+        """After a measured velocity overshoot: hold the arm where it is until it is still, then require every state
+        check (joint limits, velocity within limits, torso/base drift, held-object envelope) to pass. Only then is the
+        executor unlatched; any other failure, or a check failing while braking, keeps it failed."""
+        vmax = np.array([self.max_speed[n] for n in self.planner.names])
+        self.recovering = True
+        try:
+            self.base_command = np.zeros(3)
+            self.goals = self.planner.state().copy()
+            for _ in range(RECOVERY_MAX_STEPS):
+                self.control_step()  # step2 monitor runs: limits, drift and held object stay enforced
+                if np.max(abs(self.arm_velocity())) <= RECOVERY_STILL_RAD_S:
+                    break
+            else:
+                return False
+            self.recovering = False
+            q, velocity = self.planner.state(), self.arm_velocity()
+            if (np.any(q < self.limits[:, 0]) or np.any(q > self.limits[:, 1]) or np.any(abs(velocity) > vmax)
+                    or abs(float(self.env.sim.data.qpos[self.torso_address]) - self.torso_hold) > .001
+                    or np.max(abs(self.base_state() - self.base_hold)) > .001):
+                return False
+            self.planner_attachment()  # raises if a held object was lost
+        except BaseException as exc:
+            self.log('native-actions.jsonl', dict(event='native_recovery_failed', sequence=self.sequence,
+                     error=f'{type(exc).__name__}: {exc}'))
+            return False
+        finally:
+            self.recovering = False
+        self.goals = self.planner.state().copy()
+        self.failed = False
+        self.planner.prepared.clear()
+        self.planner.ledger.invalidate('native_recovered')
+        self.log('native-actions.jsonl', dict(event='native_recovered', sequence=self.sequence,
+                 qpos=self.planner.state().tolist()))
+        return True
 
     def receipt(self, request_id, start, **fields):
         value = dict(status='completed', request_id=request_id, epoch=self.epoch,
