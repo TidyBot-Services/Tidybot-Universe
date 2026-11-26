@@ -7247,11 +7247,11 @@
   try{const saved=Number(localStorage.getItem(C2_WIDTH_KEY));if(saved)c2SetWidth(saved,false);}catch(_){}
   function c2StartResize(e){
     const grip=e.target.closest?.('[data-c2-resize]');if(!grip||e.button>0)return;
-    e.preventDefault();root.classList.add('c2-resizing');
+    e.preventDefault();root.classList.add('c2-resizing');document.documentElement.classList.add('ab-dragging');
     const x=ev=>(ev.touches?.[0]||ev).clientX;
     const move=ev=>{c2SetWidth(window.innerWidth-x(ev),false);ev.preventDefault?.();};
     const up=ev=>{['mousemove','pointermove','touchmove'].forEach(t=>window.removeEventListener(t,move));['mouseup','pointerup','touchend','pointercancel'].forEach(t=>window.removeEventListener(t,up));
-      root.classList.remove('c2-resizing');const w=parseInt(getComputedStyle(root).getPropertyValue('--c2w'))||C2_DEFAULT;c2SetWidth(w,true);};
+      root.classList.remove('c2-resizing');document.documentElement.classList.remove('ab-dragging');const w=parseInt(getComputedStyle(root).getPropertyValue('--c2w'))||C2_DEFAULT;c2SetWidth(w,true);};
     ['mousemove','pointermove'].forEach(t=>window.addEventListener(t,move));window.addEventListener('touchmove',move,{passive:false});
     ['mouseup','pointerup','touchend','pointercancel'].forEach(t=>window.addEventListener(t,up));
   }
@@ -7475,9 +7475,9 @@
   new MutationObserver(()=>vsEnsure()).observe(view,{childList:true,subtree:true});
   view.addEventListener('dblclick',e=>{if(e.target.closest?.('.op-vsplit')){root.style.removeProperty('--vsplit');try{localStorage.removeItem(VSPLIT_KEY);}catch(_){}}});  // back to the default split
   const vsStart=e=>{const h=e.target.closest?.('.op-vsplit');if(!h||e.button>0)return;e.preventDefault();
-    const layout=h.parentElement,x=ev=>(ev.touches?.[0]||ev).clientX;root.classList.add('vs-resizing');
+    const layout=h.parentElement,x=ev=>(ev.touches?.[0]||ev).clientX;root.classList.add('vs-resizing');document.documentElement.classList.add('ab-dragging');
     const move=ev=>{const r=layout.getBoundingClientRect();vsSet(100*(x(ev)-r.left)/r.width,false);};
-    const up=ev=>{root.classList.remove('vs-resizing');const r=layout.getBoundingClientRect();if(ev&&ev.type!=='touchcancel'&&x(ev)!=null&&Number.isFinite(x(ev)))vsSet(100*(x(ev)-r.left)/r.width,true);
+    const up=ev=>{root.classList.remove('vs-resizing');document.documentElement.classList.remove('ab-dragging');const r=layout.getBoundingClientRect();if(ev&&ev.type!=='touchcancel'&&x(ev)!=null&&Number.isFinite(x(ev)))vsSet(100*(x(ev)-r.left)/r.width,true);
       for(const [t,f] of [['pointermove',move],['mousemove',move],['touchmove',move],['pointerup',up],['mouseup',up],['touchend',up],['touchcancel',up]])window.removeEventListener(t,f,true);};
     for(const [t,f] of [['pointermove',move],['mousemove',move],['touchmove',move],['pointerup',up],['mouseup',up],['touchend',up],['touchcancel',up]])window.addEventListener(t,f,true);};
   view.addEventListener('pointerdown',vsStart,true);view.addEventListener('touchstart',vsStart,{capture:true,passive:false});
