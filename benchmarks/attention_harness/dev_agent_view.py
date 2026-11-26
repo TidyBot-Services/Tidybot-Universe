@@ -199,12 +199,12 @@ def artifact(cell,name,*,_internal=False,wire_json=False):
     if name.startswith('code-outline/'):
         # 11-26 (user): the replay panel reads like the code. The outline of the code an execution ran, built from the
         # same verified public policy.py (owner-only on the public site: the lobby never lists it for other viewers).
-        m=re.fullmatch(r'code-outline/(?:(e\d+)|[xv](\d{4})(?:-[1-9])?)\.json',name)
-        if not m or name.startswith('code-outline/x')!=('-' in name):raise FileNotFoundError('Not an agent public artifact')
+        m=re.fullmatch(r'code-outline/(?:(e\d+)|x(\d{4})-[1-9]|v(\d{4}))\.json',name)
+        if not m:raise FileNotFoundError('Not an agent public artifact')
         # Parsed from the original bytes (both public copies must match, as for policy.py itself): the served policy.py
         # goes through the host-path scrub, which also rewrites code such as `x/d` and leaves it unparseable.
         # The scrub is applied to every row's text instead.
-        source_name=f'executions/{m[1]}/policy.py' if m[1] else f'versions/v{m[2]}/policy.py'
+        source_name=f'executions/{m[1]}/policy.py' if m[1] else f'versions/v{m[2] or m[3]}/policy.py'
         root=Path(cell['artifact_dir'])/'agent'
         try:
             linked=shared_name(source_name)
