@@ -5807,7 +5807,9 @@
   // (the public site never serves another person's code); when it cannot be read the tabs are not shown.
   const codeOutlines=new Map();
   function codeOutlineUrl(snapshot,trace){
-    const base=snapshot.agent?.files_base,id=String(trace?.execution_id||'');
+    // Some renders (a camera switch) carry a snapshot without files_base; the replay's own media URLs hold the same prefix.
+    const media=(trace?.evidence||[]).map(e=>String(e?.media_url||'')).find(u=>u.includes('/agent/files/'));
+    const base=snapshot.agent?.files_base||(media?media.slice(0,media.indexOf('/agent/files/')+13):null),id=String(trace?.execution_id||'');
     return base&&/^(e\d+|x\d{4}-[1-9]|v\d{4})$/.test(id)?`${base}code-outline/${id}.json`:null;
   }
   function codeLined(trace){return (trace?.events||[]).some(e=>Number.isInteger(e.policy_line));}
