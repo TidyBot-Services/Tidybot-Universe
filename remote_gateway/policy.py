@@ -28,6 +28,9 @@ HOME_MEDIA = {'media/home-bg.mp4': 'video/mp4', 'media/home-bg-poster.jpg': 'ima
 TASK_PICTURE = re.compile(r'tasks/(?:[a-z_]{1,64}-\d{3,4}-(?:start|done)\.jpg|manifest\.json|franka/(?:[a-z0-9_]{1,64}-(?:start|done)\.jpg|manifest\.json))')
 
 
+# 11-26 (user): the per-run dollar limit of new Remote runs.
+DOLLAR_CAP_USD = 35
+
 def ui_asset(name):
     """Content type of a servable /ui/ file, or None."""
     if name in UI_ASSETS:return UI_ASSETS[name]
@@ -273,6 +276,8 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None, manager
                   # 11-24 (user): no help cap on Remote; whatever the page sends, the run gets the harness's unlimited budget.
                   mode=selection['mode'], help_budget=UNLIMITED_HELP,
                   dev_mode='agent', model_source='codex', budget_tier='dev', quota_stop_percent=90, wall_limit=NOMINAL_WALL_SECONDS,
+                  # 11-26 (user): each run stops cleanly once its tokens cost $35 at OpenRouter list prices (harness TokenCaps).
+                  dollar_cap_usd=DOLLAR_CAP_USD,
                   dev_model=roles['dev']['model'], eval_model=roles['eval']['model'], advisor_model=roles['advisor']['model'],
                   agent_provider=dict(roles=roles),
                   # No time limit on Remote: the wall field is recorded at its nominal value whatever the page sends.

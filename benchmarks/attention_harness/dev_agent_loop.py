@@ -601,7 +601,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             r=broker.repeated_rejection
             result['stop_detail']=('Stopped automatically: the same rejection came back on %d consecutive requests (%s).'
                 %(r['count'],public_rejection(r)))
-        if stop in ('tokens_before_first_version','tokens_without_version','token_total_cap') and token_caps is not None:
+        if stop in ('tokens_before_first_version','tokens_without_version','token_total_cap','dollar_cap') and token_caps is not None:
             result['stop_detail']=token_caps.detail(stop)
         if stop=='no_progress_turns':
             last=next((rec['response'] for rec in reversed(list(broker.records.values())) if rec['response'].get('status')=='rejected'),None)
@@ -852,7 +852,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         scene_executor_factory=(lambda seed:Executor(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
             runner_factory=runner_factory)) if cross_seed and cross_seed.v3 else None
         result=drive(workspace,session,ledger,executor=Executor(config,sim_python=SIM_PYTHON,runner_factory=runner_factory,**execution_options),
-            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,token_caps=TokenCaps(ledger),policy=cell['policy_id'],
+            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,token_caps=TokenCaps(ledger,dollar_cap=manifest.get('dollar_cap_usd'),dev_model=manifest['dev_model'],call_model=manifest.get('advisor_model') or manifest.get('eval_model')),policy=cell['policy_id'],
             fresh_session=agent_policy_version=='agent-policy-v2' and capability_enabled(config,'fresh_session_per_version'),
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,
