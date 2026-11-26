@@ -407,6 +407,10 @@ class Workspace:
             from .franka365.skill_notes import publish as publish_skill_notes
             tools+=publish_skill_notes(self,config)
         if uncapped:tools=uncapped_tools(tools)
+        if franka and capability_enabled(config,'no_curobo'):
+            tools=tools.replace('cuRobo plans arm motion; all collision, identity and physical checks remain required.',
+                'No motion planner (no_curobo): every arm call is one IK solve plus a straight joint move that stops on '
+                'contact; base, identity and physical checks remain required.')
         if success_condition:
             # Public semantic requirements, without fixed fixture coordinates.
             from openarm365_dev_v2.perception_boundary import (
@@ -692,8 +696,14 @@ def franka_probe_tools(config, tools):
     if not extra:return tools
     old = 'Observe and segment_camera_3d probes never step physics. Planning probes are unsupported.\n'
     if old not in tools:raise ValueError('franka_probe_text_missing')
-    return tools.replace(old, 'Probes never step physics and always start from the reset scene.\n'
-                         + ''.join(FRANKA_PROBE_TOOLS[p] for p in extra))
+    text = ''.join(FRANKA_PROBE_TOOLS[p] for p in extra)
+    from .dev_capability_switches import enabled
+    if enabled(config, 'no_curobo'):
+        # 11-25 owner A/B: no cuRobo goal check is run, so none is reported.
+        text = text.replace(' and whether cuRobo\n'
+                            "                       'also accepts the arm goal (collision_free_goal)", '')
+        text = text.replace(' and whether cuRobo\nalso accepts the arm goal (collision_free_goal)', '')
+    return tools.replace(old, 'Probes never step physics and always start from the reset scene.\n' + text)
 
 
 UNCAPPED_SAFETY = ('Safety: no per-call size cap on arm or base deltas (uncapped_moves); a move is refused only by a '

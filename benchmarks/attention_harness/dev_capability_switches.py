@@ -19,6 +19,8 @@ CAPABILITIES = {
                          'gripper for the base clearance check (item 11)'),
     'uncapped_moves': (('franka', 'openarm'), 'no per-call arm/base move_delta size cap; collision, joint, velocity, '
                        'path and budget checks still bound each move (item 13)'),
+    'no_curobo': (('franka',), 'experiment only, default OFF: no cuRobo in the motion layer; arm moves use move_to '
+                  '(kinematic IK + robosuite joint-position controller, stops on contact) (item 14)'),
     # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
     'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
                                   'seeded with the brief, notes.md and a harness summary of that version (item 10)'),
@@ -29,8 +31,14 @@ def applicable(embodiment):
     return tuple(name for name, (where, _) in CAPABILITIES.items() if embodiment in where)
 
 
+# The only capabilities a new run gets OFF unless its selection switches them on (owner 11-25 A/B experiment).
+DEFAULT_OFF = frozenset({
+    'no_curobo',
+})
+
+
 def default(embodiment):
-    return {name: True for name in applicable(embodiment)}
+    return {name: name not in DEFAULT_OFF for name in applicable(embodiment)}
 
 
 def normalize(value, embodiment):
@@ -54,6 +62,7 @@ def normalize(value, embodiment):
 ADDED_LATER = frozenset({
     'held_base_motion',
     'uncapped_moves',
+    'no_curobo',
 })
 
 

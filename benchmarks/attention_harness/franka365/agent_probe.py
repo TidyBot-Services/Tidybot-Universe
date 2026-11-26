@@ -155,7 +155,7 @@ def planning_probe(env, executor, op, payload):
     if op == 'base_placement':
         target = payload['target']
         found = tools.placements(env, executor, target['position'], target.get('quaternion_xyzw'), top=payload.get('top', 5),
-                                 goal_check=True)
+                                 goal_check=not getattr(executor, 'no_curobo', False))
         return dict(base, planning_accepted=bool(found['placements']), **found)
     planner = executor.planner
     with tools.Scratch(env, executor) as scratch:
