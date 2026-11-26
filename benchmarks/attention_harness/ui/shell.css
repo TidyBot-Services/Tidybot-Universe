@@ -1480,3 +1480,10 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 /* 11-25 (user): no run selected: an empty right side with only New run, top right as on a run page. */
 #attentionbench-clear .op-no-run{display:flex;justify-content:flex-end;align-items:flex-start;padding:18px 0 0;min-height:60vh}
 #attentionbench-clear .op-no-run>.op-page-title{margin:0;border:0;padding:0;background:none}
+/* 11-25 (user: page shifted up on small screens): with no run open, the keyboard hints (keys that act on a run) made the
+   page 65 px taller than the window, so it scrolled and everything moved up. */
+#attentionbench-clear:has(.op-no-run) .op-keys{display:none}
+
+/* 11-25 (user): while a run's Conversation or Details is shown in the left column, the column itself never scrolls
+   (only the conversation does); scrolling it moved "← All runs" off screen. */
+#attentionbench-clear.c2-left:not([data-lc="runs"]) .ab-sidebar{overflow:hidden!important}

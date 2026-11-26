@@ -26,7 +26,7 @@ test('ledger becomes ordered submissions and fanned help, with dashed waiting ma
  assert.ok(model.requests[0].x<model.requests[1].x);assert.ok(model.requests[1].top<model.requests[0].top);
  assert.ok(model.step>=2*92+48);assert.ok(model.width>320);
  const html=api.attentionEfficiency(snap);assert.match(html,/data-attn-help="h3"[^>]*dashed|class="[^"]*dashed"[^>]*data-attn-help="h3"/);
- assert.doesNotMatch(html,/data-attn-attempt="4"/,"no circle for a submission not reached");assert.match(html,/3 of 4 submissions used so far/,"the limit is still named");assert.match(html,/42 s of human time/);
+ assert.doesNotMatch(html,/data-attn-attempt="4"/,"no circle for a submission not reached");assert.match(html,/3 of 4 submissions used so far/,"the limit is still named");assert.match(html,/0\.7 min of human time/);
 });
 test('help requests are ordered by the submission they follow and request time',()=>{
  const {api}=setup();const snap=snapshot({statuses:['failed','failed','succeeded'],requests:[{id:'first',after:0},{id:'second',after:1},{id:'third',after:0}]});
