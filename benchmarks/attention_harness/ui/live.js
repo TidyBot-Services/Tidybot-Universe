@@ -5808,7 +5808,7 @@
   const codeOutlines=new Map();
   function codeOutlineUrl(snapshot,trace){
     const base=snapshot.agent?.files_base,id=String(trace?.execution_id||'');
-    return base&&/^(e\d+|x\d{4}-[1-9])$/.test(id)?`${base}code-outline/${id}.json`:null;
+    return base&&/^(e\d+|x\d{4}-[1-9]|v\d{4})$/.test(id)?`${base}code-outline/${id}.json`:null;
   }
   function codeLined(trace){return (trace?.events||[]).some(e=>Number.isInteger(e.policy_line));}
   function codeTabs(snapshot,trace,attempt){
