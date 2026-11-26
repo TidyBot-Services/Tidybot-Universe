@@ -5827,40 +5827,99 @@
   }
   function codeFailed(e){return ['failed','blocked','rejected'].includes(e.status)||e.result?.rejected===true;}
   function codeWhy(e){const r=e.result?.reason||e.error?.message||e.error?.type||e.error;return typeof r==='string'?r:r?JSON.stringify(r):'refused';}
+  // 11-26 (user: a long file reads badly as one list; functions closed, and a model names the parts). The code is shown
+  // as closed steps: GLM's plain-English steps when they are ready (code_steps.py, line ranges checked on the server),
+  // otherwise the outline's own functions and top-level blocks. Recorded steps are matched by line range, so the marks
+  // and the lit step stay exact; the step behind the video moment opens by itself, the others close again.
+  function codeTree(rows,steps){
+    const node=(title,line,end,prose,head)=>({title,line,end,prose,head,kids:[],rows:[]});
+    const root=node('',-Infinity,Infinity,false,null);
+    if(Array.isArray(steps)&&steps.length){
+      steps.forEach(s=>{const n=node(s.title,s.line,s.end,true,null);(s.children||[]).forEach(c=>n.kids.push(node(c.title,c.line,c.end,true,null)));root.kids.push(n);});
+      const loose=[];
+      rows.forEach((r,i)=>{
+        const top=root.kids.find(n=>n.line<=r.line&&r.line<=n.end);
+        if(!top){loose.push(i);return;}
+        const kid=top.kids.find(n=>n.line<=r.line&&r.line<=n.end);(kid||top).rows.push(i);
+      });
+      if(loose.length){const o=node('Other code',rows[loose[0]].line,Math.max(...loose.map(i=>rows[i].end)),true,null);o.rows=loose;o.other=true;root.kids.push(o);}
+      root.kids.sort((x,y)=>x.line-y.line);
+      return root;
+    }
+    // No steps yet: each top-level row with a body (a function, a loop, an if) is one closed group; plain rows stay.
+    for(let i=0;i<rows.length;){
+      let j=i+1;while(j<rows.length&&rows[j].depth>rows[i].depth)j++;
+      if(j>i+1&&rows[i].depth===0){
+        const n=node(rows[i].text,rows[i].line,Math.max(...rows.slice(i,j).map(r=>r.end)),false,i);
+        for(let k=i+1;k<j;k++)n.rows.push(k);root.kids.push(n);
+      }else for(let k=i;k<j;k++)root.rows.push(k);
+      i=j;
+    }
+    return root;
+  }
+  function codeNodes(root){const out=[];const walk=(n,up)=>n.kids.forEach(k=>{k.up=up;out.push(k);walk(k,k);});walk(root,null);return out;}
+  function codeNodeOf(nodes,lines){
+    for(const line of lines){let best=null;for(const n of nodes)if(!n.other&&n.line<=line&&line<=n.end&&(!best||n.up===best))best=n;if(best)return best;}
+    return null;
+  }
   function codeFill(box,snapshot){
     const url=box.dataset.codeSrc,trace=snapshot.traces?.[box.dataset.trace],got=codeOutlinesMap().get(url);
-    if(!got){
-      const entry={state:'loading'};codeOutlinesMap().set(url,entry);
-      fetch(url,{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(v=>{entry.state='ok';entry.rows=v.rows||[];})
-        .catch(()=>{entry.state='none';}).finally(()=>{
-          view.querySelectorAll(`.op-code[data-code-src="${CSS.escape(url)}"]`).forEach(b=>{
-            if(entry.state==='none'){const tabs=b.previousElementSibling;if(tabs?.matches('.op-code-tabs'))tabs.remove();b.remove();}
-            else codeFill(b,currentSnapshot||snapshot);
-          });
+    const load=()=>{
+      const entry=codeOutlinesMap().get(url)||{state:'loading',tries:0};codeOutlinesMap().set(url,entry);
+      fetch(url,{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(v=>{
+        entry.state='ok';entry.rows=v.rows||[];entry.steps=v.steps||null;entry.stepsState=v.steps_state||'unavailable';
+      }).catch(()=>{if(entry.state!=='ok')entry.state='none';}).finally(()=>{
+        // GLM writes the steps in the background the first time: ask again for a while, then keep the code's own groups.
+        if(entry.state==='ok'&&entry.stepsState==='pending'&&++entry.tries<30)setTimeout(load,3000);
+        view.querySelectorAll(`.op-code[data-code-src="${CSS.escape(url)}"]`).forEach(b=>{
+          if(entry.state==='none'){const tabs=b.previousElementSibling;if(tabs?.matches('.op-code-tabs'))tabs.remove();b.remove();}
+          else codeFill(b,currentSnapshot||snapshot);
         });
-      return;
-    }
+      });
+    };
+    if(!got){load();return;}
     if(got.state!=='ok'||!trace)return;
     const rows=got.rows,events=trace.events||[],panel=box.closest('[data-execution-viewer]');
     const video=panel?.querySelector('video[data-history-replay]'),hasVideo=Boolean(video);
-    const stats=rows.map(()=>null),moments=[];
+    const root=codeTree(rows,got.steps),nodes=codeNodes(root);
+    const stat=()=>({n:0,fail:0,why:''}),rowStats=rows.map(()=>null),nodeStats=new Map(nodes.map(n=>[n,stat()])),moments=[];
+    const add=(s,e)=>{s.n++;if(codeFailed(e)){s.fail++;s.why=s.why||codeWhy(e);}};
     events.forEach((e,index)=>{
       if(!Number.isInteger(e.policy_line)||['started','running'].includes(e.status))return;
-      const i=codeRowOf(rows,e.policy_line);if(i<0)return;
-      const s=stats[i]||(stats[i]={n:0,fail:0,why:''});s.n++;if(codeFailed(e)){s.fail++;s.why=s.why||codeWhy(e);}
+      const stack=[e.policy_line,...(Array.isArray(e.policy_stack)?e.policy_stack.slice(1):[])].filter(Number.isInteger);
+      const i=codeRowOf(rows,e.policy_line),n=codeNodeOf(nodes,stack);
+      if(i>=0)add(rowStats[i]||(rowStats[i]=stat()),e);
+      for(let k=n;k;k=k.up)add(nodeStats.get(k),e);
       const target=hasVideo?operatorReplayTarget(events,index,trace.recording,true):null;
-      const via=(Array.isArray(e.policy_stack)?e.policy_stack.slice(1):[]).map(l=>codeRowOf(rows,l)).filter(j=>j>=0&&j!==i);
-      if(target&&Number.isFinite(target.seconds))moments.push({t:target.seconds,mode:target.mode,index,row:i,via});
+      const via=stack.slice(1).map(l=>codeRowOf(rows,l)).filter(j=>j>=0&&j!==i);
+      if(target&&Number.isFinite(target.seconds))moments.push({t:target.seconds,mode:target.mode,index,row:i,node:n,via});
     });
     moments.sort((a,b)=>a.t-b.t);
     const lined=box.dataset.lined==='true';
-    box.innerHTML=(lined?'':'<p class="op-code-old">This replay was recorded before steps noted their code line, so the code is shown without playback marks.</p>')+rows.map((r,i)=>{
-      const s=stats[i],times=s&&s.n>1?` ×${s.n}`:'';
-      const badge=s?(s.fail?`<b class="op-code-bad" title="${esc(s.why)}">✗${times}<span>${esc(s.why)}</span></b>`:`<b class="op-code-ok">✓${times}</b>`):'';
-      const seek=s&&moments.some(m=>m.row===i);
-      return `<div class="op-code-row" data-k="${esc(r.kind)}" data-row="${i}" data-ran="${lined?String(Boolean(s)):'unknown'}" style="--d:${Number(r.depth)||0}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code>${esc(r.text)}</code>${badge}</div>`;
-    }).join('');
-    const rowEls=[...box.querySelectorAll('.op-code-row')];
+    const mark=(s,quiet)=>{
+      if(!s||!s.n)return lined&&!quiet?'<b class="op-code-none">not reached</b>':'';
+      const times=s.n>1?` ×${s.n}`:'';
+      return s.fail?`<b class="op-code-bad" title="${esc(s.why)}">✗${s.fail<s.n?` ${s.fail}/${s.n}`:times}<span>${esc(s.why)}</span></b>`:`<b class="op-code-ok">✓${times}</b>`;
+    };
+    const rowHtml=(i,base)=>{
+      const r=rows[i],s=rowStats[i],seek=s&&moments.some(m=>m.row===i);
+      return `<div class="op-code-row" data-k="${esc(r.kind)}" data-row="${i}" data-ran="${lined?String(Boolean(s)):'unknown'}" style="--d:${Math.max(0,(Number(r.depth)||0)-base)}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code title="${esc(r.text)}">${esc(r.text)}</code>${mark(s,true)}</div>`;
+    };
+    const body=n=>{
+      const base=n.rows.length?Math.min(...n.rows.map(i=>Number(rows[i].depth)||0)):0;
+      const parts=[...n.rows.map(i=>({line:rows[i].line,html:rowHtml(i,base)})),...n.kids.map(k=>({line:k.line,html:step(k)}))];
+      return parts.sort((x,y)=>x.line-y.line).map(p=>p.html).join('');
+    };
+    const step=n=>{
+      const s=nodeStats.get(n),ran=Boolean(s?.n);
+      return `<details class="op-step" data-step="${nodes.indexOf(n)}" data-ran="${lined?String(ran):'unknown'}"${n.prose?'':' data-code'}><summary><span class="op-step-title" title="lines ${n.line}–${n.end}">${esc(n.title)}</span>${mark(s,n.other)}</summary><div class="op-step-body">${body(n)}</div></details>`;
+    };
+    const note=!lined?'<p class="op-code-old">Recorded before steps noted their code line: no playback marks.</p>'
+      :got.stepsState==='pending'?'<p class="op-code-old">Writing plain-English steps…</p>':'';
+    box.innerHTML=note+`<div class="op-steps">${body(root)}</div>`;
+    const rowEls=[...box.querySelectorAll('.op-code-row')],stepEls=[...box.querySelectorAll('.op-step')];
+    const userSet=new Set();  // steps the viewer opened or closed by hand keep their state
+    stepEls.forEach(el=>el.querySelector(':scope>summary').addEventListener('click',()=>userSet.add(el)));
     let pinned=null;  // a clicked row stays lit at its moment (calls made in the same instant would otherwise take over)
     const go=i=>{
       if(!video?.requestReplaySeek)return;
@@ -5870,7 +5929,7 @@
     box.onclick=e=>{const el=e.target.closest('.op-code-row[role="button"]');if(el)go(Number(el.dataset.row));};
     box.onkeydown=e=>{if(e.key!=='Enter'&&e.key!==' ')return;const el=e.target.closest('.op-code-row[role="button"]');if(el){e.preventDefault();go(Number(el.dataset.row));}};
     if(!video||!moments.length)return;
-    let last=-1,holdUntil=0;
+    let last=null,holdUntil=0;
     const hold=()=>{holdUntil=Date.now()+4000;};
     box.addEventListener('wheel',hold,{passive:true});box.addEventListener('touchmove',hold,{passive:true});
     if(video.followCode){['timeupdate','seeked','loadeddata'].forEach(k=>video.removeEventListener(k,video.followCode));}
@@ -5879,12 +5938,18 @@
       const now=video.currentTime;let cur=null;
       for(const m of moments){if(m.t<=now+.05)cur=m;else break;}
       if(pinned&&Math.abs(now-pinned.t)<.08)cur=moments.find(m=>m.row===pinned.row&&m.t===pinned.t)||cur;else pinned=null;
-      const via=new Set(cur?.via||[]);
+      const via=new Set(cur?.via||[]),chain=new Set();for(let k=cur?.node;k;k=k.up)chain.add(nodes.indexOf(k));
       rowEls.forEach((el,i)=>{el.dataset.now=String(Boolean(cur)&&cur.row===i);el.dataset.via=String(via.has(i));});
-      if(cur&&cur.row!==last){last=cur.row;
+      stepEls.forEach(el=>{
+        const on=chain.has(Number(el.dataset.step));el.dataset.now=String(on);
+        if(!userSet.has(el)&&el.open!==on)el.open=on;  // the running step opens, the one before closes
+      });
+      const key=cur?`${cur.row}:${cur.node&&nodes.indexOf(cur.node)}`:null;
+      if(cur&&key!==last){last=key;
         if(Date.now()>holdUntil&&box.scrollHeight>box.clientHeight){
-          const el=rowEls[cur.row],br=box.getBoundingClientRect(),er=el.getBoundingClientRect();
-          box.scrollTop=Math.max(0,Math.min(box.scrollTop+(er.top-br.top)-box.clientHeight*.35,box.scrollHeight-box.clientHeight));}}
+          const el=rowEls[cur.row]?.offsetParent?rowEls[cur.row]:box.querySelector('.op-step[data-now="true"]>summary');
+          if(el){const br=box.getBoundingClientRect(),er=el.getBoundingClientRect();
+            box.scrollTop=Math.max(0,Math.min(box.scrollTop+(er.top-br.top)-box.clientHeight*.35,box.scrollHeight-box.clientHeight));}}}
     };
     ['timeupdate','seeked','loadeddata'].forEach(k=>video.addEventListener(k,video.followCode));
     video.followCode();

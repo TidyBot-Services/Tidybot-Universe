@@ -215,8 +215,13 @@ def artifact(cell,name,*,_internal=False,wire_json=False):
         from .code_outline import outline
         rows=outline(raw.decode('utf-8','replace'))
         if rows is None:raise FileNotFoundError('Code outline unavailable')
+        # 11-26 (user): plain-English steps by GLM over the same code, matched to recorded lines by range (code_steps).
+        from .code_steps import steps
+        state,tree=steps(cell,raw.decode('utf-8','replace'),rows)
+        if tree:tree=[dict(s,title=clean(s['title']),**({'children':[dict(c,title=clean(c['title'])) for c in s['children']]}
+                                                      if s.get('children') else {})) for s in tree]
         rows=[dict(r,text=clean(r['text'])) for r in rows]
-        return json.dumps({'rows':rows},separators=(',',':')).encode(),'application/json'
+        return json.dumps({'rows':rows,'steps':tree,'steps_state':state},separators=(',',':')).encode(),'application/json'
     if not _public_name(name):raise FileNotFoundError('Not an agent public artifact')
     root=Path(cell['artifact_dir'])/'agent'
     try:
