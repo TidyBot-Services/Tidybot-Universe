@@ -1304,6 +1304,7 @@
     const trimmed={...original,replay_timing:timing,duration_seconds:trim.trimmed_duration_seconds};
     let shown=original;
     Object.defineProperty(trace,'recording',{enumerable:true,configurable:true,get:()=>trimMode()==='trimmed'?trimmed:shown,set:value=>{shown=value;}});
+    Object.defineProperty(trace,'originalRecording',{enumerable:false,configurable:true,get:()=>shown});  // its frames carry the control steps (3D sync)
     trace.trim=trim;
     for(const media of trace.evidence) {
       const view=media.kind==='advisor_replay'?'overview':media.kind?.startsWith('advisor_replay_')?media.kind.slice('advisor_replay_'.length):null;
@@ -5867,10 +5868,29 @@
   }
   // 3D view (test): a view-only replay of one attempt drawn in the browser. The frame it opens has no way to send
   // anything to the simulation; it only reads three files of the finished attempt.
+  // 11-25 (user: the 3D view was not aligned with the video): the 3D replay has one frame per control step of the robot
+  // (free_view_export.py: frame k = physical_sequence k). The page's replay video knows, for each of its frames, the real
+  // time (frame_trace_seconds) and, in the original recording, the control step (frame_physical_sequences). So the 3D frame
+  // for any video time is found here and sent to the 3D box, which then follows the page's own player instead of its clock.
+  const freeViewTraces=new Map();
+  function freeViewFrame(trace,t){
+    const timing=trace?.recording?.replay_timing,orig=(trace?.originalRecording||trace?.recording)?.replay_timing;
+    const v=timing?.frame_video_seconds,tr=timing?.frame_trace_seconds,ot=orig?.frame_trace_seconds;
+    if(!Array.isArray(v)||!v.length||!Array.isArray(tr)||tr.length!==v.length||!Array.isArray(ot)||!ot.length||!Number.isFinite(t))return null;
+    const seqs=Array.isArray(orig.frame_physical_sequences)&&orig.frame_physical_sequences.length===ot.length?orig.frame_physical_sequences:null;
+    const step=i=>{const k=Math.max(0,ot.findLastIndex(x=>x<=tr[i]+.002));return seqs?Number(seqs[k]):k;};
+    const n=Math.max(0,v.findLastIndex(x=>x<=t)),s0=step(n);
+    if(n+1>=v.length)return s0;
+    // between two recorded frames close together the robot moves on smoothly; across a longer gap (planning, a pause
+    // cut out or kept) it stays where the video shows it until the next frame
+    const gap=v[n+1]-v[n],s1=step(n+1);
+    return gap>0&&gap<=0.6&&s1>s0?s0+(s1-s0)*Math.min(1,Math.max(0,(t-v[n])/gap)):s0;
+  }
   function freeViewButton(trace) {
     const video=(trace?.evidence||[]).find(e=>/\/agent\/files\/replays\/(?:e\d+|x\d{4}-[1-9])\//.test(e.media_url||''));
     const m=video&&/^(.*\/cells\/[a-f0-9]{64})\/agent\/files\/replays\/(e\d+|x(\d{4})-([1-9]))\//.exec(video.media_url);
     const bundle=m&&(m[3]?`v${m[3]}/scene-${Number(m[4])+1}`:m[2]);
+    if(m)freeViewTraces.set(`${m[1]}/agent/files/free-view/${bundle}`,trace);
     return m?`<button type="button" data-free-view="${esc(`${m[1]}/agent/files/free-view/${bundle}`)}" aria-pressed="false" title="Rotate, zoom and pan a 3D replay of this submission. View only.">3D view</button>`:'';
   }
   function liveFreeViewButton(snapshot) {
@@ -5983,8 +6003,16 @@
         const shown=Boolean(r&&r.width>0&&r.height>0&&target.offsetParent!==null);
         const bar=document.querySelector('.ab-shell-top')?.getBoundingClientRect().bottom||0;
         frame.style.display=shown?'block':'none';
+        // 11-25: a finished submission's 3D follows the page's replay video (its player bar stays visible below the 3D)
+        const video=inlineFree.base.endsWith('/live')?null:view.querySelector('[data-execution-viewer] video[data-history-replay]');
+        const f=video?freeViewFrame(freeViewTraces.get(inlineFree.base),video.currentTime):null;
+        if(f!=null&&frame.contentWindow&&(inlineFree.sent==null||Math.abs(inlineFree.sent-f)>.01||inlineFree.sentBase!==inlineFree.base||performance.now()-(inlineFree.sentAt||0)>500)){  // again every 0.5 s: the scene may load after the video stopped
+          frame.contentWindow.postMessage({source:'attentionbench-run-page',type:'time',frame:f},location.origin);inlineFree.sent=f;inlineFree.sentBase=inlineFree.base;inlineFree.sentAt=performance.now();}
+        if(f==null&&inlineFree.sent!=null){frame.contentWindow?.postMessage({source:'attentionbench-run-page',type:'follow',on:false},location.origin);inlineFree.sent=null;}
+        const transport=f!=null?target.querySelector('.ab-replay-transport')?.getBoundingClientRect():null;
         if(shown){
-          Object.assign(frame.style,{left:`${r.left}px`,top:`${r.top}px`,width:`${r.width}px`,height:`${r.height}px`});
+          const h=transport&&transport.top>r.top+40&&transport.top<r.bottom?transport.top-r.top-4:r.height;
+          Object.assign(frame.style,{left:`${r.left}px`,top:`${r.top}px`,width:`${r.width}px`,height:`${h}px`});
           // Scrolled under the sticky top bar: cut the covered part off instead of drawing over the bar.
           frame.style.clipPath=r.top<bar?`inset(${bar-r.top}px 0 0 0)`:'none';
         }
