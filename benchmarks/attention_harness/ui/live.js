@@ -5867,7 +5867,7 @@
   function codeToolsHtml(tools,events){
     if(!tools||typeof tools!=='object')return '';
     const used=new Map();
-    (events||[]).forEach(e=>{if(e&&e.source&&e.operation&&!['started','running'].includes(e.status)){const k=`${e.source}.${e.operation}`;used.set(k,(used.get(k)||0)+1);}});
+    (events||[]).forEach(e=>{const op=String(e?.operation||'');if(!op||['started','running'].includes(e.status))return;const k=op.includes('.')?op:`${e.source}.${op}`;used.set(k,(used.get(k)||0)+1);});  // the page's steps carry 'arm.move_delta'
     const groups=Object.entries(tools).filter(([,ops])=>Array.isArray(ops)&&ops.length);
     if(!groups.length)return '';
     const n=groups.reduce((a,[g,ops])=>a+ops.filter(o=>used.has(`${g}.${o}`)).length,0),all=groups.reduce((a,[,ops])=>a+ops.length,0);
