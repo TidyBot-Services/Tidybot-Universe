@@ -124,6 +124,7 @@
   /* 11-20 (user: too many buttons): no Reset/Top/Front/Side and no Hide near walls in the run page; walls stay hidden. */
   body.inline #tools .seg,body.inline #walls{display:none!important}
   @media (max-width:560px),(max-height:380px){body.inline #tools,body.inline #close{display:none!important}}
+  body[data-followed] #bar{display:none}  /* 11-25: the run page's player drives this box */
 </style>
 </head>
 <body data-state="loading">
@@ -424,6 +425,7 @@ const homeFromOverview = (ov, fallback) => {
 const setCam = c => { cam.target = c.target.slice(); cam.yaw = c.yaw; cam.pitch = c.pitch; cam.dist = c.dist; };
 const eyeOf = c => { const cp = Math.cos(c.pitch); return [c.target[0] + c.dist*cp*Math.cos(c.yaw), c.target[1] + c.dist*cp*Math.sin(c.yaw), c.target[2] + c.dist*Math.sin(c.pitch)]; };
 const scratch = new Float32Array(16), P = [0,0,0], Q = [1,0,0,0];
+let followed = false;  // 11-25: the run page drives the time (its replay video), this box only draws that frame
 let live = false, liveFollow = true, liveEnded = false, liveAttempt = '', holds = [], nMovingLive = 0, lastMoveAt = 0;
 let followIndex = -1, followOffset = [0,0,0], shownClock = '', shownPhase = null, intro = 0;
 
@@ -446,7 +448,9 @@ function draw(now) {
     if (slowRun >= 90) { slowRun = 0; if (AO_ON) AO_ON = false; else if (SHADOWS) SHADOWS = false; }
   }
   last = now;
-  if (live && liveFollow) {
+  if (followed) {
+    $('seek').value = time;
+  } else if (live && liveFollow) {
     // Chase the newest frame: play at real speed, but never fall more than a second and a half behind.
     time = Math.min(frames - 1, Math.max(time + step / dt, frames - 1 - 1.5 / dt)); $('seek').value = time;
   } else if (playing) {
@@ -766,7 +770,14 @@ if (gl) load().catch(e => { if (waitForReplay()) return; fail((live ? '' : 'Coul
 if (gl) requestAnimationFrame(draw);
 /* 11-24: the run page picks another try or attempt by message, so this frame (and its last picture) stays */
 window.addEventListener('message', e => {
-  if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.source !== 'attentionbench-run-page' || e.data.type !== 'load') return;
+  if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.source !== 'attentionbench-run-page') return;
+  if (e.data.type === 'time') {
+    if (!followed) { followed = true; document.body.dataset.followed = '1'; playing = false; }
+    const f = Number(e.data.frame); if (Number.isFinite(f) && frames > 0) time = Math.min(frames - 1, Math.max(0, f));
+    return;
+  }
+  if (e.data.type === 'follow') { followed = !!e.data.on; if (followed) document.body.dataset.followed = '1'; else delete document.body.dataset.followed; return; }
+  if (e.data.type !== 'load') return;
   const q = new URLSearchParams(location.search);
   q.set('data', String(e.data.data || '')); q.set('attempt', String(e.data.attempt || '')); if (e.data.title) q.set('title', String(e.data.title));
   for (const k of ['from', 'retry', 't']) q.delete(k);
