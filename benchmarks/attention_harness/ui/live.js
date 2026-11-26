@@ -5890,7 +5890,7 @@
     const video=(trace?.evidence||[]).find(e=>/\/agent\/files\/replays\/(?:e\d+|x\d{4}-[1-9])\//.test(e.media_url||''));
     const m=video&&/^(.*\/cells\/[a-f0-9]{64})\/agent\/files\/replays\/(e\d+|x(\d{4})-([1-9]))\//.exec(video.media_url);
     const bundle=m&&(m[3]?`v${m[3]}/scene-${Number(m[4])+1}`:m[2]);
-    if(m)freeViewTraces.set(`${m[1]}/agent/files/free-view/${bundle}`,trace);
+    if(m&&typeof freeViewTraces!=="undefined")freeViewTraces.set(`${m[1]}/agent/files/free-view/${bundle}`,trace);
     return m?`<button type="button" data-free-view="${esc(`${m[1]}/agent/files/free-view/${bundle}`)}" aria-pressed="false" title="Rotate, zoom and pan a 3D replay of this submission. View only.">3D view</button>`:'';
   }
   function liveFreeViewButton(snapshot) {
