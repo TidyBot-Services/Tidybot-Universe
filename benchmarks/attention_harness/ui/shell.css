@@ -1487,3 +1487,6 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 /* 11-25 (user): while a run's Conversation or Details is shown in the left column, the column itself never scrolls
    (only the conversation does); scrolling it moved "← All runs" off screen. */
 #attentionbench-clear.c2-left:not([data-lc="runs"]) .ab-sidebar{overflow:hidden!important}
+/* 11-25 (user): with no run open the page was 22 px taller than the window at every size: the run list ends 6 px above
+   the bottom and the page kept its 28 px bottom padding. A run page already drops it (c2-on); so does the empty page. */
+#attentionbench-clear:has(.op-no-run){padding-bottom:0}
