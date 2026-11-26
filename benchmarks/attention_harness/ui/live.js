@@ -7179,8 +7179,9 @@
     if(a.id&&filmed(a.id))return pick(a);
     const tries=(snapshot.try_attempts||[]).filter(t=>t.try_number!=null&&filmed(t.attempt_id));
     if(tries.length){
-      const n=String(Math.max(...tries.map(t=>Number(t.try_number))));
+      const last=tries.reduce((x,y)=>Number(y.try_number)>Number(x.try_number)?y:x),n=String(last.try_number);
       autoPicked.add(runId);stored(`attention.flow-attempt:${runId}`,null);stored(`attention.flow-try:${runId}`,n);stored(`attention.try:${runId}`,n);
+      selectAgentAttempt(snapshot,last.attempt_id);  // the replay panel shows this practice's video
       return;
     }
     const earlier=[...attempts].reverse().find(x=>x.id&&filmed(x.id));
