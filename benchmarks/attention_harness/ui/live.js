@@ -5812,7 +5812,7 @@
   }
   function codeLined(trace){return (trace?.events||[]).some(e=>Number.isInteger(e.policy_line));}
   function codeTabs(snapshot,trace,attempt){
-    const url=attempt&&codeOutlineUrl(snapshot,trace);
+    const url=codeOutlineUrl(snapshot,trace);  // a picked replay, or the latest submission shown by default
     if(!url||codeOutlines.get(url)?.state==='none')return '';
     const lined=codeLined(trace),pick=lined?(stored('attention.code-view')||'code'):'steps';
     return `<div class="op-code-tabs" role="group" aria-label="Show this replay as"><button type="button" data-code-tab="code" aria-pressed="${pick==='code'}">Code</button><button type="button" data-code-tab="steps" aria-pressed="${pick!=='code'}">Steps</button></div><div class="op-code" data-code-src="${esc(url)}" data-trace="${esc(trace.trace_id)}" data-lined="${lined}"${pick==='code'?'':' hidden'}><p class="minor">Loading the code…</p></div>`;
