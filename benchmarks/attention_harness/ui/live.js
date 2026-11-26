@@ -5871,7 +5871,7 @@
     const groups=Object.entries(tools).filter(([,ops])=>Array.isArray(ops)&&ops.length);
     if(!groups.length)return '';
     const n=groups.reduce((a,[g,ops])=>a+ops.filter(o=>used.has(`${g}.${o}`)).length,0),all=groups.reduce((a,[,ops])=>a+ops.length,0);
-    return `<div class="op-code-tools"><p class="op-code-tools-head">Robot tools <span>${n} of ${all} used in this replay</span></p>${groups.map(([g,ops])=>`<div class="op-code-tools-row"><code class="op-code-tools-group">${esc(g)}.</code><span>${ops.map(o=>{const c=used.get(`${g}.${o}`);return `<code class="op-tool"${c?` data-used title="${esc(g)}.${esc(o)}: called ${c} time${c>1?'s':''}"`:` title="${esc(g)}.${esc(o)}: not called"`}>${esc(o)}${c?`<b>×${c}</b>`:''}</code>`;}).join('')}</span></div>`).join('')}</div>`;
+    return `<div class="op-code-tools"><p class="op-code-tools-head">Robot tools <span>${n} of ${all} used in this replay</span></p>${groups.map(([g,ops])=>`<div class="op-code-tools-row"><code class="op-code-tools-group">${esc(g)}.</code><span>${ops.map(o=>{const c=used.get(`${g}.${o}`);return `<code class="op-tool" data-tool="${esc(g)}.${esc(o)}"${c?` data-used title="${esc(g)}.${esc(o)}: called ${c} time${c>1?'s':''}"`:` title="${esc(g)}.${esc(o)}: not called"`}>${esc(o)}${c?`<b>×${c}</b>`:''}</code>`;}).join('')}</span></div>`).join('')}</div>`;
   }
   function codeParents(lines,i){const up=[];let d=lines[i]?.depth??0;for(let k=i-1;k>=0&&d>0;k--)if(lines[k].depth<d){up.push(k);d=lines[k].depth;}return up;}
   function codeFill(box,snapshot){
@@ -5893,12 +5893,13 @@
     if(got.state!=='ok'||!trace)return;
     const lines=codeLines(got),events=trace.events||[],panel=box.closest('[data-execution-viewer]');
     const video=panel?.querySelector('video[data-history-replay]'),hasVideo=Boolean(video);
-    const stats=lines.map(()=>null),moments=[];
+    const stats=lines.map(()=>null),moments=[],lineTools=lines.map(()=>null);  // the tools each line called
     events.forEach((e,index)=>{
       if(!Number.isInteger(e.policy_line)||['started','running'].includes(e.status))return;
       const stack=[e.policy_line,...(Array.isArray(e.policy_stack)?e.policy_stack.slice(1):[])].filter(Number.isInteger);
       const i=codeLineOf(lines,stack);if(i<0)return;
       const s=stats[i]||(stats[i]={n:0,fail:0,why:''});s.n++;if(codeFailed(e)){s.fail++;s.why=s.why||codeWhy(e);}
+      const op=String(e.operation||'');if(op)(lineTools[i]||(lineTools[i]=new Set())).add(op.includes('.')?op:`${e.source}.${op}`);
       const target=hasVideo?operatorReplayTarget(events,index,trace.recording,true):null;
       if(target&&Number.isFinite(target.seconds))moments.push({t:target.seconds,mode:target.mode,index,row:i});
     });
@@ -5912,7 +5913,7 @@
       return `<div class="op-code-row" data-k="${esc(l.kind)}"${l.pseudo?' data-pseudo':''}${l.gap&&i?' data-gap':''} data-row="${i}" data-ran="${lined&&l.kind!=='loop'&&l.moves!==false?String(Boolean(s)):'unknown'}" style="--d:${l.depth}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code title="${esc(l.text)}">${l.pseudo?codePseudoHtml(l.text):esc(l.text)}</code>${badge}</div>`;
     }).join('');
     box.insertAdjacentHTML('beforeend',codeToolsHtml(got.tools,events));
-    const rowEls=[...box.querySelectorAll('.op-code-row')];
+    const rowEls=[...box.querySelectorAll('.op-code-row')],toolEls=[...box.querySelectorAll('.op-tool[data-tool]')];
     let pinned=null;  // a clicked line stays lit at its moment (calls made in the same instant would otherwise take over)
     const go=i=>{
       if(!video?.requestReplaySeek)return;
@@ -5933,6 +5934,8 @@
       if(pinned&&Math.abs(now-pinned.t)<.08)cur=moments.find(m=>m.row===pinned.row&&m.t===pinned.t)||cur;else pinned=null;
       const via=new Set(cur?codeParents(lines,cur.row):[]);
       rowEls.forEach((el,i)=>{el.dataset.now=String(Boolean(cur)&&cur.row===i);el.dataset.via=String(via.has(i));});
+      const live=cur?lineTools[cur.row]:null;  // 11-26 (user): the lit line's tools turn green in the list below
+      toolEls.forEach(el=>{el.dataset.live=String(Boolean(live?.has(el.dataset.tool)));});
       if(cur&&cur.row!==last){last=cur.row;
         if(Date.now()>holdUntil&&box.scrollHeight>box.clientHeight){
           const el=rowEls[cur.row],br=box.getBoundingClientRect(),er=el.getBoundingClientRect();
