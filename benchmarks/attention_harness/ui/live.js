@@ -539,6 +539,8 @@
       explanation:(detail||'This run used 50M tokens since its last new accepted version, so it stopped itself.')+' Nobody cancelled it.'};
     if(reason==='token_total_cap')return {title:'Ended · 200M tokens used (run limit) · 整个 run 用满 2 亿 tokens，已停止',short:'200M tokens used (run limit)',key:'token_total_cap',
       explanation:(detail||'This run used its 200M-token limit, so it stopped itself.')+' Nobody cancelled it.'};
+    if(reason==='dollar_cap'){const cap=/\$[0-9.]+/.exec(String(detail||''))?.[0]||'$35';return {title:`Ended · ${cap} run limit reached · 达到每个 run ${cap} 的费用上限，已停止`,short:`${cap} run limit reached`,key:'dollar_cap',
+      explanation:(detail||`This run's tokens reached its ${cap} limit at OpenRouter list prices, so it stopped itself.`)+' Nobody cancelled it.'};}
     const approval=/^motion approval (rejected|timed_out|cancelled|invalidated|authorization_exhausted)(; unresolved work retained)?$/.exec(reason);
     if(approval){
       const exhausted=approval[1]==='authorization_exhausted',review=!!approval[2]||s.state==='needs_review';
@@ -5651,7 +5653,7 @@
     const end=s&&devEndSummary(s);
     if(end?.key==='action_approval')return end.explanation+(end.review?'; review required for unresolved work':'');
     // Remote time-share: the run stopped itself; a failed state must not read as a system problem or a cancel.
-    if(key==='repeated_rejection'||key==='no_progress_turns'||key==='tokens_before_first_version'||key==='tokens_without_version'||key==='token_total_cap')return 'it stopped itself: '+end.short+' — '+end.explanation;
+    if(key==='repeated_rejection'||key==='no_progress_turns'||key==='tokens_before_first_version'||key==='tokens_without_version'||key==='token_total_cap'||key==='dollar_cap')return 'it stopped itself: '+end.short+' — '+end.explanation;
     if(key==='no_progress')return 'it stopped itself: no new practice, submission or help request for 2 hours (nobody cancelled it, and it was not a system problem)';
     if (['executions','model_calls','dev_calls','max_attempts'].includes(key)) return `it used all ${maximum} allowed submissions`;
     if (/help|assistance/.test(key || '')) return 'it used all help requests';

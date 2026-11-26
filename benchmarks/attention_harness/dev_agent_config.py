@@ -2,7 +2,7 @@
 import math
 
 NO_HELP_POLICIES={'autonomous','demo_first'}
-FIELDS={'dev_mode','dev_model','dev_reasoning_effort','eval_model','quota_stop_percent','advisor_model','agent_policy_version','agent_provider','agent_limits','human_reply_seconds','help_mode','dev_context_profile'}
+FIELDS={'dollar_cap_usd','dev_mode','dev_model','dev_reasoning_effort','eval_model','quota_stop_percent','advisor_model','agent_policy_version','agent_provider','agent_limits','human_reply_seconds','help_mode','dev_context_profile'}
 # The Agent envelope. A run may lower versions and run time (cheaper tests); it can never raise them.
 DEFAULT_VERSIONS=10
 DEFAULT_WALL_SECONDS=21600
@@ -210,6 +210,11 @@ def normalize(selection, *, validation_origin=None):
         # Interactive means a person is there: help goes to them first, on any entry to the same harness.
         from .dev_agent_human_reply import DEFAULT_SECONDS
         result['human_reply_seconds']=DEFAULT_SECONDS
+    # 11-26 (user): a per-run dollar limit; the gateway adds it to new runs (older selections have none).
+    if 'dollar_cap_usd' in selection:
+        cap=selection['dollar_cap_usd']
+        if type(cap) not in (int,float) or not math.isfinite(cap) or not 0<cap<=10000:raise ValueError('invalid_dollar_cap')
+        result['dollar_cap_usd']=cap
     quota=result['quota_stop_percent']
     if type(quota) not in (int,float) or not math.isfinite(quota) or not 0<quota<=100:raise ValueError('invalid_quota_stop_percent')
     return result
