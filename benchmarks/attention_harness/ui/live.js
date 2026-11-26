@@ -7748,8 +7748,8 @@
     }
   }
   function render(snapshot) {
-    if(snapshot?.agent&&snapshot.run?.run_id)pickLatestOnEntry(snapshot);
     renderStepErrors.clear();
+    if(snapshot?.agent&&snapshot.run?.run_id)pickLatestOnEntry(snapshot);
     stopGuidancePreview(); activeGuidancePreview = null;
     Lobby.beforeRender(view);
     if(snapshot.dev_v2)snapshot.lobby=Lobby.card(snapshot.dev_v2.experiment_id)||undefined;
