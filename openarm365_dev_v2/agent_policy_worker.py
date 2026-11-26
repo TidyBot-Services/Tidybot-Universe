@@ -214,6 +214,13 @@ class Proxy:
             if self.group == 'yolo' and operation == 'to_world':
                 args = tuple(v.to_dict() if isinstance(v, DetectionValue) else v for v in args)
                 kwargs = {k: v.to_dict() if isinstance(v, DetectionValue) else v for k, v in kwargs.items()}
+            # 11-26 (user: the replay's step list should read like the code): the work/main.py lines on the stack,
+            # innermost first, so each recorded step can point at the line (and the calls around it) that made it.
+            lines, frame = [], sys._getframe(1)
+            while frame is not None and len(lines) < 12:
+                if frame.f_code.co_filename == "work/main.py":
+                    lines.append(frame.f_lineno)
+                frame = frame.f_back
             send(
                 {
                     "kind": "call",
@@ -221,6 +228,7 @@ class Proxy:
                     "operation": operation,
                     "args": args,
                     "kwargs": kwargs,
+                    "lines": lines,
                 }
             )
             response = json.loads(sys.stdin.readline())

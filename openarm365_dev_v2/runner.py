@@ -145,7 +145,10 @@ class OpenArm365DevRunnerV2:
         events=[];outcome=None;probe=None;status='failed';error=None;attested=False;unknown=False
         instruction_fields={}
         native={'evaluated':False,'native_success':False,'reason':'not_started'}
-        def event(row):events.append(dict(row,timestamp=time.monotonic()-started,timestamp_basis='relative'))
+        from .agent_sandbox import current_policy_lines
+        def event(row):
+            lines=current_policy_lines()
+            events.append(dict(row,timestamp=time.monotonic()-started,timestamp_basis='relative',**({'policy_line':lines[0],'policy_stack':list(lines)} if lines else {})))
         try:
             probe=probe_sandbox();ready=owner.bind(deadline) if prespawned is not None else owner.start();attested=True
             instruction_fields=self.instruction_fields(ready)

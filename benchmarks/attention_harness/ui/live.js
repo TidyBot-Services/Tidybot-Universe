@@ -1637,6 +1637,7 @@
     const before=lastOperatorState.get(snapshot.run.run_id);lastOperatorState.set(snapshot.run.run_id,state);
     if(state==="waiting"&&before&&before!=="waiting")helpChime(snapshot.run.run_id,name);
     initStages();
+    if(typeof codeFill==='function')view.querySelectorAll('.op-code[data-code-src]').forEach(box=>codeFill(box,snapshot));
     view.querySelectorAll('[data-op-follow]').forEach(list=>{list.scrollTop=list.scrollHeight;});
     view.querySelectorAll('.ab-history-events:not([data-op-follow])').forEach(list=>{const bad=list.querySelector('.op-step.failed');if(bad)list.scrollTop=Math.max(0,bad.offsetTop-list.offsetTop-90);});
     if(!animatedRuns.has(snapshot.run.run_id)){
@@ -5799,6 +5800,154 @@
     });
     return {starts:[...first].sort((a,b)=>a[1]-b[1]),stop};
   }
+  // 11-26 (user: the step list read like an execution log; it should read like the code that was written, with its
+  // indentation, but not every detail). A replay of an agent run can show the outline of the code that ran
+  // (code_outline.py: functions, loops, ifs, robot calls, the agent's comments and prints; maths folded to one row).
+  // Since 11-26 every recorded step names the line of work/main.py behind it (policy_line, policy_stack), so each row
+  // shows what its calls did (✓ ×n / ✗ reason) and the row behind the current video moment lights up. Older replays
+  // have no line record: they open on Steps, and Code shows the outline without marks. The outline is the owner's
+  // (the public site never serves another person's code); when it cannot be read the tabs are not shown.
+  // The outline cache hangs off a function (tests copy live.js's functions, not its top-level values).
+  function codeOutlinesMap(){return codeOutlinesMap.cache||(codeOutlinesMap.cache=new Map());}
+  function codeOutlineUrl(snapshot,trace){
+    // Some renders (a camera switch) carry a snapshot without files_base; the replay's own media URLs hold the same prefix.
+    const media=(trace?.evidence||[]).map(e=>String(e?.media_url||'')).find(u=>u.includes('/agent/files/'));
+    const base=snapshot.agent?.files_base||(media?media.slice(0,media.indexOf('/agent/files/')+13):null),id=String(trace?.execution_id||'');
+    return base&&/^(e\d+|x\d{4}-[1-9]|v\d{4})$/.test(id)?`${base}code-outline/${id}.json`:null;
+  }
+  function codeLined(trace){return (trace?.events||[]).some(e=>Number.isInteger(e.policy_line));}
+  function codeTabs(snapshot,trace,attempt){
+    // 11-26 (user): the code supersedes the step list, so there are no tabs. The step list after it stays hidden while the
+    // code is there, and shows again only when the code cannot be read (another person's run on the public site).
+    const url=codeOutlineUrl(snapshot,trace);
+    if(!url||codeOutlinesMap().get(url)?.state==='none')return '';
+    return `<div class="op-code" data-code-src="${esc(url)}" data-trace="${esc(trace.trace_id)}" data-lined="${codeLined(trace)}"><p class="minor">Loading the code…</p></div>`;
+  }
+  function codeRowOf(rows,line){
+    let best=-1;
+    rows.forEach((r,i)=>{if(r.line<=line&&line<=r.end&&(best<0||r.depth>rows[best].depth||r.depth===rows[best].depth&&r.line>=rows[best].line))best=i;});
+    return best;
+  }
+  function codeFailed(e){return ['failed','blocked','rejected'].includes(e.status)||e.result?.rejected===true;}
+  function codeWhy(e){const r=e.result?.reason||e.error?.message||e.error?.type||e.error;return typeof r==='string'?r:r?JSON.stringify(r):'refused';}
+  // 11-26 (user: about ten readable lines of the main flow, real loops kept, nothing to collapse, tracked as the video
+  // plays). GLM's pseudo-code when it is ready (code_steps.py: each line names the source ranges it stands for, checked
+  // on the server); until then the outline's main-flow rows. A recorded step lights the line whose ranges contain its
+  // call stack: from the outermost frame inwards, each frame narrows the lines that still match (a helper used by two
+  // lines is told apart by the main-flow line that called it). The loops around the lit line get a lighter mark.
+  function codeLines(got){
+    if(Array.isArray(got.pseudo)&&got.pseudo.length)return got.pseudo.map(l=>({depth:Number(l.depth)||0,text:l.text,src:l.src||[],kind:/:\s*$/.test(l.text)?'loop':'step',pseudo:true,moves:l.moves!==false,gap:l.gap===true}));
+    return (got.rows||[]).map(r=>({depth:Number(r.depth)||0,text:r.text,src:[[r.line,r.end]],kind:r.kind}));
+  }
+  function codeLineOf(lines,stack){
+    let cand=null;
+    for(const at of [...stack].reverse()){
+      const hit=(cand||lines.map((_,i)=>i)).filter(i=>lines[i].src.some(([a,b])=>a<=at&&at<=b));
+      if(hit.length)cand=hit;
+    }
+    if(!cand)return -1;
+    const inner=stack.find(at=>cand.some(i=>lines[i].src.some(([a,b])=>a<=at&&at<=b)));
+    const width=i=>Math.min(...lines[i].src.filter(([a,b])=>a<=inner&&inner<=b).map(([a,b])=>b-a));
+    return cand.reduce((best,i)=>width(i)<width(best)?i:best,cand[0]);
+  }
+  // Python-like colour for a pseudo line: the leading keyword (for/repeat/while/if/elif/else/try), "stop"/"return"
+  // as an exit, and the trailing ":" of a block.
+  function codePseudoHtml(text){
+    const m=/^(for each|for|repeat|while|until|if|elif|else if|else|otherwise|try|except|with)\b(.*)$/i.exec(text);
+    const exit=t=>esc(t).replace(/\[([^\]\[]{1,40})\]/g,'<span class="op-obj">$1</span>').replace(/\b(stop|return|give up)\b/gi,'<span class="op-kw-exit">$1</span>').replace(/(^|[^\w.#&;-])(\d+(?:\.\d+)?)(?![\w;])/g,'$1<span class="op-num">$2</span>');
+    const colon=t=>t.endsWith(':')?exit(t.slice(0,-1))+'<span class="op-kw">:</span>':exit(t);
+    // The verb that starts a statement: robot actions in one colour, looking/checking in another.
+    const verb=t=>t.replace(/^(\s*)([A-Za-z]+)/,(all,sp,w)=>{const k=codeVerbKind(w);return k?`${sp}<span class="op-verb-${k}">${w}</span>`:all;});
+    const stmt=t=>{const at=t.indexOf(': ');return at>0&&at<t.length-2?verb(colon(t.slice(0,at+1)))+' '+verb(colon(t.slice(at+2))):verb(colon(t));};
+    return m?`<span class="op-kw">${esc(m[1])}</span>${stmt(m[2])}`:stmt(text);
+  }
+  function codeVerbKind(word){
+    const w=String(word).toLowerCase();
+    if(/^(open|close|move|push|pull|lift|lower|raise|turn|rotate|drive|back|grasp|grip|release|place|put|pick|press|slide|insert|nest|carry|stack|pour|drop|withdraw|retreat|approach|align|descend|ascend|reach|hold|regrasp|tilt|swing|nudge|shift|step|bring|transport|lay|set|tuck|twist|flip|hook)$/.test(w))return 'act';
+    if(/^(look|scan|find|detect|check|verify|estimate|measure|locate|segment|read|record|observe|confirm|report|survey|inspect|compute|search|see|log|print|wait|test|compare|plan|choose|select)$/.test(w))return 'see';
+    return '';
+  }
+  function codeToolsHtml(tools,events){
+    if(!tools||typeof tools!=='object')return '';
+    const used=new Map();
+    (events||[]).forEach(e=>{const op=String(e?.operation||'');if(!op||['started','running'].includes(e.status))return;const k=op.includes('.')?op:`${e.source}.${op}`;used.set(k,(used.get(k)||0)+1);});  // the page's steps carry 'arm.move_delta'
+    const groups=Object.entries(tools).filter(([,ops])=>Array.isArray(ops)&&ops.length);
+    if(!groups.length)return '';
+    const n=groups.reduce((a,[g,ops])=>a+ops.filter(o=>used.has(`${g}.${o}`)).length,0),all=groups.reduce((a,[,ops])=>a+ops.length,0);
+    return `<div class="op-code-tools"><p class="op-code-tools-head">Robot tools <span>${n} of ${all} used in this replay</span></p>${groups.map(([g,ops])=>`<div class="op-code-tools-row"><code class="op-code-tools-group">${esc(g)}.</code><span>${ops.map(o=>{const c=used.get(`${g}.${o}`);return `<code class="op-tool" data-tool="${esc(g)}.${esc(o)}"${c?` data-used title="${esc(g)}.${esc(o)}: called ${c} time${c>1?'s':''}"`:` title="${esc(g)}.${esc(o)}: not called"`}>${esc(o)}${c?`<b>×${c}</b>`:''}</code>`;}).join('')}</span></div>`).join('')}</div>`;
+  }
+  function codeParents(lines,i){const up=[];let d=lines[i]?.depth??0;for(let k=i-1;k>=0&&d>0;k--)if(lines[k].depth<d){up.push(k);d=lines[k].depth;}return up;}
+  function codeFill(box,snapshot){
+    const url=box.dataset.codeSrc,trace=snapshot.traces?.[box.dataset.trace],got=codeOutlinesMap().get(url);
+    const load=()=>{
+      const entry=codeOutlinesMap().get(url)||{state:'loading',tries:0};codeOutlinesMap().set(url,entry);
+      fetch(url,{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(v=>{
+        entry.state='ok';entry.rows=v.rows||[];entry.pseudo=v.pseudo||null;entry.pseudoState=v.pseudo_state||'unavailable';entry.tools=v.tools||null;
+      }).catch(()=>{if(entry.state!=='ok')entry.state='none';}).finally(()=>{
+        // GLM writes the lines in the background the first time: ask again for a while, then keep the code's own rows.
+        if(entry.state==='ok'&&entry.pseudoState==='pending'&&++entry.tries<30)setTimeout(load,3000);
+        view.querySelectorAll(`.op-code[data-code-src="${CSS.escape(url)}"]`).forEach(b=>{
+          if(entry.state==='none')b.remove();  // the step list after it shows again
+          else codeFill(b,currentSnapshot||snapshot);
+        });
+      });
+    };
+    if(!got){load();return;}
+    if(got.state!=='ok'||!trace)return;
+    const lines=codeLines(got),events=trace.events||[],panel=box.closest('[data-execution-viewer]');
+    const video=panel?.querySelector('video[data-history-replay]'),hasVideo=Boolean(video);
+    const stats=lines.map(()=>null),moments=[],lineTools=lines.map(()=>null);  // the tools each line called
+    events.forEach((e,index)=>{
+      if(!Number.isInteger(e.policy_line)||['started','running'].includes(e.status))return;
+      const stack=[e.policy_line,...(Array.isArray(e.policy_stack)?e.policy_stack.slice(1):[])].filter(Number.isInteger);
+      const i=codeLineOf(lines,stack);if(i<0)return;
+      const s=stats[i]||(stats[i]={n:0,fail:0,why:''});s.n++;if(codeFailed(e)){s.fail++;s.why=s.why||codeWhy(e);}
+      const op=String(e.operation||'');if(op)(lineTools[i]||(lineTools[i]=new Set())).add(op.includes('.')?op:`${e.source}.${op}`);
+      const target=hasVideo?operatorReplayTarget(events,index,trace.recording,true):null;
+      if(target&&Number.isFinite(target.seconds))moments.push({t:target.seconds,mode:target.mode,index,row:i});
+    });
+    moments.sort((a,b)=>a.t-b.t);
+    const lined=box.dataset.lined==='true';
+    const note=!lined?'<p class="op-code-old">Recorded before steps noted their code line: no playback marks.</p>'
+      :got.pseudoState==='pending'?'<p class="op-code-old">Writing the short version…</p>':'';
+    box.innerHTML=note+lines.map((l,i)=>{
+      const s=stats[i],times=s&&s.n>1?` ×${s.n}`:'',seek=s&&moments.some(m=>m.row===i);
+      const badge=s?(s.fail?`<b class="op-code-bad" title="${esc(s.why)}">✗${s.fail<s.n?` ${s.fail}/${s.n}`:times}<span>${esc(s.why)}</span></b>`:`<b class="op-code-ok">✓${times}</b>`):'';
+      return `<div class="op-code-row" data-k="${esc(l.kind)}"${l.pseudo?' data-pseudo':''}${l.gap&&i?' data-gap':''} data-row="${i}" data-ran="${lined&&l.kind!=='loop'&&l.moves!==false?String(Boolean(s)):'unknown'}" style="--d:${l.depth}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code title="${esc(l.pseudo?l.text.replace(/[\[\]]/g,''):l.text)}">${l.pseudo?codePseudoHtml(l.text):esc(l.text)}</code>${badge}</div>`;
+    }).join('');
+    box.insertAdjacentHTML('beforeend',codeToolsHtml(got.tools,events));
+    const rowEls=[...box.querySelectorAll('.op-code-row')],toolEls=[...box.querySelectorAll('.op-tool[data-tool]')];
+    let pinned=null;  // a clicked line stays lit at its moment (calls made in the same instant would otherwise take over)
+    const go=i=>{
+      if(!video?.requestReplaySeek)return;
+      const now=video.currentTime,list=moments.filter(m=>m.row===i),next=list.find(m=>m.t>now+.1)||list[0];
+      if(next){pinned={row:i,t:next.t};video.requestReplaySeek(next.t,next.mode,String(next.index));}
+    };
+    box.onclick=e=>{const el=e.target.closest('.op-code-row[role="button"]');if(el)go(Number(el.dataset.row));};
+    box.onkeydown=e=>{if(e.key!=='Enter'&&e.key!==' ')return;const el=e.target.closest('.op-code-row[role="button"]');if(el){e.preventDefault();go(Number(el.dataset.row));}};
+    if(!video||!moments.length)return;
+    let last=-1,holdUntil=0;
+    const hold=()=>{holdUntil=Date.now()+4000;};
+    box.addEventListener('wheel',hold,{passive:true});box.addEventListener('touchmove',hold,{passive:true});
+    if(video.followCode){['timeupdate','seeked','loadeddata'].forEach(k=>video.removeEventListener(k,video.followCode));}
+    video.followCode=()=>{
+      if(!box.isConnected)return;
+      const now=video.currentTime;let cur=null;
+      for(const m of moments){if(m.t<=now+.05)cur=m;else break;}
+      if(pinned&&Math.abs(now-pinned.t)<.08)cur=moments.find(m=>m.row===pinned.row&&m.t===pinned.t)||cur;else pinned=null;
+      const via=new Set(cur?codeParents(lines,cur.row):[]);
+      rowEls.forEach((el,i)=>{el.dataset.now=String(Boolean(cur)&&cur.row===i);el.dataset.via=String(via.has(i));});
+      const live=cur?lineTools[cur.row]:null;  // 11-26 (user): the lit line's tools turn green in the list below
+      toolEls.forEach(el=>{el.dataset.live=String(Boolean(live?.has(el.dataset.tool)));});
+      if(cur&&cur.row!==last){last=cur.row;
+        if(Date.now()>holdUntil&&box.scrollHeight>box.clientHeight){
+          const el=rowEls[cur.row],br=box.getBoundingClientRect(),er=el.getBoundingClientRect();
+          box.scrollTop=Math.max(0,Math.min(box.scrollTop+(er.top-br.top)-box.clientHeight*.35,box.scrollHeight-box.clientHeight));}}
+    };
+    ['timeupdate','seeked','loadeddata'].forEach(k=>video.addEventListener(k,video.followCode));
+    video.followCode();
+  }
+
   function operatorEvents(trace, hasVideo) {
     const groups=[];
     let gripperWidth=null;
@@ -6102,7 +6251,7 @@
     const replayNote=currentReplay && selected==='live' && attempt
       ? `<span class="op-start-tag" data-current-replay-note>${(run.status==='running'||Lobby.isActive({lobby:snapshot.lobby})) ? 'Starting scene · the next submission begins here' : 'Starting scene of the last submission'}</span>` : '';
     if(data.noReplay)return noReplayViewer(snapshot,data.noReplay,views);
-    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active)}${operatorSceneStrip(snapshot,attempt,currentReplay)}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media">${currentReplay?(startingStill.replace('data-starting-scene>',`data-starting-scene>${replayNote}`)||replayNote):attempt?(videoHTML || stillHTML || noVideo):live}${attempt?.try_number?'':snapshot.agent&&attempt?agentEvalStrip(version,attempt.attempt_id):''}</div><aside class="ab-viewer-trace"><div class="op-trace-head" data-bare="${Boolean(attempt&&!currentReplay&&videos.length)}">${attempt&&!currentReplay&&videos.length?'':`<h4>${heading}</h4>`}${trimBar}</div>${attempt&&!currentReplay&&videos.length?'':`<p class="op-hint">${attempt?'Steps are listed in the order they happened.':active?'New steps appear here as the robot works.':'Steps from the latest submission.'}</p>`}<div class="ab-history-events" ${!attempt?'data-op-follow':''}>${plan}${operatorEvents(shownTrace,attempt&&!currentReplay&&videos.length>0) || operatorStepsEmpty(snapshot,attempt)}</div></aside></div>${attempt&&!snapshot.agent?(DEBUG_VIEW?operatorAIReview(version?.evaluator_review,version?.version,true):operatorEvalReview(version?.evaluator_review,attempt.attempt_id)):''}</section>`;
+    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active)}${operatorSceneStrip(snapshot,attempt,currentReplay)}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media">${currentReplay?(startingStill.replace('data-starting-scene>',`data-starting-scene>${replayNote}`)||replayNote):attempt?(videoHTML || stillHTML || noVideo):live}${attempt?.try_number?'':snapshot.agent&&attempt?agentEvalStrip(version,attempt.attempt_id):''}</div><aside class="ab-viewer-trace"><div class="op-trace-head" data-bare="${Boolean(attempt&&!currentReplay&&videos.length)}">${attempt&&!currentReplay&&videos.length?'':`<h4>${heading}</h4>`}${trimBar}</div>${attempt&&!currentReplay&&videos.length?'':`<p class="op-hint">${attempt?'Steps are listed in the order they happened.':active?'New steps appear here as the robot works.':'Steps from the latest submission.'}</p>`}${typeof codeTabs==='function'?codeTabs(snapshot,shownTrace,attempt):''}<div class="ab-history-events" ${!attempt?'data-op-follow':''}>${plan}${operatorEvents(shownTrace,attempt&&!currentReplay&&videos.length>0) || operatorStepsEmpty(snapshot,attempt)}</div></aside></div>${attempt&&!snapshot.agent?(DEBUG_VIEW?operatorAIReview(version?.evaluator_review,version?.version,true):operatorEvalReview(version?.evaluator_review,attempt.attempt_id)):''}</section>`;
   }
 
   // 11-12 user: "No recorded actions yet" read as if the robot had done nothing while a try was running.
@@ -7013,6 +7162,35 @@
     render(currentSnapshot);
   }
   function pickTry(mark){pickTryNumber(mark?.dataset.tryNumber);}
+  // 11-26 (user: entering a run, it was unclear which submission or practice was shown): a finished run opens on its
+  // latest circle, once per run per tab and only when nothing is picked yet. A run still going keeps opening on its live view.
+  const autoPicked=new Set();
+  function pickLatestOnEntry(snapshot){
+    const runId=snapshot.run.run_id;if(autoPicked.has(runId))return;
+    let ledger;try{ledger=attentionLedger(snapshot);}catch(_){return;}
+    if(!ledger.terminal)return;  // an agent run's own status can stay 'prepared' after it ends; the strip's ended flag is the one to trust
+    if(['flow-attempt','flow-try','try','efficiency.help','history'].some(k=>stored(`attention.${k}:${runId}`))){autoPicked.add(runId);return;}
+    // An ended run's strip ends at its last submission (practices after it are not drawn), so that is the latest circle.
+    // The first renders can come before the run's record has loaded: keep looking until there is something to pick.
+    const attempts=attentionStripModel(ledger).attempts,a=attempts[attempts.length-1];  // an ended run draws no upcoming circle
+    if(!a)return;
+    // 11-26 (user): open on something that plays. The last submission when it has a video; otherwise the latest
+    // practice with one; otherwise an earlier submission with one; only then the last circle as it is.
+    const filmed=id=>Object.values(snapshot.traces||{}).some(t=>t?.attempt_id===id&&(t.evidence||[]).some(e=>/^video\//.test(String(e?.mime_type||''))));
+    const pick=sub=>{autoPicked.add(runId);stored(`attention.flow-attempt:${runId}`,sub.id||`n:${sub.index+1}`);if(sub.id)selectAgentAttempt(snapshot,sub.id);};
+    if(a.id&&filmed(a.id))return pick(a);
+    const tries=(snapshot.try_attempts||[]).filter(t=>t.try_number!=null&&filmed(t.attempt_id));
+    if(tries.length){
+      const last=tries.reduce((x,y)=>Number(y.try_number)>Number(x.try_number)?y:x),n=String(last.try_number);
+      autoPicked.add(runId);stored(`attention.flow-attempt:${runId}`,null);stored(`attention.flow-try:${runId}`,n);stored(`attention.try:${runId}`,n);
+      selectAgentAttempt(snapshot,last.attempt_id);  // the replay panel shows this practice's video
+      return;
+    }
+    const earlier=[...attempts].reverse().find(x=>x.id&&filmed(x.id));
+    if(earlier)return pick(earlier);
+    if(!Array.isArray(snapshot.try_attempts))return;  // practices not loaded yet: look again on the next render
+    pick(a);
+  }
   view.addEventListener('click',e=>{
     const watch=e.target.closest?.('[data-try-watch]');if(watch){e.preventDefault();openTryRecording(watch.dataset.tryWatch);return;}
     const close=e.target.closest?.('[data-try-close]');if(close){stored(`attention.try:${currentSnapshot?.run?.run_id}`,null);render(currentSnapshot);return;}
@@ -7581,6 +7759,7 @@
   }
   function render(snapshot) {
     renderStepErrors.clear();
+    if(snapshot?.agent&&snapshot.run?.run_id)pickLatestOnEntry(snapshot);
     stopGuidancePreview(); activeGuidancePreview = null;
     Lobby.beforeRender(view);
     if(snapshot.dev_v2)snapshot.lobby=Lobby.card(snapshot.dev_v2.experiment_id)||undefined;

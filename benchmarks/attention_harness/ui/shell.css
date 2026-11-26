@@ -528,6 +528,8 @@ html body #attentionbench-clear .c2 .c2-watch:hover{background:var(--sh-chip)!im
    hover; the viewer explains it when clicked. */
 html body #attentionbench-clear .c2 .c2-try.c2-norec{border-style:dashed!important;border-color:var(--sh-mut)!important;background:transparent!important;color:var(--sh-mut)!important}
 .op-try-mark.norec circle,.op-try-mark.norec.red circle{fill:none;stroke:var(--sh-mut);stroke-dasharray:2.2 1.8}
+/* 11-26 (user): an unfilled (dashed) practice circle took clicks only on its outline; the whole circle is the target */
+.op-try-mark circle{pointer-events:visible}
 html body #attentionbench-clear .op-attn-scroll .op-try-mark.norec.op-try-link:hover circle{stroke:var(--sh-acc)}
 .c2-tryname{font:600 10px/1 'DM Sans',system-ui,sans-serif;color:var(--sh-mut);margin-right:2px}
 html body #attentionbench-clear .c2 .c2-try.c2-tryname-chip{min-width:0;padding:0 7px!important;font:600 10px/1 "DM Sans",system-ui,sans-serif!important}   /* 11-24: a one-scene try with no known seed: the "T25" label itself is the chip */
@@ -1490,3 +1492,64 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 /* 11-25 (user): with no run open the page was 22 px taller than the window at every size: the run list ends 6 px above
    the bottom and the page kept its 28 px bottom padding. A run page already drops it (c2-on); so does the empty page. */
 #attentionbench-clear:has(.op-no-run){padding-bottom:0}
+
+/* 11-26 (user): the replay panel reads like the code that ran (Code / Steps tabs; code_outline.py on the server). */
+#attentionbench-clear .op-code:not([hidden])~.ab-history-events{display:none}
+#attentionbench-clear .op-code{overflow:auto;max-height:min(62vh,560px);font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:2px 0}
+#attentionbench-clear .op-code-old{font:12px/1.4 var(--body,system-ui,sans-serif);color:var(--sh-muted,#77736a);margin:0 0 8px}
+#attentionbench-clear .op-code-row{display:flex;align-items:baseline;gap:8px;padding:1px 8px 1px calc(8px + var(--d)*18px);border-radius:6px;background-image:repeating-linear-gradient(90deg,transparent 0 17px,color-mix(in srgb,var(--sh-line,#c9c4b6) 60%,transparent) 17px 18px);background-size:calc(var(--d)*18px) 100%;background-repeat:no-repeat;background-position:8px 0}
+#attentionbench-clear .op-code-row code{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit;color:var(--sh-ink,#222)}
+#attentionbench-clear .op-code-row[role="button"]{cursor:pointer}
+#attentionbench-clear .op-code-row[role="button"]:hover{background-color:color-mix(in srgb,var(--sh-ink,#222) 6%,transparent)}
+#attentionbench-clear .op-code-row[data-k="def"] code{font-weight:700}
+#attentionbench-clear .op-code-row[data-k="if"] code,#attentionbench-clear .op-code-row[data-k="loop"] code,#attentionbench-clear .op-code-row[data-k="flow"] code{color:var(--sh-ink,#222)}
+#attentionbench-clear .op-code-row[data-k="robot"] code{font-weight:600}
+#attentionbench-clear .op-code-row[data-k="comment"] code::before{content:"# "}
+#attentionbench-clear .op-code-row[data-k="comment"] code{color:var(--sh-muted,#8a857a);font-style:italic}
+#attentionbench-clear .op-code-row[data-k="say"] code::before{content:"print  ";color:var(--sh-muted,#8a857a)}
+#attentionbench-clear .op-code-row[data-k="say"] code{color:var(--sh-muted,#8a857a)}
+#attentionbench-clear .op-code-row[data-k="fold"] code{color:var(--sh-muted,#8a857a)}
+#attentionbench-clear .op-code-row[data-k="fold"] code::before{content:"… "}
+#attentionbench-clear .op-code-row:not([data-pseudo])[data-ran="false"]:is([data-k="robot"],[data-k="call"]){opacity:.45}
+#attentionbench-clear .op-code-row b{flex:none;font:600 11px/1.6 var(--body,system-ui,sans-serif);white-space:nowrap}
+#attentionbench-clear .op-code-ok{color:var(--op-green,#48683b)}
+#attentionbench-clear .op-code-bad{color:var(--op-red,#a23f32);display:flex;gap:6px;max-width:50%;min-width:0}
+#attentionbench-clear .op-code-bad span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+#attentionbench-clear .op-code-row[data-via="true"]{background-color:color-mix(in srgb,var(--op-orange,#d94d2a) 9%,transparent)}
+#attentionbench-clear .op-code-row[data-now="true"]{background-color:color-mix(in srgb,var(--op-orange,#d94d2a) 20%,transparent);box-shadow:inset 3px 0 0 var(--op-orange,#d94d2a)}
+#attentionbench-clear .op-code-row[data-pseudo]{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:3px 8px 3px calc(10px + var(--d)*4ch);background-size:calc(var(--d)*4ch) 100%;background-position:10px 0;background-image:repeating-linear-gradient(90deg,color-mix(in srgb,var(--sh-ink,#222) 20%,transparent) 0 1px,transparent 1px 4ch)}
+#attentionbench-clear .op-code-row[data-pseudo] code{font:inherit;white-space:normal;overflow:visible;text-overflow:clip;padding-left:4ch;text-indent:-4ch}
+#attentionbench-clear .op-code-row[data-gap]{margin-top:14px}
+#attentionbench-clear .op-kw{color:#8a3fb5;font-weight:700}
+#attentionbench-clear .op-kw-exit{color:#b2452f;font-weight:600}
+#attentionbench-clear .op-num{color:#1f7a8c}
+#attentionbench-clear .op-verb-act{color:#b85c00;font-weight:700}
+#attentionbench-clear .op-obj{color:#1d5fb8;font-weight:600;background:color-mix(in srgb,#1d5fb8 9%,transparent);border-radius:4px;padding:0 2px}
+html[data-theme="dark"] #attentionbench-clear .op-obj{color:#8cb8f5;background:color-mix(in srgb,#8cb8f5 14%,transparent)}
+@media (prefers-color-scheme:dark){html:not([data-theme="light"]) #attentionbench-clear .op-obj{color:#8cb8f5;background:color-mix(in srgb,#8cb8f5 14%,transparent)}}
+#attentionbench-clear .op-verb-see{color:#2f7d3a;font-weight:600}
+html[data-theme="dark"] #attentionbench-clear .op-verb-act{color:#f0a860}
+html[data-theme="dark"] #attentionbench-clear .op-verb-see{color:#8fd49a}
+@media (prefers-color-scheme:dark){html:not([data-theme="light"]) #attentionbench-clear .op-verb-act{color:#f0a860}html:not([data-theme="light"]) #attentionbench-clear .op-verb-see{color:#8fd49a}}
+#attentionbench-clear .op-code:has(.op-code-tools){max-height:min(80vh,780px)}
+#attentionbench-clear .op-code-tools{position:sticky;bottom:0;margin:14px 0 0;padding:8px 8px 4px;border-top:1px solid var(--sh-line,#ddd8cc);background:var(--sh-card,#fff);font:12px/1.5 var(--body,system-ui,sans-serif)}
+#attentionbench-clear .op-code-tools-head{margin:0 0 4px;font-weight:600;color:var(--sh-ink,#222)}
+#attentionbench-clear .op-code-tools-head span{font-weight:400;color:var(--sh-muted,#8a857a);margin-left:6px}
+#attentionbench-clear .op-code-tools-row{display:flex;flex-wrap:wrap;gap:3px;align-items:baseline;margin:0 0 4px}
+#attentionbench-clear .op-code-tools-group{font:600 11px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#8a3fb5;margin-right:2px}
+#attentionbench-clear .op-code-tools-row>span{display:contents}
+#attentionbench-clear .op-tool{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:0 5px;border-radius:5px;border:1px dashed var(--sh-line,#cfc9bb);color:var(--sh-muted,#8a857a);transition:background-color .2s,border-color .2s}
+#attentionbench-clear .op-tool[data-used]{border:1px solid color-mix(in srgb,#b85c00 45%,transparent);background:color-mix(in srgb,#b85c00 9%,transparent);color:var(--sh-ink,#222)}
+#attentionbench-clear .op-tool b{font-weight:600;margin-left:3px;color:#b85c00}
+#attentionbench-clear .op-tool[data-live="true"]{border-color:#2f8a3e;background:color-mix(in srgb,#2f8a3e 22%,transparent);color:var(--sh-ink,#222)}
+#attentionbench-clear .op-tool[data-live="true"] b{color:#2f7d3a}
+html[data-theme="dark"] #attentionbench-clear .op-num{color:#7fd0de}
+@media (prefers-color-scheme:dark){html:not([data-theme="light"]) #attentionbench-clear .op-num{color:#7fd0de}}
+html[data-theme="dark"] #attentionbench-clear .op-kw{color:#c99af0}
+html[data-theme="dark"] #attentionbench-clear .op-kw-exit{color:#f09a86}
+@media (prefers-color-scheme:dark){html:not([data-theme="light"]) #attentionbench-clear .op-kw{color:#c99af0}html:not([data-theme="light"]) #attentionbench-clear .op-kw-exit{color:#f09a86}}
+#attentionbench-clear .op-code-row[data-pseudo][data-ran="false"] code{color:var(--sh-muted,#8a857a)}
+/* 11-26 (user): the picked submission or practice breathes, so it is clear which one the video and steps below show. */
+@keyframes ab-pick-breathe{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(217,77,42,0))}50%{transform:scale(1.12);filter:drop-shadow(0 0 5px rgba(217,77,42,.55))}}
+#attentionbench-clear .op-attn-attempt.selected>circle:first-of-type,#attentionbench-clear .op-try-mark.selected>circle{transform-box:fill-box;transform-origin:center;animation:ab-pick-breathe 2.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){#attentionbench-clear .op-attn-attempt.selected>circle:first-of-type,#attentionbench-clear .op-try-mark.selected>circle{animation:none}}
