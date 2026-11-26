@@ -1521,7 +1521,7 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 #attentionbench-clear .op-code-row[data-via="true"]{background-color:color-mix(in srgb,var(--op-orange,#d94d2a) 9%,transparent)}
 #attentionbench-clear .op-code-row[data-now="true"]{background-color:color-mix(in srgb,var(--op-orange,#d94d2a) 20%,transparent);box-shadow:inset 3px 0 0 var(--op-orange,#d94d2a)}
 #attentionbench-clear .op-code-row[data-pseudo]{padding:3px 8px 3px calc(10px + var(--d)*24px);background-size:calc(var(--d)*24px) 100%;background-position:10px 0;background-image:repeating-linear-gradient(90deg,transparent 0 3px,color-mix(in srgb,var(--sh-ink,#222) 22%,transparent) 3px 4px,transparent 4px 24px)}
-#attentionbench-clear .op-code-row[data-pseudo] code{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+#attentionbench-clear .op-code-row[data-pseudo] code{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:normal;overflow:visible;text-overflow:clip;padding-left:2ch;text-indent:-2ch}
 #attentionbench-clear .op-code-row[data-gap]{margin-top:14px}
 #attentionbench-clear .op-kw{color:#8a3fb5;font-weight:700}
 #attentionbench-clear .op-kw-exit{color:#b2452f;font-weight:600}
