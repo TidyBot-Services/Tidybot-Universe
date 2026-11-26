@@ -15,8 +15,9 @@ from openarm365_dev_v2 import agent_probe as openarm_probe
 
 FRANKA = dict(embodiment='franka', sdk_call_limit=320, horizon=1000, attempt_wall_seconds=1920, arm_motion='long',
               sdk_docs_revision=SDK_DOCS_REVISION)
-ON_F = dict(FRANKA, dev_capabilities=caps.default('franka'))
-OFF_F = dict(FRANKA, dev_capabilities=dict(caps.default('franka'), uncapped_moves=False))
+# cuRobo motion layer pinned: plan_dry_run / ik_check are cuRobo probes (no_curobo is default ON since 11-26).
+ON_F = dict(FRANKA, dev_capabilities=dict(caps.default('franka'), no_curobo=False))
+OFF_F = dict(FRANKA, dev_capabilities=dict(caps.default('franka'), no_curobo=False, uncapped_moves=False))
 OPENARM = dict(sdk_call_limit=80, horizon=2400, attempt_wall_seconds=480, sdk_docs_revision=SDK_DOCS_REVISION)
 ON_O = dict(OPENARM, dev_capabilities=caps.default('openarm'))
 OFF_O = dict(OPENARM, dev_capabilities=dict(caps.default('openarm'), uncapped_moves=False))

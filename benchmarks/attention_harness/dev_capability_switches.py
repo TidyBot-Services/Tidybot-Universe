@@ -19,7 +19,7 @@ CAPABILITIES = {
                          'gripper for the base clearance check (item 11)'),
     'uncapped_moves': (('franka', 'openarm'), 'no per-call arm/base move_delta size cap; collision, joint, velocity, '
                        'path and budget checks still bound each move (item 13)'),
-    'no_curobo': (('franka',), 'experiment only, default OFF: no cuRobo in the motion layer; arm moves use move_to '
+    'no_curobo': (('franka',), 'default ON since 11-26 (owner): no cuRobo in the motion layer; arm moves use move_to '
                   '(kinematic IK + robosuite joint-position controller, stops on contact) (item 14)'),
     # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
     'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
@@ -31,10 +31,9 @@ def applicable(embodiment):
     return tuple(name for name, (where, _) in CAPABILITIES.items() if embodiment in where)
 
 
-# The only capabilities a new run gets OFF unless its selection switches them on (owner 11-25 A/B experiment).
-DEFAULT_OFF = frozenset({
-    'no_curobo',
-})
+# Capabilities a new run gets OFF unless its selection switches them on. no_curobo was here for the 11-25 A/B
+# experiment; the owner made it the default on 11-26 (switch it off per run to get the cuRobo motion layer back).
+DEFAULT_OFF = frozenset()
 
 
 def default(embodiment):
