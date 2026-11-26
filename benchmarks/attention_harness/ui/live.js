@@ -7018,12 +7018,13 @@
   function pickLatestOnEntry(snapshot){
     const runId=snapshot.run.run_id;if(autoPicked.has(runId))return;
     let ledger;try{if(!isTerminal(snapshot))return;ledger=attentionLedger(snapshot);}catch(_){return;}
-    autoPicked.add(runId);
-    if(['flow-attempt','flow-try','try','efficiency.help','history'].some(k=>stored(`attention.${k}:${runId}`)))return;
+    if(['flow-attempt','flow-try','try','efficiency.help','history'].some(k=>stored(`attention.${k}:${runId}`))){autoPicked.add(runId);return;}
+    // The first renders can come before the run's record has loaded: keep looking until there is something to pick.
     const tries=agentFlowOf(snapshot).current?.tries||[],last=tries[tries.length-1];
-    if(last?.number!=null){stored(`attention.flow-try:${runId}`,String(last.number));stored(`attention.try:${runId}`,String(last.number));return;}
+    if(last?.number!=null){autoPicked.add(runId);stored(`attention.flow-try:${runId}`,String(last.number));stored(`attention.try:${runId}`,String(last.number));return;}
     const attempts=attentionStripModel(ledger).attempts,a=attempts[attempts.length-1];  // an ended run draws no upcoming circle
     if(!a)return;
+    autoPicked.add(runId);
     stored(`attention.flow-attempt:${runId}`,a.id||`n:${a.index+1}`);
     if(a.id)selectAgentAttempt(snapshot,a.id);
   }
