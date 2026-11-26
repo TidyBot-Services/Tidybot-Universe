@@ -1527,6 +1527,9 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 #attentionbench-clear .op-kw-exit{color:#b2452f;font-weight:600}
 #attentionbench-clear .op-num{color:#1f7a8c}
 #attentionbench-clear .op-verb-act{color:#b85c00;font-weight:700}
+#attentionbench-clear .op-obj{color:#1d5fb8;font-weight:600;background:color-mix(in srgb,#1d5fb8 9%,transparent);border-radius:4px;padding:0 2px}
+html[data-theme="dark"] #attentionbench-clear .op-obj{color:#8cb8f5;background:color-mix(in srgb,#8cb8f5 14%,transparent)}
+@media (prefers-color-scheme:dark){html:not([data-theme="light"]) #attentionbench-clear .op-obj{color:#8cb8f5;background:color-mix(in srgb,#8cb8f5 14%,transparent)}}
 #attentionbench-clear .op-verb-see{color:#2f7d3a;font-weight:600}
 html[data-theme="dark"] #attentionbench-clear .op-verb-act{color:#f0a860}
 html[data-theme="dark"] #attentionbench-clear .op-verb-see{color:#8fd49a}

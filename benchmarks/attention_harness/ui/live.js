@@ -5851,7 +5851,7 @@
   // as an exit, and the trailing ":" of a block.
   function codePseudoHtml(text){
     const m=/^(for each|for|repeat|while|until|if|elif|else if|else|otherwise|try|except|with)\b(.*)$/i.exec(text);
-    const exit=t=>esc(t).replace(/\b(stop|return|give up)\b/gi,'<span class="op-kw-exit">$1</span>').replace(/(^|[^\w.#&;-])(\d+(?:\.\d+)?)(?![\w;])/g,'$1<span class="op-num">$2</span>');
+    const exit=t=>esc(t).replace(/\[([^\]\[]{1,40})\]/g,'<span class="op-obj">$1</span>').replace(/\b(stop|return|give up)\b/gi,'<span class="op-kw-exit">$1</span>').replace(/(^|[^\w.#&;-])(\d+(?:\.\d+)?)(?![\w;])/g,'$1<span class="op-num">$2</span>');
     const colon=t=>t.endsWith(':')?exit(t.slice(0,-1))+'<span class="op-kw">:</span>':exit(t);
     // The verb that starts a statement: robot actions in one colour, looking/checking in another.
     const verb=t=>t.replace(/^(\s*)([A-Za-z]+)/,(all,sp,w)=>{const k=codeVerbKind(w);return k?`${sp}<span class="op-verb-${k}">${w}</span>`:all;});
@@ -5910,7 +5910,7 @@
     box.innerHTML=note+lines.map((l,i)=>{
       const s=stats[i],times=s&&s.n>1?` ×${s.n}`:'',seek=s&&moments.some(m=>m.row===i);
       const badge=s?(s.fail?`<b class="op-code-bad" title="${esc(s.why)}">✗${s.fail<s.n?` ${s.fail}/${s.n}`:times}<span>${esc(s.why)}</span></b>`:`<b class="op-code-ok">✓${times}</b>`):'';
-      return `<div class="op-code-row" data-k="${esc(l.kind)}"${l.pseudo?' data-pseudo':''}${l.gap&&i?' data-gap':''} data-row="${i}" data-ran="${lined&&l.kind!=='loop'&&l.moves!==false?String(Boolean(s)):'unknown'}" style="--d:${l.depth}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code title="${esc(l.text)}">${l.pseudo?codePseudoHtml(l.text):esc(l.text)}</code>${badge}</div>`;
+      return `<div class="op-code-row" data-k="${esc(l.kind)}"${l.pseudo?' data-pseudo':''}${l.gap&&i?' data-gap':''} data-row="${i}" data-ran="${lined&&l.kind!=='loop'&&l.moves!==false?String(Boolean(s)):'unknown'}" style="--d:${l.depth}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code title="${esc(l.pseudo?l.text.replace(/[\[\]]/g,''):l.text)}">${l.pseudo?codePseudoHtml(l.text):esc(l.text)}</code>${badge}</div>`;
     }).join('');
     box.insertAdjacentHTML('beforeend',codeToolsHtml(got.tools,events));
     const rowEls=[...box.querySelectorAll('.op-code-row')],toolEls=[...box.querySelectorAll('.op-tool[data-tool]')];

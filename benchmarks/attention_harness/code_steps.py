@@ -28,7 +28,7 @@ MAX_SOURCE_CHARS = 160_000
 MIN_LINES, MAX_LINES = 3, 16
 TEXT = 70
 RETRY_AFTER_FAILURE = 3600.0
-SCHEMA = 'attentionbench.code-pseudo.v4'  # v2: gap before a phase; v3: numbers as digits; v4: lines of ~40 characters
+SCHEMA = 'attentionbench.code-pseudo.v5'  # v2: gap before a phase; v3: digits; v4: ~40 characters; v5: [objects]
 
 _RUNNING = set()
 _GUARD = threading.Lock()
@@ -45,6 +45,8 @@ Write about 8 to 12 lines (at most {max_lines}). Rules:
 - Plain words, short like code: at most 7 words and about 40 characters a line (the panel is narrow), starting
   with the verb ("open the gripper", "push the door 3 cm"). No variable names unless they are words.
 - Write every number as digits ("repeat 10 times", "lift 5 cm"), never as words ("ten").
+- Put every object, part or place name in square brackets: "open the [gripper]", "push the [fridge door]",
+  "drive near the [handle]" (the brackets are shown as colour, not counted in the 40 characters).
 - "src" lists the source line ranges the line stands for: for a loop or if, its header line; for an action, the
   main-flow lines that do it (the calls), and the helper's lines if it is a helper.
 - Every main-flow line that calls the robot ({calls}) or a helper that moves it must be inside some "src" range.
@@ -54,9 +56,9 @@ Write about 8 to 12 lines (at most {max_lines}). Rules:
   "else:"), and an early exit is written "stop".
 
 Answer with JSON only, no prose, in exactly this shape:
-{{"lines": [{{"depth": 0, "text": "find the bowl with the overview camera", "src": [[40, 52]]}},
+{{"lines": [{{"depth": 0, "text": "find the [bowl] with the overview camera", "src": [[40, 52]]}},
            {{"depth": 0, "text": "for each stage in pre-grasp, descend, lift:", "src": [[60, 60]], "gap": true}},
-           {{"depth": 1, "text": "move the hand to the stage pose", "src": [[61, 70], [12, 30]]}}]}}
+           {{"depth": 1, "text": "move the [hand] to the stage pose", "src": [[61, 70], [12, 30]]}}]}}
 
 Program ({n} lines):
 {numbered}
