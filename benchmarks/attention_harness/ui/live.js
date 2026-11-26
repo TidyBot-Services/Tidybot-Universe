@@ -1635,7 +1635,7 @@
     const before=lastOperatorState.get(snapshot.run.run_id);lastOperatorState.set(snapshot.run.run_id,state);
     if(state==="waiting"&&before&&before!=="waiting")helpChime(snapshot.run.run_id,name);
     initStages();
-    view.querySelectorAll('.op-code[data-code-src]').forEach(box=>codeFill(box,snapshot));
+    if(typeof codeFill==='function')view.querySelectorAll('.op-code[data-code-src]').forEach(box=>codeFill(box,snapshot));
     view.querySelectorAll('[data-op-follow]').forEach(list=>{list.scrollTop=list.scrollHeight;});
     view.querySelectorAll('.ab-history-events:not([data-op-follow])').forEach(list=>{const bad=list.querySelector('.op-step.failed');if(bad)list.scrollTop=Math.max(0,bad.offsetTop-list.offsetTop-90);});
     if(!animatedRuns.has(snapshot.run.run_id)){
@@ -5805,7 +5805,8 @@
   // shows what its calls did (✓ ×n / ✗ reason) and the row behind the current video moment lights up. Older replays
   // have no line record: they open on Steps, and Code shows the outline without marks. The outline is the owner's
   // (the public site never serves another person's code); when it cannot be read the tabs are not shown.
-  const codeOutlines=new Map();
+  // The outline cache hangs off a function (tests copy live.js's functions, not its top-level values).
+  function codeOutlinesMap(){return codeOutlinesMap.cache||(codeOutlinesMap.cache=new Map());}
   function codeOutlineUrl(snapshot,trace){
     // Some renders (a camera switch) carry a snapshot without files_base; the replay's own media URLs hold the same prefix.
     const media=(trace?.evidence||[]).map(e=>String(e?.media_url||'')).find(u=>u.includes('/agent/files/'));
@@ -5815,7 +5816,7 @@
   function codeLined(trace){return (trace?.events||[]).some(e=>Number.isInteger(e.policy_line));}
   function codeTabs(snapshot,trace,attempt){
     const url=codeOutlineUrl(snapshot,trace);  // a picked replay, or the latest submission shown by default
-    if(!url||codeOutlines.get(url)?.state==='none')return '';
+    if(!url||codeOutlinesMap().get(url)?.state==='none')return '';
     const lined=codeLined(trace),pick=lined?(stored('attention.code-view')||'code'):'steps';
     return `<div class="op-code-tabs" role="group" aria-label="Show this replay as"><button type="button" data-code-tab="code" aria-pressed="${pick==='code'}">Code</button><button type="button" data-code-tab="steps" aria-pressed="${pick!=='code'}">Steps</button></div><div class="op-code" data-code-src="${esc(url)}" data-trace="${esc(trace.trace_id)}" data-lined="${lined}"${pick==='code'?'':' hidden'}><p class="minor">Loading the code…</p></div>`;
   }
@@ -5827,9 +5828,9 @@
   function codeFailed(e){return ['failed','blocked','rejected'].includes(e.status)||e.result?.rejected===true;}
   function codeWhy(e){const r=e.result?.reason||e.error?.message||e.error?.type||e.error;return typeof r==='string'?r:r?JSON.stringify(r):'refused';}
   function codeFill(box,snapshot){
-    const url=box.dataset.codeSrc,trace=snapshot.traces?.[box.dataset.trace],got=codeOutlines.get(url);
+    const url=box.dataset.codeSrc,trace=snapshot.traces?.[box.dataset.trace],got=codeOutlinesMap().get(url);
     if(!got){
-      const entry={state:'loading'};codeOutlines.set(url,entry);
+      const entry={state:'loading'};codeOutlinesMap().set(url,entry);
       fetch(url,{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(v=>{entry.state='ok';entry.rows=v.rows||[];})
         .catch(()=>{entry.state='none';}).finally(()=>{
           view.querySelectorAll(`.op-code[data-code-src="${CSS.escape(url)}"]`).forEach(b=>{
@@ -5888,7 +5889,7 @@
     ['timeupdate','seeked','loadeddata'].forEach(k=>video.addEventListener(k,video.followCode));
     video.followCode();
   }
-  view.addEventListener('click',e=>{
+  if(typeof view!=='undefined'&&typeof view?.addEventListener==='function')view.addEventListener('click',e=>{  // tests load this file without a page
     const tab=e.target.closest?.('[data-code-tab]');if(!tab)return;
     const tabs=tab.closest('.op-code-tabs'),box=tabs?.nextElementSibling;if(!box?.matches('.op-code'))return;
     const code=tab.dataset.codeTab==='code';stored('attention.code-view',code?'code':'steps');
@@ -6198,7 +6199,7 @@
     const replayNote=currentReplay && selected==='live' && attempt
       ? `<span class="op-start-tag" data-current-replay-note>${(run.status==='running'||Lobby.isActive({lobby:snapshot.lobby})) ? 'Starting scene · the next submission begins here' : 'Starting scene of the last submission'}</span>` : '';
     if(data.noReplay)return noReplayViewer(snapshot,data.noReplay,views);
-    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active)}${operatorSceneStrip(snapshot,attempt,currentReplay)}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media">${currentReplay?(startingStill.replace('data-starting-scene>',`data-starting-scene>${replayNote}`)||replayNote):attempt?(videoHTML || stillHTML || noVideo):live}${attempt?.try_number?'':snapshot.agent&&attempt?agentEvalStrip(version,attempt.attempt_id):''}</div><aside class="ab-viewer-trace"><div class="op-trace-head" data-bare="${Boolean(attempt&&!currentReplay&&videos.length)}">${attempt&&!currentReplay&&videos.length?'':`<h4>${heading}</h4>`}${trimBar}</div>${attempt&&!currentReplay&&videos.length?'':`<p class="op-hint">${attempt?'Steps are listed in the order they happened.':active?'New steps appear here as the robot works.':'Steps from the latest submission.'}</p>`}${codeTabs(snapshot,shownTrace,attempt)}<div class="ab-history-events" ${!attempt?'data-op-follow':''}>${plan}${operatorEvents(shownTrace,attempt&&!currentReplay&&videos.length>0) || operatorStepsEmpty(snapshot,attempt)}</div></aside></div>${attempt&&!snapshot.agent?(DEBUG_VIEW?operatorAIReview(version?.evaluator_review,version?.version,true):operatorEvalReview(version?.evaluator_review,attempt.attempt_id)):''}</section>`;
+    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active)}${operatorSceneStrip(snapshot,attempt,currentReplay)}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media">${currentReplay?(startingStill.replace('data-starting-scene>',`data-starting-scene>${replayNote}`)||replayNote):attempt?(videoHTML || stillHTML || noVideo):live}${attempt?.try_number?'':snapshot.agent&&attempt?agentEvalStrip(version,attempt.attempt_id):''}</div><aside class="ab-viewer-trace"><div class="op-trace-head" data-bare="${Boolean(attempt&&!currentReplay&&videos.length)}">${attempt&&!currentReplay&&videos.length?'':`<h4>${heading}</h4>`}${trimBar}</div>${attempt&&!currentReplay&&videos.length?'':`<p class="op-hint">${attempt?'Steps are listed in the order they happened.':active?'New steps appear here as the robot works.':'Steps from the latest submission.'}</p>`}${typeof codeTabs==='function'?codeTabs(snapshot,shownTrace,attempt):''}<div class="ab-history-events" ${!attempt?'data-op-follow':''}>${plan}${operatorEvents(shownTrace,attempt&&!currentReplay&&videos.length>0) || operatorStepsEmpty(snapshot,attempt)}</div></aside></div>${attempt&&!snapshot.agent?(DEBUG_VIEW?operatorAIReview(version?.evaluator_review,version?.version,true):operatorEvalReview(version?.evaluator_review,attempt.attempt_id)):''}</section>`;
   }
 
   // 11-12 user: "No recorded actions yet" read as if the robot had done nothing while a try was running.
