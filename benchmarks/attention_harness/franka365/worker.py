@@ -63,7 +63,8 @@ def recording_capture(env, evidence, context, episode):
     from .extra_views import ExtraViews
 
     evidence = Path(evidence)
-    (evidence / 'scene.xml').write_text(env.model.get_xml())
+    # The model env.sim runs (the scene record's, environment.create_env), not env.model's pre-replay template.
+    (evidence / 'scene.xml').write_text(getattr(env, 'scene_xml', None) or env.model.get_xml())
     recorder = StepRecorder(evidence, context)
     extra = None
     try:
