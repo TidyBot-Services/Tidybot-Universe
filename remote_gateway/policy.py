@@ -307,6 +307,13 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None, manager
         result['cross_seed'] = dict(extra=2)
     suffix = selection.get('name_suffix')
     if isinstance(suffix, str) and suffix.strip():result['name_suffix'] = suffix.strip()[:80]
+    # 11-25 (owner, A/B tests): a lab manager may pass the run's Dev capability switches; the harness validates them.
+    if 'dev_capabilities' in selection:
+        caps = selection['dev_capabilities']
+        if not manager:raise Refused('lab_only', 'Capability switches are set by the lab only.', 403)
+        if not isinstance(caps, dict) or not caps or any(not isinstance(k, str) or type(v) is not bool for k, v in caps.items()):
+            raise Refused('invalid_body', 'dev_capabilities must map switch names to true or false.', 400)
+        result['dev_capabilities'] = dict(caps)
     if lab_codex is not None and uses_lab_codex(result):result.update(dev_reasoning_effort=lab_codex['effort'], quota_stop_percent=lab_codex['stop_percent'])
     return result
 
