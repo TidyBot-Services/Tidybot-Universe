@@ -189,7 +189,7 @@ def public_sdk_events(events):
         group, op = event.get('source'), event.get('operation')
         if op == 'find_objects': continue
         row = {k: event[k] for k in ('source', 'operation', 'arguments', 'status', 'error',
-                'physical_arm', 'timestamp', 'timestamp_basis') if k in event}
+                'physical_arm', 'timestamp', 'timestamp_basis', 'policy_line', 'policy_stack') if k in event}
         if event.get('embodiment') == 'franka':
             row['embodiment'] = 'franka'
         result = event.get('result')

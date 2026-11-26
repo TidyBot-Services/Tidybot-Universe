@@ -1490,3 +1490,34 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 /* 11-25 (user): with no run open the page was 22 px taller than the window at every size: the run list ends 6 px above
    the bottom and the page kept its 28 px bottom padding. A run page already drops it (c2-on); so does the empty page. */
 #attentionbench-clear:has(.op-no-run){padding-bottom:0}
+
+/* 11-26 (user): the replay panel reads like the code that ran (Code / Steps tabs; code_outline.py on the server). */
+#attentionbench-clear .op-code-tabs{display:flex;gap:4px;margin:0 0 8px}
+#attentionbench-clear .op-code-tabs button{font:600 12px/1 var(--sh-sans,inherit);padding:6px 12px;border-radius:999px;border:1px solid var(--sh-line,#c9c4b6);background:transparent;color:var(--sh-ink,#222);cursor:pointer}
+#attentionbench-clear .op-code-tabs button[aria-pressed="true"]{background:var(--sh-ink,#222);color:var(--sh-paper,#fff);border-color:var(--sh-ink,#222)}
+#attentionbench-clear .op-code:not([hidden])~.ab-history-events{display:none}
+#attentionbench-clear .op-code{overflow:auto;max-height:min(62vh,560px);font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:4px 0}
+#attentionbench-clear .op-code-old{font:12px/1.4 var(--sh-sans,inherit);color:var(--sh-muted,#77736a);margin:0 0 8px}
+#attentionbench-clear .op-code-row{display:flex;align-items:baseline;gap:8px;padding:1px 8px 1px calc(8px + var(--d)*18px);border-radius:6px;background-image:repeating-linear-gradient(90deg,transparent 0 17px,color-mix(in srgb,var(--sh-line,#c9c4b6) 60%,transparent) 17px 18px);background-size:calc(var(--d)*18px) 100%;background-repeat:no-repeat;background-position:8px 0}
+#attentionbench-clear .op-code-row code{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word;font:inherit;color:var(--sh-ink,#222)}
+#attentionbench-clear .op-code-row[role="button"]{cursor:pointer}
+#attentionbench-clear .op-code-row[role="button"]:hover{background-color:color-mix(in srgb,var(--sh-ink,#222) 6%,transparent)}
+#attentionbench-clear .op-code-row[data-k="def"] code{font-weight:700}
+#attentionbench-clear .op-code-row[data-k="if"] code,#attentionbench-clear .op-code-row[data-k="loop"] code,#attentionbench-clear .op-code-row[data-k="flow"] code{color:#7a4fb0}
+#attentionbench-clear .op-code-row[data-k="robot"] code{font-weight:600}
+#attentionbench-clear .op-code-row[data-k="comment"] code::before{content:"# "}
+#attentionbench-clear .op-code-row[data-k="comment"] code{color:#4f7a3f;font-style:italic}
+#attentionbench-clear .op-code-row[data-k="say"] code::before{content:"print  ";color:var(--sh-muted,#8a857a)}
+#attentionbench-clear .op-code-row[data-k="say"] code{color:#2f6f7a}
+#attentionbench-clear .op-code-row[data-k="fold"] code{color:var(--sh-muted,#8a857a)}
+#attentionbench-clear .op-code-row[data-k="fold"] code::before{content:"… "}
+#attentionbench-clear .op-code-row[data-ran="false"]:is([data-k="robot"],[data-k="call"]){opacity:.45}
+#attentionbench-clear .op-code-row b{flex:none;font:600 11px/1.6 var(--sh-sans,inherit);white-space:nowrap}
+#attentionbench-clear .op-code-ok{color:var(--op-green,#48683b)}
+#attentionbench-clear .op-code-bad{color:var(--op-red,#a23f32);display:flex;gap:6px;max-width:45%}
+#attentionbench-clear .op-code-bad span{white-space:normal;font-weight:500}
+#attentionbench-clear .op-code-row[data-via="true"]{background-color:color-mix(in srgb,var(--op-orange,#d94d2a) 9%,transparent)}
+#attentionbench-clear .op-code-row[data-now="true"]{background-color:color-mix(in srgb,var(--op-orange,#d94d2a) 20%,transparent);box-shadow:inset 3px 0 0 var(--op-orange,#d94d2a)}
+html[data-theme="dark"] #attentionbench-clear .op-code-row[data-k="if"] code,html[data-theme="dark"] #attentionbench-clear .op-code-row[data-k="loop"] code,html[data-theme="dark"] #attentionbench-clear .op-code-row[data-k="flow"] code{color:#c3a0f0}
+html[data-theme="dark"] #attentionbench-clear .op-code-row[data-k="comment"] code{color:#9cc98a}
+html[data-theme="dark"] #attentionbench-clear .op-code-row[data-k="say"] code{color:#86c7d1}

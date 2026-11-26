@@ -1635,6 +1635,7 @@
     const before=lastOperatorState.get(snapshot.run.run_id);lastOperatorState.set(snapshot.run.run_id,state);
     if(state==="waiting"&&before&&before!=="waiting")helpChime(snapshot.run.run_id,name);
     initStages();
+    view.querySelectorAll('.op-code[data-code-src]').forEach(box=>codeFill(box,snapshot));
     view.querySelectorAll('[data-op-follow]').forEach(list=>{list.scrollTop=list.scrollHeight;});
     view.querySelectorAll('.ab-history-events:not([data-op-follow])').forEach(list=>{const bad=list.querySelector('.op-step.failed');if(bad)list.scrollTop=Math.max(0,bad.offsetTop-list.offsetTop-90);});
     if(!animatedRuns.has(snapshot.run.run_id)){
@@ -5797,6 +5798,99 @@
     });
     return {starts:[...first].sort((a,b)=>a[1]-b[1]),stop};
   }
+  // 11-26 (user: the step list read like an execution log; it should read like the code that was written, with its
+  // indentation, but not every detail). A replay of an agent run can show the outline of the code that ran
+  // (code_outline.py: functions, loops, ifs, robot calls, the agent's comments and prints; maths folded to one row).
+  // Since 11-26 every recorded step names the line of work/main.py behind it (policy_line, policy_stack), so each row
+  // shows what its calls did (✓ ×n / ✗ reason) and the row behind the current video moment lights up. Older replays
+  // have no line record: they open on Steps, and Code shows the outline without marks. The outline is the owner's
+  // (the public site never serves another person's code); when it cannot be read the tabs are not shown.
+  const codeOutlines=new Map();
+  function codeOutlineUrl(snapshot,trace){
+    const base=snapshot.agent?.files_base,id=String(trace?.execution_id||'');
+    return base&&/^(e\d+|x\d{4}-[1-9])$/.test(id)?`${base}code-outline/${id}.json`:null;
+  }
+  function codeLined(trace){return (trace?.events||[]).some(e=>Number.isInteger(e.policy_line));}
+  function codeTabs(snapshot,trace,attempt){
+    const url=attempt&&codeOutlineUrl(snapshot,trace);
+    if(!url||codeOutlines.get(url)?.state==='none')return '';
+    const lined=codeLined(trace),pick=lined?(stored('attention.code-view')||'code'):'steps';
+    return `<div class="op-code-tabs" role="group" aria-label="Show this replay as"><button type="button" data-code-tab="code" aria-pressed="${pick==='code'}">Code</button><button type="button" data-code-tab="steps" aria-pressed="${pick!=='code'}">Steps</button></div><div class="op-code" data-code-src="${esc(url)}" data-trace="${esc(trace.trace_id)}" data-lined="${lined}"${pick==='code'?'':' hidden'}><p class="minor">Loading the code…</p></div>`;
+  }
+  function codeRowOf(rows,line){
+    let best=-1;
+    rows.forEach((r,i)=>{if(r.line<=line&&line<=r.end&&(best<0||r.depth>rows[best].depth||r.depth===rows[best].depth&&r.line>=rows[best].line))best=i;});
+    return best;
+  }
+  function codeFailed(e){return ['failed','blocked','rejected'].includes(e.status)||e.result?.rejected===true;}
+  function codeWhy(e){const r=e.result?.reason||e.error?.message||e.error?.type||e.error;return typeof r==='string'?r:r?JSON.stringify(r):'refused';}
+  function codeFill(box,snapshot){
+    const url=box.dataset.codeSrc,trace=snapshot.traces?.[box.dataset.trace],got=codeOutlines.get(url);
+    if(!got){
+      const entry={state:'loading'};codeOutlines.set(url,entry);
+      fetch(url,{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(v=>{entry.state='ok';entry.rows=v.rows||[];})
+        .catch(()=>{entry.state='none';}).finally(()=>{
+          view.querySelectorAll(`.op-code[data-code-src="${CSS.escape(url)}"]`).forEach(b=>{
+            if(entry.state==='none'){const tabs=b.previousElementSibling;if(tabs?.matches('.op-code-tabs'))tabs.remove();b.remove();}
+            else codeFill(b,currentSnapshot||snapshot);
+          });
+        });
+      return;
+    }
+    if(got.state!=='ok'||!trace)return;
+    const rows=got.rows,events=trace.events||[],panel=box.closest('[data-execution-viewer]');
+    const video=panel?.querySelector('video[data-history-replay]'),hasVideo=Boolean(video);
+    const stats=rows.map(()=>null),moments=[];
+    events.forEach((e,index)=>{
+      if(!Number.isInteger(e.policy_line)||['started','running'].includes(e.status))return;
+      const i=codeRowOf(rows,e.policy_line);if(i<0)return;
+      const s=stats[i]||(stats[i]={n:0,fail:0,why:''});s.n++;if(codeFailed(e)){s.fail++;s.why=s.why||codeWhy(e);}
+      const target=hasVideo?operatorReplayTarget(events,index,trace.recording,true):null;
+      const via=(Array.isArray(e.policy_stack)?e.policy_stack.slice(1):[]).map(l=>codeRowOf(rows,l)).filter(j=>j>=0&&j!==i);
+      if(target&&Number.isFinite(target.seconds))moments.push({t:target.seconds,mode:target.mode,index,row:i,via});
+    });
+    moments.sort((a,b)=>a.t-b.t);
+    const lined=box.dataset.lined==='true';
+    box.innerHTML=(lined?'':'<p class="op-code-old">This replay was recorded before steps noted their code line, so the code is shown without playback marks.</p>')+rows.map((r,i)=>{
+      const s=stats[i],times=s&&s.n>1?` ×${s.n}`:'';
+      const badge=s?(s.fail?`<b class="op-code-bad" title="${esc(s.why)}">✗${times}<span>${esc(s.why)}</span></b>`:`<b class="op-code-ok">✓${times}</b>`):'';
+      const seek=s&&moments.some(m=>m.row===i);
+      return `<div class="op-code-row" data-k="${esc(r.kind)}" data-row="${i}" data-ran="${lined?String(Boolean(s)):'unknown'}" style="--d:${Number(r.depth)||0}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code>${esc(r.text)}</code>${badge}</div>`;
+    }).join('');
+    const rowEls=[...box.querySelectorAll('.op-code-row')];
+    const go=i=>{
+      if(!video?.requestReplaySeek)return;
+      const now=video.currentTime,list=moments.filter(m=>m.row===i),next=list.find(m=>m.t>now+.1)||list[0];
+      if(next)video.requestReplaySeek(next.t,next.mode,String(next.index));
+    };
+    box.onclick=e=>{const el=e.target.closest('.op-code-row[role="button"]');if(el)go(Number(el.dataset.row));};
+    box.onkeydown=e=>{if(e.key!=='Enter'&&e.key!==' ')return;const el=e.target.closest('.op-code-row[role="button"]');if(el){e.preventDefault();go(Number(el.dataset.row));}};
+    if(!video||!moments.length)return;
+    let last=-1,holdUntil=0;
+    const hold=()=>{holdUntil=Date.now()+4000;};
+    box.addEventListener('wheel',hold,{passive:true});box.addEventListener('touchmove',hold,{passive:true});
+    if(video.followCode){['timeupdate','seeked','loadeddata'].forEach(k=>video.removeEventListener(k,video.followCode));}
+    video.followCode=()=>{
+      if(!box.isConnected)return;
+      const now=video.currentTime;let cur=null;
+      for(const m of moments){if(m.t<=now+.05)cur=m;else break;}
+      const via=new Set(cur?.via||[]);
+      rowEls.forEach((el,i)=>{el.dataset.now=String(Boolean(cur)&&cur.row===i);el.dataset.via=String(via.has(i));});
+      if(cur&&cur.row!==last){last=cur.row;
+        if(Date.now()>holdUntil&&box.scrollHeight>box.clientHeight){
+          const el=rowEls[cur.row],br=box.getBoundingClientRect(),er=el.getBoundingClientRect();
+          box.scrollTop=Math.max(0,Math.min(box.scrollTop+(er.top-br.top)-box.clientHeight*.35,box.scrollHeight-box.clientHeight));}}
+    };
+    ['timeupdate','seeked','loadeddata'].forEach(k=>video.addEventListener(k,video.followCode));
+    video.followCode();
+  }
+  view.addEventListener('click',e=>{
+    const tab=e.target.closest?.('[data-code-tab]');if(!tab)return;
+    const tabs=tab.closest('.op-code-tabs'),box=tabs?.nextElementSibling;if(!box?.matches('.op-code'))return;
+    const code=tab.dataset.codeTab==='code';stored('attention.code-view',code?'code':'steps');
+    tabs.querySelectorAll('[data-code-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b===tab)));
+    box.hidden=!code;if(code)codeFill(box,currentSnapshot);
+  });
   function operatorEvents(trace, hasVideo) {
     const groups=[];
     let gripperWidth=null;
@@ -6100,7 +6194,7 @@
     const replayNote=currentReplay && selected==='live' && attempt
       ? `<span class="op-start-tag" data-current-replay-note>${(run.status==='running'||Lobby.isActive({lobby:snapshot.lobby})) ? 'Starting scene · the next submission begins here' : 'Starting scene of the last submission'}</span>` : '';
     if(data.noReplay)return noReplayViewer(snapshot,data.noReplay,views);
-    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active)}${operatorSceneStrip(snapshot,attempt,currentReplay)}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media">${currentReplay?(startingStill.replace('data-starting-scene>',`data-starting-scene>${replayNote}`)||replayNote):attempt?(videoHTML || stillHTML || noVideo):live}${attempt?.try_number?'':snapshot.agent&&attempt?agentEvalStrip(version,attempt.attempt_id):''}</div><aside class="ab-viewer-trace"><div class="op-trace-head" data-bare="${Boolean(attempt&&!currentReplay&&videos.length)}">${attempt&&!currentReplay&&videos.length?'':`<h4>${heading}</h4>`}${trimBar}</div>${attempt&&!currentReplay&&videos.length?'':`<p class="op-hint">${attempt?'Steps are listed in the order they happened.':active?'New steps appear here as the robot works.':'Steps from the latest submission.'}</p>`}<div class="ab-history-events" ${!attempt?'data-op-follow':''}>${plan}${operatorEvents(shownTrace,attempt&&!currentReplay&&videos.length>0) || operatorStepsEmpty(snapshot,attempt)}</div></aside></div>${attempt&&!snapshot.agent?(DEBUG_VIEW?operatorAIReview(version?.evaluator_review,version?.version,true):operatorEvalReview(version?.evaluator_review,attempt.attempt_id)):''}</section>`;
+    return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="${esc(attempt?.attempt_id || '')}">${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active)}${operatorSceneStrip(snapshot,attempt,currentReplay)}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media">${currentReplay?(startingStill.replace('data-starting-scene>',`data-starting-scene>${replayNote}`)||replayNote):attempt?(videoHTML || stillHTML || noVideo):live}${attempt?.try_number?'':snapshot.agent&&attempt?agentEvalStrip(version,attempt.attempt_id):''}</div><aside class="ab-viewer-trace"><div class="op-trace-head" data-bare="${Boolean(attempt&&!currentReplay&&videos.length)}">${attempt&&!currentReplay&&videos.length?'':`<h4>${heading}</h4>`}${trimBar}</div>${attempt&&!currentReplay&&videos.length?'':`<p class="op-hint">${attempt?'Steps are listed in the order they happened.':active?'New steps appear here as the robot works.':'Steps from the latest submission.'}</p>`}${codeTabs(snapshot,shownTrace,attempt)}<div class="ab-history-events" ${!attempt?'data-op-follow':''}>${plan}${operatorEvents(shownTrace,attempt&&!currentReplay&&videos.length>0) || operatorStepsEmpty(snapshot,attempt)}</div></aside></div>${attempt&&!snapshot.agent?(DEBUG_VIEW?operatorAIReview(version?.evaluator_review,version?.version,true):operatorEvalReview(version?.evaluator_review,attempt.attempt_id)):''}</section>`;
   }
 
   // 11-12 user: "No recorded actions yet" read as if the robot had done nothing while a try was running.

@@ -1,4 +1,5 @@
 """Agent-only policy transport: separate RPC pipe and authored output streams."""
+import contextvars
 import functools
 import json
 import os
@@ -13,6 +14,14 @@ from .agent_policy import validate_source
 
 OUTPUT_LIMIT = 16 * 1024 * 1024
 SANDBOX_PYTHON = '/usr/bin/python3'
+# 11-26: the work/main.py lines (innermost first) behind the SDK call being served; the runner's step recorder reads it.
+POLICY_LINES = contextvars.ContextVar('policy_lines', default=())
+
+
+def current_policy_lines():
+    return POLICY_LINES.get()
+
+
 
 
 @functools.lru_cache(maxsize=1)
@@ -118,7 +127,12 @@ def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_ch
                             calls = _meter_sdk_call(calls, max_sdk_calls)
                             if not isinstance(message.get('args'), list) or not isinstance(message.get('kwargs'), dict):
                                 raise ValueError('invalid_args')
-                            result = getattr(getattr(sdk, group), op)(*message['args'], **message['kwargs'])
+                            lines = message.get('lines')
+                            token = POLICY_LINES.set(tuple(lines[:12]) if isinstance(lines, list) and all(type(n) is int and 0 < n < 10**6 for n in lines) else ())
+                            try:
+                                result = getattr(getattr(sdk, group), op)(*message['args'], **message['kwargs'])
+                            finally:
+                                POLICY_LINES.reset(token)
                             # Only trusted SDK wrappers may return recoverable refusals.
                             value = _json_safe(result) if group in ('sensors', 'yolo') or isinstance(result, dict) else None
                             response = dict(ok=True, value=value)
