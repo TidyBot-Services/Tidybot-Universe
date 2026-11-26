@@ -528,6 +528,8 @@ html body #attentionbench-clear .c2 .c2-watch:hover{background:var(--sh-chip)!im
    hover; the viewer explains it when clicked. */
 html body #attentionbench-clear .c2 .c2-try.c2-norec{border-style:dashed!important;border-color:var(--sh-mut)!important;background:transparent!important;color:var(--sh-mut)!important}
 .op-try-mark.norec circle,.op-try-mark.norec.red circle{fill:none;stroke:var(--sh-mut);stroke-dasharray:2.2 1.8}
+/* 11-26 (user): an unfilled (dashed) practice circle took clicks only on its outline; the whole circle is the target */
+.op-try-mark circle{pointer-events:visible}
 html body #attentionbench-clear .op-attn-scroll .op-try-mark.norec.op-try-link:hover circle{stroke:var(--sh-acc)}
 .c2-tryname{font:600 10px/1 'DM Sans',system-ui,sans-serif;color:var(--sh-mut);margin-right:2px}
 html body #attentionbench-clear .c2 .c2-try.c2-tryname-chip{min-width:0;padding:0 7px!important;font:600 10px/1 "DM Sans",system-ui,sans-serif!important}   /* 11-24: a one-scene try with no known seed: the "T25" label itself is the chip */
