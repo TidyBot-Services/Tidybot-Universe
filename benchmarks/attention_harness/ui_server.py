@@ -634,6 +634,11 @@ def create_server(
                                   per_run_budget=dev_v2_per_run_budget,memory=dev_v2_memory,read_only=read_only,sim_lock=sim_lock,run_slots=run_slots,sim_slots=sim_slots if sim_lock is not None else None,sim_per_run=sim_per_run if sim_lock is not None else None)
     from .frame_cleanup import startup_sweep
     if not read_only:startup_sweep(artifact_root, getattr(dev_v2_bridge, 'root', None))
+    if dev_v2_root is not None and not read_only:
+        # 11-26 (user): the replay's short pseudo-code is written as soon as a practice or submission finishes,
+        # not when someone first opens it (code_steps.watch; this process holds the PARCC key, the workers do not).
+        from .code_steps import watch
+        watch(Path(dev_v2_root))
     if lobby is not None:
         from . import lobby_http
         lobby = lobby_http.prepare(lobby, dev_v2_bridge)
