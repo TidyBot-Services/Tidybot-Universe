@@ -7017,7 +7017,8 @@
   const autoPicked=new Set();
   function pickLatestOnEntry(snapshot){
     const runId=snapshot.run.run_id;if(autoPicked.has(runId))return;
-    let ledger;try{if(!isTerminal(snapshot))return;ledger=attentionLedger(snapshot);}catch(_){return;}
+    let ledger;try{ledger=attentionLedger(snapshot);}catch(_){return;}
+    if(!ledger.terminal)return;  // an agent run's own status can stay 'prepared' after it ends; the strip's ended flag is the one to trust
     if(['flow-attempt','flow-try','try','efficiency.help','history'].some(k=>stored(`attention.${k}:${runId}`))){autoPicked.add(runId);return;}
     // The first renders can come before the run's record has loaded: keep looking until there is something to pick.
     const tries=agentFlowOf(snapshot).current?.tries||[],last=tries[tries.length-1];
