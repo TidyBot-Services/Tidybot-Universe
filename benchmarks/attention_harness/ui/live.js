@@ -5851,7 +5851,7 @@
   // as an exit, and the trailing ":" of a block.
   function codePseudoHtml(text){
     const m=/^(for each|for|repeat|while|until|if|elif|else if|else|otherwise|try|except|with)\b(.*)$/i.exec(text);
-    const exit=t=>esc(t).replace(/\b(stop|return|give up)\b/gi,'<span class="op-kw-exit">$1</span>');
+    const exit=t=>esc(t).replace(/\b(stop|return|give up)\b/gi,'<span class="op-kw-exit">$1</span>').replace(/(^|[^\w.#&;-])(\d+(?:\.\d+)?)(?![\w;])/g,'$1<span class="op-num">$2</span>');
     const colon=t=>t.endsWith(':')?exit(t.slice(0,-1))+'<span class="op-kw">:</span>':exit(t);
     return m?`<span class="op-kw">${esc(m[1])}</span>${colon(m[2])}`:colon(text);
   }

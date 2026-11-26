@@ -1525,6 +1525,9 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 #attentionbench-clear .op-code-row[data-gap]{margin-top:14px}
 #attentionbench-clear .op-kw{color:#8a3fb5;font-weight:700}
 #attentionbench-clear .op-kw-exit{color:#b2452f;font-weight:600}
+#attentionbench-clear .op-num{color:#1f7a8c}
+html[data-theme="dark"] #attentionbench-clear .op-num{color:#7fd0de}
+@media (prefers-color-scheme:dark){html:not([data-theme="light"]) #attentionbench-clear .op-num{color:#7fd0de}}
 html[data-theme="dark"] #attentionbench-clear .op-kw{color:#c99af0}
 html[data-theme="dark"] #attentionbench-clear .op-kw-exit{color:#f09a86}
 @media (prefers-color-scheme:dark){html:not([data-theme="light"]) #attentionbench-clear .op-kw{color:#c99af0}html:not([data-theme="light"]) #attentionbench-clear .op-kw-exit{color:#f09a86}}

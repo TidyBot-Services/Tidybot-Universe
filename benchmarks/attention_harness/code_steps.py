@@ -28,7 +28,7 @@ MAX_SOURCE_CHARS = 160_000
 MIN_LINES, MAX_LINES = 3, 16
 TEXT = 90
 RETRY_AFTER_FAILURE = 3600.0
-SCHEMA = 'attentionbench.code-pseudo.v2'  # v2: gap (blank line before a new phase)
+SCHEMA = 'attentionbench.code-pseudo.v3'  # v2: gap (blank line before a new phase); v3: numbers as digits
 
 _RUNNING = set()
 _GUARD = threading.Lock()
@@ -43,6 +43,7 @@ Write about 8 to 12 lines (at most {max_lines}). Rules:
   pre-grasp, descend, lift:", "repeat up to 28 times:", "if the grasp failed:"), and indent the lines inside them by
   one level ("depth" + 1). Minor loops inside helpers are not shown.
 - Plain words, at most 10 words a line. No variable names unless they are words.
+- Write every number as digits ("repeat 10 times", "lift 5 cm"), never as words ("ten").
 - "src" lists the source line ranges the line stands for: for a loop or if, its header line; for an action, the
   main-flow lines that do it (the calls), and the helper's lines if it is a helper.
 - Every main-flow line that calls the robot ({calls}) or a helper that moves it must be inside some "src" range.
