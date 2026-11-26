@@ -5833,7 +5833,7 @@
   // call stack: from the outermost frame inwards, each frame narrows the lines that still match (a helper used by two
   // lines is told apart by the main-flow line that called it). The loops around the lit line get a lighter mark.
   function codeLines(got){
-    if(Array.isArray(got.pseudo)&&got.pseudo.length)return got.pseudo.map(l=>({depth:Number(l.depth)||0,text:l.text,src:l.src||[],kind:/:\s*$/.test(l.text)?'loop':'step',pseudo:true}));
+    if(Array.isArray(got.pseudo)&&got.pseudo.length)return got.pseudo.map(l=>({depth:Number(l.depth)||0,text:l.text,src:l.src||[],kind:/:\s*$/.test(l.text)?'loop':'step',pseudo:true,moves:l.moves!==false}));
     return (got.rows||[]).map(r=>({depth:Number(r.depth)||0,text:r.text,src:[[r.line,r.end]],kind:r.kind}));
   }
   function codeLineOf(lines,stack){
@@ -5883,7 +5883,7 @@
     box.innerHTML=note+lines.map((l,i)=>{
       const s=stats[i],times=s&&s.n>1?` ×${s.n}`:'',seek=s&&moments.some(m=>m.row===i);
       const badge=s?(s.fail?`<b class="op-code-bad" title="${esc(s.why)}">✗${s.fail<s.n?` ${s.fail}/${s.n}`:times}<span>${esc(s.why)}</span></b>`:`<b class="op-code-ok">✓${times}</b>`):'';
-      return `<div class="op-code-row" data-k="${esc(l.kind)}"${l.pseudo?' data-pseudo':''} data-row="${i}" data-ran="${lined&&l.kind!=='loop'?String(Boolean(s)):'unknown'}" style="--d:${l.depth}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code title="${esc(l.text)}">${esc(l.text)}</code>${badge}</div>`;
+      return `<div class="op-code-row" data-k="${esc(l.kind)}"${l.pseudo?' data-pseudo':''} data-row="${i}" data-ran="${lined&&l.kind!=='loop'&&l.moves!==false?String(Boolean(s)):'unknown'}" style="--d:${l.depth}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code title="${esc(l.text)}">${esc(l.text)}</code>${badge}</div>`;
     }).join('');
     const rowEls=[...box.querySelectorAll('.op-code-row')];
     let pinned=null;  // a clicked line stays lit at its moment (calls made in the same instant would otherwise take over)

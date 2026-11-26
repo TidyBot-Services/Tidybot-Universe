@@ -220,7 +220,9 @@ def artifact(cell,name,*,_internal=False,wire_json=False):
         from .code_steps import pseudo,main_rows
         source=raw.decode('utf-8','replace')
         state,lines=pseudo(cell,source,rows)
-        lines=[dict(l,text=clean(l['text'])) for l in lines] if lines else None
+        # moves: some source line it stands for calls the robot (only those can show "did not run")
+        acts=[r for r in rows if r.get('calls') or r['kind']=='call']
+        lines=[dict(l,text=clean(l['text']),moves=any(a<=r['line']<=b for r in acts for a,b in l['src'])) for l in lines] if lines else None
         rows=[dict(r,text=clean(r['text'])) for r in main_rows(source,rows)]
         return json.dumps({'rows':rows,'pseudo':lines,'pseudo_state':state},separators=(',',':')).encode(),'application/json'
     if not _public_name(name):raise FileNotFoundError('Not an agent public artifact')
