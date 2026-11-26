@@ -1,7 +1,8 @@
-"""11-26 (user): each run stops cleanly once its tokens cost $35 (the gateway adds dollar_cap_usd to new runs).
+"""11-26 (user): each run stops cleanly once its Dev + Eval tokens cost $35 (the gateway adds dollar_cap_usd).
 
-The cost is the page's formula: a Dev session's newest input / cached input / output at the Dev model's price, plus
-one-shot call tokens at the Advisor/Eval model's input price. No simulator, model or network.
+The cost is a Dev session's newest input / cached input / output at the Dev model's price plus every Eval call's own
+split at the Eval model's; the Advisor is not counted ("cost should be dev + eval excluding advisor").
+No simulator, model or network.
 """
 import json
 
@@ -20,13 +21,25 @@ def usage(new, cached, out):
     return dict(input_tokens=new + cached, cached_input_tokens=cached, output_tokens=out, total_tokens=new + cached + out)
 
 
-def test_cost_is_the_page_formula():
-    # 1M new input $2 + 10M cached $1 + 0.5M output $5 + 1M call tokens at the advisor's input price $2 = $10
-    t = TokenCaps(Ledger([dict(kind='eval_call', state='settled', usage=dict(total_tokens=1_000_000))]),
-                  dollar_cap=35, dev_model='gpt-6.2-sol', call_model='gpt-6.2-sol',
+def write_eval(private):
+    """Two Eval calls (a version and an extra scene), a plain summary, a help answer and a Dev turn."""
+    for rel, row in (('eval/v0001/usage.json', dict(error=None, usage=usage(1_000_000, 4_000_000, 100_000))),
+                     ('eval/v0001/scene-2/usage.json', dict(error=None, usage=usage(500_000, 1_000_000, 50_000))),
+                     ('eval/v0001/plain-usage.json', usage(500_000, 0, 0)),
+                     ('help/e000001/advisor.json', dict(usage=dict(codex_usage=dict(total_tokens=9_000_000)))),
+                     ('turns/t0001/usage.json', usage(9_000_000, 0, 0))):
+        (private / rel).parent.mkdir(parents=True, exist_ok=True);(private / rel).write_text(json.dumps(row))
+
+
+def test_cost_is_dev_plus_eval_not_the_advisor(tmp_path):
+    # Dev: 1M new $2 + 10M cached $1 + 0.5M output $5 = $8.
+    # Eval: 2M new $4 + 5M cached $0.50 + 0.15M output $1.50 = $6. The Advisor and Dev turn files are not Eval.
+    write_eval(tmp_path)
+    t = TokenCaps(Ledger([dict(kind='help', state='settled', usage=dict(total_tokens=9_000_000))]),
+                  dollar_cap=35, dev_model='gpt-6.2-sol', eval_model='gpt-6.2-sol', private=tmp_path,
                   usage_reader=lambda tid: usage(1_000_000, 10_000_000, 500_000))
     t.event({'type': 'thread.started', 'thread_id': 'a'})
-    assert t.dollars() == pytest.approx(10.0)
+    assert t.dollars() == pytest.approx(14.0)
     assert t.check(0) is None
 
 
@@ -35,7 +48,7 @@ def test_stops_at_the_cap_with_a_clear_reason():
     t.event({'type': 'thread.started', 'thread_id': 'a'})
     assert t.dollars() == pytest.approx(20 + 10 + 10)
     assert t.check(3) == 'dollar_cap'
-    assert t.detail('dollar_cap') == 'Stopped automatically: $35.00 run limit reached (tokens at OpenRouter list prices). Used $40.00.'
+    assert t.detail('dollar_cap') == 'Stopped automatically: $35.00 run limit reached (Dev and Eval tokens at OpenRouter list prices). Used $40.00.'
 
 
 def test_stream_usage_counts_when_the_session_file_is_missing_and_survives_resume():
@@ -75,3 +88,11 @@ def test_selection_field_is_checked_and_kept():
     for bad in (0, -1, 'x', float('nan'), 10001, True):
         with pytest.raises(ValueError):
             normalize(dict(base, dollar_cap_usd=bad))
+
+
+def test_run_list_sends_the_eval_split(tmp_path):
+    from benchmarks.attention_harness.run_usage import token_usage
+    write_eval(tmp_path)
+    (tmp_path / 'quota-own.json').write_text(json.dumps(dict(threads={}, call_tokens=17_150_000)))
+    got = token_usage(tmp_path, home=tmp_path)
+    assert got['eval'] == dict(input=7_000_000, cached_input=5_000_000, output=150_000) and got['calls'] == 17_150_000

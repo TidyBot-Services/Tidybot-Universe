@@ -18,9 +18,9 @@ A run created before 11-25 that resumes starts its (A) count at its use on resum
 
 (C) 11-26 (user: "set a upper limit on dollar usage", each run, $35, stop cleanly): a run whose selection carries
     dollar_cap_usd (the gateway adds it to runs made from 11-26; older runs have none, so a resumed one is not stopped)
-    stops once its token cost reaches it. The cost is the page's own formula (ui/lite_model.js tokenCost): each Dev
-    session's newest input / cached input / output at the Dev model's price, plus one-shot call tokens at the
-    Advisor/Eval model's input price. Prices are the page's fallback table (OpenRouter list prices); the harness cannot
+    stops once its Dev and Eval tokens cost it (user 11-26: "cost should be dev + eval excluding advisor"; help can
+    be a person whose wage is not set when the run is): each Dev session's newest input / cached input / output at
+    the Dev model's price, plus every Eval call's own split (run_usage.eval_usage) at the Eval model's price. Prices are the page's fallback table (OpenRouter list prices); the harness cannot
     read the gateway's daily copy. A model with no price here has no dollar cap (the token caps still apply).
 """
 import json
@@ -85,13 +85,13 @@ def millions(tokens):
 
 class TokenCaps:
     def __init__(self, ledger, *, before_first=TOKENS_BEFORE_FIRST_VERSION, without_version=TOKENS_WITHOUT_VERSION,
-                 total=TOKENS_PER_RUN, rollout_reader=rollout_tokens, dollar_cap=None, dev_model=None, call_model=None,
-                 usage_reader=rollout_usage):
+                 total=TOKENS_PER_RUN, rollout_reader=rollout_tokens, dollar_cap=None, dev_model=None,
+                 eval_model=None, private=None, usage_reader=rollout_usage):
         self.ledger, self.before_first, self.without_version, self.total_cap = ledger, before_first, without_version, total
         self.rollout_reader = rollout_reader
-        self.dev_price, self.call_price = price(dev_model), price(call_model or dev_model)
-        # No price for the Dev model: no dollar cap (the token caps still stop the run).
-        self.dollar_cap = dollar_cap if dollar_cap is not None and self.dev_price and self.call_price else None
+        self.dev_price, self.eval_price, self.private = price(dev_model), price(eval_model or dev_model), private
+        # No price for the Dev or Eval model: no dollar cap (the token caps still stop the run).
+        self.dollar_cap = dollar_cap if dollar_cap is not None and self.dev_price and self.eval_price else None
         self.usage_reader = usage_reader
         self.split = {}     # Dev thread id -> newest {input_tokens, cached_input_tokens, output_tokens} seen on its stream
         self.threads = {}   # Dev thread id -> newest cumulative usage seen on its stream; kept in loop.json
@@ -136,13 +136,14 @@ class TokenCaps:
         return calls + max(sessions, last_turn)
 
     def dollars(self):
-        """This run's token cost in dollars (the page's formula), or None without a price."""
-        if not self.dev_price or not self.call_price:return None
-        calls = 0
-        for row in self.ledger.jobs():
-            tokens = _tokens(row.get('usage')) if row.get('state') in ('settled', 'unknown') else None
-            if tokens and row.get('kind') != 'model_turn':calls += tokens
-        cost = calls * self.call_price[0]
+        """The run's Dev + Eval token cost in dollars (not the Advisor), or None without a price."""
+        if not self.dev_price or not self.eval_price:return None
+        cost = 0
+        if self.private is not None:
+            from .run_usage import eval_usage
+            e = eval_usage(self.private)
+            cost += (max(0, e['input'] - e['cached_input']) * self.eval_price[0] + e['cached_input'] * self.eval_price[1]
+                     + e['output'] * self.eval_price[2])
         for tid in set(self.threads) | set(self.split):
             try:usage = self.usage_reader(tid)
             except Exception:usage = None
@@ -173,7 +174,7 @@ class TokenCaps:
 
     def detail(self, reason):
         if reason == 'dollar_cap':
-            return ('Stopped automatically: %s run limit reached (tokens at OpenRouter list prices). Used %s.'
+            return ('Stopped automatically: %s run limit reached (Dev and Eval tokens at OpenRouter list prices). Used %s.'
                     % (dollars_text(self.dollar_cap), dollars_text(self.dollars() or 0)))
         used = self.used()
         if reason == 'token_total_cap':

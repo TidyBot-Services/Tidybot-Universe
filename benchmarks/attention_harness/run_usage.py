@@ -53,8 +53,27 @@ def _last_usage(path):
     return None
 
 
+def eval_usage(private):
+    """{input, cached_input, output} of every Eval call of a run (11-26, user: a run's cost is Dev + Eval, not the Advisor).
+
+    Each Eval call keeps its own split: private/eval/<version>/usage.json ({"usage": {...}}), the extra scenes'
+    scene-N/usage.json, and the short plain-language summaries (plain-usage.json, bare). quota-own.json keeps only a
+    total, which priced every token as new input (a run showed $128 for about $33)."""
+    total = dict(input=0, cached_input=0, output=0)
+    root = Path(private) / 'eval'
+    for path in list(root.glob('**/usage.json')) + list(root.glob('**/plain-usage.json')):
+        try:row = json.loads(path.read_bytes())
+        except (OSError, ValueError):continue
+        usage = row.get('usage') if isinstance(row, dict) and isinstance(row.get('usage'), dict) else row
+        if not isinstance(usage, dict) or type(usage.get('input_tokens')) is not int:continue
+        total['input'] += usage['input_tokens'];total['cached_input'] += int(usage.get('cached_input_tokens') or 0)
+        total['output'] += int(usage.get('output_tokens') or 0)
+    return total
+
+
 def token_usage(private, home=None):
-    """{'dev': {input, cached_input, output, unsplit}, 'calls': total} for one run's agent/private folder, or None."""
+    """{'dev': {input, cached_input, output, unsplit}, 'calls': total, 'eval': {input, cached_input, output}} for one
+    run's agent/private folder, or None. calls (Eval + Advisor, a total only) is kept for older pages."""
     own = Path(private) / 'quota-own.json'
     images = Path(private) / 'image-usage.json'
     try:stat = own.stat()
@@ -78,7 +97,8 @@ def token_usage(private, home=None):
                 dev['output'] += int(usage.get('output_tokens') or 0)
             else:
                 dev['unsplit'] += int(thread.get('tokens') or 0)
-        result = dict(dev=dev, calls=int(data.get('call_tokens') or 0))
+        calls = int(data.get('call_tokens') or 0)
+        result = dict(dev=dev, calls=calls, eval=eval_usage(private))
         if image_stat:result.update(json.loads(images.read_bytes())['usage'])
         _CACHE[key] = result
         return result

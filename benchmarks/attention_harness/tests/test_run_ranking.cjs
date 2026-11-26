@@ -101,3 +101,12 @@ test('a Zero shot run counts no human time in its score, and its page has no clo
   assert.equal(L.zeroShot({policy_id:'reactive_help'}),false);assert.equal(L.zeroShot({}),false);
   assert.match(live,/&& !globalThis\.LiteModel\?\.zeroShot\?\.\(record\) \? attnClockHtml\(\) : ''/);
 });
+
+test('a run costs its Dev session plus its Eval calls at their own split; the Advisor is not counted (11-26 user)',()=>{
+  const roles={dev:{model:'gpt-6.2-sol'},eval:{model:'gpt-6.2-sol'},advisor:{model:'gpt-6.2-astra'}};
+  const base={model:'gpt-6.2-sol',locked:{config:{agent_provider:{roles}}}};
+  const run={...base,token_usage:{dev:{input:11e6,cached_input:10e6,output:5e5,unsplit:0},calls:16e6,eval:{input:7e6,cached_input:5e6,output:15e4}}};
+  assert.ok(Math.abs(L.tokenCost(run)-(8+6))<1e-9,'$8 Dev + $6 Eval; the Advisor tokens in calls do not count');
+  const old={...base,token_usage:{dev:{input:0,cached_input:0,output:0,unsplit:0},calls:13e6}};
+  assert.ok(Math.abs(L.tokenCost(old)-26)<1e-9,'no split sent yet: the call total as new Eval input');
+});
