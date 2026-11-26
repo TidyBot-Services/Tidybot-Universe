@@ -5860,10 +5860,11 @@
       return `<div class="op-code-row" data-k="${esc(r.kind)}" data-row="${i}" data-ran="${lined?String(Boolean(s)):'unknown'}" style="--d:${Number(r.depth)||0}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code>${esc(r.text)}</code>${badge}</div>`;
     }).join('');
     const rowEls=[...box.querySelectorAll('.op-code-row')];
+    let pinned=null;  // a clicked row stays lit at its moment (calls made in the same instant would otherwise take over)
     const go=i=>{
       if(!video?.requestReplaySeek)return;
       const now=video.currentTime,list=moments.filter(m=>m.row===i),next=list.find(m=>m.t>now+.1)||list[0];
-      if(next)video.requestReplaySeek(next.t,next.mode,String(next.index));
+      if(next){pinned={row:i,t:next.t};video.requestReplaySeek(next.t,next.mode,String(next.index));}
     };
     box.onclick=e=>{const el=e.target.closest('.op-code-row[role="button"]');if(el)go(Number(el.dataset.row));};
     box.onkeydown=e=>{if(e.key!=='Enter'&&e.key!==' ')return;const el=e.target.closest('.op-code-row[role="button"]');if(el){e.preventDefault();go(Number(el.dataset.row));}};
@@ -5876,6 +5877,7 @@
       if(!box.isConnected)return;
       const now=video.currentTime;let cur=null;
       for(const m of moments){if(m.t<=now+.05)cur=m;else break;}
+      if(pinned&&Math.abs(now-pinned.t)<.08)cur=moments.find(m=>m.row===pinned.row&&m.t===pinned.t)||cur;else pinned=null;
       const via=new Set(cur?.via||[]);
       rowEls.forEach((el,i)=>{el.dataset.now=String(Boolean(cur)&&cur.row===i);el.dataset.via=String(via.has(i));});
       if(cur&&cur.row!==last){last=cur.row;

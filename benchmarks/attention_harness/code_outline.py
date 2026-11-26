@@ -123,11 +123,18 @@ def outline(source):
             row['calls'] = calls
         rows.append(row)
 
+    lines = source.splitlines()
+
     def header_end(node):
-        """Last line of a compound statement's header (before its body)."""
+        """Last line of a compound statement's header: the first line from its start whose code ends with ':'
+        (a header can span lines; comments between the header and the body belong to the body)."""
         body = getattr(node, 'body', None)
-        first = body[0].lineno if body else node.lineno
-        return max(node.lineno, first - 1) if first > node.lineno else node.lineno
+        last = (body[0].lineno - 1) if body else node.lineno
+        for n in range(node.lineno, max(node.lineno, last) + 1):
+            code = lines[n - 1].split('#', 1)[0].rstrip() if n - 1 < len(lines) else ''
+            if code.endswith(':'):
+                return n
+        return node.lineno
 
     def comments_between(lo, hi, depth):
         for line in sorted(k for k in comments if lo <= k < hi):
