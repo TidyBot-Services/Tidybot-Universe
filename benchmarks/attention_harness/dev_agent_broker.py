@@ -48,6 +48,18 @@ def payload_fields(op):
     return fields | {'scene'} if op in SCENE_PROBES else fields
 
 
+BASE_OFFSET_KEYS = ('dx', 'dy', 'dyaw')
+
+
+def complete_base_offset(payload):
+    """11-26 (owner): a probe base_offset may name only the axes that move, e.g. {"dx": -0.21}; the missing axes are 0.
+    A Dev on 11-26 sent {"dx": -0.21} five times, got invalid_base_offset each time and the reject-loop guard ended the
+    run. Anything else (unknown keys, non-numbers, over the probe limit) is still refused by the prober's validator."""
+    offset = payload.get('base_offset') if isinstance(payload, dict) else None
+    if isinstance(offset, dict) and offset and set(offset) <= set(BASE_OFFSET_KEYS):
+        payload['base_offset'] = {key: offset.get(key, 0.) for key in BASE_OFFSET_KEYS}
+
+
 def invalid_payload_detail(op, unexpected, allowed):
     form = PAYLOAD_FORMS.get(op)
     text = ('unexpected field(s) ' + ', '.join(sorted(map(str, unexpected))) + ' for ' + str(op)
@@ -256,6 +268,7 @@ class Broker:
         if len(data) > REQUEST_LIMIT: raise ValueError('request_oversize')
         rid, op, payload = request['request_id'], request['op'], request['payload']
         digest = hashlib.sha256(data).hexdigest()
+        if op in ('ik_check', 'plan_dry_run'):complete_base_offset(payload)  # after the digest: receipts keep what Dev sent
         with self.lock:
             if rid in self.records:
                 if self.quota:

@@ -477,7 +477,7 @@ are available. Results carry source vision and provider oracle in the call recor
 ik_check --target JSON [--start-joints JSON] [--base-offset JSON]: target {side, position, quaternion_xyzw};
 plan_dry_run --action JSON [--start-joints JSON] [--base-offset JSON]: one {group, operation, args, kwargs}.
 Both planning probes use reset obstacles; start_joints maps named arm joints to radians.
-base_offset is {dx,dy,dyaw}, in the SAME mount frame/metres/radians as base.move_delta.
+base_offset is {dx,dy,dyaw} (missing axes are 0), in the SAME mount frame/metres/radians as base.move_delta.
 It hypothetically moves the reset base (optionally with start_joints), using only forward
 kinematics, then restores all state. It never steps physics or issues a trajectory.
 base_clearance reports accepted, minimum_clearance_m, minimum_clearance_pair.obstacle,
@@ -677,8 +677,8 @@ Run and submit start fresh scene replays.
 
 FRANKA_PROBE_TOOLS = {
     'ik_check': ('ik_check --target JSON [--base-offset JSON] [--scene K]: read-only cuRobo IK for a WORLD TCP pose,\n'
-                 'target {"position": [x,y,z], "quaternion_xyzw": [x,y,z,w]}; base offset {"dx","dy","dyaw"} is probe-only\n'
-                 '(at most 0.6 m / 0.9 rad, base path checked). Reports reachability and the goal joint margin.\n'),
+                 'target {"position": [x,y,z], "quaternion_xyzw": [x,y,z,w]}; base offset {"dx": m, "dy": m, "dyaw": rad}\n'
+                 '(missing axes are 0) is probe-only (at most 0.6 m / 0.9 rad, base path checked). Reports reachability and the goal joint margin.\n'),
     'plan_dry_run': ('plan_dry_run --action JSON [--base-offset JSON] [--scene K]: plan one action exactly as an execution\n'
                      'would, without moving; action {"group": "arm" or "base", "operation": "move_delta" | "move_to_pose" |\n'
                      '"move_joints", "args": [...], "kwargs": {...}}.\n'),

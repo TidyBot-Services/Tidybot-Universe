@@ -76,7 +76,7 @@ def validate(op, payload, *, config=None):
     if 'base_offset' in payload:
         offset=payload['base_offset']
         if op not in ('ik_check','plan_dry_run') or not isinstance(offset,dict) or set(offset)!={'dx','dy','dyaw'}:
-            raise ValueError('invalid_base_offset')
+            raise ValueError('invalid_base_offset: base_offset takes dx, dy (metres) and dyaw (radians), missing ones are 0, e.g. {"dx": -0.21, "dy": 0, "dyaw": 0}')
         vector([offset[k] for k in ('dx','dy','dyaw')],3)
         probe_offset(offset['dx'],offset['dy'],offset['dyaw'],uncapped=uncapped_config(config))
     if 'start_joints' in payload:

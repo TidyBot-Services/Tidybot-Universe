@@ -97,7 +97,7 @@ def test_malformed_probe_payload_returns_validation_reason(workspace):  # noqa: 
          ('ik_check',dict(target=dict(side='up',position=[1,2,3],quaternion_xyzw=[0,0,0,1])),'invalid_target'),
          ('plan_dry_run',dict(action=dict(group='left_arm',operation='fly',args=[],kwargs={})),'unsupported_action'),
          ('find_objects',dict(names='cup'),'invalid_names'),
-         ('ik_check',dict(target=dict(side='left',position=[1,2,3],quaternion_xyzw=[0,0,0,1]),base_offset=dict(dx=0)),'invalid_base_offset')]
+         ('ik_check',dict(target=dict(side='left',position=[1,2,3],quaternion_xyzw=[0,0,0,1]),base_offset=dict(dx=0,x=1)),'invalid_base_offset')]
     try:
         for i,(op,payload,reason) in enumerate(bad):
             value=b.accept(request('m%d'%i,op=op,payload=payload))
@@ -204,3 +204,14 @@ def test_vram_never_frees_starts_nothing_and_is_not_a_start_failure(tmp_path,mon
     try:p.probe('observe',{},deadline=time.monotonic()+30);raise AssertionError('started below the floor')
     except sim_timeshare.GpuMemoryUnavailable as exc:assert 'gpu_memory_low' in str(exc)
     assert starts==[] and not p.start_failed
+
+
+def test_partial_base_offset_is_completed_with_zeros():
+    from benchmarks.attention_harness.dev_agent_broker import complete_base_offset
+    payload=dict(target={}, base_offset=dict(dx=-.21))
+    complete_base_offset(payload)
+    assert payload['base_offset']=={'dx':-.21,'dy':0.,'dyaw':0.}
+    for bad in (dict(dx=0,x=1), {}, [0,0,0], 'dx'):
+        payload=dict(base_offset=bad);complete_base_offset(payload)
+        assert payload['base_offset']==bad  # left for the prober's validator to refuse
+    payload=dict(target={});complete_base_offset(payload);assert 'base_offset' not in payload
