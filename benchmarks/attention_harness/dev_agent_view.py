@@ -224,7 +224,12 @@ def artifact(cell,name,*,_internal=False,wire_json=False):
         acts=[r for r in rows if r.get('calls')]
         lines=[dict(l,text=clean(l['text']),moves=any(a<=r['line']<=b for r in acts for a,b in l['src'])) for l in lines] if lines else None
         rows=[dict(r,text=clean(r['text'])) for r in main_rows(source,rows)]
-        return json.dumps({'rows':rows,'pseudo':lines,'pseudo_state':state},separators=(',',':')).encode(),'application/json'
+        # The robot tools the agent was given (its published docs/sdk.json), for the list under the code.
+        try:
+            ops=json.loads(read_beneath(root/'ws','docs/sdk.json',DOWNLOAD_LIMIT)).get('operations')
+            tools={g:[o for o in v if isinstance(o,str)] for g,v in ops.items() if isinstance(g,str) and isinstance(v,list)} if isinstance(ops,dict) else None
+        except (OSError,ValueError,AttributeError):tools=None
+        return json.dumps({'rows':rows,'pseudo':lines,'pseudo_state':state,'tools':tools},separators=(',',':')).encode(),'application/json'
     if not _public_name(name):raise FileNotFoundError('Not an agent public artifact')
     root=Path(cell['artifact_dir'])/'agent'
     try:

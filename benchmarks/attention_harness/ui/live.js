@@ -5853,7 +5853,25 @@
     const m=/^(for each|for|repeat|while|until|if|elif|else if|else|otherwise|try|except|with)\b(.*)$/i.exec(text);
     const exit=t=>esc(t).replace(/\b(stop|return|give up)\b/gi,'<span class="op-kw-exit">$1</span>').replace(/(^|[^\w.#&;-])(\d+(?:\.\d+)?)(?![\w;])/g,'$1<span class="op-num">$2</span>');
     const colon=t=>t.endsWith(':')?exit(t.slice(0,-1))+'<span class="op-kw">:</span>':exit(t);
-    return m?`<span class="op-kw">${esc(m[1])}</span>${colon(m[2])}`:colon(text);
+    // The verb that starts a statement: robot actions in one colour, looking/checking in another.
+    const verb=t=>t.replace(/^(\s*)([A-Za-z]+)/,(all,sp,w)=>{const k=codeVerbKind(w);return k?`${sp}<span class="op-verb-${k}">${w}</span>`:all;});
+    const stmt=t=>{const at=t.indexOf(': ');return at>0&&at<t.length-2?verb(colon(t.slice(0,at+1)))+' '+verb(colon(t.slice(at+2))):verb(colon(t));};
+    return m?`<span class="op-kw">${esc(m[1])}</span>${stmt(m[2])}`:stmt(text);
+  }
+  function codeVerbKind(word){
+    const w=String(word).toLowerCase();
+    if(/^(open|close|move|push|pull|lift|lower|raise|turn|rotate|drive|back|grasp|grip|release|place|put|pick|press|slide|insert|nest|carry|stack|pour|drop|withdraw|retreat|approach|align|descend|ascend|reach|hold|regrasp|tilt|swing|nudge|shift|step|bring|transport|lay|set|tuck|twist|flip|hook)$/.test(w))return 'act';
+    if(/^(look|scan|find|detect|check|verify|estimate|measure|locate|segment|read|record|observe|confirm|report|survey|inspect|compute|search|see|log|print|wait|test|compare|plan|choose|select)$/.test(w))return 'see';
+    return '';
+  }
+  function codeToolsHtml(tools,events){
+    if(!tools||typeof tools!=='object')return '';
+    const used=new Map();
+    (events||[]).forEach(e=>{if(e&&e.source&&e.operation&&!['started','running'].includes(e.status)){const k=`${e.source}.${e.operation}`;used.set(k,(used.get(k)||0)+1);}});
+    const groups=Object.entries(tools).filter(([,ops])=>Array.isArray(ops)&&ops.length);
+    if(!groups.length)return '';
+    const n=groups.reduce((a,[g,ops])=>a+ops.filter(o=>used.has(`${g}.${o}`)).length,0),all=groups.reduce((a,[,ops])=>a+ops.length,0);
+    return `<div class="op-code-tools"><p class="op-code-tools-head">Robot tools <span>${n} of ${all} used in this replay</span></p>${groups.map(([g,ops])=>`<div class="op-code-tools-row"><code class="op-code-tools-group">${esc(g)}.</code><span>${ops.map(o=>{const c=used.get(`${g}.${o}`);return `<code class="op-tool"${c?` data-used title="${esc(g)}.${esc(o)}: called ${c} time${c>1?'s':''}"`:` title="${esc(g)}.${esc(o)}: not called"`}>${esc(o)}${c?`<b>×${c}</b>`:''}</code>`;}).join('')}</span></div>`).join('')}</div>`;
   }
   function codeParents(lines,i){const up=[];let d=lines[i]?.depth??0;for(let k=i-1;k>=0&&d>0;k--)if(lines[k].depth<d){up.push(k);d=lines[k].depth;}return up;}
   function codeFill(box,snapshot){
@@ -5861,7 +5879,7 @@
     const load=()=>{
       const entry=codeOutlinesMap().get(url)||{state:'loading',tries:0};codeOutlinesMap().set(url,entry);
       fetch(url,{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(v=>{
-        entry.state='ok';entry.rows=v.rows||[];entry.pseudo=v.pseudo||null;entry.pseudoState=v.pseudo_state||'unavailable';
+        entry.state='ok';entry.rows=v.rows||[];entry.pseudo=v.pseudo||null;entry.pseudoState=v.pseudo_state||'unavailable';entry.tools=v.tools||null;
       }).catch(()=>{if(entry.state!=='ok')entry.state='none';}).finally(()=>{
         // GLM writes the lines in the background the first time: ask again for a while, then keep the code's own rows.
         if(entry.state==='ok'&&entry.pseudoState==='pending'&&++entry.tries<30)setTimeout(load,3000);
@@ -5893,6 +5911,7 @@
       const badge=s?(s.fail?`<b class="op-code-bad" title="${esc(s.why)}">✗${s.fail<s.n?` ${s.fail}/${s.n}`:times}<span>${esc(s.why)}</span></b>`:`<b class="op-code-ok">✓${times}</b>`):'';
       return `<div class="op-code-row" data-k="${esc(l.kind)}"${l.pseudo?' data-pseudo':''}${l.gap&&i?' data-gap':''} data-row="${i}" data-ran="${lined&&l.kind!=='loop'&&l.moves!==false?String(Boolean(s)):'unknown'}" style="--d:${l.depth}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code title="${esc(l.text)}">${l.pseudo?codePseudoHtml(l.text):esc(l.text)}</code>${badge}</div>`;
     }).join('');
+    box.insertAdjacentHTML('beforeend',codeToolsHtml(got.tools,events));
     const rowEls=[...box.querySelectorAll('.op-code-row')];
     let pinned=null;  // a clicked line stays lit at its moment (calls made in the same instant would otherwise take over)
     const go=i=>{
