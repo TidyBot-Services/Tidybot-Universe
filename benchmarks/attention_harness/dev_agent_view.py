@@ -221,7 +221,7 @@ def artifact(cell,name,*,_internal=False,wire_json=False):
         source=raw.decode('utf-8','replace')
         state,lines=pseudo(cell,source,rows)
         # moves: some source line it stands for calls the robot (only those can show "did not run")
-        acts=[r for r in rows if r.get('calls') or r['kind']=='call']
+        acts=[r for r in rows if r.get('calls')]
         lines=[dict(l,text=clean(l['text']),moves=any(a<=r['line']<=b for r in acts for a,b in l['src'])) for l in lines] if lines else None
         rows=[dict(r,text=clean(r['text'])) for r in main_rows(source,rows)]
         return json.dumps({'rows':rows,'pseudo':lines,'pseudo_state':state},separators=(',',':')).encode(),'application/json'
