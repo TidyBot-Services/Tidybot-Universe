@@ -7012,17 +7012,15 @@
   }
   function pickTry(mark){pickTryNumber(mark?.dataset.tryNumber);}
   // 11-26 (user: entering a run, it was unclear which submission or practice was shown): a finished run opens on its
-  // latest step, once per run per tab and only when nothing is picked yet: the practices after the last submission end
-  // with the latest one, otherwise the last submission. A run still going keeps opening on its live view.
+  // latest circle, once per run per tab and only when nothing is picked yet. A run still going keeps opening on its live view.
   const autoPicked=new Set();
   function pickLatestOnEntry(snapshot){
     const runId=snapshot.run.run_id;if(autoPicked.has(runId))return;
     let ledger;try{ledger=attentionLedger(snapshot);}catch(_){return;}
     if(!ledger.terminal)return;  // an agent run's own status can stay 'prepared' after it ends; the strip's ended flag is the one to trust
     if(['flow-attempt','flow-try','try','efficiency.help','history'].some(k=>stored(`attention.${k}:${runId}`))){autoPicked.add(runId);return;}
+    // An ended run's strip ends at its last submission (practices after it are not drawn), so that is the latest circle.
     // The first renders can come before the run's record has loaded: keep looking until there is something to pick.
-    const tries=agentFlowOf(snapshot).current?.tries||[],last=tries[tries.length-1];
-    if(last?.number!=null){autoPicked.add(runId);stored(`attention.flow-try:${runId}`,String(last.number));stored(`attention.try:${runId}`,String(last.number));return;}
     const attempts=attentionStripModel(ledger).attempts,a=attempts[attempts.length-1];  // an ended run draws no upcoming circle
     if(!a)return;
     autoPicked.add(runId);
