@@ -55,12 +55,21 @@ RECOVERY_STILL_RAD_S = .01
 
 
 class FrankaExecutor:
-    def __init__(self, env, planner, *, evidence, deadline, cancel_check, frame_callback=None, arm_motion='long'):
+    def __init__(self, env, planner, *, evidence, deadline, cancel_check, frame_callback=None, arm_motion='long',
+                 held_base_motion=False, no_curobo=False):
         from openarm365_dev.base_motion import base_limits
         if arm_motion not in ('short', 'long'):
             raise ValueError('arm_motion must be short or long')
         self.arm_motion = arm_motion
+        # 11-25 (owner, item 11, dev_capabilities.held_base_motion): a confirmed grasp of an articulated fixture part
+        # (drawer/door handle) is attached to the gripper for base motion; free objects already move with the robot.
+        self.held_base_motion = held_base_motion
+        # 11-25 owner A/B (dev_capabilities.no_curobo, default OFF): every arm motion goes through move_to's kinematic
+        # IK and the robosuite joint-position controller; the planner is NoCuroboPlanner (no service started).
+        self.no_curobo = no_curobo
+        self.grasped_part = None
         self.arm_delta_limit = .30 if arm_motion == 'long' else .05
+        self.arm_rotation_limit = .5  # 11-25 uncapped_moves: base_motion.uncap() lifts both
         self.base_limits = base_limits(arm_motion)
         self.held = self.held_transform = None
         self.env, self.planner = env, planner
@@ -196,6 +205,27 @@ class FrankaExecutor:
             target = next(iter(contacts))
             self.held = dict(holder='right', target_id=target)
             self.held_transform = np.linalg.inv(tcp_pose(self.env)) @ object_pose(self.env, target)
+
+    def register_fixture_grasp(self):
+        from .base_motion import fixture_grasp
+        from .motion_tools import movable_bodies
+        found = fixture_grasp(self.env, movable_bodies(self.env))
+        self.grasped_part = None if found is None else found[0]
+        if found is not None:
+            self.log('native-actions.jsonl', dict(event='fixture_grasp', sequence=self.sequence,
+                     part=self.env.sim.model.body_id2name(found[0])))
+
+    def attached_pairs(self):
+        """Gripper-vs-part pairs to leave out of the base check, only while BOTH fingers still press on that part."""
+        if not self.held_base_motion or self.grasped_part is None:
+            return None
+        from .base_motion import fixture_grasp
+        from .motion_tools import movable_bodies
+        found = fixture_grasp(self.env, movable_bodies(self.env))
+        if found is None or found[0] != self.grasped_part:
+            self.grasped_part = None
+            return None
+        return found[1]
 
     def monitor(self):
         self.planner_attachment()
@@ -340,6 +370,10 @@ class FrankaExecutor:
         except (ValueError, TypeError):
             return self.reject('invalid_joint_target')
         self.check_live()
+        if self.no_curobo:
+            if np.any(target < self.limits[:, 0]) or np.any(target > self.limits[:, 1]):
+                return self.reject('joint_target_outside_limits')
+            return self.joint_move(target, .5, request_id=request_id, primitive='move_joints')
         return self.apply(self.planner.plan_joints(target, epoch=self.epoch), request_id=request_id)
 
     def move_to_pose(self, pos, quat, *, request_id):
@@ -350,6 +384,8 @@ class FrankaExecutor:
         except (ValueError, TypeError):
             return self.reject('invalid_pose')
         self.check_live()
+        if self.no_curobo:
+            return self.move_to(position.tolist(), quaternion.tolist(), .5, request_id=request_id)
         response = self.planner.plan_pose(position, Rotation.from_quat(quaternion).as_matrix(), epoch=self.epoch)
         return self.apply(response, request_id=request_id)
 
@@ -359,7 +395,7 @@ class FrankaExecutor:
             rotation = vector([0., 0., 0.] if rotation_delta is None else rotation_delta, 3)
         except (ValueError, TypeError):
             return self.reject('invalid_delta')
-        if np.any(abs(delta) > self.arm_delta_limit) or np.any(abs(rotation) > .5):
+        if np.any(abs(delta) > self.arm_delta_limit) or np.any(abs(rotation) > self.arm_rotation_limit):
             return self.reject('action_delta_limit')
         self.env.sim.forward()
         pose = tcp_pose(self.env)
@@ -374,6 +410,7 @@ class FrankaExecutor:
         before = self.gripper_width()
         # Opening intentionally releases the grasp; closing refreshes it after settle.
         self.held = self.held_transform = None
+        self.grasped_part = None
 
         def execute():
             # Ramp through the same 0.2 normalized increments as the official
@@ -393,6 +430,8 @@ class FrankaExecutor:
                     break
             if width <= before:
                 self.register_grasp()
+                if self.held_base_motion and self.held is None:
+                    self.register_fixture_grasp()
             self.planner.prepared.clear()
             self.planner.ledger.invalidate('gripper_moved')
             return self.receipt(request_id, start, before_width_m=before,
@@ -411,7 +450,8 @@ class FrankaExecutor:
             # Base sweeps always retain the full world, including non-target objects.
             from .world import snapshot
             collision = check_path(self.env, snapshot(self.env), delta, self.base_initial,
-                                   limits=self.base_limits, held_body_id=held['target_id'] if held else None)
+                                   limits=self.base_limits, held_body_id=held['target_id'] if held else None,
+                                   attached_pairs=None if held else self.attached_pairs())
         except BasePathRejected as exc:
             self.log('native-actions.jsonl', dict(event='base_collision_rejected', request_id=request_id,
                      reason=str(exc), collision_check=exc.collision_check))
@@ -488,7 +528,12 @@ class FrankaExecutor:
             return self.reject(solved['reason'] or 'ik_unreachable', dict(goal_margin=dict(
                 minimum_joint_margin_rad=solved['minimum_joint_margin_rad'],
                 joint_margin_limit_rad=solved['joint_margin_limit_rad'])))
-        goal = np.asarray(solved['qpos'], float)
+        return self.joint_move(np.asarray(solved['qpos'], float), speed, request_id=request_id, primitive='move_to',
+                               allowed_bodies=allowed_bodies, ik_margin=solved['minimum_joint_margin_rad'])
+
+    def joint_move(self, goal, speed, *, request_id, primitive, allowed_bodies=None, ik_margin=None):
+        """Straight joint-space drive to `goal` with the robosuite joint-position controller (move_to's motion)."""
+        from . import motion_tools as tools
         start, before = self.sequence, self.planner.state().copy()
         allowed = tools.movable_bodies(self.env) if allowed_bodies is None else allowed_bodies
         dt = float(self.env.control_timestep)
@@ -497,9 +542,8 @@ class FrankaExecutor:
         # so the measured velocity (tracking overshoot included) stays inside the step2 monitor's bound.
         duration = max(.3, float(np.max(abs(goal - before) / (.5 * speed * vmax))) * math.pi / 2)
         count = max(3, math.ceil(duration / dt))
-        self.log('native-actions.jsonl', dict(event='primitive_intent', request_id=request_id, primitive='move_to',
-                 before_qpos=before.tolist(), goal_qpos=goal.tolist(), steps=count,
-                 ik_minimum_joint_margin_rad=solved['minimum_joint_margin_rad']))
+        self.log('native-actions.jsonl', dict(event='primitive_intent', request_id=request_id, primitive=primitive,
+                 before_qpos=before.tolist(), goal_qpos=goal.tolist(), steps=count, ik_minimum_joint_margin_rad=ik_margin))
 
         def execute():
             existing = tools.robot_scene_contacts(self.env, allowed)
@@ -525,7 +569,7 @@ class FrankaExecutor:
                 raise RuntimeError(f'Native joint tracking exceeds 4mrad endpoint bound: {error}')
             self.planner.ledger.invalidate('primitive_moved')
             receipt = self.receipt(request_id, start, before_qpos=before.tolist(), after_qpos=self.planner.state().tolist(),
-                                   primitive='move_to', primitive_status=status, primitive_reason=reason,
+                                   primitive=primitive, primitive_status=status, primitive_reason=reason,
                                    maximum_endpoint_joint_error_rad=error)
             return dict(ok=status == 'reached', rejected=False, status=status, reason=reason, receipt=receipt)
         return self._motion(execute)
@@ -533,7 +577,8 @@ class FrankaExecutor:
     def placements(self, position, quaternion_xyzw=None, top=5):
         from . import motion_tools as tools
         try:
-            return tools.placements(self.env, self, position, quaternion_xyzw, top=top, goal_check=True)['placements']
+            return tools.placements(self.env, self, position, quaternion_xyzw, top=top,
+                                    goal_check=not self.no_curobo)['placements']
         except (ValueError, TypeError) as exc:
             raise ValueError(str(exc)) from None
 
@@ -633,6 +678,8 @@ class FrankaExecutor:
             # The approach is cuRobo-planned (collision-avoiding); if cuRobo refuses it (e.g. ik_path_joint_jump
             # on a large wrist turn), fall back to the straight IK move, which stops at the first new contact.
             try:
+                if self.no_curobo:  # no planned approach to try first
+                    raise RecoverablePlanRejection(dict(reason='no_curobo', validation={}))
                 self.move_to_pose(pre.tolist(), quaternion, request_id=request_id);moved = True
             except RecoverablePlanRejection as exc:
                 self.log('native-actions.jsonl', dict(event='primitive_fallback', request_id=request_id,

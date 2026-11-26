@@ -46,6 +46,11 @@ class FrankaRunnerV2(OpenArm365DevRunnerV2):
         # 11-25: report the limits the executor actually applies for this run's arm_motion (long: 0.30 m arm,
         # 0.60 m / 0.60 rad base); the receipt used to say 0.05 m even for long runs.
         from openarm365_dev.base_motion import base_limits
+        from ..dev_capability_switches import enabled
+        if enabled(config, 'uncapped_moves'):
+            # 11-25 (owner, item 13): no per-call delta cap in this run; the physical checks still apply.
+            return dict(arm_delta_per_axis_m=None, arm_rotation_per_axis_rad=None, gripper_width_m=[0., .08],
+                        base_translation_per_call_m=None, base_yaw_per_call_rad=None, uncapped_moves=True)
         motion = config.get('arm_motion', 'short')
         translation, yaw = base_limits(motion)
         return dict(arm_delta_per_axis_m=.30 if motion == 'long' else .05, arm_rotation_per_axis_rad=.5,

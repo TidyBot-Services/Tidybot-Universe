@@ -84,13 +84,40 @@ pixel count, and loops over rows. bbox, pixel_center and position_3d are usually
 '''
 
 
+UNCAPPED_RULE = ('No per-call size cap: a move is refused only by a physical check, with a named reason '
+                 '(official_ik_non_success / ik_joint_margin_below_execution_limit / ik_path_joint_jump = unreachable '
+                 'goal, base_path_rejected = base sweep collision, a collision or derivative-limit planner reason), '
+                 'or stops on a measured joint-velocity / limit check (MotionAborted). Inputs must be finite; '
+                 'numeric sanity bounds: arm 2 m / pi rad, base 10 m / 2 pi rad.')
+UNCAPPED_TEXT = (
+    ('(each component at most 0.30 m); rotation_delta is a world rotation vector in\n'
+     'radians (each component at most 0.5). Omit it to keep the current orientation.\n',
+     '(any size; one move is planned and executed as one collision-checked motion); rotation_delta is a\n'
+     'world rotation vector in radians (any size). Omit it to keep the current orientation.\n'),
+    ('radians; maximum translation 0.60 m and yaw 0.60 rad per call. The whole robot\n'
+     'path is checked, including the Omron offset yaw pivot. The arm and torso hold.\n',
+     'radians, any size per call. The whole robot path is checked, including the Omron offset\n'
+     'yaw pivot. The arm and torso hold.\n' + UNCAPPED_RULE + '\n'),
+)
+
+
 def prompt(config):
     """Document the frozen motion envelope, including explicitly short runs."""
     text = SDK_PROMPT
-    if config.get('arm_motion', 'short') != 'long':
+    from ..dev_capability_switches import enabled as capability_enabled
+    if capability_enabled(config, 'uncapped_moves'):
+        # 11-25 (owner in person, item 13): no per-call size cap; the physical checks bound each move.
+        for old, new in UNCAPPED_TEXT:
+            if old not in text:raise ValueError('uncapped_moves: SDK text changed')
+            text = text.replace(old, new)
+    elif config.get('arm_motion', 'short') != 'long':
         text = text.replace('0.30 m)', '0.05 m)').replace(
             'maximum translation 0.60 m and yaw 0.60 rad',
             'maximum translation 0.20 m and yaw 0.30 rad')
+    from ..dev_capability_switches import enabled as _enabled
+    if _enabled(config, 'no_curobo'):
+        if CUROBO_SENTENCE not in text:raise ValueError('no_curobo: SDK text changed')
+        text = text.replace(CUROBO_SENTENCE, NO_CUROBO_SENTENCE)
     from ..dev_tasks import sdk_docs_revised
     if sdk_docs_revised(config):
         if MASK_TEXT not in text:raise ValueError('sdk_docs_revision: mask text changed')
@@ -126,8 +153,9 @@ def operations(config=None):
 def probes(config=None):
     """Probes the Franka broker serves for this run (published in task.json for docs/devtool.py)."""
     from ..dev_capability_switches import enabled
-    return (BASE_PROBES + (MOTION_PROBES if enabled(config, 'motion_probes') else ())
-            + (PLACEMENT_PROBES if enabled(config, 'base_placement') else ()))
+    # no_curobo (owner A/B, item 14): ik_check / plan_dry_run are cuRobo IK/planning, so they are hidden.
+    motion = MOTION_PROBES if enabled(config, 'motion_probes') and not enabled(config, 'no_curobo') else ()
+    return BASE_PROBES + motion + (PLACEMENT_PROBES if enabled(config, 'base_placement') else ())
 
 
 # Verified from robosuite panda_gripper.xml: grip_site sits in `eef` (identity in right_gripper); the finger
@@ -144,6 +172,10 @@ def metadata(config=None):
     value = dict(SDK, operations={group: sorted(ops) for group, ops in table.items()}, probes=list(probes(config)))
     value['yolo'] = dict(SDK['yolo'], operations=sorted(table['yolo']))
     value['gripper_frame'] = dict(GRIPPER_FRAME)
+    from ..dev_capability_switches import enabled
+    if enabled(config, 'no_curobo'):
+        value['motion_layer'] = dict(no_curobo=True, ik='kinematic damped least squares (MuJoCo), joint limits with margin',
+                                     controller='robosuite joint-position, straight joint-space path, stops on new contact')
     return value
 
 
@@ -203,10 +235,49 @@ reason, heading_used_rad}.
 def capability_text(config):
     from ..dev_capability_switches import enabled
     text = ''
-    if enabled(config, 'motion_probes'):text += MOTION_PROBES_TEXT
+    if enabled(config, 'motion_probes') and not enabled(config, 'no_curobo'):text += MOTION_PROBES_TEXT
     if enabled(config, 'base_placement'):text += PLACEMENT_TEXT
     if enabled(config, 'motion_primitives'):text += PRIMITIVES_TEXT
+    if enabled(config, 'held_base_motion'):text += HELD_BASE_MOTION_TEXT
+    if enabled(config, 'no_curobo'):
+        text = no_curobo_text(text)
     return GRIPPER_FRAME_TEXT + text if text else ''
+
+
+CUROBO_SENTENCE = '''cuRobo performs IK and collision-free planning; the base and torso stay still
+while the arm follows the planned joint trajectory.
+'''
+NO_CUROBO_SENTENCE = '''No motion planner in this run (no_curobo): arm.move_delta, arm.move_to_pose and arm.move_joints
+run exactly like arm.move_to: one kinematic IK solve (joint limits with margin, no collision model),
+then a straight joint-space move by the robosuite joint-position controller that STOPS at the first
+new contact of an arm or hand link with the scene and returns {ok, status: "reached"|"stopped",
+reason}. Nothing plans around obstacles for you: move in clear straight segments (lift, then
+travel, then descend). Base moves keep their full collision-checked path.
+'''
+
+
+def no_curobo_text(text):
+    """Capability docs with every cuRobo-only behaviour removed (no_curobo)."""
+    text = text.replace('''Light motion primitives (no cuRobo trajectory per step; joint-limit, velocity, drift,
+held-object and endpoint checks still apply; use arm.move_to_pose/move_delta when the path itself
+must avoid obstacles):
+''', '''Light motion primitives (joint-limit, velocity, drift, held-object and endpoint checks apply; in this
+run every arm call moves this way):
+''')
+    text = text.replace('open, pre-grasp 10 cm above (cuRobo-planned; straight move_to if cuRobo refuses), straight move_to\n',
+                        'open, straight move_to to a pre-grasp 10 cm above, straight move_to\n')
+    text = text.replace("collision_free_goal says whether cuRobo's collision-checked IK also accepts that arm goal\n"
+                        '(often false for low grasps right above a surface: its collision padding). ', '')
+    return text
+
+
+HELD_BASE_MOTION_TEXT = '''Base motion while grasping: a held free object moves with the robot and is checked against the
+scene as part of it. When both finger pads grip a drawer or door handle (gripper.close or grasp on
+it), base.move_delta treats that part as attached to the gripper: the finger-vs-part contact no
+longer rejects the base move, the base pulls the part along its slide or hinge, and every other robot
+link against that part, and everything against the rest of the scene, is still checked. Pull along
+the part's direction of travel; joint, drift and held-object checks still stop a move that strains.
+'''
 
 
 PYTHON_EXTRAS_TEXT = '''Also allowed: `import math` / `from math import sqrt, atan2, pi`, list append/extend/pop/index,

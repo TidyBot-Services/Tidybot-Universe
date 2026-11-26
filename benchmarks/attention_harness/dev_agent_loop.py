@@ -417,13 +417,20 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         if any(snap['remaining'][k] is not None and snap['remaining'][k]<=0 for k in ('formal_versions','moving_executions')):
             broker.stop_reason=broker.stop_reason or 'budget_exhausted'
         progress(snap)
+    def scenes_start(response):
+        # Item 12 (owner 11-25): scenes 2 and 3 of this submission start now when slots are free (never twice:
+        # a restart with a sealed receipt reuses it, and prestart refuses a version it already started).
+        vid=response.get('version_id')
+        if not vid or (workspace.private/'cross-seed'/f'{vid}.json').exists():return
+        source=(workspace.private/'sources'/(response['request_id']+'.py')).read_bytes()
+        cross_seed.prestart(vid,source)
     try:
         broker=Broker(workspace,executor=executor,prober=prober,evaluator=evaluator or FakeEvaluator(),
             agent_mode=True,helper=helper,budget=LedgerBudget(ledger),quota=quota,on_cut=cut,on_version=version,
             on_execution=execution,on_settled=settled,quiesce=session.quiesce,memory=memory if memory_visible else None,
             before_step=before_step,agent_policy_version=agent_policy_version,validation=validation,sim_token=sim_token,
             prespawn=prespawn,cross_seed=cross_seed,scene_prober_factory=scene_prober_factory,
-            scene_executor_factory=scene_executor_factory)
+            scene_executor_factory=scene_executor_factory,on_scenes_start=scenes_start if cross_seed and cross_seed.v3 and sim_token is not None else None)
         broker.rejection_streak=saved_streak  # the same-rejection count survives pause/resume
         def stalled():
             snap=ledger.snapshot()
@@ -501,7 +508,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                 if capped:stop=capped;break
             jid='turn:t%06d'%(session.turn+1)
             ledger.reserve(jid,'model_turn',{'model_turns':1});ledger.claim(jid)
-            before=len(broker.records);last_sample=last_cap=time.monotonic();failure=None;progress_before=moved(snap)
+            before=len(broker.records);last_sample=last_cap=time.monotonic();failure=None;progress_before=moved(snap);boundary=False
             try:
                 stream=session.resume(session.thread_id,prompt) if session.thread_id else session.start(prompt)
                 for event in stream:
@@ -528,6 +535,12 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                         stop=broker.stop_reason;session.cancel(stop)
                     if broker.quarantined and broker.active is None and stop is None:
                         stop='fatal_error';session.cancel(stop)
+                    if (fresh_session and not boundary and stop is None and broker.stop_reason is None and broker.active is None
+                            and accepted_versions(broker)>(thread_versions or 0)):
+                        # item 10 fix (staging devexp-181758cc: v1-v3 all in ONE turn, so no new thread ever started):
+                        # once an accepted submit is fully handled (response, Eval and help recorded, nothing running),
+                        # end this turn; the version boundary below then starts the new thread.
+                        boundary=True;session.cancel('version_boundary')
             except Exception as exc:
                 failure=str(exc)
             finally:
@@ -537,6 +550,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                     time.sleep(.02)
                 ledger.settle(jid,dict(error=failure),usage=session.usage if isinstance(session.usage,dict) else None)
             if stop is None and broker.stop_reason=='no_progress':stop='no_progress'
+            if boundary:failure=None  # ended by the harness at a version boundary, not a Dev failure
             session_failures=session_failures+1 if failure and stop is None else 0
             if stop:break
             if broker.quarantined or session_failures>=SESSION_FAILURE_LIMIT:stop='fatal_error';break

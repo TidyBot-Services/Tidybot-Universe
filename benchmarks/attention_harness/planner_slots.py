@@ -113,6 +113,17 @@ class PlannerSlots:
             self._local.waiting = None
             self.release(seq);raise
 
+    def try_acquire(self, kind):
+        """A ticket now or None, never waiting (item 12: opportunistic extra scenes). Never jumps a waiter:
+        only when nobody waits and a slot is free."""
+        limit, _ = settings(self.path)
+        with self.tx() as db:
+            self._drop_dead(db)
+            rows = db.execute('SELECT seq, granted_at FROM tickets').fetchall()
+            if any(granted is None for _, granted in rows) or sum(granted is not None for _, granted in rows) >= limit:return None
+            return db.execute('INSERT INTO tickets (label, kind, owner, requested_at, granted_at) VALUES (?,?,?,?,?)',
+                              (self.label, kind, json.dumps(self.identity, sort_keys=True), self.clock(), self.clock())).lastrowid
+
     def release(self, seq):
         if seq is None:return
         with self.tx() as db:db.execute('DELETE FROM tickets WHERE seq=?', (seq,))

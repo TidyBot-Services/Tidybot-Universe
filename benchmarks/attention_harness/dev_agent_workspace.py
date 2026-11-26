@@ -341,14 +341,22 @@ class Workspace:
         if FORBIDDEN.search(prompt):raise ValueError('sdk_doc_forbidden_term')
         self.publish('docs/sdk.md', ((prompt if trusted else screen_text(prompt))+'\n'+instruction_text+'\n').encode())
         self.publish('docs/sdk.json', dev_sdk(config))
+        from .dev_capability_switches import enabled as capability_enabled
+        uncapped=capability_enabled(config,'uncapped_moves')
         counts=run_budget or dict(moving_executions=None,read_only_probes=None)
-        self.publish('docs/safety.json', dict(translation_coordinate_m=.30 if config.get('arm_motion')=='long' else .05, rotation_rad=.5,
+        safety=(dict(translation_coordinate_m=.30 if config.get('arm_motion')=='long' else .05, rotation_rad=.5,
             joint_margin_rad=.02, base_clearance_m=.010, sdk_calls=config['sdk_call_limit'] if franka else 320,
             control_steps=config['horizon'] if franka else 9600,
             execution_seconds=config['attempt_wall_seconds'] if franka else 1920, versions=budget['versions'] if budget else 10, executions=counts['moving_executions'], probes=counts['read_only_probes'],
             wall_seconds=None if wall_unlimited else budget['wall_seconds'] if budget else 21600,
             **(dict(no_progress_seconds=7200) if wall_unlimited else {}),
-            **(dict(base_translation_m=.60 if config.get('arm_motion')=='long' else .20,base_yaw_rad=.60 if config.get('arm_motion')=='long' else .30,gripper_width_range_m=[0.,.08]) if franka else {})))
+            **(dict(base_translation_m=.60 if config.get('arm_motion')=='long' else .20,base_yaw_rad=.60 if config.get('arm_motion')=='long' else .30,gripper_width_range_m=[0.,.08]) if franka else {}),
+            ))
+        if uncapped:
+            # 11-25 (owner, item 13): uncapped_moves -> no per-call size limit (null); physical checks still apply.
+            safety.update(translation_coordinate_m=None,rotation_rad=None,uncapped_moves=True,
+                          **(dict(base_translation_m=None,base_yaw_rad=None) if franka else {}))
+        self.publish('docs/safety.json', safety)
         self.publish('docs/devtool.py', Path(__file__).with_name('dev_agent_tools.py').read_bytes())
         tools = FRANKA_TOOLS if franka else TOOLS_V2 if config.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2' else TOOLS
         if franka:tools=franka_tools(config)
@@ -398,6 +406,11 @@ class Workspace:
             # 11-25 (owner, item 9): reviewed per-task skill notes, only when the run's skill_notes capability is on.
             from .franka365.skill_notes import publish as publish_skill_notes
             tools+=publish_skill_notes(self,config)
+        if uncapped:tools=uncapped_tools(tools)
+        if franka and capability_enabled(config,'no_curobo'):
+            tools=tools.replace('cuRobo plans arm motion; all collision, identity and physical checks remain required.',
+                'No motion planner (no_curobo): every arm call is one IK solve plus a straight joint move that stops on '
+                'contact; base, identity and physical checks remain required.')
         if success_condition:
             # Public semantic requirements, without fixed fixture coordinates.
             from openarm365_dev_v2.perception_boundary import (
@@ -683,8 +696,29 @@ def franka_probe_tools(config, tools):
     if not extra:return tools
     old = 'Observe and segment_camera_3d probes never step physics. Planning probes are unsupported.\n'
     if old not in tools:raise ValueError('franka_probe_text_missing')
-    return tools.replace(old, 'Probes never step physics and always start from the reset scene.\n'
-                         + ''.join(FRANKA_PROBE_TOOLS[p] for p in extra))
+    text = ''.join(FRANKA_PROBE_TOOLS[p] for p in extra)
+    from .dev_capability_switches import enabled
+    if enabled(config, 'no_curobo'):
+        # 11-25 owner A/B: no cuRobo goal check is run, so none is reported.
+        text = text.replace(' and whether cuRobo\n'
+                            "                       'also accepts the arm goal (collision_free_goal)", '')
+        text = text.replace(' and whether cuRobo\nalso accepts the arm goal (collision_free_goal)', '')
+    return tools.replace(old, 'Probes never step physics and always start from the reset scene.\n' + text)
+
+
+UNCAPPED_SAFETY = ('Safety: no per-call size cap on arm or base deltas (uncapped_moves); a move is refused only by a '
+                   'physical check with a named reason (unreachable IK goal, collision, base_path_rejected, timing or '
+                   'joint/velocity limits);')
+
+
+def uncapped_tools(tools):
+    """11-25 (owner, item 13): tools.md says the per-call caps are gone; everything else is unchanged."""
+    import re
+    tools = re.sub(r'Safety: arm coordinates <= 0\.(05|30) m / 0\.5 rad per action,', UNCAPPED_SAFETY, tools)
+    tools = re.sub(r'base translation <= 0\.[26]0 m and yaw <= 0\.[36]0 rad', 'any base delta size per call', tools)
+    tools = re.sub(r'0\.[26]0 m translation / 0\.[36] rad yaw per call\. A larger move needs several calls,\n\s*e\.g\. N calls of step_delta as reported by the probe\.',
+                   'any size per call (uncapped_moves).', tools)
+    return tools
 
 
 def franka_tools(config):

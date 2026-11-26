@@ -43,6 +43,11 @@ def action_arguments(action):
     return values
 
 
+def arm_limits(config):
+    from openarm365_dev_v2.agent_probe import arm_limits as limits
+    return limits(config)
+
+
 def validate(op, payload, *, config=None):
     if op not in supported(config):
         raise ValueError('unsupported_probe')
@@ -69,9 +74,8 @@ def validate(op, payload, *, config=None):
         if not isinstance(offset, dict) or set(offset) != {'dx', 'dy', 'dyaw'}:
             raise ValueError('invalid_base_offset')
         _vector([offset[k] for k in ('dx', 'dy', 'dyaw')], 3)
-        from .motion_tools import PROBE_OFFSET_TRANSLATION_M, PROBE_OFFSET_YAW_RAD
-        if math.hypot(offset['dx'], offset['dy']) > PROBE_OFFSET_TRANSLATION_M + 1e-12 or abs(offset['dyaw']) > PROBE_OFFSET_YAW_RAD + 1e-12:
-            raise ValueError('base_offset exceeds the probe limit 0.6 m / 0.9 rad')
+        from openarm365_dev_v2.agent_probe import probe_offset, uncapped_config
+        probe_offset(offset['dx'], offset['dy'], offset['dyaw'], uncapped=uncapped_config(config))
     if op == 'ik_check':
         _target(payload.get('target'), quaternion_required=True)
     elif op == 'base_placement':
@@ -92,16 +96,17 @@ def validate(op, payload, *, config=None):
             if set(values) != {'dx', 'dy', 'dyaw'}:
                 raise ValueError('base_args_required')
             _vector([values[k] for k in ('dx', 'dy', 'dyaw')], 3)
-            from openarm365_dev_v2.agent_probe import base_limit
-            base_limit(values['dx'], values['dy'], values['dyaw'], 'base action', (.60, .60) if long else None)
+            from openarm365_dev_v2.agent_probe import base_limit, uncapped_config, UNCAPPED_BASE
+            base_limit(values['dx'], values['dy'], values['dyaw'], 'base action',
+                       UNCAPPED_BASE if uncapped_config(config) else (.60, .60) if long else None)
         elif action['operation'] == 'move_delta':
             delta = [values.get(k, 0.) for k in ('dx', 'dy', 'dz')]
             _vector(delta, 3)
             if values.get('rotation_delta') is not None:
                 _vector(values['rotation_delta'], 3)
-                if any(abs(v) > .5 for v in values['rotation_delta']):
+                if any(abs(v) > arm_limits(config)[1] for v in values['rotation_delta']):
                     raise ValueError('rotation_limit')
-            if any(abs(v) > (.30 if long else .05) for v in delta):
+            if any(abs(v) > arm_limits(config)[0] for v in delta):
                 raise ValueError('translation_limit')
         elif action['operation'] == 'move_to_pose':
             if set(values) != {'pos', 'quat'}:
@@ -150,7 +155,7 @@ def planning_probe(env, executor, op, payload):
     if op == 'base_placement':
         target = payload['target']
         found = tools.placements(env, executor, target['position'], target.get('quaternion_xyzw'), top=payload.get('top', 5),
-                                 goal_check=True)
+                                 goal_check=not getattr(executor, 'no_curobo', False))
         return dict(base, planning_accepted=bool(found['placements']), **found)
     planner = executor.planner
     with tools.Scratch(env, executor) as scratch:

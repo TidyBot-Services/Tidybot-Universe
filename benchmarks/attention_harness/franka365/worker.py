@@ -14,6 +14,11 @@ import traceback
 import uuid
 
 
+def held_base_motion_enabled(config):
+    from ..dev_capability_switches import enabled
+    return enabled(config, 'held_base_motion')
+
+
 def native_evaluation(env, config=None):
     return dict(evaluated=True, native_success=bool(env._check_success()))
 
@@ -144,6 +149,10 @@ def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=N
     if (group, operation) in (('arm', 'move_to'), ('base', 'navigate_to'), ('gripper', 'grasp')):
         value = getattr(executor, operation)(*args, **kwargs, request_id=rid)
         return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason', 'heading_used_rad') if k in value}
+    if group == 'arm' and getattr(executor, 'no_curobo', False):
+        # no_curobo: move_delta / move_to_pose / move_joints run as move_to, so a contact stop is reported, not hidden.
+        value = getattr(executor, operation)(*args, **kwargs, request_id=rid)
+        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason') if k in value} if isinstance(value, dict) else None
     if group == 'arm':
         getattr(executor, operation)(*args, **kwargs, request_id=rid)
     elif group == 'base':
@@ -250,9 +259,17 @@ def main(argv=None):
         record = load_scene(config)
         env = create_env(record, camera_width=config.get('camera_width', 640),
                          camera_height=config.get('camera_height', 480))
-        planner = FrankaPlanner(env, **config['planner'], evidence=args.evidence / 'planner',
-                               deadline=args.deadline, cancel_check=stop.is_set)
-        send(dict(kind='spawn', pid=planner.owner.process.pid))
+        from ..dev_capability_switches import enabled as capability_enabled
+        no_curobo = capability_enabled(config, 'no_curobo')
+        if no_curobo:
+            # 11-25 owner A/B: no cuRobo service process, warmup or planner at all; move_to's IK drives the arm.
+            from .no_curobo import NoCuroboPlanner
+            planner = NoCuroboPlanner(env, **config['planner'], evidence=args.evidence / 'planner',
+                                      deadline=args.deadline, cancel_check=stop.is_set)
+        else:
+            planner = FrankaPlanner(env, **config['planner'], evidence=args.evidence / 'planner',
+                                   deadline=args.deadline, cancel_check=stop.is_set)
+            send(dict(kind='spawn', pid=planner.owner.process.pid))
         planner.prepare()
         if args.prespawn:
             # Same one-use bind protocol as OpenArm: the frozen scene is prepared now,
@@ -271,7 +288,13 @@ def main(argv=None):
 
         executor = FrankaExecutor(env, planner, evidence=args.evidence, deadline=args.deadline,
                                   arm_motion=config.get('arm_motion', 'short'),
-                                  cancel_check=stop.is_set, frame_callback=capture)
+                                  cancel_check=stop.is_set, frame_callback=capture,
+                                  held_base_motion=held_base_motion_enabled(config), no_curobo=no_curobo)
+        from ..dev_capability_switches import enabled as capability_enabled
+        if capability_enabled(config, 'uncapped_moves'):
+            # 11-25 (owner, item 13): no per-call delta size cap; every physical check still applies.
+            from openarm365_dev.base_motion import uncap
+            uncap(executor)
         from tidybot_sdk.perception import ModeBoundPerceptionBackend
         from .oracle_perception import FrankaPerception
         executor.perception = ModeBoundPerceptionBackend(executor, mode='vision', target='robocasa_sim',

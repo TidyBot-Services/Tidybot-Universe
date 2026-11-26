@@ -14,6 +14,23 @@ LONG_BASE_TRANSLATION_LIMIT_M = 0.60
 LONG_BASE_YAW_LIMIT_RAD = 0.60
 
 
+# 11-25 (owner in person, item 13, dev_capabilities.uncapped_moves): no per-call size cap on arm/base deltas. These are
+# only numeric sanity bounds (nothing past them is reachable in a kitchen / a rotation past pi is the same as a
+# smaller one); every collision, joint, velocity, base-path, timing and budget check still bounds each move.
+UNCAPPED_ARM_TRANSLATION_M = 2.0
+UNCAPPED_ARM_ROTATION_RAD = 3.141592653589793
+UNCAPPED_BASE_LIMITS = (10.0, 2 * 3.141592653589793)
+
+
+def uncap(executor):
+    """Switch an executor (OpenArm NativeExecutor/AgentExecutor or FrankaExecutor) to uncapped deltas."""
+    executor.uncapped_moves = True
+    executor.arm_delta_limit = UNCAPPED_ARM_TRANSLATION_M
+    executor.arm_rotation_limit = UNCAPPED_ARM_ROTATION_RAD
+    executor.base_limits = UNCAPPED_BASE_LIMITS
+    return executor
+
+
 def base_limits(arm_motion='short'):
     return (LONG_BASE_TRANSLATION_LIMIT_M, LONG_BASE_YAW_LIMIT_RAD) if arm_motion == 'long' else (BASE_TRANSLATION_LIMIT_M, BASE_YAW_LIMIT_RAD)
 BASE_CLEARANCE_M = 0.02
@@ -128,8 +145,12 @@ def _copy_mjdata(model, source):
 
 
 def check_exact_base_path(env, world, binding, delta, base_initial, *, source_data=None, held_body_id=None, execution_settings=None, limits=None,
-                          robot_root_name='robot0_openarm_body_link0', joint_delta=None):
-    """Sweep native geoms with FK and exact MuJoCo distances on copied data."""
+                          robot_root_name='robot0_openarm_body_link0', joint_delta=None, attached_pairs=None):
+    """Sweep native geoms with FK and exact MuJoCo distances on copied data.
+
+    attached_pairs (11-25, Franka held_base_motion): (robot geom, obstacle geom) pairs that are a confirmed grasp
+    of an articulated fixture part (finger pads on a drawer/door handle). Those pairs alone are not checked; every
+    other robot geom against that part, and every pair with the rest of the world, is checked as before."""
     import mujoco
     from .world import is_descendant, shape_box
 
@@ -162,7 +183,9 @@ def check_exact_base_path(env, world, binding, delta, base_initial, *, source_da
     if held_body_id is not None:
         from .world import movable_object_roots
         held_body_id = int(held_body_id)
-        if held_body_id not in movable_object_roots(env).values():
+        # 11-25: the robot root this check was given (Franka: robot0_base), not OpenArm's default; before, every
+        # Franka base move while holding a free object raised ValueError (no body robot0_openarm_body_link0).
+        if held_body_id not in movable_object_roots(env, robot_root_name=robot_root_name).values():
             raise PlanningRejected('Held body is not a registered free object')
         held_geoms = [gid for gid in obstacles
                       if is_descendant(model, int(model.geom_bodyid[gid]), held_body_id)]
@@ -233,6 +256,8 @@ def check_exact_base_path(env, world, binding, delta, base_initial, *, source_da
                 if lower_bound > max(clearance, minimum) + 1e-10:
                     break
                 obstacle_gid = obstacles[int(active[pos])]
+                if attached_pairs and (robot_gid, obstacle_gid) in attached_pairs:
+                    continue
                 checked_obstacles.add(obstacle_gid)
                 distance = float(mujoco.mj_geomDistance(
                     native_model, sample_data, robot_gid, obstacle_gid, 1e6, None))
@@ -261,6 +286,7 @@ def check_exact_base_path(env, world, binding, delta, base_initial, *, source_da
                  world_obstacle_geoms=len(obstacles),
                  obstacle_candidates_checked=len(checked_obstacles),
                  distance_calculations=distance_calls, elapsed_seconds=time.monotonic()-started,
+                 **({'attached_grasp_pairs_excluded': len(attached_pairs)} if attached_pairs else {}),
                  minimum_clearance_m=None if minimum_pair is None else minimum,
                  minimum_obstacle_clearance_m=None if minimum_pair is None else minimum,
                  minimum_clearance_pair=minimum_pair,

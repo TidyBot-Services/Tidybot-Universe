@@ -82,7 +82,8 @@ def dev_sdk(config=None):
     if (config or {}).get('embodiment')=='franka':
         from .franka365.sdk import metadata as franka_metadata;FRANKA_SDK=franka_metadata(config)
         return {**FRANKA_SDK, 'sdk_calls':config['sdk_call_limit'],
-                'control_steps':config['horizon'], 'attempt_seconds':config['attempt_wall_seconds']}
+                'control_steps':config['horizon'], 'attempt_seconds':config['attempt_wall_seconds'],
+                **uncapped_metadata(config)}
     from openarm365_dev_v2.diag_budget import task_limits
     limits=task_limits()
     if config is not None:
@@ -115,7 +116,20 @@ def dev_sdk(config=None):
             minimum_planned_joint_motion_rad=1e-4,planner_position_tolerance_m=.004,planner_orientation_tolerance_rad=.03)
     if arm_motion(config) == 'long' and 'base' in value:
         value['base'] = dict(value['base'], translation_limit_m=.60, yaw_limit_rad=.60)
+    if uncapped_metadata(config):
+        value.update(uncapped_metadata(config))
+        if 'arm_motion' in value:value['arm_motion'] = dict(value['arm_motion'], translation_limit_m=None, base_translation_limit_m=None, base_yaw_limit_rad=None)
+        if 'base' in value:value['base'] = dict(value['base'], translation_limit_m=None, yaw_limit_rad=None)
     return value
+
+
+def uncapped_metadata(config):
+    """11-25 item 13: the sealed SDK metadata says the per-call caps are gone (None) only when the switch is on."""
+    from .dev_capability_switches import enabled
+    if not enabled(config, 'uncapped_moves'):return {}
+    from openarm365_dev.base_motion import UNCAPPED_ARM_TRANSLATION_M, UNCAPPED_ARM_ROTATION_RAD, UNCAPPED_BASE_LIMITS
+    return dict(uncapped_moves=dict(per_call_cap=None, sanity_bounds=dict(arm_translation_m=UNCAPPED_ARM_TRANSLATION_M,
+        arm_rotation_rad=UNCAPPED_ARM_ROTATION_RAD, base_translation_m=UNCAPPED_BASE_LIMITS[0], base_yaw_rad=UNCAPPED_BASE_LIMITS[1])))
 
 def dev_sdk_prompt(config=None):
     if (config or {}).get('embodiment')=='franka':
@@ -201,7 +215,28 @@ def dev_sdk_prompt(config=None):
         # item 8 (owner 11-25): python_extras ON; docs/tools.md "Policy source rules" lists the exact names.
         if OPENARM_METHODS_TEXT not in prompt:raise ValueError('python_extras: methods text changed')
         prompt=prompt.replace(OPENARM_METHODS_TEXT,OPENARM_METHODS_TEXT_EXTRAS)
+    from .dev_capability_switches import enabled as capability_enabled
+    if capability_enabled(config, 'uncapped_moves'):
+        prompt=openarm_uncapped_text(prompt)
     return prompt
+
+
+# 11-25 (owner in person, item 13): uncapped_moves removes the per-call delta caps in short and long mode alike.
+OPENARM_UNCAPPED_RULE = (' No per-call size cap on arm or base deltas: a move is refused only by a physical check with a named '
+    'reason (unreachable IK goal, collision, base_path_rejected, the official 100-control-step action timing ceiling '
+    '= action_timing_limit, joint/derivative limits). Inputs must be finite; numeric sanity bounds arm 2 m / pi rad, '
+    'base 10 m / 2 pi rad.')
+
+
+def openarm_uncapped_text(prompt):
+    import re
+    arm=re.search(r'each translation coordinate <=0\.(05|30)m and rotation <=0\.5rad\.', prompt)
+    if arm is None:raise ValueError('uncapped_moves: arm limit text changed')
+    prompt=prompt.replace(arm.group(0),'translation and rotation of any size per call.'+OPENARM_UNCAPPED_RULE,1)
+    base=re.search(r'Per SDK call sqrt\(dx\*dx\+dy\*dy\) <=0\.(20|60)m and abs\(dyaw\) <=0\.(30|60)rad\.', prompt)
+    if base is not None:
+        prompt=prompt.replace(base.group(0),'Any base delta size per SDK call.',1)
+    return re.sub(r'PlanningRejected: Base delta exceeds 0\.[26]0m translation or 0\.[36]rad yaw per SDK call, or ','',prompt)
 
 
 SDK_SEAL_KEYS = ('dev_sdk_sha256', 'dev_sdk_prompt_sha256', 'dev_sdk_metadata_sha256', 'dev_sdk_description')

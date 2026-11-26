@@ -15,6 +15,12 @@ CAPABILITIES = {
     'motion_primitives': (('franka',), 'arm.move_to / base.navigate_to / gripper.grasp light primitives (item 7)'),
     'python_extras': (('franka', 'openarm'), 'math module, common list/str methods in policies (item 8)'),
     'skill_notes': (('franka',), 'reviewed per-task-family skill notes in Memory (item 9)'),
+    'held_base_motion': (('franka',), 'base moves while grasping: a grasped drawer/door handle is attached to the '
+                         'gripper for the base clearance check (item 11)'),
+    'uncapped_moves': (('franka', 'openarm'), 'no per-call arm/base move_delta size cap; collision, joint, velocity, '
+                       'path and budget checks still bound each move (item 13)'),
+    'no_curobo': (('franka',), 'default ON since 11-26 (owner): no cuRobo in the motion layer; arm moves use move_to '
+                  '(kinematic IK + robosuite joint-position controller, stops on contact) (item 14)'),
     # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
     'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
                                   'seeded with the brief, notes.md and a harness summary of that version (item 10)'),
@@ -25,8 +31,13 @@ def applicable(embodiment):
     return tuple(name for name, (where, _) in CAPABILITIES.items() if embodiment in where)
 
 
+# Capabilities a new run gets OFF unless its selection switches them on. no_curobo was here for the 11-25 A/B
+# experiment; the owner made it the default on 11-26 (switch it off per run to get the cuRobo motion layer back).
+DEFAULT_OFF = frozenset()
+
+
 def default(embodiment):
-    return {name: True for name in applicable(embodiment)}
+    return {name: name not in DEFAULT_OFF for name in applicable(embodiment)}
 
 
 def normalize(value, embodiment):
@@ -45,9 +56,20 @@ def normalize(value, embodiment):
     return block
 
 
+# Capabilities added after runs with a dev_capabilities block already existed: a stored block may lack them
+# (that run was created without them, so they are OFF there) and still validates. One name per line.
+ADDED_LATER = frozenset({
+    'held_base_motion',
+    'uncapped_moves',
+    'no_curobo',
+})
+
+
 def validate(block, embodiment):
-    """A stored config/manifest block: exactly the applicable names, each a bool."""
-    if not isinstance(block, dict) or set(block) != set(applicable(embodiment)) or any(type(v) is not bool for v in block.values()):
+    """A stored config/manifest block: every applicable name (except ones added later) and nothing else, each a bool."""
+    names = set(applicable(embodiment))
+    if (not isinstance(block, dict) or not names - ADDED_LATER <= set(block) <= names
+            or any(type(v) is not bool for v in block.values())):
         raise ValueError('invalid dev_capabilities block')
     return copy.deepcopy(block)
 
