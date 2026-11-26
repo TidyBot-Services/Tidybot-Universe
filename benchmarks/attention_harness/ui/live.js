@@ -7165,6 +7165,22 @@
     render(currentSnapshot);
   }
   function pickTry(mark){pickTryNumber(mark?.dataset.tryNumber);}
+  // 11-26 (user: entering a run, it was unclear which submission or practice was shown): a finished run opens on its
+  // latest circle, once per run per tab and only when nothing is picked yet. A run still going keeps opening on its live view.
+  const autoPicked=new Set();
+  function pickLatestOnEntry(snapshot){
+    const runId=snapshot.run.run_id;if(autoPicked.has(runId))return;
+    let ledger;try{ledger=attentionLedger(snapshot);}catch(_){return;}
+    if(!ledger.terminal)return;  // an agent run's own status can stay 'prepared' after it ends; the strip's ended flag is the one to trust
+    if(['flow-attempt','flow-try','try','efficiency.help','history'].some(k=>stored(`attention.${k}:${runId}`))){autoPicked.add(runId);return;}
+    // An ended run's strip ends at its last submission (practices after it are not drawn), so that is the latest circle.
+    // The first renders can come before the run's record has loaded: keep looking until there is something to pick.
+    const attempts=attentionStripModel(ledger).attempts,a=attempts[attempts.length-1];  // an ended run draws no upcoming circle
+    if(!a)return;
+    autoPicked.add(runId);
+    stored(`attention.flow-attempt:${runId}`,a.id||`n:${a.index+1}`);
+    if(a.id)selectAgentAttempt(snapshot,a.id);
+  }
   view.addEventListener('click',e=>{
     const watch=e.target.closest?.('[data-try-watch]');if(watch){e.preventDefault();openTryRecording(watch.dataset.tryWatch);return;}
     const close=e.target.closest?.('[data-try-close]');if(close){stored(`attention.try:${currentSnapshot?.run?.run_id}`,null);render(currentSnapshot);return;}
@@ -7732,6 +7748,7 @@
     }
   }
   function render(snapshot) {
+    if(snapshot?.agent&&snapshot.run?.run_id)pickLatestOnEntry(snapshot);
     renderStepErrors.clear();
     stopGuidancePreview(); activeGuidancePreview = null;
     Lobby.beforeRender(view);

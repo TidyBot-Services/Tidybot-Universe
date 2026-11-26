@@ -1552,3 +1552,7 @@ html[data-theme="dark"] #attentionbench-clear .op-kw{color:#c99af0}
 html[data-theme="dark"] #attentionbench-clear .op-kw-exit{color:#f09a86}
 @media (prefers-color-scheme:dark){html:not([data-theme="light"]) #attentionbench-clear .op-kw{color:#c99af0}html:not([data-theme="light"]) #attentionbench-clear .op-kw-exit{color:#f09a86}}
 #attentionbench-clear .op-code-row[data-pseudo][data-ran="false"] code{color:var(--sh-muted,#8a857a)}
+/* 11-26 (user): the picked submission or practice breathes, so it is clear which one the video and steps below show. */
+@keyframes ab-pick-breathe{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(217,77,42,0))}50%{transform:scale(1.12);filter:drop-shadow(0 0 5px rgba(217,77,42,.55))}}
+#attentionbench-clear .op-attn-attempt.selected>circle:first-of-type,#attentionbench-clear .op-try-mark.selected>circle{transform-box:fill-box;transform-origin:center;animation:ab-pick-breathe 2.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){#attentionbench-clear .op-attn-attempt.selected>circle:first-of-type,#attentionbench-clear .op-try-mark.selected>circle{animation:none}}
