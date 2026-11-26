@@ -422,10 +422,15 @@
   // Token cost of one run in dollars, or null when its token use is not recorded (or its model has no price).
   function tokenCost(s) {
     const u = s && s.token_usage;if (!u || !u.dev) return null;
-    const dev = priceOf(s.model || roleModel(s, 'dev')), call = priceOf(roleModel(s, 'advisor') || roleModel(s, 'eval') || s.model);
-    if (!dev || !call) return null;
-    const d = u.dev, fresh = Math.max(0, num0(d.input) - num0(d.cached_input));
-    return (fresh * dev.p[0] + num0(d.cached_input) * dev.p[1] + num0(d.output) * dev.p[2] + num0(d.unsplit) * dev.p[0] + num0(u.calls) * call.p[0]) / 1e6;
+    // 11-26 (user: "cost should be dev + eval excluding advisor"; a run showed $128 for about $33): the Dev session and
+    // every Eval call, each with its own cached / new / output split (u.eval from the server). The Advisor is not counted.
+    // A run listed before the split was sent prices its call total (Eval + Advisor) as new Eval input, as before.
+    const dev = priceOf(s.model || roleModel(s, 'dev')), ev = priceOf(roleModel(s, 'eval') || s.model);
+    if (!dev || !ev) return null;
+    const part = (x, p) => (Math.max(0, num0(x.input) - num0(x.cached_input)) * p[0] + num0(x.cached_input) * p[1] + num0(x.output) * p[2]);
+    const d = u.dev;
+    const calls = u.eval && typeof u.eval === 'object' ? part(u.eval, ev.p) : num0(u.calls) * ev.p[0];
+    return (part(d, dev.p) + num0(d.unsplit) * dev.p[0] + calls) / 1e6;
   }
   function scenesSolved(s) {
     const b = s && s.best_scene;

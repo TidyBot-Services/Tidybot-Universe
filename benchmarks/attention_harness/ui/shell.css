@@ -784,6 +784,8 @@ html body #attentionbench-clear[data-operator-view="true"] .view .ab-viewer-layo
 .op-vsplit:hover>i,.vs-resizing .op-vsplit>i{background:var(--sh-acc,#d94d27)}
 .op-vsplit:hover::after,.vs-resizing .op-vsplit::after{opacity:1;background:var(--sh-acc,#d94d27)}
 .vs-resizing,.vs-resizing *{cursor:col-resize!important;user-select:none!important}
+/* 11-26 (user): while a divider is dragged, the 3D view's iframe must not take the mouse, or a drag over it stops moving. */
+html.ab-dragging iframe{pointer-events:none!important}
 .vs-resizing video{pointer-events:none}
 }
 @media(max-width:760px){.op-vsplit{display:none}}

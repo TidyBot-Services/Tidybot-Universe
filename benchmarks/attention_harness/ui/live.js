@@ -540,7 +540,7 @@
     if(reason==='token_total_cap')return {title:'Ended · 200M tokens used (run limit) · 整个 run 用满 2 亿 tokens，已停止',short:'200M tokens used (run limit)',key:'token_total_cap',
       explanation:(detail||'This run used its 200M-token limit, so it stopped itself.')+' Nobody cancelled it.'};
     if(reason==='dollar_cap'){const cap=/\$[0-9.]+/.exec(String(detail||''))?.[0]||'$35';return {title:`Ended · ${cap} run limit reached · 达到每个 run ${cap} 的费用上限，已停止`,short:`${cap} run limit reached`,key:'dollar_cap',
-      explanation:(detail||`This run's tokens reached its ${cap} limit at OpenRouter list prices, so it stopped itself.`)+' Nobody cancelled it.'};}
+      explanation:(detail||`This run's Dev agent tokens reached its ${cap} limit at OpenRouter list prices, so it stopped itself.`)+' Nobody cancelled it.'};}
     const approval=/^motion approval (rejected|timed_out|cancelled|invalidated|authorization_exhausted)(; unresolved work retained)?$/.exec(reason);
     if(approval){
       const exhausted=approval[1]==='authorization_exhausted',review=!!approval[2]||s.state==='needs_review';
@@ -7247,11 +7247,11 @@
   try{const saved=Number(localStorage.getItem(C2_WIDTH_KEY));if(saved)c2SetWidth(saved,false);}catch(_){}
   function c2StartResize(e){
     const grip=e.target.closest?.('[data-c2-resize]');if(!grip||e.button>0)return;
-    e.preventDefault();root.classList.add('c2-resizing');
+    e.preventDefault();root.classList.add('c2-resizing');document.documentElement.classList.add('ab-dragging');
     const x=ev=>(ev.touches?.[0]||ev).clientX;
     const move=ev=>{c2SetWidth(window.innerWidth-x(ev),false);ev.preventDefault?.();};
     const up=ev=>{['mousemove','pointermove','touchmove'].forEach(t=>window.removeEventListener(t,move));['mouseup','pointerup','touchend','pointercancel'].forEach(t=>window.removeEventListener(t,up));
-      root.classList.remove('c2-resizing');const w=parseInt(getComputedStyle(root).getPropertyValue('--c2w'))||C2_DEFAULT;c2SetWidth(w,true);};
+      root.classList.remove('c2-resizing');document.documentElement.classList.remove('ab-dragging');const w=parseInt(getComputedStyle(root).getPropertyValue('--c2w'))||C2_DEFAULT;c2SetWidth(w,true);};
     ['mousemove','pointermove'].forEach(t=>window.addEventListener(t,move));window.addEventListener('touchmove',move,{passive:false});
     ['mouseup','pointerup','touchend','pointercancel'].forEach(t=>window.addEventListener(t,up));
   }
@@ -7475,9 +7475,9 @@
   new MutationObserver(()=>vsEnsure()).observe(view,{childList:true,subtree:true});
   view.addEventListener('dblclick',e=>{if(e.target.closest?.('.op-vsplit')){root.style.removeProperty('--vsplit');try{localStorage.removeItem(VSPLIT_KEY);}catch(_){}}});  // back to the default split
   const vsStart=e=>{const h=e.target.closest?.('.op-vsplit');if(!h||e.button>0)return;e.preventDefault();
-    const layout=h.parentElement,x=ev=>(ev.touches?.[0]||ev).clientX;root.classList.add('vs-resizing');
+    const layout=h.parentElement,x=ev=>(ev.touches?.[0]||ev).clientX;root.classList.add('vs-resizing');document.documentElement.classList.add('ab-dragging');
     const move=ev=>{const r=layout.getBoundingClientRect();vsSet(100*(x(ev)-r.left)/r.width,false);};
-    const up=ev=>{root.classList.remove('vs-resizing');const r=layout.getBoundingClientRect();if(ev&&ev.type!=='touchcancel'&&x(ev)!=null&&Number.isFinite(x(ev)))vsSet(100*(x(ev)-r.left)/r.width,true);
+    const up=ev=>{root.classList.remove('vs-resizing');document.documentElement.classList.remove('ab-dragging');const r=layout.getBoundingClientRect();if(ev&&ev.type!=='touchcancel'&&x(ev)!=null&&Number.isFinite(x(ev)))vsSet(100*(x(ev)-r.left)/r.width,true);
       for(const [t,f] of [['pointermove',move],['mousemove',move],['touchmove',move],['pointerup',up],['mouseup',up],['touchend',up],['touchcancel',up]])window.removeEventListener(t,f,true);};
     for(const [t,f] of [['pointermove',move],['mousemove',move],['touchmove',move],['pointerup',up],['mouseup',up],['touchend',up],['touchcancel',up]])window.addEventListener(t,f,true);};
   view.addEventListener('pointerdown',vsStart,true);view.addEventListener('touchstart',vsStart,{capture:true,passive:false});
