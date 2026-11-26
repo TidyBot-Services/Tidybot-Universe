@@ -7164,7 +7164,12 @@
       strip.innerHTML='<div class="lc-crumb"><button type="button" data-lc="runs" title="All runs">← Runs</button><b data-lc-title></b></div><div class="lc-tabs"><button type="button" role="tab" data-lc="chat">Conversation</button><button type="button" role="tab" data-lc="details">Details</button></div>';
       sidebar.prepend(strip);}
     strip.querySelectorAll('[data-lc]').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.lc===leftTab));b.classList.toggle('asking',b.dataset.lc==='chat'&&panel.dataset.asking==='true');});
-    if(leftTab==='runs'&&leftShown!=='runs')restoreRunsScroll();leftShown=leftTab;
+    if(leftTab==='runs'&&leftShown!=='runs')restoreRunsScroll();
+    // 11-25 (user: on a laptop screen the left column lost "← All runs" and showed blank space): a run picked far down the
+    // list left the column scrolled that far, so its top strip was off screen above the conversation. A run's tabs start at
+    // the top (the list's place is kept in attention.runs-scroll for "← All runs").
+    if(leftTab!=='runs'&&sidebar.scrollTop)sidebar.scrollTop=0;
+    leftShown=leftTab;
     root.dataset.lc=leftTab;sidebarToggle.setAttribute('aria-pressed',String(leftTab==='runs'));
     // option A: the column says which run it is about; "← Runs" goes up a level to the list
     const crumb=strip.querySelector('[data-lc-title]'),up=strip.querySelector('.lc-crumb [data-lc]'),name=view.querySelector('.op-page-title h1')?.textContent?.trim()||'';
