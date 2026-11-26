@@ -5815,10 +5815,11 @@
   }
   function codeLined(trace){return (trace?.events||[]).some(e=>Number.isInteger(e.policy_line));}
   function codeTabs(snapshot,trace,attempt){
-    const url=codeOutlineUrl(snapshot,trace);  // a picked replay, or the latest submission shown by default
+    // 11-26 (user): the code supersedes the step list, so there are no tabs. The step list after it stays hidden while the
+    // code is there, and shows again only when the code cannot be read (another person's run on the public site).
+    const url=codeOutlineUrl(snapshot,trace);
     if(!url||codeOutlinesMap().get(url)?.state==='none')return '';
-    const lined=codeLined(trace),pick=lined?(stored('attention.code-view')||'code'):'steps';
-    return `<div class="op-code-tabs" role="group" aria-label="Show this replay as"><button type="button" data-code-tab="code" aria-pressed="${pick==='code'}">Code</button><button type="button" data-code-tab="steps" aria-pressed="${pick!=='code'}">Steps</button></div><div class="op-code" data-code-src="${esc(url)}" data-trace="${esc(trace.trace_id)}" data-lined="${lined}"${pick==='code'?'':' hidden'}><p class="minor">Loading the code…</p></div>`;
+    return `<div class="op-code" data-code-src="${esc(url)}" data-trace="${esc(trace.trace_id)}" data-lined="${codeLined(trace)}"><p class="minor">Loading the code…</p></div>`;
   }
   function codeRowOf(rows,line){
     let best=-1;
@@ -5884,7 +5885,7 @@
         // GLM writes the lines in the background the first time: ask again for a while, then keep the code's own rows.
         if(entry.state==='ok'&&entry.pseudoState==='pending'&&++entry.tries<30)setTimeout(load,3000);
         view.querySelectorAll(`.op-code[data-code-src="${CSS.escape(url)}"]`).forEach(b=>{
-          if(entry.state==='none'){const tabs=b.previousElementSibling;if(tabs?.matches('.op-code-tabs'))tabs.remove();b.remove();}
+          if(entry.state==='none')b.remove();  // the step list after it shows again
           else codeFill(b,currentSnapshot||snapshot);
         });
       });
@@ -5944,13 +5945,7 @@
     ['timeupdate','seeked','loadeddata'].forEach(k=>video.addEventListener(k,video.followCode));
     video.followCode();
   }
-  if(typeof view!=='undefined'&&typeof view?.addEventListener==='function')view.addEventListener('click',e=>{  // tests load this file without a page
-    const tab=e.target.closest?.('[data-code-tab]');if(!tab)return;
-    const tabs=tab.closest('.op-code-tabs'),box=tabs?.nextElementSibling;if(!box?.matches('.op-code'))return;
-    const code=tab.dataset.codeTab==='code';stored('attention.code-view',code?'code':'steps');
-    tabs.querySelectorAll('[data-code-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b===tab)));
-    box.hidden=!code;if(code)codeFill(box,currentSnapshot);
-  });
+
   function operatorEvents(trace, hasVideo) {
     const groups=[];
     let gripperWidth=null;
@@ -7177,9 +7172,21 @@
     // The first renders can come before the run's record has loaded: keep looking until there is something to pick.
     const attempts=attentionStripModel(ledger).attempts,a=attempts[attempts.length-1];  // an ended run draws no upcoming circle
     if(!a)return;
-    autoPicked.add(runId);
-    stored(`attention.flow-attempt:${runId}`,a.id||`n:${a.index+1}`);
-    if(a.id)selectAgentAttempt(snapshot,a.id);
+    // 11-26 (user): open on something that plays. The last submission when it has a video; otherwise the latest
+    // practice with one; otherwise an earlier submission with one; only then the last circle as it is.
+    const filmed=id=>Object.values(snapshot.traces||{}).some(t=>t?.attempt_id===id&&(t.evidence||[]).some(e=>/^video\//.test(String(e?.mime_type||''))));
+    const pick=sub=>{autoPicked.add(runId);stored(`attention.flow-attempt:${runId}`,sub.id||`n:${sub.index+1}`);if(sub.id)selectAgentAttempt(snapshot,sub.id);};
+    if(a.id&&filmed(a.id))return pick(a);
+    const tries=(snapshot.try_attempts||[]).filter(t=>t.try_number!=null&&filmed(t.attempt_id));
+    if(tries.length){
+      const n=String(Math.max(...tries.map(t=>Number(t.try_number))));
+      autoPicked.add(runId);stored(`attention.flow-attempt:${runId}`,null);stored(`attention.flow-try:${runId}`,n);stored(`attention.try:${runId}`,n);
+      return;
+    }
+    const earlier=[...attempts].reverse().find(x=>x.id&&filmed(x.id));
+    if(earlier)return pick(earlier);
+    if(!Array.isArray(snapshot.try_attempts))return;  // practices not loaded yet: look again on the next render
+    pick(a);
   }
   view.addEventListener('click',e=>{
     const watch=e.target.closest?.('[data-try-watch]');if(watch){e.preventDefault();openTryRecording(watch.dataset.tryWatch);return;}

@@ -1494,9 +1494,6 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 #attentionbench-clear:has(.op-no-run){padding-bottom:0}
 
 /* 11-26 (user): the replay panel reads like the code that ran (Code / Steps tabs; code_outline.py on the server). */
-#attentionbench-clear .op-code-tabs{display:flex;gap:4px;margin:0 0 8px}
-#attentionbench-clear .op-code-tabs button{font:600 12px/1 var(--sh-sans,inherit);padding:6px 12px;border-radius:999px;border:1px solid var(--sh-line,#c9c4b6);background:transparent;color:var(--sh-ink,#222);cursor:pointer}
-#attentionbench-clear .op-code-tabs button[aria-pressed="true"]{background:var(--sh-ink,#222);color:var(--sh-paper,#fff);border-color:var(--sh-ink,#222)}
 #attentionbench-clear .op-code:not([hidden])~.ab-history-events{display:none}
 #attentionbench-clear .op-code{overflow:auto;max-height:min(62vh,560px);font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:2px 0}
 #attentionbench-clear .op-code-old{font:12px/1.4 var(--body,system-ui,sans-serif);color:var(--sh-muted,#77736a);margin:0 0 8px}
