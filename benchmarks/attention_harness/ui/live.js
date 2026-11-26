@@ -7854,6 +7854,9 @@
     step('chat position',()=>{const feed=view.querySelector('[data-c2-feed]');if(feed)feed.scrollTop=chatPinned()||!feedState||feedState.bottom?feed.scrollHeight:feedState.top;chatLayout();});
     view.querySelector('[data-sound-slot]')?.remove();  // 11-25: the bell is in the top bar
     if(banner)view.insertAdjacentHTML('afterbegin',banner);
+    // 11-26 (user): whose run / Read-only sits right of the main title, not in the top bar.
+    {const ro=view.querySelector(':scope>[data-lobby-readonly]'),h1=view.querySelector('[data-page-title] h1');
+      if(ro&&h1){ro.classList.add('lb-readonly-by-title');h1.after(ro);h1.parentElement.classList.add('op-title-with-ro');}}
     {const held=view.querySelector('img[data-held-frame]');if(held&&previousHeld&&held.getAttribute('src')===previousHeld.getAttribute('src'))held.replaceWith(previousHeld);}
     step('bindAttentionEfficiency',()=>bindAttentionEfficiency(snapshot));
     if(snapshot.agent)step('bindAgentStory',()=>bindAgentStory(snapshot));

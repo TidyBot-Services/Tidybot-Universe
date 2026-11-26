@@ -65,6 +65,10 @@ def create_env(record, *, camera_width=640, camera_height=480, control_freq=20):
         reset_to(env, dict(ep_meta=json.dumps(deepcopy(record['ep_meta'])),
                            model=record['model_xml'], states=np.asarray(record['initial_state'])))
         env.sim.forward()
+        # 11-26 (user: the 3D kettle was 1.5 m from where the overview shows it): reset_to loads the scene record's own
+        # model into env.sim, while env.model is still the kitchen robosuite.make sampled from base_seed (same layout,
+        # other appliance placements). The model that runs is this one; the recording saves it (worker.py scene.xml).
+        env.scene_xml = env.edit_model_xml(record['model_xml'])
         activate_absolute(env)
         for camera in CAMERAS:
             env.sim.model.camera_name2id(camera)

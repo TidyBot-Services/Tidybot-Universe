@@ -174,3 +174,12 @@ def test_overview_publisher_fallback_keeps_identity_and_adds_source_size(tmp_pat
                 'source_width':1920, 'source_height':1080}
     assert (tmp_path/'live/latest.json').read_text() == json.dumps(expected)
     assert not shared.publish_recorded_frame(recorder, tmp_path, {}, 'e'*32, 5)
+
+
+def test_scene_xml_is_the_model_the_sim_runs(tmp_path):
+    """11-26 (user: the 3D kettle was 1.5 m from the overview): create_env replays the scene record's own model into
+    env.sim; env.model is the kitchen robosuite.make sampled before that, with other appliance placements."""
+    env, _ = fake_env()
+    env.scene_xml = '<mujoco model="replayed"/>'
+    worker.recording_capture(env, tmp_path, worker.recording_context(tmp_path, {}), 'e'*32)
+    assert (tmp_path/'scene.xml').read_text() == '<mujoco model="replayed"/>'
