@@ -5833,7 +5833,7 @@
   // call stack: from the outermost frame inwards, each frame narrows the lines that still match (a helper used by two
   // lines is told apart by the main-flow line that called it). The loops around the lit line get a lighter mark.
   function codeLines(got){
-    if(Array.isArray(got.pseudo)&&got.pseudo.length)return got.pseudo.map(l=>({depth:Number(l.depth)||0,text:l.text,src:l.src||[],kind:/:\s*$/.test(l.text)?'loop':'step',pseudo:true,moves:l.moves!==false}));
+    if(Array.isArray(got.pseudo)&&got.pseudo.length)return got.pseudo.map(l=>({depth:Number(l.depth)||0,text:l.text,src:l.src||[],kind:/:\s*$/.test(l.text)?'loop':'step',pseudo:true,moves:l.moves!==false,gap:l.gap===true}));
     return (got.rows||[]).map(r=>({depth:Number(r.depth)||0,text:r.text,src:[[r.line,r.end]],kind:r.kind}));
   }
   function codeLineOf(lines,stack){
@@ -5846,6 +5846,14 @@
     const inner=stack.find(at=>cand.some(i=>lines[i].src.some(([a,b])=>a<=at&&at<=b)));
     const width=i=>Math.min(...lines[i].src.filter(([a,b])=>a<=inner&&inner<=b).map(([a,b])=>b-a));
     return cand.reduce((best,i)=>width(i)<width(best)?i:best,cand[0]);
+  }
+  // Python-like colour for a pseudo line: the leading keyword (for/repeat/while/if/elif/else/try), "stop"/"return"
+  // as an exit, and the trailing ":" of a block.
+  function codePseudoHtml(text){
+    const m=/^(for each|for|repeat|while|until|if|elif|else if|else|otherwise|try|except|with)\b(.*)$/i.exec(text);
+    const exit=t=>esc(t).replace(/\b(stop|return|give up)\b/gi,'<span class="op-kw-exit">$1</span>');
+    const colon=t=>t.endsWith(':')?exit(t.slice(0,-1))+'<span class="op-kw">:</span>':exit(t);
+    return m?`<span class="op-kw">${esc(m[1])}</span>${colon(m[2])}`:colon(text);
   }
   function codeParents(lines,i){const up=[];let d=lines[i]?.depth??0;for(let k=i-1;k>=0&&d>0;k--)if(lines[k].depth<d){up.push(k);d=lines[k].depth;}return up;}
   function codeFill(box,snapshot){
@@ -5883,7 +5891,7 @@
     box.innerHTML=note+lines.map((l,i)=>{
       const s=stats[i],times=s&&s.n>1?` ×${s.n}`:'',seek=s&&moments.some(m=>m.row===i);
       const badge=s?(s.fail?`<b class="op-code-bad" title="${esc(s.why)}">✗${s.fail<s.n?` ${s.fail}/${s.n}`:times}<span>${esc(s.why)}</span></b>`:`<b class="op-code-ok">✓${times}</b>`):'';
-      return `<div class="op-code-row" data-k="${esc(l.kind)}"${l.pseudo?' data-pseudo':''} data-row="${i}" data-ran="${lined&&l.kind!=='loop'&&l.moves!==false?String(Boolean(s)):'unknown'}" style="--d:${l.depth}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code title="${esc(l.text)}">${esc(l.text)}</code>${badge}</div>`;
+      return `<div class="op-code-row" data-k="${esc(l.kind)}"${l.pseudo?' data-pseudo':''}${l.gap&&i?' data-gap':''} data-row="${i}" data-ran="${lined&&l.kind!=='loop'&&l.moves!==false?String(Boolean(s)):'unknown'}" style="--d:${l.depth}"${seek?' role="button" tabindex="0" title="Jump to when this ran"':''}><code title="${esc(l.text)}">${l.pseudo?codePseudoHtml(l.text):esc(l.text)}</code>${badge}</div>`;
     }).join('');
     const rowEls=[...box.querySelectorAll('.op-code-row')];
     let pinned=null;  // a clicked line stays lit at its moment (calls made in the same instant would otherwise take over)

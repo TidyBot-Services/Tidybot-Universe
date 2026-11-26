@@ -28,7 +28,7 @@ MAX_SOURCE_CHARS = 160_000
 MIN_LINES, MAX_LINES = 3, 16
 TEXT = 90
 RETRY_AFTER_FAILURE = 3600.0
-SCHEMA = 'attentionbench.code-pseudo.v1'
+SCHEMA = 'attentionbench.code-pseudo.v2'  # v2: gap (blank line before a new phase)
 
 _RUNNING = set()
 _GUARD = threading.Lock()
@@ -46,10 +46,14 @@ Write about 8 to 12 lines (at most {max_lines}). Rules:
 - "src" lists the source line ranges the line stands for: for a loop or if, its header line; for an action, the
   main-flow lines that do it (the calls), and the helper's lines if it is a helper.
 - Every main-flow line that calls the robot ({calls}) or a helper that moves it must be inside some "src" range.
+- Group the lines into 2 to 4 phases (e.g. look, approach, act, check) and put "gap": true on the first line of
+  every phase after the first; a blank line is shown there.
+- Write it like Python: loops and ifs end with ":" ("for each stage in pre-grasp, descend, lift:", "if not grasped:",
+  "else:"), and an early exit is written "stop".
 
 Answer with JSON only, no prose, in exactly this shape:
 {{"lines": [{{"depth": 0, "text": "find the bowl with the overview camera", "src": [[40, 52]]}},
-           {{"depth": 0, "text": "for each stage in pre-grasp, descend, lift:", "src": [[60, 60]]}},
+           {{"depth": 0, "text": "for each stage in pre-grasp, descend, lift:", "src": [[60, 60]], "gap": true}},
            {{"depth": 1, "text": "move the hand to the stage pose", "src": [[61, 70], [12, 30]]}}]}}
 
 Program ({n} lines):
@@ -159,7 +163,10 @@ def check(value, n_lines, flow):
                 ranges.append([a, b])
         if not ranges:
             raise ValueError(f'line {i + 1} "{text}": "src" needs at least one [first, last] range inside 1-{n_lines}')
-        out.append(dict(depth=depth, text=' '.join(text.split())[:TEXT], src=ranges[:8]))
+        line = dict(depth=depth, text=' '.join(text.split())[:TEXT], src=ranges[:8])
+        if item.get('gap') is True and out:
+            line['gap'] = True
+        out.append(line)
     missing = [f'{a}-{b}' if a != b else str(a) for a, b in flow
                if not any(x <= b and a <= y for line in out for x, y in line['src'])]
     if missing:
