@@ -5912,12 +5912,12 @@
     };
     const step=n=>{
       const s=nodeStats.get(n),ran=Boolean(s?.n);
-      return `<details class="op-step" data-step="${nodes.indexOf(n)}" data-ran="${lined?String(ran):'unknown'}"${n.prose?'':' data-code'}><summary><span class="op-step-title" title="lines ${n.line}–${n.end}">${esc(n.title)}</span>${mark(s,n.other)}</summary><div class="op-step-body">${body(n)}</div></details>`;
+      return `<details class="op-cstep" data-step="${nodes.indexOf(n)}" data-ran="${lined?String(ran):'unknown'}"${n.prose?'':' data-code'}><summary><span class="op-cstep-title" title="lines ${n.line}–${n.end}">${esc(n.title)}</span>${mark(s,n.other)}</summary><div class="op-cstep-body">${body(n)}</div></details>`;
     };
     const note=!lined?'<p class="op-code-old">Recorded before steps noted their code line: no playback marks.</p>'
       :got.stepsState==='pending'?'<p class="op-code-old">Writing plain-English steps…</p>':'';
-    box.innerHTML=note+`<div class="op-steps">${body(root)}</div>`;
-    const rowEls=[...box.querySelectorAll('.op-code-row')],stepEls=[...box.querySelectorAll('.op-step')];
+    box.innerHTML=note+`<div class="op-csteps">${body(root)}</div>`;
+    const rowEls=[...box.querySelectorAll('.op-code-row')],stepEls=[...box.querySelectorAll('.op-cstep')];
     const userSet=new Set();  // steps the viewer opened or closed by hand keep their state
     stepEls.forEach(el=>el.querySelector(':scope>summary').addEventListener('click',()=>userSet.add(el)));
     let pinned=null;  // a clicked row stays lit at its moment (calls made in the same instant would otherwise take over)
@@ -5947,7 +5947,7 @@
       const key=cur?`${cur.row}:${cur.node&&nodes.indexOf(cur.node)}`:null;
       if(cur&&key!==last){last=key;
         if(Date.now()>holdUntil&&box.scrollHeight>box.clientHeight){
-          const el=rowEls[cur.row]?.offsetParent?rowEls[cur.row]:box.querySelector('.op-step[data-now="true"]>summary');
+          const el=rowEls[cur.row]?.offsetParent?rowEls[cur.row]:box.querySelector('.op-cstep[data-now="true"]>summary');
           if(el){const br=box.getBoundingClientRect(),er=el.getBoundingClientRect();
             box.scrollTop=Math.max(0,Math.min(box.scrollTop+(er.top-br.top)-box.clientHeight*.35,box.scrollHeight-box.clientHeight));}}}
     };
