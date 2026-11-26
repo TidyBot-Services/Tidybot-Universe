@@ -1062,6 +1062,10 @@ html body #attentionbench-clear .lb-readonly.lb-readonly-line{position:fixed!imp
 html body #attentionbench-clear .lb-readonly.lb-readonly-line .lb-readonly-text>small:last-child{display:none}
 }
 @media (min-width:761px){html body #attentionbench-clear .lb-readonly.lb-readonly-line{left:auto!important;right:var(--ro-right,220px)!important;transform:none!important}}
+/* 11-26 (user): "HAIL admin's run · Read-only" sits right of the main title (live.js moves it there), not in the top bar */
+html body #attentionbench-clear .op-title-with-ro{display:flex;flex-wrap:wrap;align-items:flex-end;column-gap:14px}
+html body #attentionbench-clear .op-title-with-ro>p{flex-basis:100%}
+html body #attentionbench-clear#attentionbench-clear .lb-readonly.lb-readonly-line.lb-readonly-by-title{position:static!important;transform:none!important;left:auto!important;right:auto!important;top:auto!important;z-index:auto;margin:0 0 4px!important;align-self:flex-end;max-width:100%}
 /* 11-22 (user): the four attention numbers live only in Details */
 html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] .view [data-b1] .op-attn-filters{display:none!important}
 .op-attn-costbox{display:contents}
