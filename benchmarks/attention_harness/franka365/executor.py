@@ -27,6 +27,11 @@ ADAPTIVE_STILL_SPEED = .01      # rad/s
 ADAPTIVE_STILL_STEPS = 3
 ADAPTIVE_MIN_STEPS = 4
 ADAPTIVE_SETTLED_ERROR = .004   # rad
+# 11-27 (owner, items 2-3): arm_motion long takes the long-move bounds the owner set for OpenArm on 11-12
+# (openarm365_dev.executor): endpoint 12 mrad, held object vs hand 25 mm / 0.25 rad. Short runs keep 4 mrad and the
+# profile's 10 mm / 0.1 rad. A missed endpoint now returns status "stopped" (HexaShell's Blocked) instead of failing.
+from openarm365_dev.executor import ADAPTIVE_TRACKING_BOUND as LONG_ENDPOINT_BOUND_RAD, LONG_HELD_TRANSLATION_M, LONG_HELD_ROTATION_RAD
+SHORT_ENDPOINT_BOUND_RAD = .004
 GRIPPER_STILL_SPEED = .002      # m/s per finger
 GRIPPER_MIN_HOLD_STEPS = 10
 
@@ -143,6 +148,7 @@ class FrankaExecutor:
             stream.write(json.dumps(value, allow_nan=False) + '\n')
 
     recovering = False
+    arm_motion = 'short'  # __init__ always sets it (default 'long'); this only covers bare instances in tests
 
     def check_live(self):
         if (self.failed and not self.recovering) or self.cancel_check() or time.monotonic() >= self.deadline:
@@ -202,7 +208,8 @@ class FrankaExecutor:
         else:
             self.held_missing_since = None
         current = np.linalg.inv(tcp_pose(self.env)) @ object_pose(self.env, self.held['target_id'])
-        translation, rotation = effective_held_envelope(self.execution_settings)
+        translation, rotation = ((LONG_HELD_TRANSLATION_M, LONG_HELD_ROTATION_RAD) if self.arm_motion == 'long'
+                                 else effective_held_envelope(self.execution_settings))
         if (np.linalg.norm(current[:3, 3] - self.held_transform[:3, 3]) > translation
                 or Rotation.from_matrix(current[:3, :3] @ self.held_transform[:3, :3].T).magnitude() > rotation):
             raise RuntimeError('Held object exceeded the measured grasp envelope')
@@ -271,9 +278,23 @@ class FrankaExecutor:
         self.log('native-physics.jsonl', dict(sequence=self.sequence, physics_steps=self.physics_steps,
                  physics_step=self.physics_steps, request_id=getattr(self, 'active_request_id', None),
                  qpos=self.planner.state().tolist(), base_qpos=self.base_state().tolist(),
-                 gripper_qpos=np.asarray(self.env.sim.data.qpos[self.finger_addresses]).tolist()))
+                 gripper_qpos=np.asarray(self.env.sim.data.qpos[self.finger_addresses]).tolist(),
+                 # 11-27 (owner, item 5): the torso height, so a torso-drift stop can be explained (10 on 11-26, unlogged)
+                 torso_qpos=float(self.env.sim.data.qpos[self.torso_address])))
         if self.frame_callback:
             self.frame_callback(self.sequence)
+
+    def endpoint_bound(self):
+        return LONG_ENDPOINT_BOUND_RAD if self.arm_motion == 'long' else SHORT_ENDPOINT_BOUND_RAD
+
+    def endpoint_missed(self, error, receipt):
+        """A planned motion that stopped short (something held the arm): hold it where it is and say so."""
+        self.goals = self.planner.state().copy()
+        self.planner.prepared.clear()
+        self.planner.ledger.invalidate('endpoint_not_reached')
+        self.log('native-actions.jsonl', dict(event='endpoint_not_reached', sequence=self.sequence,
+                 maximum_endpoint_joint_error_rad=error, bound_rad=self.endpoint_bound()))
+        return dict(ok=False, rejected=False, status='stopped', reason='endpoint_not_reached', receipt=receipt)
 
     def _motion(self, operation):
         self.check_live()
@@ -385,11 +406,12 @@ class FrankaExecutor:
                         and float(np.max(abs(self.planner.state() - samples[-1]))) <= ADAPTIVE_SETTLED_ERROR):
                     break
             error = float(np.max(abs(self.planner.state() - samples[-1])))
-            if error > .004:
-                raise RuntimeError(f'Native joint tracking exceeds 4mrad endpoint bound: {error}')
-            return self.receipt(request_id, start, before_qpos=before.tolist(),
-                                after_qpos=self.planner.state().tolist(), maximum_endpoint_joint_error_rad=error,
-                                settle_steps=steps)
+            receipt = self.receipt(request_id, start, before_qpos=before.tolist(),
+                                   after_qpos=self.planner.state().tolist(), maximum_endpoint_joint_error_rad=error,
+                                   settle_steps=steps)
+            if error > self.endpoint_bound():
+                return self.endpoint_missed(error, receipt)
+            return receipt
         return self._motion(execute)
 
     def move_joints(self, q7, *, request_id):
@@ -536,7 +558,7 @@ class FrankaExecutor:
 
     # ---- 11-25 (owner, items 6-7): light primitives; served only when dev_capabilities switches them on ----
 
-    def move_to(self, position, quaternion_xyzw=None, speed=.5, *, request_id, allowed_bodies=None):
+    def move_to(self, position, quaternion_xyzw=None, speed=.5, *, request_id, allowed_bodies=None, contact=False):
         """One kinematic IK solve, then the robosuite joint-position controller straight to it in joint space.
         Stops at the first NEW arm/hand contact with the scene; fingers on movable objects never stop it."""
         from . import motion_tools as tools
@@ -548,6 +570,8 @@ class FrankaExecutor:
                 rotation = tcp_pose(self.env)[:3, :3]
             if type(speed) not in (int, float) or not math.isfinite(speed) or not .1 <= speed <= 1.:
                 raise ValueError('invalid_speed')
+            if type(contact) is not bool:
+                raise ValueError('invalid_contact')
         except (ValueError, TypeError):
             return self.reject('invalid_move_to')
         self.check_live()
@@ -557,9 +581,10 @@ class FrankaExecutor:
                 minimum_joint_margin_rad=solved['minimum_joint_margin_rad'],
                 joint_margin_limit_rad=solved['joint_margin_limit_rad'])))
         return self.joint_move(np.asarray(solved['qpos'], float), speed, request_id=request_id, primitive='move_to',
-                               allowed_bodies=allowed_bodies, ik_margin=solved['minimum_joint_margin_rad'])
+                               allowed_bodies=allowed_bodies, ik_margin=solved['minimum_joint_margin_rad'],
+                               contact=contact)
 
-    def joint_move(self, goal, speed, *, request_id, primitive, allowed_bodies=None, ik_margin=None):
+    def joint_move(self, goal, speed, *, request_id, primitive, allowed_bodies=None, ik_margin=None, contact=False):
         """Straight joint-space drive to `goal` with the robosuite joint-position controller (move_to's motion)."""
         from . import motion_tools as tools
         start, before = self.sequence, self.planner.state().copy()
@@ -571,7 +596,8 @@ class FrankaExecutor:
         duration = max(.3, float(np.max(abs(goal - before) / (.5 * speed * vmax))) * math.pi / 2)
         count = max(3, math.ceil(duration / dt))
         self.log('native-actions.jsonl', dict(event='primitive_intent', request_id=request_id, primitive=primitive,
-                 before_qpos=before.tolist(), goal_qpos=goal.tolist(), steps=count, ik_minimum_joint_margin_rad=ik_margin))
+                 before_qpos=before.tolist(), goal_qpos=goal.tolist(), steps=count, ik_minimum_joint_margin_rad=ik_margin,
+                 contact=contact))
 
         def execute():
             existing = tools.robot_scene_contacts(self.env, allowed)
@@ -580,7 +606,9 @@ class FrankaExecutor:
                 s = .5 - .5 * math.cos(math.pi * i / count)
                 self.goals = before + s * (goal - before)
                 self.control_step()
-                if tools.robot_scene_contacts(self.env, allowed) - existing:
+                # 11-27 (owner, item 6, as HexaShell's contact=True): a contact motion (press, push, insert) is not
+                # stopped by new contact; joint limits, velocity, torso, held-object and endpoint checks still apply.
+                if not contact and tools.robot_scene_contacts(self.env, allowed) - existing:
                     status, reason = 'stopped', 'arm_contact'
                     self.goals = self.planner.state().copy()
                     break
@@ -593,8 +621,11 @@ class FrankaExecutor:
                         and np.max(abs(sim.data.qvel[velocity_addresses])) <= .02):
                     break
             error = float(np.max(abs(self.planner.state() - self.goals)))
-            if status == 'reached' and error > .004:
-                raise RuntimeError(f'Native joint tracking exceeds 4mrad endpoint bound: {error}')
+            if status == 'reached' and error > self.endpoint_bound():
+                status, reason = 'stopped', 'endpoint_not_reached'
+                self.goals = self.planner.state().copy()
+                self.log('native-actions.jsonl', dict(event='endpoint_not_reached', sequence=self.sequence,
+                         maximum_endpoint_joint_error_rad=error, bound_rad=self.endpoint_bound()))
             self.planner.ledger.invalidate('primitive_moved')
             receipt = self.receipt(request_id, start, before_qpos=before.tolist(), after_qpos=self.planner.state().tolist(),
                                    primitive=primitive, primitive_status=status, primitive_reason=reason,

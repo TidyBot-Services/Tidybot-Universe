@@ -41,6 +41,7 @@ BASE_SAMPLE_YAW_RAD = 0.05
 BASE_SUPPORT_HEIGHT_TOLERANCE_M = 0.001
 BASE_MIN_DISTANCE_M = 0.003
 BASE_NEAR_START_ALLOWANCE_M = 0.002
+CLOSE_START_SLACK_M = 0.0001
 BASE_SETTLE_CONSECUTIVE_STEPS = 5
 BASE_SETTLE_MAX_STEPS = 60
 BASE_SETTLE_TRANSLATION_SPEED_MPS = 2e-4
@@ -145,7 +146,8 @@ def _copy_mjdata(model, source):
 
 
 def check_exact_base_path(env, world, binding, delta, base_initial, *, source_data=None, held_body_id=None, execution_settings=None, limits=None,
-                          robot_root_name='robot0_openarm_body_link0', joint_delta=None, attached_pairs=None):
+                          robot_root_name='robot0_openarm_body_link0', joint_delta=None, attached_pairs=None,
+                          close_start_may_leave=False):
     """Sweep native geoms with FK and exact MuJoCo distances on copied data.
 
     attached_pairs (11-25, Franka held_base_motion): (robot geom, obstacle geom) pairs that are a confirmed grasp
@@ -278,7 +280,14 @@ def check_exact_base_path(env, world, binding, delta, base_initial, *, source_da
                         distance_calls += 1
                     d0 = start_distances[key]
                     required = required_pair_distance(d0, execution_settings=execution_settings)
-                    if d0 < absolute_min - 1e-10 or distance < required - 1e-10:
+                    if close_start_may_leave and d0 < absolute_min - 1e-10:
+                        # 11-27 (owner, Franka item 4): a part that starts closer than the start floor may stay or move
+                        # away, never closer (0.1 mm numerical slack); before, it rejected every base move.
+                        required = d0 - CLOSE_START_SLACK_M
+                        too_close = distance < required - 1e-10
+                    else:
+                        too_close = d0 < absolute_min - 1e-10 or distance < required - 1e-10
+                    if too_close:
                         if violation is None or index == 0 and distance < violation[0]['clearance_m']:
                             violation = (pair, d0, required)
     audit = dict(status='rejected' if violation else 'clear', samples=samples+1,
