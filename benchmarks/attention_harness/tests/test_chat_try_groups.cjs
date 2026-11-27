@@ -121,11 +121,12 @@ test('a chip of a practice without a video carries the reason, and the click sho
   assert.doesNotMatch(html,/data-c2-try="2"[^>]*data-c2-why/);
   assert.match(fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8'),/const why=chip\?\.dataset\.c2Why\|\|/);
 });
-test('11-24 (owner): never an empty circle: Franka seed 0 (not shown) → scenes keep their number and say the seed was not recorded; a one-scene Practice is its "P<n>" chip',()=>{
+test('11-24 (owner): never an empty circle: Franka seed 0 (not shown) → scenes keep their number and say the seed was not recorded; a one-scene Practice is "P<n>" plus its scene circle',()=>{
   const m=LiteModel.build({view:{...view(),seed:0},exp:{selection:{embodiment:'franka'}},now:2000});
   const html=window.Chat02.feed(m,{});
-  assert.deepEqual(groupsOf(html),[['1',[['1','1'],['2','2'],['3','3']]],['2',[['4','1'],['5','2'],['6','3']]]]);
+  assert.deepEqual(groupsOf(html),[['1',[['1','1'],['2','2'],['3','3']]],['2',[['4','1'],['5','2'],['6','3']]],['3',[['7','1']]]]);
   assert.match(html,/title="Practice 1 · scene 2\/3 · seed not recorded/);
-  assert.match(html,/<span class="c2-tryset"><button type="button" class="c2-try no c2-norec c2-tryname-chip" data-c2-try="7"[^>]*>P3<\/button><\/span>/);
+  // 11-27 (user): a one-scene practice is drawn like the others: "P3" then one circle with its scene number.
+  assert.match(html,/<span class="c2-tryset"><b class="c2-tryname">P3<\/b><button type="button" class="c2-try no c2-norec" data-c2-try="7" [^>]*title="Practice 3 · scene 1 · seed not recorded · No replay[^"]*">1<\/button><\/span>/);
   assert.doesNotMatch(html,/data-c2-try="\d+"[^>]*><\/button>/,'no empty circle');
 });

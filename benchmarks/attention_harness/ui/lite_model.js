@@ -185,7 +185,7 @@
     for (const r of a.timeline || []) for (const s of (r.result && r.result.scenes) || []) if (s && s.execution_id && Number.isInteger(s.scene)) sceneNo.set(s.execution_id, s.scene);
     const info = new Map();
     for (const r of [...attempts.flatMap(x => x.requests), ...current.requests])
-      r.scenes.forEach((t, i) => info.set(t.execution_id, {tryNo: r.label, scene: sceneNo.get(t.execution_id) || i + 1, of: r.scenes.length, request: r.primary.execution_id}));
+      r.scenes.forEach((t, i) => info.set(t.execution_id, {tryNo: r.label, scene: sceneNo.get(t.execution_id) || (Number.isInteger(t.scene) && t.scene > 0 ? t.scene : i + 1), of: r.scenes.length, request: r.primary.execution_id}));
     for (const x of attempts) if (x.submit) info.set(x.submit.execution_id, {tryNo: multi ? ordinals.get(x.submit.execution_id) : x.submit.number, scene: 1, of: 1, request: x.submit.execution_id});
     return {attempts, current, info, multiScene: [...attempts.flatMap(x => x.requests), ...current.requests].some(r => r.scenes.length > 1), ordinals};
   }

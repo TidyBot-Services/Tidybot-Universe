@@ -532,7 +532,6 @@ html body #attentionbench-clear .c2 .c2-try.c2-norec{border-style:dashed!importa
 .op-try-mark circle{pointer-events:visible}
 html body #attentionbench-clear .op-attn-scroll .op-try-mark.norec.op-try-link:hover circle{stroke:var(--sh-acc)}
 .c2-tryname{font:600 10px/1 'DM Sans',system-ui,sans-serif;color:var(--sh-mut);margin-right:2px}
-html body #attentionbench-clear .c2 .c2-try.c2-tryname-chip{min-width:0;padding:0 7px!important;font:600 10px/1 "DM Sans",system-ui,sans-serif!important}   /* 11-24: a one-scene try with no known seed: the "T25" label itself is the chip */
 .c2-row-in{display:flex;gap:8px}
 .c2-row-in input{flex:1;min-width:0;height:38px;padding:0 14px;border:1px solid var(--sh-line);border-radius:999px;background:var(--sh-panel);color:var(--sh-ink);font:400 14px "DM Sans",system-ui,sans-serif}
 html body #attentionbench-clear .c2-row-in button{height:38px!important;margin:0!important;padding:0 18px!important;border:0!important;border-radius:999px!important;background:var(--sh-fill)!important;color:#fff!important;font:600 13px "DM Sans",system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important;box-shadow:none!important}

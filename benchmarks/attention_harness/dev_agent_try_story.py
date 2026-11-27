@@ -91,6 +91,7 @@ def _one(private, public, eid, attempt):
     done = result.get('status') == 'completed'
     kind, why = ('done', 'The code ran without errors') if done else plain_error(_failure(public, eid))
     row = dict(execution_id=eid, number=int(eid[1:]), submitted=run.get('op') == 'submit', ok=done, kind=kind, why=why)
+    if type(run.get('scene')) is int and run['scene'] > 0:row['scene'] = run['scene']   # which scene it ran (11-27: shown on a one-scene practice)
     if row['submitted']:
         vid = 'v%04d' % attempt
         review = _json(public, f'versions/{vid}/eval.json') or {}

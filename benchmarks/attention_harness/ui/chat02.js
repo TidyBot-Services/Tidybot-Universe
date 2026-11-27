@@ -74,15 +74,14 @@
         // 11-24 (owner: an empty white circle means nothing): never draw an empty circle. A known seed reads "s7" (explained once in the
         // header, "s = scene seed"); an unknown seed on a multi-scene try shows the scene number ("scene 1 of 3 · seed not recorded"); a
         // one-scene try with no known seed has no circle at all and its "T25" label is the clickable chip.
-        const solo = items.length === 1 && !bySeed && !((items[0].of || of) > 1);
         const chip = (t, label, cls = '') => {
           const multi = (t.of || of) > 1;
-          const where = `Practice ${tryNo}${multi ? ` · scene ${t.scene || 1}/${t.of || of}` : ''}${Number.isFinite(t.seed) ? ` · scene seed ${t.seed}` : multi ? ' · seed not recorded' : ''}`;
+          const where = `Practice ${tryNo} · scene ${t.scene || 1}${multi ? `/${t.of || of}` : ''}${Number.isFinite(t.seed) ? ` · scene seed ${t.seed}` : ' · seed not recorded'}`;
           const rec = recordings.has(t.number);
           const why = t.noVideo || 'No replay for this practice';
           return `<button type="button" class="c2-try ${t.ok ? 'ok' : 'no'}${rec ? '' : ' c2-norec'}${cls}" data-c2-try="${t.number}"${rec ? '' : ` data-c2-why="${esc(why)}"`} title="${esc(where + (rec ? ' · click to watch' : ' · ' + why))}">${esc(label)}</button>`;
         };
-        if (solo) return `<span class="c2-tryset">${chip(items[0], `P${tryNo}`, ' c2-tryname-chip')}</span>`;
+        // 11-27 (user): a one-scene practice looks like a several-scene one: "P5" then its one circle (its seed, else its scene number).
         const chips = items.map(t => {
           const label = bySeed ? `s${t.seed}` : (t.scene || 1);
           if (bySeed) anySeed = true; else anyScene = true;
