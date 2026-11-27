@@ -108,3 +108,14 @@ def test_a_normal_run_that_practices_and_submits_is_not_stopped(ws):
     scripts = ["tool('observe'); tool('run','--no-eval')", OBSERVE, OBSERVE, "tool('submit'); import time; time.sleep(20)"]
     result, session, *_ = drive_fake(ws, scripts, executor=Executor((2,)))
     assert result['reason'] == 'native_success' and session.turn == 4
+
+
+def test_validation_timeouts_do_not_count_as_repeated_rejection(ws, monkeypatch):
+    # 11-26 EASY15: 6 live runs stopped on 5 validation_timeout rejections from a slow host. Every practice here
+    # times out; the run is no longer stopped as repeated_rejection at 5, only by the quiet-turn guard at 10.
+    from benchmarks.attention_harness import dev_agent_broker
+    monkeypatch.setitem(dev_agent_broker.TIMEOUTS, 'validation', -1.)
+    result, session, ledger, executor = drive_fake(ws, ["tool('run','--no-eval')"])
+    assert result['reason'] == 'no_progress_turns' and session.turn == QUIET_TURN_LIMIT
+    assert executor.calls == 0 and 'validation_timeout' in result['stop_detail']
+    assert loop_state(ws).get('rejection_streak') is None
