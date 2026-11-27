@@ -124,3 +124,11 @@ test('the picked practice on the timeline names itself above its breathing mark,
   assert.match(fs.readFileSync(p.join(__dirname,'../ui/live.js'),'utf8'),/<text class="op-try-pick-label"[^`]*\$\{esc\(`P\$\{ord\}/);
   assert.match(fs.readFileSync(p.join(__dirname,'../ui/shell.css'),'utf8'),/\.op-try-mark\.selected \.op-try-pick-label\{display:inline\}/);
 });
+
+test('11-27 (user): Franka scene chips are numbered 1-3 like Conversation, the rule says seeds, a clean run reads "Execution completed", a pick scrolls the timeline',()=>{
+  const fs=require('fs'),p=require('path'),live=fs.readFileSync(p.join(__dirname,'../ui/live.js'),'utf8'),chat=fs.readFileSync(p.join(__dirname,'../ui/chat02.js'),'utf8');
+  assert.match(live,/`seed \$\{franka\?1:/);assert.match(live,/`seed \$\{franka\?i\+2:/);
+  assert.match(live,/Each submission runs on all \$\{esc\(cs\.extra\+1\)\} seeds of the task/);
+  assert.match(chat,/'Execution completed'/);assert.doesNotMatch(chat+live,/not a task check/);
+  assert.match(live,/g\?\.classList\.add\('selected'\);revealOnTimeline\(g\);\}/);
+});

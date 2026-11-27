@@ -6278,7 +6278,10 @@
     const ownOk=LiteModel.ownScenePassed(snapshot.dev_session?.versions?.find(v=>v.version===attempt.index+1));
     const detail=s=>s.eval?` · ${s.status==='succeeded'?'passed':'failed'}${s.failed_step?` at step ${esc(s.failed_step)} (${esc(s.operation||'unknown')})`:''}${s.reason?` · ${esc(s.reason)}`:''} · Eval: ${esc(s.eval)}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${esc(s.eval_reason)}`:''}`:'';
     const tier=s=>s.tier==='feasible'?'feasible':s.tier==='pending'?'pending':'tier unknown';
-    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this submission was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${esc(snapshot.rawCell?.seed??'')}`,ownOk,!shown)}${scenes.map(s=>button(s.attempt_id,`seed ${esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id,`${tier(s)}${detail(s)}`)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>${cs.visibility==='scenes-v3'?`Each submission runs on all ${esc(cs.extra+1)} scenes`:`The run's main scene first, then ${esc(cs.extra)} other scenes`} · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
+    // 11-27 (user: the chips said seed 0 1 2 while Conversation says 1 2 3): Franka's scenes come from one base seed, so they are
+    // numbered 1..3 here as in Conversation; other runs keep their real seeds.
+    const franka=snapshot.dev_session?.locked?.config?.embodiment==='franka'||snapshot.dev_session?.execution_profile==='franka'||snapshot.rawExperiment?.selection?.embodiment==='franka';
+    return `<div class="op-scenes" data-scene-strip role="group" aria-label="Scenes this submission was tried on"><span class="op-scenes-label">Scenes</span>${button(baseId,`seed ${franka?1:esc(snapshot.rawCell?.seed??'')}`,ownOk,!shown)}${scenes.map((s,i)=>button(s.attempt_id,`seed ${franka?i+2:esc(s.seed)}`,s.status==='succeeded',shown?.attempt_id===s.attempt_id,`${tier(s)}${detail(s)}`)).join('')}${(cs=>cs?`<span class="op-scene-rule"><i aria-hidden="true">i</i>${cs.visibility==='scenes-v3'?`Each submission runs on all ${esc(cs.extra+1)} seeds of the task`:`The run's main scene first, then ${esc(cs.extra)} other scenes`} · ${cs.required>=cs.extra+1?`all ${esc(cs.extra+1)} must pass`:`${esc(cs.required)} of ${esc(cs.extra+1)} must pass`}</span>`:'')(snapshot.agent?.cross_seed)}</div>`;
   }
   function operatorAttemptPills(snapshot,attempts,attempt,currentReplay,active) {
     const shown=currentReplay?null:(attempt?.scene_of||attempt?.attempt_id);
@@ -7591,8 +7594,11 @@
   // recording causes keeps it; marking a try clears the attempt mark and the reverse.
   // Opening any other replay ends the no-replay panel (a capture listener, so it runs before the click handlers that open it).
   view.addEventListener('click',e=>{if(noReplayFor.shown&&e.target.closest?.('[data-history-select],[data-attn-watch],[data-c2-attempt],[data-c2-scene],[data-operator-attempt],[data-try-watch],[data-feed-attempt]'))noReplayFor.shown=null;},true);
-  function chatMarkTry(n){const rid=currentSnapshot?.run?.run_id;if(rid){stored(`attention.flow-try:${rid}`,String(n));stored(`attention.flow-attempt:${rid}`,null);}view.querySelectorAll('.op-try-mark.selected,.op-attn-attempt.selected').forEach(g=>g.classList.remove('selected'));view.querySelector(`.op-try-mark[data-try-number="${n}"]`)?.classList.add('selected');}
-  function chatMarkAttempt(id){const rid=currentSnapshot?.run?.run_id;if(!rid||!id)return;stored(`attention.flow-attempt:${rid}`,id);stored(`attention.flow-try:${rid}`,null);stored(`attention.try:${rid}`,null);view.querySelectorAll('.op-try-mark.selected,.op-attn-attempt.selected').forEach(g=>g.classList.remove('selected'));view.querySelector(`.op-attn-attempt[data-attn-sel="${id}"]`)?.classList.add('selected');}
+  // 11-27 (user): picking a practice or submission (in Conversation or anywhere) scrolls the timeline to it when it is off screen.
+  function revealOnTimeline(el){const box=el?.closest('.op-attn-scroll');if(!box)return;const r=el.getBoundingClientRect(),b=box.getBoundingClientRect();
+    if(r.left>=b.left+8&&r.right<=b.right-8)return;box.scrollTo({left:Math.max(0,box.scrollLeft+(r.left+r.width/2)-(b.left+b.width/2)),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});}
+  function chatMarkTry(n){const rid=currentSnapshot?.run?.run_id;if(rid){stored(`attention.flow-try:${rid}`,String(n));stored(`attention.flow-attempt:${rid}`,null);}view.querySelectorAll('.op-try-mark.selected,.op-attn-attempt.selected').forEach(g=>g.classList.remove('selected'));const g=view.querySelector(`.op-try-mark[data-try-number="${n}"]`);g?.classList.add('selected');revealOnTimeline(g);}
+  function chatMarkAttempt(id){const rid=currentSnapshot?.run?.run_id;if(!rid||!id)return;stored(`attention.flow-attempt:${rid}`,id);stored(`attention.flow-try:${rid}`,null);stored(`attention.try:${rid}`,null);view.querySelectorAll('.op-try-mark.selected,.op-attn-attempt.selected').forEach(g=>g.classList.remove('selected'));const g=view.querySelector(`.op-attn-attempt[data-attn-sel="${id}"]`);g?.classList.add('selected');revealOnTimeline(g);}
   view.addEventListener('click',e=>{
     if(!view.querySelector('[data-c2-feed]'))return;
     const t=e.target;
@@ -8614,7 +8620,7 @@
         const trial=known.get(t.execution_id),red=trial?trial.color==='red':!t.ok,cx=at+spacing/2,seed=seedOf(k+1),why=trial?.cause||t.why;
         at+=spacing;
         const norec=Array.isArray(snapshot.try_attempts)&&!recorded.has(String(t.number));  // only when the page knows the recordings
-        const tip=`Practice ${ord}${n>1?` · scene ${k+1}/${n}`:''}${seed==null?'':` · scene seed ${seed}`} · ${before} · ${red?'stopped by a safety limit':'ran through without a safety stop (not a task check)'}${red&&why?': '+why:''}${norec?` · ${noReplayWhyOf(t)}`:''} · click for details`;
+        const tip=`Practice ${ord}${n>1?` · scene ${k+1}/${n}`:''}${seed==null?'':` · scene seed ${seed}`} · ${before} · ${red?'stopped by a safety limit':'execution completed'}${red&&why?': '+why:''}${norec?` · ${noReplayWhyOf(t)}`:''} · click for details`;
         const glyph=norec?'':r>=5?(red?`<path class="op-try-glyph" d="M ${cx-r*.45} ${cy-r*.45} L ${cx+r*.45} ${cy+r*.45} M ${cx+r*.45} ${cy-r*.45} L ${cx-r*.45} ${cy+r*.45}"/>`:`<circle class="op-try-dot" cx="${cx}" cy="${cy}" r="${(r*.32).toFixed(2)}"/>`):'';
         (model.tryX||(model.tryX=new Map())).set(t.number,cx);
         const picked=String(t.number)===stored(`attention.flow-try:${snapshot.run.run_id}`)||String(t.number)===stored(`attention.try:${snapshot.run.run_id}`);
@@ -8826,7 +8832,7 @@
     const tries=snapshot.agent?.tries||[],t=tries.find(x=>x.number===number);if(!t)return '';
     const next=tries.find(x=>x.submitted&&x.number>number),before=next?`before Submission ${next.attempt}`:'before the next submission';
     const rec=[...(snapshot.attempts||[]),...(snapshot.try_attempts||[])].find(a=>a.try_number===number);
-    const state=t.ok?'<span class="op-try-state">Ran through · not a task check</span>':'<span class="op-try-state stopped">Stopped</span>';
+    const state=t.ok?'<span class="op-try-state">Execution completed</span>':'<span class="op-try-state stopped">Stopped</span>';
     const watch=rec?`<button type="button" class="op-try-watch" data-try-watch="${esc(rec.attempt_id)}">Watch <span aria-hidden="true">→</span></button>`:'<small class="op-try-norec">No recording</small>';
     const help=t.help?`<p class="op-try-help"><b>${t.help.provider==='human'?'Person replied':t.help.provider==='human_assisted'?'Assisted reply':'Advisor hint'} before this practice</b> · ${esc(t.help.why||'')}</p>`:'';
     // 11-18 (user: "too ugly"): one tidy row — title + state on the left, Watch → and × on the right, never wrapping apart.
