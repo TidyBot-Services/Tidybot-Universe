@@ -8,7 +8,7 @@
   joint space, stops on a new arm/hand contact), navigate_to, grasp.
 
 Nothing here changes physics, the success check, or any existing execution check: primitive motion runs through
-FrankaExecutor.control_step, so the step2 monitor (joint limits/velocity, torso drift, held-object envelope)
+FrankaExecutor.control_step, so the step2 monitor (joint limits/velocity, held-object envelope)
 applies unchanged, base motion goes through FrankaExecutor.base_move (exact path check), and planned approaches
 use the existing cuRobo move_to_pose.
 """

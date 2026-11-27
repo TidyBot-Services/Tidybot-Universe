@@ -28,13 +28,14 @@ def test_uncommanded_base_drift_no_longer_stops_a_motion(base):
     executor(base).monitor()  # 1 mm / 1 mrad used to raise here
 
 
-def test_torso_drift_still_stops_a_motion():
-    with pytest.raises(RuntimeError, match='Uncommanded torso drift exceeded 1mm'):
-        executor(torso=.002).monitor()
+@pytest.mark.parametrize('torso', [.002, -.005, .02])
+def test_11_27_torso_drift_no_longer_stops_a_motion(torso):
+    # 11-27 (owner): pressing down sinks the official soft torso; the check was removed like the base one.
+    executor(torso=torso).monitor()
 
 
 def test_the_rule_is_gone_from_the_code_not_hidden():
     import inspect
     src = inspect.getsource(FrankaExecutor)
-    assert 'Uncommanded base drift' not in src and 'Uncommanded torso drift exceeded 1mm' in src
+    assert 'Uncommanded base drift' not in src and 'Uncommanded torso drift' not in src
     assert 'Arm drift during base motion' in src and 'Base tracking exceeds 5mm/5mrad endpoint bound' in src
