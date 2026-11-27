@@ -78,7 +78,10 @@ HELP_TIMEOUT_MARGIN = 10.  # Public-view preparation and durable receipt writes.
 # resets the streak; a probe or status read between rejections does not.
 REPEATED_REJECTION_LIMIT = 5
 RESET_OPS = {'run', 'submit'}
-REPEATED_REJECTION_IGNORED = {'busy'}
+# 11-26 (owner): validation_timeout is the harness being slow (a loaded host, the 5 s validation clock), not Dev
+# repeating a mistake: EASY15 lost 6 of 15 live runs to 5 timeouts in a row while other practices of the same run
+# passed. It neither counts nor resets the streak; the 10-quiet-turn guard still stops a run that never gets through.
+REPEATED_REJECTION_IGNORED = {'busy', 'validation_timeout'}
 
 
 UNCHANGED_HINT = ('This bundle is byte-identical to your previous formal version, so it was not accepted and no '
