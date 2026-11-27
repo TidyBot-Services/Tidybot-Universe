@@ -27,7 +27,10 @@ ARM_MOTION = {'short': dict(translation_limit_m=.05, endpoint_bound_rad=.004, se
 
 # 11-25 (owner): sdk.md text fixes (OpenArm builtins list = the runtime's, Franka masks = what a policy can do).
 # sdk.md is hash-sealed per run, so only configs created with this key get the new text; older runs keep their bytes.
-SDK_DOCS_REVISION = '2026-11-25'
+# 11-27: Franka return values documented as the runtime returns them (sdk.RETURNS_TEXT). Revisions are ordered;
+# a run keeps the revision it was created with, so its sealed sdk.md bytes never change.
+SDK_DOCS_REVISIONS = ('2026-11-25', '2026-11-27')
+SDK_DOCS_REVISION = SDK_DOCS_REVISIONS[-1]
 OPENARM_BUILTINS_TEXT = 'Allowed builtins max,min,abs,range,len,str,list,dict,float,int,print,enumerate,sum,zip.'
 
 
@@ -38,10 +41,11 @@ OPENARM_METHODS_TEXT_EXTRAS = ('Only dict.get/keys/items/values, list append/ext
     'private attributes/files/network.')
 
 
-def sdk_docs_revised(config):
+def sdk_docs_revised(config, at_least=SDK_DOCS_REVISIONS[0]):
+    """True when the run's sealed docs revision is `at_least` or later (any known revision by default)."""
     value = (config or {}).get('sdk_docs_revision')
-    if value not in (None, SDK_DOCS_REVISION):raise ValueError('unknown sdk_docs_revision')
-    return value == SDK_DOCS_REVISION
+    if value is not None and value not in SDK_DOCS_REVISIONS:raise ValueError('unknown sdk_docs_revision')
+    return value is not None and SDK_DOCS_REVISIONS.index(value) >= SDK_DOCS_REVISIONS.index(at_least)
 
 
 def openarm_builtins_text():
