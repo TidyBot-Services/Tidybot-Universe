@@ -110,3 +110,11 @@ test('a run costs its Dev session plus its Eval calls at their own split; the Ad
   const old={...base,token_usage:{dev:{input:0,cached_input:0,output:0,unsplit:0},calls:13e6}};
   assert.ok(Math.abs(L.tokenCost(old)-26)<1e-9,'no split sent yet: the call total as new Eval input');
 });
+
+test('a submission card folds in what the AI said while working on it (11-27 user)',()=>{
+  const src=require('fs').readFileSync(require('path').join(__dirname,'../ui/chat02.js'),'utf8');
+  assert.match(src,/function devNotes\(a\)/);assert.match(src,/\$\{devNotes\(a\)\}<\/div><\/div>`;/);
+  assert.match(src,/What the AI said while working on it/);
+  const lm=require('fs').readFileSync(require('path').join(__dirname,'../ui/lite_model.js'),'utf8');
+  assert.match(lm,/notes: notesFor\(ver\.version \|\| fa\.n\)/);
+});

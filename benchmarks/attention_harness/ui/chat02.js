@@ -109,10 +109,18 @@
     return ask + `<div class="c2-msg you"><div class="c2-bubble adv"><div class="c2-meta">AI advisor · ${when(h.at)} · ${esc(why)} · <b>0 min of your attention</b></div>${content}</div><div class="c2-av adv">AI</div></div>`;
   }
 
+  // 11-27 (user: "is there a reasoning of its own mistakes on the ui?"): Dev's own words while it worked toward this
+  // submission, in order, folded under the card. Its private reasoning is not recorded; these are what it said.
+  function devNotes(a) {
+    const notes = Array.isArray(a.notes) ? a.notes.filter(Boolean) : [];
+    if (!notes.length) return '';
+    return `<details class="c2-devnotes"><summary>What the AI said while working on it · ${notes.length}</summary><ol>${notes.map(t => `<li>${esc(t)}</li>`).join('')}</ol></details>`;
+  }
+
   function attempt(m, a, ids, scenes, ownSeed) {
     const tag = a.partial ? `<span class="c2-tag mid">${esc(a.headline)}</span>` : a.solved ? '<span class="c2-tag good">solved</span>' : `<span class="c2-tag bad">${esc(a.headline || 'not solved')}</span>`;
     return `<div class="c2-msg" data-feed-attempt="${a.n}"><div class="c2-av">R</div><div class="c2-card c2-attempt" data-outcome="${a.partial ? 'mid' : a.solved ? 'good' : 'bad'}"><div class="c2-head"><div class="c2-meta"><b class="c2-att-label">Submission ${a.n}</b> · ${when(a.end || a.start)}</div>${tag}${watch('data-c2-attempt', a.notRun ? null : ids.get(a.n))}</div>
-      ${long(a.sentence, 240)}${a.cross ? `<div class="c2-cross">${long(a.cross, 200)}</div>` : ''}${scenes.length ? `<p class="c2-scenes">${[[m.franka || ownSeed == null ? 'scene 1' : `seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map((x, i) => [m.franka || x.seed == null ? `scene ${i + 2}` : `seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : ''}${a.next && !a.solved && scrub(a.next) ? `<div class="c2-next"><b>Checker suggests</b>${long(a.next, 200)}</div>` : ''}</div></div>`;
+      ${long(a.sentence, 240)}${a.cross ? `<div class="c2-cross">${long(a.cross, 200)}</div>` : ''}${scenes.length ? `<p class="c2-scenes">${[[m.franka || ownSeed == null ? 'scene 1' : `seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map((x, i) => [m.franka || x.seed == null ? `scene ${i + 2}` : `seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : ''}${a.next && !a.solved && scrub(a.next) ? `<div class="c2-next"><b>Checker suggests</b>${long(a.next, 200)}</div>` : ''}${devNotes(a)}</div></div>`;
   }
 
   // Memory: what the system handed the robot and what the robot itself said about it.

@@ -1561,3 +1561,10 @@ html[data-theme="dark"] #attentionbench-clear .op-kw-exit{color:#f09a86}
 @keyframes ab-pick-breathe{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(217,77,42,0))}50%{transform:scale(1.12);filter:drop-shadow(0 0 5px rgba(217,77,42,.55))}}
 #attentionbench-clear .op-attn-attempt.selected>circle:first-of-type,#attentionbench-clear .op-try-mark.selected>circle{transform-box:fill-box;transform-origin:center;animation:ab-pick-breathe 2.4s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){#attentionbench-clear .op-attn-attempt.selected>circle:first-of-type,#attentionbench-clear .op-try-mark.selected>circle{animation:none}}
+
+/* 11-27 (user): Dev's own notes under each submission card in Conversation */
+html body #attentionbench-clear .c2-devnotes{margin:8px 0 0;border-top:1px solid var(--sh-line);padding-top:6px}
+html body #attentionbench-clear .c2-devnotes>summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--sh-ink-2,var(--sh-ink));opacity:.8;list-style-position:inside}
+html body #attentionbench-clear .c2-devnotes>summary:hover{opacity:1}
+html body #attentionbench-clear .c2-devnotes ol{margin:6px 0 0;padding-left:18px;font-size:12.5px;line-height:1.45}
+html body #attentionbench-clear .c2-devnotes li{margin:0 0 5px}
