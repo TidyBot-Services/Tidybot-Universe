@@ -45,6 +45,10 @@ class MeasuredVelocityExceeded(RuntimeError):
     """The measured arm velocity (not position) passed its URDF limit. Same message as before."""
 
 
+class HeldObjectDropped(RuntimeError):
+    """11-27 (owner): bilateral contact with the held object was absent for a whole control step (50 ms)."""
+
+
 class MotionAborted(RuntimeError):
     """This motion stopped on a measured check; the arm was brought to rest and verified safe, so later calls work."""
 
@@ -72,6 +76,7 @@ class FrankaExecutor:
         self.arm_rotation_limit = .5  # 11-25 uncapped_moves: base_motion.uncap() lifts both
         self.base_limits = base_limits(arm_motion)
         self.held = self.held_transform = None
+        self.held_missing_since = None  # sim time at which bilateral contact with the held object went missing
         self.env, self.planner = env, planner
         planner.attachment_provider = self.planner_attachment
         self.evidence = Path(evidence)
@@ -185,8 +190,17 @@ class FrankaExecutor:
         from openarm365_dev.attachment import bilateral_contacts, object_pose
         from curobo_v2.attachment import effective_held_envelope
         contacts = bilateral_contacts(self.env, finger_geoms={'right': names.FINGER_GEOMS})
+        # 11-27 (owner: "可以 按照这个方式帮我来"): lost only when bilateral contact stays absent for a whole control step
+        # (50 ms of sim time). It used to fire on one 2 ms substep: on 11-26 ~103 of 129 such kills had the object still
+        # held, a grazing finger reading zero force for an instant. The envelope check below still runs every substep.
         if self.held['target_id'] not in contacts['right']:
-            raise RuntimeError('Measured bilateral grasp contact lost during transport')
+            now = float(self.env.sim.data.time)
+            if self.held_missing_since is None:
+                self.held_missing_since = now
+            elif now - self.held_missing_since >= float(self.env.control_timestep) - 1e-9:
+                raise HeldObjectDropped('Measured bilateral grasp contact lost during transport for one control step (50 ms)')
+        else:
+            self.held_missing_since = None
         current = np.linalg.inv(tcp_pose(self.env)) @ object_pose(self.env, self.held['target_id'])
         translation, rotation = effective_held_envelope(self.execution_settings)
         if (np.linalg.norm(current[:3, 3] - self.held_transform[:3, 3]) > translation
@@ -201,6 +215,7 @@ class FrankaExecutor:
         contacts &= set(movable_object_roots(self.env).values())
         if len(contacts) > 1:
             raise RuntimeError('Ambiguous Panda bilateral grasp')
+        self.held_missing_since = None
         if contacts:
             target = next(iter(contacts))
             self.held = dict(holder='right', target_id=target)
@@ -274,6 +289,15 @@ class FrankaExecutor:
             if isinstance(exc, MeasuredVelocityExceeded) and self.recover():
                 raise MotionAborted(f'{exc}; this motion stopped, the arm is held at rest and verified within its '
                                     'joint limits, so later calls in this execution work') from exc
+            if isinstance(exc, HeldObjectDropped):
+                # 11-27 (owner, as HexaShell's Dropped): the motion stops and the program gets a normal result to act
+                # on; the practice goes on. The hand no longer counts as holding anything; recover() then holds the arm
+                # at rest and re-checks joint limits, velocity and torso. Only if that fails does the practice fail.
+                self.held = self.held_transform = None
+                self.held_missing_since = None
+                if self.recover():
+                    self.log('native-actions.jsonl', dict(event='held_object_dropped', sequence=self.sequence))
+                    return dict(ok=False, rejected=False, status='dropped', reason='held_object_lost')
             raise
         finally:
             self.moving = False
@@ -410,6 +434,7 @@ class FrankaExecutor:
         before = self.gripper_width()
         # Opening intentionally releases the grasp; closing refreshes it after settle.
         self.held = self.held_transform = None
+        self.held_missing_since = None
         self.grasped_part = None
 
         def execute():

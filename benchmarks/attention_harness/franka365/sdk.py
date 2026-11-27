@@ -112,6 +112,11 @@ MOTION_RETURNS_20261127 = (
     'floats; get_gripper_width() a float in metres; yolo.to_world(...) a list [x, y, z]; yolo.measure(...) a dict '
     '(or None) and base.placements(...) a list of dicts with the keys named below.')
 
+# 11-27 (owner): a held object out of two-finger contact for 50 ms no longer ends the practice.
+DROPPED_TEXT = ('While the hand holds an object, an arm or base motion whose grip loses two-finger contact for 50 ms '
+                'stops and returns {"ok": false, "status": "dropped", "reason": "held_object_lost"}; the arm is held '
+                'still, the hand counts as empty and the program continues, so check the result after a carry.')
+
 
 def prompt(config):
     """Document the frozen motion envelope, including explicitly short runs."""
@@ -137,6 +142,8 @@ def prompt(config):
     if sdk_docs_revised(config, '2026-11-27'):
         if MOTION_RETURNS_OLD not in text:raise ValueError('sdk_docs_revision: motion return text changed')
         text = text.replace(MOTION_RETURNS_OLD, MOTION_RETURNS_20261127)
+    if sdk_docs_revised(config, '2026-11-27b'):
+        text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + DROPPED_TEXT)
     from openarm365_dev_v2.python_extras import enabled as extras
     if extras(config):
         # item 8 (owner 11-25): python_extras ON; docs/tools.md "Policy source rules" lists the exact names.
