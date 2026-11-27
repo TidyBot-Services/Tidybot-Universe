@@ -62,6 +62,8 @@ def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_ch
     from curobo_v2.fixture_interaction import config_enabled,PROFILE
     profile_fields={'fixture_profile':PROFILE} if config_enabled(source_config) else {}
     if groups is not None:profile_fields['groups']={g:sorted(ops) for g,ops in groups.items()}
+    from .python_extras import full_enabled
+    if full_enabled(source_config):profile_fields['python_full']=True  # 11-27: the worker opens the full builtins
     if not 0 < max_sdk_calls <= 320: raise ValueError('agent SDK limit')
     if memory_limit_mb != 512: raise ValueError('agent memory limit')
     worker = Path(__file__).with_name('agent_policy_worker.py')

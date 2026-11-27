@@ -64,3 +64,36 @@ def call_ok(node, extras):
             raise _error('format needs a plain string literal')
         return True
     return func.attr in EXTRA_METHODS
+
+
+# ---- 11-27 (owner: "可以 按这个做"): python_full, ordinary Python as in Code as Policies, isolation as in HexaShell ----
+# The process sandbox (bubblewrap, rlimits, the simulator in another process) is the boundary; these source rules
+# only keep the obvious escapes out: no other modules, no files or C libraries through numpy, no eval/exec/getattr/
+# open/globals (FORBIDDEN_NAMES), no names or attributes starting with _, no classes.
+FULL_MODULES = ('math', 'numpy', 'json')
+DENIED_ATTRS = frozenset({
+    'ctypeslib', 'lib', 'core', 'compat', 'testing', 'f2py', 'distutils', 'DataSource', 'memmap',
+    'load', 'save', 'savez', 'savez_compressed', 'savetxt', 'loadtxt', 'genfromtxt', 'fromfile',
+    'tofile', 'fromregex', 'dump', 'show_config', 'get_include'})
+
+
+def full_enabled(config):
+    from benchmarks.attention_harness.dev_capability_switches import enabled as on
+    return on(config, 'python_full')
+
+
+def full_import_ok(node):
+    """`import math`, `import numpy as np`, `import json` (an alias may not start with _)."""
+    return all(a.name in FULL_MODULES and not (a.asname or '').startswith('_') for a in node.names)
+
+
+def full_importfrom_ok(node):
+    if node.module not in FULL_MODULES or node.level:return False
+    if any(a.name == '*' or a.name.startswith('_') or (a.asname or '').startswith('_') or a.name in DENIED_ATTRS
+           for a in node.names):
+        raise _error('import public names only, no *, and not ' + ', '.join(sorted(DENIED_ATTRS & {a.name for a in node.names})))
+    return True
+
+
+def full_attribute_ok(node):
+    if node.attr in DENIED_ATTRS:raise _error('forbidden attribute ' + node.attr + ' (files and C libraries stay closed)')

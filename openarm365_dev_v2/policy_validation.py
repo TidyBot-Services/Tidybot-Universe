@@ -20,18 +20,38 @@ def operations(config=None):
             **{g: OPERATIONS[g] | {'move_to'} for g in ('left_gripper', 'right_gripper')}}
 
 
+def full_call_ok(node, operations):
+    """python_full: any call except the forbidden names and SDK methods the run does not declare."""
+    from benchmarks.attention_harness.robocasa_native.policy_sandbox import FORBIDDEN_NAMES
+    func = node.func
+    if isinstance(func, ast.Name) and func.id in FORBIDDEN_NAMES:raise GeneratedPolicyError('forbidden call')
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id in operations:
+        return func.attr in operations[func.value.id]  # an undeclared SDK method falls through to "forbidden method"
+    return True
+
+
 class Validator(LegacyValidator):
     def __init__(self, config=None):
         from .python_extras import enabled
         self.operations = operations(config)
         self.extras = enabled(config)  # item 8: math and common list/str methods, only when switched on
+        from .python_extras import full_enabled
+        self.full = full_enabled(config)  # 11-27: ordinary Python (python_full)
 
     def visit_Import(self, node):
-        from .python_extras import import_ok
+        from .python_extras import import_ok, full_import_ok
+        if self.full and full_import_ok(node):return
         if not import_ok(node, self.extras):super().visit_Import(node)
 
+    def visit_Attribute(self, node):
+        if self.full:
+            from .python_extras import full_attribute_ok
+            full_attribute_ok(node)
+        super().visit_Attribute(node)
+
     def visit_ImportFrom(self, node):
-        from .python_extras import importfrom_ok
+        from .python_extras import importfrom_ok, full_importfrom_ok
+        if self.full and full_importfrom_ok(node):return
         if importfrom_ok(node, self.extras):return
         if node.module != 'robot_sdk' or node.level != 0 or any(
                 a.name not in self.operations or a.asname for a in node.names):
@@ -39,7 +59,9 @@ class Validator(LegacyValidator):
 
     def visit_Call(self, node):
         from .python_extras import call_ok
-        if call_ok(node, self.extras):
+        if self.full and full_call_ok(node, self.operations):
+            self.generic_visit(node)
+        elif call_ok(node, self.extras):
             self.generic_visit(node)
         elif 'yolo' in self.operations and isinstance(node.func, ast.Attribute) and node.func.attr in RESULT_HELPERS:
             # These pure result helpers do not grant additional RPC operations.

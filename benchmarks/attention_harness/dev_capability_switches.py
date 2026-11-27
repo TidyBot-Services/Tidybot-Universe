@@ -21,6 +21,9 @@ CAPABILITIES = {
                        'path and budget checks still bound each move (item 13)'),
     'no_curobo': (('franka',), 'default ON since 11-26 (owner): no cuRobo in the motion layer; arm moves use move_to '
                   '(kinematic IK + robosuite joint-position controller, stops on contact) (item 14)'),
+    'python_full': (('franka',), 'ordinary Python in policies (owner 11-27): common builtins (isinstance, map, filter, '
+                    'set, ...) and import math / numpy / json; still no files, network, eval/exec/getattr, _names or '
+                    'classes, and the bubblewrap process sandbox is unchanged (item 15)'),
     # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
     'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
                                   'seeded with the brief, notes.md and a harness summary of that version (item 10)'),
@@ -62,6 +65,7 @@ ADDED_LATER = frozenset({
     'held_base_motion',
     'uncapped_moves',
     'no_curobo',
+    'python_full',
 })
 
 

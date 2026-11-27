@@ -67,19 +67,23 @@ def allowed_methods(config):
                        EXTRA_METHODS if extras(config) else ())
 
 
-@lru_cache(maxsize=1)
-def _runtime_builtins():
-    """Builtins the agent policy process provides (agent_policy_worker.py `builtins = {...}`), without __import__."""
+@lru_cache(maxsize=2)
+def _runtime_builtins(variable='builtins'):
+    """Builtins the agent policy process provides (agent_policy_worker.py `builtins = {...}`; with python_full also
+    `full_builtins = {...}`), without __import__."""
     tree = ast.parse(WORKER.read_text())
     for node in ast.walk(tree):
-        if (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'builtins' for t in node.targets)
+        if (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == variable for t in node.targets)
                 and isinstance(node.value, ast.Dict)):
             return tuple(sorted(k.value for k in node.value.keys if isinstance(k, ast.Constant) and not k.value.startswith('__')))
     raise ValueError('agent policy builtins not found')
 
 
-def runtime_builtins():
-    return list(_runtime_builtins())
+def runtime_builtins(config=None):
+    from openarm365_dev_v2.python_extras import full_enabled
+    names = set(_runtime_builtins())
+    if config is not None and full_enabled(config):names |= set(_runtime_builtins('full_builtins'))
+    return sorted(names)
 
 
 def forbidden_calls():
@@ -91,7 +95,16 @@ def sdk_import(config):
     return 'from robot_sdk import ' + ', '.join(operations(config))
 
 
+def full(config):
+    from openarm365_dev_v2.python_extras import full_enabled
+    return full_enabled(config)
+
+
 def _imports_text(config):
+    if full(config):
+        return f"""Imports: `{sdk_import(config)}` (any subset, at the top level, without `as`); also `import math`,
+  `import numpy as np`, `import json` and `from math|numpy|json import name` (aliases allowed). No other module exists.
+  The entry file needs a top-level `from robot_sdk import` line (SDK_import_required)."""
     if extras(config):
         return f"""Imports: `{sdk_import(config)}` (any subset), at the top level, without `as`; also `import math` and
   `from math import sqrt, atan2, pi` (public math names, no `as`). No other module exists: `import numpy` is
@@ -105,7 +118,11 @@ def _imports_text(config):
 
 
 def _methods_text(config):
-    from openarm365_dev_v2.python_extras import EXTRA_METHODS
+    from openarm365_dev_v2.python_extras import EXTRA_METHODS, DENIED_ATTRS
+    if full(config):
+        return (f"""  Everything else: ordinary Python method calls on your own values and on math / numpy / json (list.append, str.split,
+  np.array(...).tolist(), np.linalg.norm, json.dumps, ...). SDK groups still take only the calls listed above.
+  Rejected: attributes or names starting with _, and these file / C-library names: {', '.join(sorted(DENIED_ATTRS))}.""")
     if extras(config):
         lists = ', '.join(m for m in sorted(EXTRA_METHODS) if m in ('append', 'extend', 'pop', 'index'))
         strs = ', '.join(m for m in sorted(EXTRA_METHODS) if m not in ('append', 'extend', 'pop', 'index'))
@@ -125,12 +142,12 @@ def rules_text(config):
     return f"""
 ## Policy source rules (checked before dispatch: a rejected practice run costs nothing, an invalid submit uses a version)
 {_imports_text(config)}
-Method calls `obj.name(...)` are allowed only for these names (checked by name, not by object type):
+Method calls `obj.name(...)` {'on SDK groups take only these names' if full(config) else 'are allowed only for these names (checked by name, not by object type)'}:
   SDK calls - {sdk}.
   dict methods - {', '.join(DICT_METHODS)}.{chr(10) + '  yolo result helpers - ' + ', '.join(helpers) + '.' if helpers else ''}
 {_methods_text(config)}
-Builtins available at run time: {', '.join(runtime_builtins())}; also `context` and `stderr`.
-  Any other name that your code does not define itself (isinstance, map, reversed, ValueError, ...) is rejected
+Builtins available at run time: {', '.join(runtime_builtins(config))}; also `context` and `stderr`.
+  Any other name that your code does not define itself ({'eval, getattr, type, object, ...' if full(config) else 'isinstance, map, reversed, ValueError, ...'}) is rejected
   before dispatch (unknown name); the policy process has no other builtins.
   Rejected before dispatch: bare calls to {', '.join(forbidden_calls())} (gripper.open() is an SDK call and fine);
   class definitions; names starting with __;
@@ -139,7 +156,7 @@ Top-level assignments (every file, even a single main.py) bind plain names only:
   Not at top level: `a, b = ...`, `q[0] = ...`, `obj.attr = ...`. Inside a function they are fine:
   put the script body in `def main():` and call `main()` on the last line.
 Several files: work/submission.json {{"entry":"main.py","modules":["helpers.py"]}}. A helper module holds only def,
-  literal constants and `from robot_sdk import`{' (and math imports)' if extras(config) else ''}; import from it with a top-level `from helpers import name`
+  literal constants and `from robot_sdk import`{' (and math / numpy / json imports)' if full(config) else ' (and math imports)' if extras(config) else ''}; import from it with a top-level `from helpers import name`
   (no alias, no relative import). With more than one file, top-level for/while/if/try/with/+=/del are rejected
   (top_level_control_flow_unsupported_in_bundle): move that code into a function.
 Size: each source and the flattened bundle at most 131072 bytes.

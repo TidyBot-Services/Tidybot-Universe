@@ -15,17 +15,31 @@ class Validator(BaseValidator):
         from openarm365_dev_v2.python_extras import enabled
         self.operations = operations(config)
         self.extras = enabled(config)  # item 8: math and common list/str methods, only when switched on
+        from openarm365_dev_v2.python_extras import full_enabled
+        self.full = full_enabled(config)  # 11-27: ordinary Python (python_full)
 
     def visit_Import(self, node):
-        from openarm365_dev_v2.python_extras import import_ok
+        from openarm365_dev_v2.python_extras import import_ok, full_import_ok
+        if self.full and full_import_ok(node):return
         if not import_ok(node, self.extras):super().visit_Import(node)
 
     def visit_ImportFrom(self, node):
-        from openarm365_dev_v2.python_extras import importfrom_ok
+        from openarm365_dev_v2.python_extras import importfrom_ok, full_importfrom_ok
+        if self.full and full_importfrom_ok(node):return
         if not importfrom_ok(node, self.extras):super().visit_ImportFrom(node)
+
+    def visit_Attribute(self, node):
+        if self.full:
+            from openarm365_dev_v2.python_extras import full_attribute_ok
+            full_attribute_ok(node)
+        super().visit_Attribute(node)
 
     def visit_Call(self, node):
         from openarm365_dev_v2.python_extras import call_ok
+        from openarm365_dev_v2.policy_validation import full_call_ok
+        if self.full and full_call_ok(node, self.operations):
+            self.generic_visit(node)
+            return
         if call_ok(node, self.extras):
             self.generic_visit(node)
             return

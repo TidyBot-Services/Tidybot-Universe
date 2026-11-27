@@ -48,10 +48,12 @@ def _bundle(workspace, entry, *, config, state):
     trees={n:ast.parse(s.decode('utf-8'),filename=n) for n,s in sources.items()}
     state.update(trees=trees,texts={n:s.decode('utf-8') for n,s in sources.items()})
     exports={}; owners={}; dependencies={n:[] for n in names}; removed={n:set() for n in names}
-    from openarm365_dev_v2.python_extras import enabled as extras_enabled,MODULES as EXTRA_MODULES
+    from openarm365_dev_v2.python_extras import enabled as extras_enabled,MODULES as EXTRA_MODULES,full_enabled,FULL_MODULES
     # item 8: with python_extras ON, `import math` / `from math import ...` stay in the bundle like robot_sdk imports.
-    kept=('robot_sdk',*EXTRA_MODULES) if extras_enabled(config) else ('robot_sdk',)
-    extra_import=lambda node:isinstance(node,ast.Import) and len(kept)>1 and all(a.name in kept[1:] and a.asname is None for a in node.names)
+    # 11-27 python_full: also numpy and json, and `import numpy as np` (the validator checks the alias).
+    full=full_enabled(config)
+    kept=('robot_sdk',*FULL_MODULES) if full else ('robot_sdk',*EXTRA_MODULES) if extras_enabled(config) else ('robot_sdk',)
+    extra_import=lambda node:isinstance(node,ast.Import) and len(kept)>1 and all(a.name in kept[1:] and (full or a.asname is None) for a in node.names)
     # Reject shared globals that would change semantics when concatenated. Local
     # helpers are pure definitions/constants; no helper module side effects.
     for name,tree in trees.items():
@@ -88,7 +90,7 @@ def _bundle(workspace, entry, *, config, state):
                 dependencies[name].append(dep)
                 removed[name].update(range(node.lineno,node.end_lineno+1))
             elif isinstance(node,ast.ImportFrom): sdk_names.update(a.name for a in node.names)
-            elif extra_import(node): sdk_names.update(a.name for a in node.names)
+            elif extra_import(node): sdk_names.update(a.asname or a.name for a in node.names)
         # An unimported cross-module global would acquire a different meaning.
         imported={a.name for n in tree.body if isinstance(n,ast.ImportFrom) and n.module not in kept for a in n.names}
         for node in tree.body:
