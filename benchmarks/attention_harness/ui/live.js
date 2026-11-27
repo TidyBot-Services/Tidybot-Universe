@@ -8361,6 +8361,7 @@
     // Now every attempt is read at once (at most 6 in flight, to stay under Remote's per-person rate limit); inside an
     // attempt, trace and camera views are read together. A read already in flight is shared, not sent twice.
     const loadPacket = async job => {
+      if (s.first_screen && !s.first_screen.versions.has(job.version)) return {packet:null, deferred:true};  // read after the first screen
       const version = s.versions.find(v => v.version === job.version);
       const attemptId = v2?`attempt:${s.key}:${job.version-1}`:`attempt:attention-${s.session_id}:${job.version-1}`;
       const configDigest=v2?version?.config_sha256:s.locked.config_sha256;
@@ -8878,9 +8879,23 @@
     return events.map((event,index)=>index===last&&(event.status==='rejected'||event.rejected===true||event.result?.rejected===true)
       ? {...event,recorded_status:event.status,status:'failed',error:event.error||{message:event.result?.reason||event.reason||'Move refused'}}:event);
   }
-  async function agentWorkspaceSnapshot(s,cell,experiment) {
+  // 11-27 (owner: "Fix first-screen loading"): a run with many versions read every version's packets and every try's and
+  // scene's replay before the page could show (EASY15b stack_bowls: 16 versions, 191 requests, 10-11 s cold), which also
+  // held every deploy at the page performance gate. The first screen now reads only the newest FIRST_SCREEN_VERSIONS
+  // executed versions (packets, frames, their extra scenes) and the newest FIRST_SCREEN_TRIES tries; the page then reads
+  // the rest in the background and redraws with everything. scripts/attentionbench/perf_check.py reads both numbers here.
+  const FIRST_SCREEN_VERSIONS=2,FIRST_SCREEN_TRIES=4;
+  function firstScreenScope(cell){
+    const compat=cell.dev_v2_compat||{};
+    const executed=new Set((compat.jobs||[]).filter(j=>j.kind==='execute'&&(j.receipt||j.review_evidence)?.bundle).map(j=>j.version));
+    const versions=(compat.versions||[]).map(v=>v.version).filter(v=>executed.has(v)).sort((a,b)=>a-b).slice(-FIRST_SCREEN_VERSIONS);
+    const tries=(cell.agent?.tries||[]).map(t=>t.number).sort((a,b)=>a-b).slice(-FIRST_SCREEN_TRIES);
+    const total=(compat.versions||[]).length+(cell.agent?.tries||[]).length;
+    return total>FIRST_SCREEN_VERSIONS+FIRST_SCREEN_TRIES?{versions:new Set(versions),tries:new Set(tries)}:null;
+  }
+  async function agentWorkspaceSnapshot(s,cell,experiment,{firstScreen=null}={}) {
     const compat=cell.dev_v2_compat;
-    const session={...s,agent:cell.agent,first_success:cell.first_success||s.first_success,
+    const session={...s,first_screen:firstScreen,agent:cell.agent,first_success:cell.first_success||s.first_success,
       best_scene:cell.best_scene||s.best_scene,pending_seed_drawn:!!cell.pending_seed_drawn,
       tiers_unknown:!!cell.tiers_unknown,locked:{...s.locked,config:{...s.locked.config,eval_agent:{enabled:true}}}};
     const snapshot=await devV2WorkspaceSnapshot(session,compat,experiment);
@@ -8917,12 +8932,13 @@
       :{camera_url:null,camera_preview_url:null,camera_state_url:null,camera_views:null,camera_monitor_v2:false,camera_combined:false});
     await Promise.all([addAgentTries(snapshot,cell,session),addAgentScenes(snapshot,cell,session)]);
     // 11-22: each attempt's frame list is read all at once up front (it was read one attempt after another).
-    for(const v of snapshot.dev_session.versions){if(!v.frames)continue;const k=JSON.stringify(['agent-frames',cell.key,v.frames.sha256]);if(devEvidenceCache.get(k))continue;
+    const inScope=v=>!firstScreen||firstScreen.versions.has(v.version);
+    for(const v of snapshot.dev_session.versions){if(!v.frames||!inScope(v))continue;const k=JSON.stringify(['agent-frames',cell.key,v.frames.sha256]);if(devEvidenceCache.get(k))continue;
       const p=readDevEvidence(snapshot.dev_session,v.frames);devEvidenceCache.set(k,p);p.catch(()=>devEvidenceCache.delete(k));}
     for(const version of snapshot.dev_session.versions){
       const trace=Object.values(snapshot.traces).find(t=>t.attempt_id===`attempt:${cell.key}:${version.version-1}`);
       if(trace)trace.events=agentReplayEvents(trace.events,version);
-      if(!trace||!version.frames)continue;
+      if(!trace||!version.frames||!inScope(version))continue;
       for(const media of trace.evidence){
         const name=media.kind==='advisor_replay'?'advisor_replay.mp4':`${media.kind}.mp4`;
         if(version.replays?.[name])media.media_url=devFile(snapshot.dev_session,version.replays[name].uri);
@@ -8949,7 +8965,8 @@
     // 11-24: a submit whose version was never recorded (the run died after it) has no attempt; its own recording stays playable as a try.
     const versioned=new Set((cell.dev_v2_compat?.versions||[]).map(v=>v.execution_id).filter(Boolean));
     const tries=(cell.agent.tries||[]).filter(t=>t.video&&(!t.submitted||!versioned.has(t.execution_id)));
-    await Promise.all(tries.filter(t=>tryReplayDue(agentTryReplays.get(t.video),agentTryFetches.get(t.video),Date.now())).map(async t=>{
+    const scope=session.first_screen;
+    await Promise.all(tries.filter(t=>!scope||scope.tries.has(t.number)).filter(t=>tryReplayDue(agentTryReplays.get(t.video),agentTryFetches.get(t.video),Date.now())).map(async t=>{
       const now=Date.now(),fetched=agentTryFetches.get(t.video)||{first:now};fetched.last=now;agentTryFetches.set(t.video,fetched);
       const response=await fetch(`${snapshot.agent.files_base}compat/${t.execution_id}/replay.json`,{cache:'no-store'}).catch(()=>null);
       if(response?.ok)agentTryReplays.set(t.video,await response.json());
@@ -8977,7 +8994,8 @@
   async function addAgentScenes(snapshot,cell,session) {
     snapshot.scene_attempts=[];
     const rows=Object.entries(cell.agent.scenes||{}).flatMap(([vid,list])=>list.map(s=>({...s,version:Number(vid.slice(1))})));
-    await Promise.all(rows.filter(s=>s.video&&tryReplayDue(agentSceneReplays.get(s.video),agentSceneFetches.get(s.video),Date.now())).map(async s=>{
+    const scope=session.first_screen;
+    await Promise.all(rows.filter(s=>!scope||scope.versions.has(s.version)).filter(s=>s.video&&tryReplayDue(agentSceneReplays.get(s.video),agentSceneFetches.get(s.video),Date.now())).map(async s=>{
       const now=Date.now(),fetched=agentSceneFetches.get(s.video)||{first:now};fetched.last=now;agentSceneFetches.set(s.video,fetched);
       const response=await fetch(`${snapshot.agent.files_base}compat/${s.execution_id}/replay.json`,{cache:'no-store'}).catch(()=>null);
       if(response?.ok)agentSceneReplays.set(s.video,await response.json());
@@ -9127,10 +9145,18 @@
         currentSnapshot.agent=cell.agent;currentSnapshot.rawCell=cell;currentSnapshot.rawExperiment=experiment;
         return;
       }
-      const snapshot=await agentWorkspaceSnapshot(s,cell,experiment);if(selectedDev!==s.session_id)return;
+      const firstScreen=firstScreenScope(cell);
+      const snapshot=await agentWorkspaceSnapshot(s,cell,experiment,{firstScreen});if(selectedDev!==s.session_id)return;
       snapshot.rawCell=cell;snapshot.rawExperiment=experiment;  // 11-18 experiment: 02 conversation (Chat02 + LiteModel)
       enterAgentWorkspace(snapshot);
       selectedRun=s.session_id;render(snapshot);lastRendered=fingerprint;
+      if(firstScreen){
+        // 11-27: the rest of the versions and tries, then one redraw with everything (unless the page moved on).
+        agentWorkspaceSnapshot(s,cell,experiment).then(full=>{
+          if(selectedDev!==s.session_id||lastRendered!==fingerprint||currentSnapshot!==snapshot)return;
+          full.rawCell=cell;full.rawExperiment=experiment;render(full);
+        }).catch(error=>console.warn('first screen: the rest of the run did not load',error));
+      }
       if(experimentFromHash(location.hash)!==s.experiment_id){const url=new URL(location.href);url.hash=`exp=${s.experiment_id}`;history.replaceState(null,'',url);}
       return;
     }

@@ -58,7 +58,7 @@
       known=new Set(server.map(n=>n.id));first=false;
     }
     button.onclick=()=>{panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden))};
-    function clientError(thing) {const label=String(thing||'page data').replace(/[^a-zA-Z ]/g,'').slice(0,40)||'page data';const id='client-'+label;if(!client.has(id))client.set(id,{id,level:'warning',source:'client',title:`The page could not load ${label}`,detail:'Please retry in a moment.',hint:'Refresh the page if this continues.',since:new Date().toISOString()});render()}
+    function clientError(thing,why) {const label=String(thing||'page data').replace(/[^a-zA-Z ]/g,'').slice(0,40)||'page data';const id='client-'+label;if(!client.has(id))client.set(id,{id,level:'warning',source:'client',title:`The page could not load ${label}`,detail:why?String(why).slice(0,300):'Please retry in a moment.',hint:'Refresh the page if this continues.',since:new Date().toISOString()});render()}
     function clientOk(thing) {if(client.delete('client-'+thing))render()}
     let timer=null,inflight=false,resumeRefresh=false;
     async function poll() {if(document.hidden||inflight)return;inflight=true;try{const exp=experiment?.(),selectedRun=run?.();const query=exp?'?exp='+encodeURIComponent(exp):selectedRun?'?run='+encodeURIComponent(selectedRun):'';const response=await global.fetch('/api/notices'+query,{cache:'no-store',credentials:'same-origin'});if(!response.ok)throw Error('notices unavailable');const payload=await response.json();server=Array.isArray(payload.notices)?payload.notices:[];clientOk('notices');render()}catch(_){clientError('notices')}finally{inflight=false;if(resumeRefresh&&!document.hidden){resumeRefresh=false;poll();}else if(!document.hidden)timer=setTimeout(poll,10000)}}
@@ -69,7 +69,10 @@
   function installFetchCapture(controller) {
     const original=global.fetch.bind(global);
     global.fetch=async function(url,options) {const thing=routeThing(url);try{const response=await original(url,options);if(response.status>=500&&!(String(url?.url||url).includes('/api/orchestrator/snapshot')&&response.status===503))controller.clientError(thing);else if(response.ok)controller.clientOk(thing);return response}catch(error){controller.clientError(thing);throw error}};
-    global.addEventListener('error',()=>controller.clientError('page display'));
+    // 11-27 (owner saw "could not load page display" with no cause): the notice now carries the error text (and the console
+    // the full error). Chrome's "ResizeObserver loop ..." is a benign layout note fired as a window error; it is not a failure.
+    global.addEventListener('error',e=>{const why=String(e?.message||'');if(/^ResizeObserver loop/.test(why))return;
+      if(e?.error)console.error('[attention] page error:',e.error);controller.clientError('page display',why&&`${why}${e?.filename?` (${String(e.filename).split('/').pop()}:${e.lineno})`:''}`)});
     // A page switch the browser chose to skip (a view transition) is not a failed load.
     global.addEventListener('unhandledrejection',e=>{const r=e?.reason;if(r?.name==='AbortError'&&/transition/i.test(String(r.message)))return;controller.clientError('page data')});
   }

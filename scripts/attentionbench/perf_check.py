@@ -7,6 +7,7 @@ import argparse
 from contextlib import ExitStack
 import io
 import json
+import re
 import os
 from pathlib import Path
 import sqlite3
@@ -65,6 +66,21 @@ def backup(source, dest):
         if after==before:return
         time.sleep(.01*(attempt+1))
     raise RuntimeError(f'ledger changed while copying; no stable RO snapshot: {before} -> {after}')
+
+
+def first_screen_scope(code_root, view):
+    """(versions, tries) live.js's firstScreenScope reads before the first draw, or None when it reads everything (a run
+    within FIRST_SCREEN_VERSIONS + FIRST_SCREEN_TRIES, or a release before 11-27 without the constants)."""
+    source=(Path(code_root)/'benchmarks/attention_harness/ui/live.js').read_text()
+    found=re.search(r'const FIRST_SCREEN_VERSIONS=(\d+),FIRST_SCREEN_TRIES=(\d+);',source)
+    if not found:return None
+    nv,nt=int(found[1]),int(found[2])
+    compat=view.get('dev_v2_compat') or {};agent=view.get('agent') or {}
+    executed={j['version'] for j in compat.get('jobs',[]) if j.get('kind')=='execute' and (j.get('receipt') or j.get('review_evidence') or {}).get('bundle')}
+    versions=sorted(v['version'] for v in compat.get('versions',[]) if v['version'] in executed)[-nv:] if nv else []
+    tries=sorted(t['number'] for t in agent.get('tries',[]))[-nt:] if nt else []
+    if len(compat.get('versions',[]))+len(agent.get('tries',[]))<=nv+nt:return None
+    return set(versions),set(tries)
 
 
 def make_handler(args, tmp, stack):
@@ -532,7 +548,10 @@ def main():
         compat=view.get('dev_v2_compat',{})
         names=set()
         executed={j['version'] for j in compat.get('jobs',[]) if j.get('kind')=='execute' and (j.get('receipt') or j.get('review_evidence') or {}).get('bundle')}
+        scope=first_screen_scope(args.code_root,view)  # 11-27: what live.js reads before its first draw (None: all)
+        in_scope=lambda version:scope is None or version in scope[0]
         for v in compat.get('versions',[]):
+            if not in_scope(v['version']):continue
             for key in ('frames',*(['bundle','trace'] if v['version'] in executed else [])):
                 ref=v.get(key)
                 if ref and ref['uri'].startswith('agent-view/'):names.add(ref['uri'][11:])
@@ -542,8 +561,10 @@ def main():
                 ref=v['model_input']
                 if ref['uri'].startswith('agent-view/'):names.add(ref['uri'][11:])
         for row in view.get('agent',{}).get('tries',[]):
+            if scope is not None and row.get('number') not in scope[1]:continue
             if not row.get('submitted') and row.get('video') and row.get('execution_id'):names.add('compat/'+row['execution_id']+'/replay.json')
-        for group in view.get('agent',{}).get('scenes',{}).values():
+        for vid,group in view.get('agent',{}).get('scenes',{}).items():
+            if scope is not None and not in_scope(int(str(vid)[1:])):continue
             for row in group:
                 if row.get('video') and row.get('execution_id'):names.add('compat/'+row['execution_id']+'/replay.json')
         for name in sorted(names):measure(files+name,eid)
