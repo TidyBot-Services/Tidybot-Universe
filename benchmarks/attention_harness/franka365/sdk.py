@@ -117,6 +117,14 @@ DROPPED_TEXT = ('While the hand holds an object, an arm or base motion whose gri
                 'stops and returns {"ok": false, "status": "dropped", "reason": "held_object_lost"}; the arm is held '
                 'still, the hand counts as empty and the program continues, so check the result after a carry.')
 
+# 11-27 (owner): a measured joint-velocity overshoot no longer ends the practice (the transport made MotionAborted fatal).
+VELOCITY_STOPPED_TEXT = ('A motion that overshoots a measured joint-velocity limit stops, the arm is held at rest and '
+                         're-checked, and it returns {"ok": false, "status": "stopped", "reason": "velocity_limit"}; the '
+                         'program continues (slow down with speed=, or move a shorter way).')
+MOTION_ABORTED_OLD = 'or stops on a measured joint-velocity / limit check (MotionAborted).'
+MOTION_ABORTED_20261127C = ('or stops on a measured joint-velocity check (status "stopped", reason "velocity_limit"; '
+                            'a joint-limit breach still ends the practice).')
+
 
 def prompt(config):
     """Document the frozen motion envelope, including explicitly short runs."""
@@ -144,6 +152,9 @@ def prompt(config):
         text = text.replace(MOTION_RETURNS_OLD, MOTION_RETURNS_20261127)
     if sdk_docs_revised(config, '2026-11-27b'):
         text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + DROPPED_TEXT)
+    if sdk_docs_revised(config, '2026-11-27c'):
+        text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + VELOCITY_STOPPED_TEXT)
+        text = text.replace(MOTION_ABORTED_OLD, MOTION_ABORTED_20261127C)
     from openarm365_dev_v2.python_extras import enabled as extras
     if extras(config):
         # item 8 (owner 11-25): python_extras ON; docs/tools.md "Policy source rules" lists the exact names.

@@ -39,3 +39,12 @@ def test_revision_order_and_unknown_revisions():
     assert sdk_docs_revised(config('2026-11-25')) and sdk_docs_revised(config('2026-11-27'))
     assert not sdk_docs_revised(config('2026-11-25'), '2026-11-27') and not sdk_docs_revised(config(None))
     with pytest.raises(ValueError):sdk_docs_revised(config('2026-12-01'))
+
+
+def test_27c_documents_the_velocity_stop_and_27b_keeps_its_text():
+    old = sdk.prompt(config('2026-11-27b'))
+    assert sdk.VELOCITY_STOPPED_TEXT not in old
+    new = sdk.prompt(config('2026-11-27c'))
+    assert sdk.VELOCITY_STOPPED_TEXT in new and sdk.DROPPED_TEXT in new
+    if sdk.MOTION_ABORTED_OLD in old:
+        assert sdk.MOTION_ABORTED_OLD not in new and sdk.MOTION_ABORTED_20261127C in new
