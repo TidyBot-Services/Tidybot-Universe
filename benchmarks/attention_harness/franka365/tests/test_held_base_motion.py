@@ -89,3 +89,13 @@ def test_switch_default_old_blocks_and_docs():
     on = dev_sdk_prompt(dict(base, dev_capabilities=caps.default('franka')))
     off = dev_sdk_prompt(dict(base, dev_capabilities=old))
     assert 'Base motion while grasping' in on and 'Base motion while grasping' not in off
+
+
+def test_an_unnamed_body_in_the_scene_does_not_crash_the_grip_check():
+    # 11-27: RoboCasa kitchens carry unnamed bodies; fixture_grasp ran on every gripper call and crashed on
+    # body_id2name(...) -> None (turn_off_stove, 17 practices on 11-26). Same grip, one anonymous body added.
+    xml = XML.replace('<body name="cabinet"', '<body pos="2 2 0"><geom type="sphere" size="0.01"/></body>\n  <body name="cabinet"')
+    e = env(xml)
+    assert e.sim.model.body_id2name(1) is None  # the anonymous body really has no name
+    part, pairs = base_motion.fixture_grasp(e)
+    assert e.sim.model.body_id2name(part) == 'stack_inner_box' and pairs

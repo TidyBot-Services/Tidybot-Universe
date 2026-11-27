@@ -133,8 +133,9 @@ def execute_agent_policy(*, code, sdk, context, deadline, stderr_path, cancel_ch
                                 result = getattr(getattr(sdk, group), op)(*message['args'], **message['kwargs'])
                             finally:
                                 POLICY_LINES.reset(token)
-                            # Only trusted SDK wrappers may return recoverable refusals.
-                            value = _json_safe(result) if group in ('sensors', 'yolo') or isinstance(result, dict) else None
+                            # Only trusted SDK wrappers may return recoverable refusals. 11-27: a list is a documented
+                            # read too (base.placements); it reached the program as None, so the program crashed on it.
+                            value = _json_safe(result) if group in ('sensors', 'yolo') or isinstance(result, (dict, list)) else None
                             response = dict(ok=True, value=value)
                         except Exception:
                             response = dict(ok=False, error='fatal_sdk_error'); error='fatal_sdk_error'

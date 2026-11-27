@@ -101,6 +101,18 @@ UNCAPPED_TEXT = (
 )
 
 
+# 11-27: the old sentence said motion calls return None; every one returns a dict, and several readings had no
+# documented shape (agents indexed get_eef_pose()[0] or read .position off a dict). Shapes measured from 11-26 traces.
+MOTION_RETURNS_OLD = 'Motion calls block and return None on completion.'
+MOTION_RETURNS_20261127 = (
+    'Motion calls block until done and return a dict: {ok, rejected} for gripper calls and base.move_delta, '
+    '{ok, rejected, status, reason} for arm calls and base.navigate_to. Every return value is plain JSON '
+    '(dict, list, float), so read fields with ["key"], not attributes. Readings: get_eef_pose() and get_base_pose() '
+    'return {"position": [x, y, z], "quaternion_xyzw": [x, y, z, w]} (WORLD); get_joint_positions() a list of 7 '
+    'floats; get_gripper_width() a float in metres; yolo.to_world(...) a list [x, y, z]; yolo.measure(...) a dict '
+    '(or None) and base.placements(...) a list of dicts with the keys named below.')
+
+
 def prompt(config):
     """Document the frozen motion envelope, including explicitly short runs."""
     text = SDK_PROMPT
@@ -122,6 +134,9 @@ def prompt(config):
     if sdk_docs_revised(config):
         if MASK_TEXT not in text:raise ValueError('sdk_docs_revision: mask text changed')
         text = text.replace(MASK_TEXT, MASK_TEXT_20261125)
+    if sdk_docs_revised(config, '2026-11-27'):
+        if MOTION_RETURNS_OLD not in text:raise ValueError('sdk_docs_revision: motion return text changed')
+        text = text.replace(MOTION_RETURNS_OLD, MOTION_RETURNS_20261127)
     from openarm365_dev_v2.python_extras import enabled as extras
     if extras(config):
         # item 8 (owner 11-25): python_extras ON; docs/tools.md "Policy source rules" lists the exact names.

@@ -1,0 +1,35 @@
+"""11-27: Franka docs say what every SDK call really returns (revision 2026-11-27); sealed runs keep their text.
+
+EASY15 (11-26): the docs said motion calls return None and gave no shape for get_eef_pose / get_base_pose; agents
+indexed get_eef_pose()[0] (KeyError) or read .position off a dict. Shapes below were measured from 11-26 traces.
+"""
+import pytest
+
+from benchmarks.attention_harness import dev_capability_switches as caps
+from benchmarks.attention_harness.dev_tasks import SDK_DOCS_REVISION, SDK_DOCS_REVISIONS, sdk_docs_revised
+from benchmarks.attention_harness.franka365 import sdk
+
+
+def config(revision):
+    c = dict(embodiment='franka', arm_motion='long', dev_capabilities=caps.default('franka'))
+    if revision:c['sdk_docs_revision'] = revision
+    return c
+
+
+def test_new_runs_get_the_measured_return_shapes():
+    assert SDK_DOCS_REVISION == '2026-11-27' and SDK_DOCS_REVISIONS == ('2026-11-25', '2026-11-27')
+    text = sdk.prompt(config(SDK_DOCS_REVISION))
+    assert sdk.MOTION_RETURNS_OLD not in text and sdk.MOTION_RETURNS_20261127 in text
+    assert '{"position": [x, y, z], "quaternion_xyzw": [x, y, z, w]}' in text
+
+
+@pytest.mark.parametrize('revision', [None, '2026-11-25'])
+def test_older_runs_keep_their_sealed_text(revision):
+    text = sdk.prompt(config(revision))
+    assert sdk.MOTION_RETURNS_OLD in text and sdk.MOTION_RETURNS_20261127 not in text
+
+
+def test_revision_order_and_unknown_revisions():
+    assert sdk_docs_revised(config('2026-11-25')) and sdk_docs_revised(config('2026-11-27'))
+    assert not sdk_docs_revised(config('2026-11-25'), '2026-11-27') and not sdk_docs_revised(config(None))
+    with pytest.raises(ValueError):sdk_docs_revised(config('2026-12-01'))

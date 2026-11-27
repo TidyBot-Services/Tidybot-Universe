@@ -39,6 +39,13 @@ def articulated_part(model, body):
     return None
 
 
+def gripper_geoms(model):
+    """Every geom of the hand. 11-27: RoboCasa scenes have unnamed bodies (body_id2name -> None); the unguarded name
+    crashed every gripper open/close/move_to near a grasped fixture in turn_off_stove (17 practices, 11-26)."""
+    return [g for g in range(model.ngeom) if (model.geom_id2name(g) or '').startswith('gripper0_')
+            or (model.body_id2name(int(model.geom_bodyid[g])) or '').startswith('gripper0_')]
+
+
 def fixture_grasp(env, movable_bodies=frozenset()):
     """(part body, {(robot gripper geom, part geom)}) when BOTH Panda fingers press (force > 0) on the same
     articulated fixture part, else None. Free objects are excluded (they use the held-object path)."""
@@ -62,7 +69,6 @@ def fixture_grasp(env, movable_bodies=frozenset()):
     parts = [p for p, fingers in touching.items() if fingers == set(FINGER_GEOMS)]
     if len(parts) != 1:return None
     part = parts[0]
-    gripper = [g for g in range(model.ngeom) if (model.geom_id2name(g) or '').startswith('gripper0_')
-               or model.body_id2name(int(model.geom_bodyid[g])).startswith('gripper0_')]
+    gripper = gripper_geoms(model)
     geoms = [g for g in range(model.ngeom) if is_descendant(model, int(model.geom_bodyid[g]), part)]
     return part, frozenset((r, o) for r in gripper for o in geoms)

@@ -61,13 +61,25 @@ def finite(value, size, what):
     return out
 
 
+# 11-27: a unit quaternion written with 4 decimals has a norm up to ~1e-4 from 1; the 1e-5 check refused them
+# (21 base_placement requests on 11-26, e.g. [0.9888, 0, 0.1494, 0], norm 1.00002) and identical refusals in a row
+# stop a run. Within 1e-3 the quaternion is normalised: the same rotation, so no reach, collision or physics check
+# changes. Outside it the error says the norm.
+QUATERNION_NORM_TOLERANCE = 1e-3
+
+
+def unit_quaternion(quaternion):
+    q = finite(quaternion, 4, 'quaternion')
+    norm = float(np.linalg.norm(q))
+    if abs(norm - 1.) > QUATERNION_NORM_TOLERANCE:
+        raise ValueError(f'unit_quaternion_required: norm {norm:.5f}, allowed 0.999..1.001; divide each component by the norm')
+    return q / norm
+
+
 def rotation_of(quaternion):
     if quaternion is None:
         return None
-    q = finite(quaternion, 4, 'quaternion')
-    if abs(np.linalg.norm(q) - 1.) > 1e-5:
-        raise ValueError('unit_quaternion_required')
-    return Rotation.from_quat(q).as_matrix()
+    return Rotation.from_quat(unit_quaternion(quaternion)).as_matrix()
 
 
 def base_world(env):

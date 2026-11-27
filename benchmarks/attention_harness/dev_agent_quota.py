@@ -14,6 +14,50 @@ RESET_JITTER_SECONDS = 60
 ROLLOUT_MAX_AGE = 3 * 86400
 
 
+# 11-27: every broker request read every rollout of the last 3 days in full (3.15 GB shared by 15 runs on qifei
+# 11-26), and that read ran inside the 5 s validation clock: 107 validation_timeout rejections, 6 runs stopped.
+# Each file is now parsed once; later reads parse only the complete lines appended since. Same rows, same answer.
+_ROLLOUTS = {}
+_ROLLOUTS_LOCK = threading.Lock()
+
+
+def _rollout_rows(path, stat):
+    """Weekly-window rows of one rollout, parsing only bytes appended since the last call."""
+    key = str(path)
+    with _ROLLOUTS_LOCK:
+        entry = _ROLLOUTS.get(key)
+        with open(path, 'rb') as f:
+            # Rollouts only grow; anything else (replaced, truncated, rewritten) is read again from the start.
+            if (entry is None or entry['ino'] != stat.st_ino or stat.st_size < entry['offset']
+                    or f.read(len(entry['head'])) != entry['head']):
+                entry = _ROLLOUTS[key] = dict(ino=stat.st_ino, offset=0, rows=[], head=b'')
+            if stat.st_size > entry['offset']:
+                f.seek(entry['offset']);chunk = f.read(stat.st_size - entry['offset'])
+            else:chunk = b''
+        if chunk:
+            cut = chunk.rfind(b'\n') + 1  # a line still being written is read next time, whole
+            for line in chunk[:cut].decode('utf-8', errors='ignore').splitlines():
+                if '"rate_limits"' not in line:continue
+                try:event=json.loads(line)
+                except ValueError:continue
+                try:stamp=datetime.fromisoformat(event.get('timestamp','').replace('Z','+00:00')).timestamp()
+                except (ValueError,AttributeError):continue
+                stack=[event]
+                while stack:
+                    value=stack.pop()
+                    if isinstance(value,dict):
+                        if (value.get('window_minutes')==10080 and type(value.get('used_percent')) in (int,float)
+                                and type(value.get('resets_at')) in (int,float)):
+                            entry['rows'].append(dict(used_percent=value['used_percent'],window_minutes=10080,
+                                                      resets_at=value['resets_at'],observed_at=stamp))
+                        stack.extend(value.values())
+                    elif isinstance(value,list):stack.extend(value)
+            entry['offset'] += cut
+            if not entry['head'] and entry['offset']:
+                entry['head'] = chunk[:min(cut, 256)]
+        return list(entry['rows'])
+
+
 def read_weekly_quota(home=None, *, now=None):
     """Newest weekly window and observation, allowing ten minutes of session lag."""
     now=time.time() if now is None else now
@@ -21,25 +65,10 @@ def read_weekly_quota(home=None, *, now=None):
     rows=[]
     for path in root.joinpath('sessions').rglob('rollout-*.jsonl'):
         try:
-            if now-path.stat().st_mtime>ROLLOUT_MAX_AGE:continue
-            text=path.read_text(errors='ignore')
+            stat=path.stat()
+            if now-stat.st_mtime>ROLLOUT_MAX_AGE:continue
+            rows.extend(r for r in _rollout_rows(path, stat) if r['resets_at']>now)
         except OSError:continue
-        for line in text.splitlines():
-            if '"rate_limits"' not in line:continue
-            try:event=json.loads(line)
-            except ValueError:continue
-            try:stamp=datetime.fromisoformat(event.get('timestamp','').replace('Z','+00:00')).timestamp()
-            except (ValueError,AttributeError):continue
-            stack=[event]
-            while stack:
-                value=stack.pop()
-                if isinstance(value,dict):
-                    if (value.get('window_minutes')==10080 and type(value.get('used_percent')) in (int,float)
-                            and type(value.get('resets_at')) in (int,float) and value['resets_at']>now):
-                        rows.append(dict(used_percent=value['used_percent'],window_minutes=10080,
-                                         resets_at=value['resets_at'],observed_at=stamp))
-                    stack.extend(value.values())
-                elif isinstance(value,list):stack.extend(value)
     if not rows:raise OSError('no current weekly quota reading')
     newest=max(r['resets_at'] for r in rows)
     window=latest_quota_readings([r for r in rows if r['resets_at']>=newest-RESET_JITTER_SECONDS])

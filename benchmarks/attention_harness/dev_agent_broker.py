@@ -260,7 +260,6 @@ class Broker:
         return response
 
     def _accept(self, request):
-        started = time.monotonic()
         if (not isinstance(request, dict) or set(request) != {'schema', 'request_id', 'op', 'payload'}
                 or request.get('schema') != SCHEMA or request.get('op') not in OPS
                 or not isinstance(request.get('request_id'), str)
@@ -335,6 +334,9 @@ class Broker:
             if hasattr(self.budget,'request_id'):self.budget.request_id=rid
             try:
                 if op in ('submit', 'run'):
+                    # 11-27: the validation clock covers validation only. It used to start at request entry, so the quota
+                    # read and the lock wait before it (seconds on a loaded host) were charged to the program.
+                    validation_started = time.monotonic()
                     entry = payload.get('entry')
                     if entry is not None and (not isinstance(entry,str) or not entry.startswith('work/') or not entry.endswith('.py')):
                         return reject('invalid_entry')
@@ -357,7 +359,7 @@ class Broker:
                         # Identical-source guard (10-29): recoverable, no version charged.
                         response['hint'] = UNCHANGED_HINT
                         return reject('unchanged_source')
-                    if time.monotonic() - started > self.timeouts['validation']: return reject('validation_timeout')
+                    if time.monotonic() - validation_started > self.timeouts['validation']: return reject('validation_timeout')
                     if not invalid and self.memory:
                         from .dev_agent_memory import MemoryRevoked
                         try:self.memory.recheck()

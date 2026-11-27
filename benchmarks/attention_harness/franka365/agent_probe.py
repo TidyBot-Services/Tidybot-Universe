@@ -26,9 +26,9 @@ def _target(target, *, quaternion_required):
         raise ValueError('invalid_target')  # one Panda arm; OpenArm-style "side" may only say right
     _vector(target['position'], 3)
     if 'quaternion_xyzw' in target:
+        from .motion_tools import unit_quaternion
         _vector(target['quaternion_xyzw'], 4)
-        if abs(sum(x * x for x in target['quaternion_xyzw']) - 1) > 1e-5:
-            raise ValueError('unit_quaternion_required')
+        target['quaternion_xyzw'] = unit_quaternion(target['quaternion_xyzw']).tolist()  # 11-27: normalised, see helper
     elif quaternion_required:
         raise ValueError('invalid_target')
 
