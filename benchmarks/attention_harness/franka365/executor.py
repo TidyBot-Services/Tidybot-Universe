@@ -50,6 +50,10 @@ class MeasuredVelocityExceeded(RuntimeError):
     """The measured arm velocity (not position) passed its URDF limit. Same message as before."""
 
 
+class MeasuredJointLimitExceeded(RuntimeError):
+    """11-27 (owner): a measured joint position passed its URDF range. Same message as before."""
+
+
 class HeldObjectDropped(RuntimeError):
     """11-27 (owner): bilateral contact with the held object was absent for a whole control step (50 ms)."""
 
@@ -61,6 +65,7 @@ class MotionAborted(RuntimeError):
 # A failed move is unlatched only after the arm is held still and every state check passes (see recover()).
 RECOVERY_MAX_STEPS = 60
 RECOVERY_STILL_RAD_S = .01
+RECOVERY_LIMIT_MARGIN_RAD = .01  # 11-27: a joint past its range is driven this far back inside it
 
 
 class FrankaExecutor:
@@ -225,7 +230,15 @@ class FrankaExecutor:
         contacts = bilateral_contacts(self.env, finger_geoms={'right': names.FINGER_GEOMS})['right']
         contacts &= set(movable_object_roots(self.env).values())
         if len(contacts) > 1:
-            raise RuntimeError('Ambiguous Panda bilateral grasp')
+            # 11-27 (owner: "按照你的推荐来"): two objects both between the pads (a bowl in a bowl) no longer end the
+            # practice. The hand holds the one whose centre is nearest the grip point between the pads; the other is
+            # just touched. (BEHAVIOR/CaP-X report a wrong object to the program; none of the works ends the episode.)
+            grip = tcp_pose(self.env)[:3, 3]
+            ranked = sorted(contacts, key=lambda bid: (float(np.linalg.norm(object_pose(self.env, bid)[:3, 3] - grip)), bid))
+            self.log('native-actions.jsonl', dict(event='ambiguous_grasp_resolved', sequence=self.sequence,
+                     held=self.env.sim.model.body_id2name(ranked[0]),
+                     touched=[self.env.sim.model.body_id2name(b) for b in ranked[1:]]))
+            contacts = {ranked[0]}
         self.held_missing_since = None
         if contacts:
             target = next(iter(contacts))
@@ -259,9 +272,15 @@ class FrankaExecutor:
         sim = self.env.sim
         q = self.planner.state()
         velocity = np.array([sim.data.qvel[sim.model.get_joint_qvel_addr(n)] for n in names.ARM_JOINTS])
-        if (not np.isfinite(q).all() or not np.isfinite(velocity).all()
-                or np.any(q < self.limits[:, 0]) or np.any(q > self.limits[:, 1])):
+        if not np.isfinite(q).all() or not np.isfinite(velocity).all():
             raise RuntimeError('Measured Panda joint limits or velocity exceeded')
+        if np.any(q < self.limits[:, 0]) or np.any(q > self.limits[:, 1]):
+            if self.recovering:
+                return  # being driven back inside its range; recover() verifies the final state
+            # 11-27 (owner: "按照你的推荐来"): like a real Franka's joint-limit reflex followed by error recovery, the
+            # motion stops, the arm is driven back just inside its range and re-checked, and the program gets
+            # {"status": "stopped", "reason": "joint_limit"}; only a failed recovery ends the practice.
+            raise MeasuredJointLimitExceeded('Measured Panda joint limits or velocity exceeded')
         if np.any(abs(velocity) > np.array([self.max_speed[n] for n in self.planner.names])):
             if self.recovering:
                 return  # braking to rest after an aborted move; recover() verifies the final state
@@ -272,10 +291,10 @@ class FrankaExecutor:
         # verify run. Upstream robosuite/RoboCasa have no such check; torso_qpos stays in native-physics.jsonl.
         # 11-27 (owner in chat: "直接不管她"): no uncommanded base drift check. The Omron base is velocity-driven with
         # friction and creeps under every arm move and touch, as in upstream robosuite/RoboCasa (which have no such
-        # check); the 1 mm/1 mrad rule killed 77 of 378 failed practices on 11-26. Arm drift during
-        # base motion and base_move's own endpoint bound stay.
-        if self.base_moving and np.max(abs(q - self.goals)) > .004:
-            raise RuntimeError('Arm drift during base motion exceeded 4mrad')
+        # check); the 1 mm/1 mrad rule killed 77 of 378 failed practices on 11-26.
+        # 11-27 (owner: "按照你的推荐来", after comparing RoboCasa/robosuite/ManiSkill/BEHAVIOR/Isaac Lab/ASPIRE/CaP-X/
+        # ENPIRE, none of which has it): no arm drift check during base motion either. The arm is held by its joint
+        # servos and sways when the base accelerates or brakes (2 practices killed on 11-26 at 4 mrad).
 
     def control_step(self):
         self.check_live()
@@ -322,6 +341,9 @@ class FrankaExecutor:
                 # call ever ran. After a verified recovery the program now gets a normal result and continues.
                 self.log('native-actions.jsonl', dict(event='velocity_overshoot_stopped', sequence=self.sequence))
                 return dict(ok=False, rejected=False, status='stopped', reason='velocity_limit')
+            if isinstance(exc, MeasuredJointLimitExceeded) and self.recover():
+                self.log('native-actions.jsonl', dict(event='joint_limit_stopped', sequence=self.sequence))
+                return dict(ok=False, rejected=False, status='stopped', reason='joint_limit')
             if isinstance(exc, HeldObjectDropped):
                 # 11-27 (owner, as HexaShell's Dropped): the motion stops and the program gets a normal result to act
                 # on; the practice goes on. The hand no longer counts as holding anything; recover() then holds the arm
@@ -349,10 +371,14 @@ class FrankaExecutor:
         self.recovering = True
         try:
             self.base_command = np.zeros(3)
-            self.goals = self.planner.state().copy()
+            # 11-27: hold where the arm is, but a joint past its range is driven back just inside it (a no-op otherwise)
+            self.goals = np.clip(self.planner.state(), self.limits[:, 0] + RECOVERY_LIMIT_MARGIN_RAD,
+                                 self.limits[:, 1] - RECOVERY_LIMIT_MARGIN_RAD)
             for _ in range(RECOVERY_MAX_STEPS):
                 self.control_step()  # step2 monitor runs: limits, drift and held object stay enforced
-                if np.max(abs(self.arm_velocity())) <= RECOVERY_STILL_RAD_S:
+                q = self.planner.state()
+                if (np.max(abs(self.arm_velocity())) <= RECOVERY_STILL_RAD_S
+                        and np.all(q >= self.limits[:, 0]) and np.all(q <= self.limits[:, 1])):
                     break
             else:
                 return False
@@ -548,14 +574,25 @@ class FrankaExecutor:
                     if stationary >= BASE_SETTLE_CONSECUTIVE_STEPS:
                         break
                 else:
-                    raise RuntimeError('Omron base failed to settle')
+                    settle_steps = None
                 after = self.base_state()
                 error = target - after
-                if np.linalg.norm(error[:2]) > .005 or abs(error[2]) > .005:
-                    raise RuntimeError('Base tracking exceeds 5mm/5mrad endpoint bound')
                 self.base_hold = after.copy()
                 self.planner.prepared.clear()
                 self.planner.ledger.invalidate('base_moved')
+                # 11-27 (owner: "按照你的推荐来"; ASPIRE/CaP-X return a status here, none ends the episode): a base that
+                # does not settle in time, or ends more than 5 mm / 5 mrad from its target, stops (zero command) and
+                # returns {"status": "stopped"}; the program continues from wherever the base is.
+                missed = np.linalg.norm(error[:2]) > .005 or abs(error[2]) > .005
+                if settle_steps is None or missed:
+                    reason = 'base_not_settled' if settle_steps is None else 'endpoint_not_reached'
+                    self.log('native-actions.jsonl', dict(event='base_' + reason, request_id=request_id,
+                             sequence=self.sequence, target_base_qpos=target.tolist(), after_base_qpos=after.tolist(),
+                             base_error=error.tolist()))
+                    return dict(ok=False, rejected=False, status='stopped', reason=reason,
+                                receipt=self.receipt(request_id, start, before_base_qpos=before.tolist(),
+                                                     target_base_qpos=target.tolist(), after_base_qpos=after.tolist(),
+                                                     base_error=error.tolist(), collision_check=collision))
                 return self.receipt(request_id, start, before_base_qpos=before.tolist(),
                                     target_base_qpos=target.tolist(), after_base_qpos=after.tolist(),
                                     base_error=error.tolist(), base_settle_steps=settle_steps,
@@ -666,7 +703,9 @@ class FrankaExecutor:
                 return dict(ok=False, rejected=False, status='stopped', reason='base_path_too_long')
             delta = tools.step_toward(tools.base_world(self.env), goal, self.base_limits)
             try:
-                self.base_move(*map(float, delta), request_id=request_id)
+                moved = self.base_move(*map(float, delta), request_id=request_id)
+                if isinstance(moved, dict) and moved.get('ok') is False:  # 11-27: stopped / dropped ends the walk
+                    return {k: moved[k] for k in ('ok', 'rejected', 'status', 'reason')}
             except RecoverablePlanRejection as exc:
                 if moves == 0:
                     raise

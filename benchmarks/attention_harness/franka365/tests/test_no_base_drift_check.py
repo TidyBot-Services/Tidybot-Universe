@@ -38,4 +38,4 @@ def test_the_rule_is_gone_from_the_code_not_hidden():
     import inspect
     src = inspect.getsource(FrankaExecutor)
     assert 'Uncommanded base drift' not in src and 'Uncommanded torso drift' not in src
-    assert 'Arm drift during base motion' in src and 'Base tracking exceeds 5mm/5mrad endpoint bound' in src
+    # 11-27 (owner): arm drift during base motion and the base endpoint bound went too (test_motion_stops)

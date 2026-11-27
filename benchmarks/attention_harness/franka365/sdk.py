@@ -143,6 +143,15 @@ HELD_ENVELOPE_SENTENCE_D = 'in the hand before the practice fails.'
 HELD_SHIFT_TEXT_E = ('A held object may shift or turn in the hand without limit; only losing two-finger contact for '
                      '50 ms ends the carry (status "dropped").')
 
+# 11-27 (owner: "按照你的推荐来"): base settle / endpoint, joint position limit and a two-object grasp no longer end the
+# practice; the arm may sway while the base moves.
+MOTION_ABORTED_20261127F = ('or stops on a measured joint-velocity or joint-position-limit check (status "stopped", '
+                            'reason "velocity_limit" or "joint_limit"; the arm is brought back just inside its range).')
+MOTION_STOPS_TEXT_F = ('A base move (base.move_delta, base.navigate_to) that does not settle in time or ends more than '
+                       '5 mm / 5 mrad from its target stops and returns {"ok": false, "status": "stopped", "reason": '
+                       '"base_not_settled" or "endpoint_not_reached"}; the program continues from where the base is. '
+                       'Closing on two objects at once holds the one nearest the grip point.')
+
 
 def limits_text_20261127e(config):
     """Revision 27e: 27d's text with the held-object envelope sentence replaced (the executor no longer has one)."""
@@ -180,7 +189,11 @@ def prompt(config):
     if sdk_docs_revised(config, '2026-11-27c'):
         text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + VELOCITY_STOPPED_TEXT)
         text = text.replace(MOTION_ABORTED_OLD, MOTION_ABORTED_20261127C)
-    if sdk_docs_revised(config, '2026-11-27e'):
+    if sdk_docs_revised(config, '2026-11-27f'):
+        text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + limits_text_20261127e(config)
+                            + ' ' + MOTION_STOPS_TEXT_F)
+        text = text.replace(MOTION_ABORTED_20261127C, MOTION_ABORTED_20261127F)  # only where the primitives text is
+    elif sdk_docs_revised(config, '2026-11-27e'):
         text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + limits_text_20261127e(config))
     elif sdk_docs_revised(config, '2026-11-27d'):
         text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + limits_text_20261127d(config))

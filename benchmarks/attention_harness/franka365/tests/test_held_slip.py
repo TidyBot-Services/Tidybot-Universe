@@ -91,8 +91,8 @@ def test_3_detections_read_by_key_and_by_attribute():
 
 def test_docs_27e_drop_the_envelope_sentence_and_27d_is_unchanged():
     from benchmarks.attention_harness.franka365 import sdk
-    from benchmarks.attention_harness.dev_tasks import SDK_DOCS_REVISION
-    assert SDK_DOCS_REVISION == '2026-11-27e'
+    from benchmarks.attention_harness.dev_tasks import SDK_DOCS_REVISIONS
+    assert '2026-11-27e' in SDK_DOCS_REVISIONS  # 27f (test_motion_stops) builds on it
     base = dict(embodiment='franka', sdk_call_limit=80, horizon=2400, attempt_wall_seconds=480, arm_motion='long')
     e = sdk.prompt(dict(base, sdk_docs_revision='2026-11-27e'))
     d = sdk.prompt(dict(base, sdk_docs_revision='2026-11-27d'))
