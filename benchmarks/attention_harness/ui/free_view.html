@@ -649,16 +649,17 @@ async function liveTick(base, g = gen) {
     const st = await liveStatus(base);
     if (g !== gen) return;
     if (!st || st.attempt !== liveAttempt) {
-      // The attempt shown has ended. Keep its last frame; when the next attempt starts, load that one.
-      if (replayAfterLive(base)) return;
+      // 11-27 (owner: "这个界面希望他一直是live"): the live box stays live. The attempt shown has ended: keep its last
+      // frame (the robot as it stands now) and load the next attempt the moment it starts. It no longer turns into the
+      // ended attempt's replay (11-23); replays stay one click away on the run page and the timeline still scrubs.
       if (!liveEnded) { liveEnded = true; setLiveFollow(false); setPlaying(false); }
       $('livemsg').hidden = false; delete $('livemsg').dataset.tone;
-      $('livemsg').textContent = st ? 'The next submission has started · loading it' : 'This submission has ended · waiting for the next one';
+      $('livemsg').textContent = st ? 'The next practice has started · loading it' : 'Practice ended · waiting for the next one';
       if (st) { location.reload(); return; }
-      wait = 3000;
+      wait = 1000;  // practices last a few seconds: pick the next one up quickly
     } else {
       await livePoses(base, st);
-      if (st.ended) { if (replayAfterLive(base)) return; setLiveFollow(false); $('livemsg').hidden = false; delete $('livemsg').dataset.tone; $('livemsg').textContent = 'This submission has ended · its full replay (with doors moving) is on the run page'; }
+      if (st.ended) { liveEnded = true; setLiveFollow(false); $('livemsg').hidden = false; delete $('livemsg').dataset.tone; $('livemsg').textContent = 'Practice ended · waiting for the next one'; }
       else {
         // The robot moves in short bursts and stands still while it plans; say so, so a still picture does not look stuck.
         if (!lastMoveAt) lastMoveAt = Date.now();
