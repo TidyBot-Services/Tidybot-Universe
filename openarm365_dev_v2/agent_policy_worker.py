@@ -276,6 +276,8 @@ def main():
     for group in allowed:
         setattr(module, group, Proxy(group, allowed[group]))
 
+    full = request.get("python_full") is True  # 11-27 (owner): ordinary Python, set by the parent per run
+
     def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
         if name == "robot_sdk" and level == 0:
             return module
@@ -283,6 +285,10 @@ def main():
             # Only reachable for runs with python_extras ON: the validator rejects `math` imports otherwise.
             import math
             return math
+        if full and level == 0 and name in ("numpy", "json"):
+            # 11-27 python_full: the validator allows exactly these modules (files and C libraries stay denied).
+            import json
+            return np if name == "numpy" else json
         raise ImportError("policy imports are restricted to robot_sdk")
 
     def policy_print(*args, **kwargs):
@@ -316,6 +322,39 @@ def main():
         "zip": zip,
         "__import__": safe_import,
     }
+    # 11-27 python_full: the rest of the everyday builtins. Still absent: eval, exec, compile, open, getattr,
+    # setattr, globals, locals, vars, input, breakpoint, type, object, memoryview (dev_agent_source_rules reads
+    # both literals, so the docs and the unknown-name check list exactly these).
+    full_builtins = {
+        "ArithmeticError": ArithmeticError,
+        "AssertionError": AssertionError,
+        "IndexError": IndexError,
+        "KeyError": KeyError,
+        "LookupError": LookupError,
+        "NotImplementedError": NotImplementedError,
+        "StopIteration": StopIteration,
+        "TypeError": TypeError,
+        "ValueError": ValueError,
+        "ZeroDivisionError": ZeroDivisionError,
+        "callable": callable,
+        "chr": chr,
+        "divmod": divmod,
+        "filter": filter,
+        "format": format,
+        "frozenset": frozenset,
+        "isinstance": isinstance,
+        "iter": iter,
+        "map": map,
+        "next": next,
+        "ord": ord,
+        "pow": pow,
+        "repr": repr,
+        "reversed": reversed,
+        "set": set,
+        "slice": slice,
+    }
+    if full:
+        builtins.update(full_builtins)
     try:
         namespace = {"__builtins__": builtins, "context": context, "stderr": sys.stderr}
         exec(compile(code, "work/main.py", "exec"), namespace, namespace)

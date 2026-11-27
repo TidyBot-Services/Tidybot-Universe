@@ -21,11 +21,11 @@ def bound_names(tree):
     return names
 
 
-def unknown_names(tree):
+def unknown_names(tree, config=None):
     """Loaded names that neither the source binds nor the policy runtime provides, in source order.
     Scope-insensitive on purpose: it never rejects code that could run, it only catches names the runtime lacks."""
     from benchmarks.attention_harness.dev_agent_source_rules import runtime_builtins
-    known = bound_names(tree) | set(runtime_builtins()) | RUNTIME_GLOBALS
+    known = bound_names(tree) | set(runtime_builtins(config)) | RUNTIME_GLOBALS
     hits = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in known]
     return sorted(hits, key=lambda n: (n.lineno, n.col_offset))
 
@@ -38,4 +38,4 @@ def validate_source(code, *, config=None):
         raise ValueError('SDK_import_required')
     # 11-25 (owner): a name the runtime lacks (isinstance, map, ValueError, ...) used to pass here and then
     # fail the execution with NameError; reject it before dispatch instead.
-    if unknown_names(tree):raise GeneratedPolicyError('unknown name')
+    if unknown_names(tree, config):raise GeneratedPolicyError('unknown name')
