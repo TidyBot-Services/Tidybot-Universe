@@ -39,7 +39,8 @@ test('which tab ends up pressed: open 3D, default 3D, camera chosen by hand, fai
   assert.equal(ctx.f(button,{...state,auto:false,open:true}),base,'an open 3D box stays pressed on the next try');
   assert.equal(ctx.f(button,{...state,chosen:true}),null,'a camera picked by hand stays pressed');
   assert.equal(ctx.f(button,{...state,failed:new Set([base])}),null);
-  assert.equal(ctx.f(button.replace('e000002','live'),state),null,'live 3D is never the default');
+  // 11-26 (owner): a running try opens on its live 3D too, like a replay.
+  assert.equal(ctx.f(button.replace('e000002','live'),state),base.replace('e000002','live'),'live 3D is the default too');
   assert.equal(ctx.f('',{...state,open:true}),null,'no 3D button: the camera tab');
 });
 

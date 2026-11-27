@@ -6082,7 +6082,7 @@
     const backLive=isTerminal(snapshot)?'':`<button type="button" class="op-back-live" data-history-select="live"><i class="op-live-dot on" aria-hidden="true"></i>Back to live</button>`;
     return `<section class="panel ab-execution-viewer" data-core-region="execution" data-execution-viewer data-replay-attempt="" ${(gap.kind||'try')==='try'?`data-no-replay-try="${esc(gap.n)}"`:`data-no-replay="${esc(gap.title)}"`}>${operatorHeading('03','REPLAY &amp; ATTEMPTS','')}${views}<div class="ab-viewer-layout"><div class="ab-viewer-media"><figure class="op-video op-noreplay" data-op-stage="noreplay">${backLive}<div class="op-noreplay-box" role="status"><b>No replay for this ${esc(gapNoun(gap.kind))}</b>${gap.why?`<span>${esc(gap.why)}</span>`:''}</div></figure></div><aside class="ab-viewer-trace"><div class="op-trace-head"><h4>${esc(gap.title||tryTitle(gap.n))}</h4></div><p class="op-hint">This ${esc(gapNoun(gap.kind))} left no recording, so there is nothing to play.</p></aside></div></section>`;
   }
-  // 11-23 (user): a replayed try opens on 3D; a try that is running stays on Overview. Only the default changes: a camera
+  // 11-23 (user): a replayed try opens on 3D; 11-26 (owner): a try that is running opens on its live 3D too. Only the default changes: a camera
   // picked by hand, or a 3D box closed by hand, switches this off, and a replay whose 3D cannot load goes back to Overview.
   let replay3dAuto=true;
   const free3dFailed=new Set();
