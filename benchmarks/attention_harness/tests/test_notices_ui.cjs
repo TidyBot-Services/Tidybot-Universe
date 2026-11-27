@@ -61,3 +61,15 @@ test('sidebar pills have one status layer and stay on one line at phone width',(
   assert.match(css,/\.ab-sidebar \.ab-run-status\{[^}]*display:inline-flex[^}]*height:20px[^}]*white-space:nowrap/);
   assert.match(css,/\.ab-sidebar \[data-run-name\]\{[^}]*text-overflow:ellipsis/);
 });
+
+test('11-27: a page error names its cause; the benign ResizeObserver loop note is not a failure',()=>{
+  const warnings=[],listeners={};
+  const context=vm.createContext({fetch:async()=>({ok:true,status:200}),addEventListener:(name,fn)=>listeners[name]=fn,console:{error(){}}});
+  vm.runInContext(source,context);
+  context.AttentionNotices.installFetchCapture({clientError:(thing,why)=>warnings.push([thing,why]),clientOk(){}});
+  listeners.error({message:'ResizeObserver loop completed with undelivered notifications.'});
+  listeners.error({message:'ResizeObserver loop limit exceeded'});
+  assert.deepEqual(warnings,[]);
+  listeners.error({message:"TypeError: Cannot read properties of null (reading 'style')",filename:'https://x/ui/live.js',lineno:812,error:new Error('x')});
+  assert.deepEqual(JSON.parse(JSON.stringify(warnings)),[['page display',"TypeError: Cannot read properties of null (reading 'style') (live.js:812)"]]);
+});
