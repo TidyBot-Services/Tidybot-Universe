@@ -8618,7 +8618,7 @@
         const glyph=norec?'':r>=5?(red?`<path class="op-try-glyph" d="M ${cx-r*.45} ${cy-r*.45} L ${cx+r*.45} ${cy+r*.45} M ${cx+r*.45} ${cy-r*.45} L ${cx-r*.45} ${cy+r*.45}"/>`:`<circle class="op-try-dot" cx="${cx}" cy="${cy}" r="${(r*.32).toFixed(2)}"/>`):'';
         (model.tryX||(model.tryX=new Map())).set(t.number,cx);
         const picked=String(t.number)===stored(`attention.flow-try:${snapshot.run.run_id}`)||String(t.number)===stored(`attention.try:${snapshot.run.run_id}`);
-        return `<g class="op-try-mark ${red?'red':'ok'}${norec?' norec':''} op-try-link${picked?' selected':''}" data-try-number="${esc(t.number)}" role="button" tabindex="0" aria-label="${esc(tip)}"><title>${esc(tip)}</title><circle cx="${cx}" cy="${cy}" r="${r}"/>${glyph}</g>`;
+        return `<g class="op-try-mark ${red?'red':'ok'}${norec?' norec':''} op-try-link${picked?' selected':''}" data-try-number="${esc(t.number)}" role="button" tabindex="0" aria-label="${esc(tip)}"><title>${esc(tip)}</title><circle cx="${cx}" cy="${cy}" r="${r}"/>${glyph}<text class="op-try-pick-label" x="${cx}" y="${cy-r-7}" text-anchor="middle" aria-hidden="true">${esc(`P${ord}${n>1?` · scene ${k+1}`:''}`)}</text></g>`;
       }).join('');
       let capsule='';
       if(n>1){at+=pad;capsule=`<rect class="op-try-capsule" x="${x0}" y="${cy-r-4}" width="${at-x0}" height="${2*r+8}" rx="${r+4}" aria-hidden="true"/>`;}

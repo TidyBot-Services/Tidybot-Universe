@@ -118,3 +118,9 @@ test('a submission card folds in what the AI said while working on it (11-27 use
   const lm=require('fs').readFileSync(require('path').join(__dirname,'../ui/lite_model.js'),'utf8');
   assert.match(lm,/notes: notesFor\(ver\.version \|\| fa\.n\)/);
 });
+
+test('the picked practice on the timeline names itself above its breathing mark, "P15" (11-27 user)',()=>{
+  const fs=require('fs'),p=require('path');
+  assert.match(fs.readFileSync(p.join(__dirname,'../ui/live.js'),'utf8'),/<text class="op-try-pick-label"[^`]*\$\{esc\(`P\$\{ord\}/);
+  assert.match(fs.readFileSync(p.join(__dirname,'../ui/shell.css'),'utf8'),/\.op-try-mark\.selected \.op-try-pick-label\{display:inline\}/);
+});

@@ -1567,3 +1567,7 @@ html body #attentionbench-clear .c2-devnotes>summary{cursor:pointer;font-size:12
 html body #attentionbench-clear .c2-devnotes>summary:hover{opacity:1}
 html body #attentionbench-clear .c2-devnotes ol{margin:6px 0 0;padding-left:18px;font-size:12.5px;line-height:1.45}
 html body #attentionbench-clear .c2-devnotes li{margin:0 0 5px}
+
+/* 11-27 (user): with many practices it was not clear which one is open; the picked (breathing) mark names it above: "P15". */
+#attentionbench-clear .op-try-mark .op-try-pick-label{display:none;font:700 11px/1 "DM Sans",system-ui,sans-serif;fill:#d94d2a;stroke:var(--sh-card,#fff);stroke-width:3px;paint-order:stroke;pointer-events:none}
+#attentionbench-clear .op-try-mark.selected .op-try-pick-label{display:inline}
