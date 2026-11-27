@@ -138,6 +138,19 @@ def limits_text_20261127d(config):
             'within 3 mm of something may still move away from it (never closer).')
 
 
+# 11-27 (owner: "我同意"): no limit on how far a held object shifts or turns in the hand; only a drop ends the carry.
+HELD_ENVELOPE_SENTENCE_D = 'in the hand before the practice fails.'
+HELD_SHIFT_TEXT_E = ('A held object may shift or turn in the hand without limit; only losing two-finger contact for '
+                     '50 ms ends the carry (status "dropped").')
+
+
+def limits_text_20261127e(config):
+    """Revision 27e: 27d's text with the held-object envelope sentence replaced (the executor no longer has one)."""
+    text = limits_text_20261127d(config)
+    start = text.index(' A held object may shift up to ')
+    end = text.index(HELD_ENVELOPE_SENTENCE_D, start) + len(HELD_ENVELOPE_SENTENCE_D)
+    return text[:start] + ' ' + HELD_SHIFT_TEXT_E + text[end:]
+
 def prompt(config):
     """Document the frozen motion envelope, including explicitly short runs."""
     text = SDK_PROMPT
@@ -167,7 +180,9 @@ def prompt(config):
     if sdk_docs_revised(config, '2026-11-27c'):
         text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + VELOCITY_STOPPED_TEXT)
         text = text.replace(MOTION_ABORTED_OLD, MOTION_ABORTED_20261127C)
-    if sdk_docs_revised(config, '2026-11-27d'):
+    if sdk_docs_revised(config, '2026-11-27e'):
+        text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + limits_text_20261127e(config))
+    elif sdk_docs_revised(config, '2026-11-27d'):
         text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + limits_text_20261127d(config))
     from openarm365_dev_v2.python_extras import enabled as extras
     if extras(config):

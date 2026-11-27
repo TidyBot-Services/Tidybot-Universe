@@ -27,10 +27,10 @@ ADAPTIVE_STILL_SPEED = .01      # rad/s
 ADAPTIVE_STILL_STEPS = 3
 ADAPTIVE_MIN_STEPS = 4
 ADAPTIVE_SETTLED_ERROR = .004   # rad
-# 11-27 (owner, items 2-3): arm_motion long takes the long-move bounds the owner set for OpenArm on 11-12
-# (openarm365_dev.executor): endpoint 12 mrad, held object vs hand 25 mm / 0.25 rad. Short runs keep 4 mrad and the
-# profile's 10 mm / 0.1 rad. A missed endpoint now returns status "stopped" (HexaShell's Blocked) instead of failing.
-from openarm365_dev.executor import ADAPTIVE_TRACKING_BOUND as LONG_ENDPOINT_BOUND_RAD, LONG_HELD_TRANSLATION_M, LONG_HELD_ROTATION_RAD
+# 11-27 (owner, item 2): arm_motion long takes the long-move endpoint bound the owner set for OpenArm on 11-12
+# (openarm365_dev.executor, 12 mrad); short runs keep 4 mrad. A missed endpoint returns status "stopped" (HexaShell's
+# Blocked) instead of failing. The held-object envelope (item 3) is gone: see planner_attachment.
+from openarm365_dev.executor import ADAPTIVE_TRACKING_BOUND as LONG_ENDPOINT_BOUND_RAD
 SHORT_ENDPOINT_BOUND_RAD = .004
 GRIPPER_STILL_SPEED = .002      # m/s per finger
 GRIPPER_MIN_HOLD_STEPS = 10
@@ -82,6 +82,7 @@ class FrankaExecutor:
         self.base_limits = base_limits(arm_motion)
         self.held = self.held_transform = None
         self.held_missing_since = None  # sim time at which bilateral contact with the held object went missing
+        self.held_shift = None  # [m, rad] the held object has moved in the hand since the grasp (logged only)
         self.env, self.planner = env, planner
         planner.attachment_provider = self.planner_attachment
         self.evidence = Path(evidence)
@@ -149,6 +150,7 @@ class FrankaExecutor:
 
     recovering = False
     arm_motion = 'short'  # __init__ always sets it (default 'long'); this only covers bare instances in tests
+    held_shift = None
 
     def check_live(self):
         if (self.failed and not self.recovering) or self.cancel_check() or time.monotonic() >= self.deadline:
@@ -194,7 +196,6 @@ class FrankaExecutor:
         if self.held is None:
             return None
         from openarm365_dev.attachment import bilateral_contacts, object_pose
-        from curobo_v2.attachment import effective_held_envelope
         contacts = bilateral_contacts(self.env, finger_geoms={'right': names.FINGER_GEOMS})
         # 11-27 (owner: "可以 按照这个方式帮我来"): lost only when bilateral contact stays absent for a whole control step
         # (50 ms of sim time). It used to fire on one 2 ms substep: on 11-26 ~103 of 129 such kills had the object still
@@ -207,12 +208,15 @@ class FrankaExecutor:
                 raise HeldObjectDropped('Measured bilateral grasp contact lost during transport for one control step (50 ms)')
         else:
             self.held_missing_since = None
+        # 11-27 (owner: "我同意", after "是不是都不应该设置上限？"): no limit on how far the held object shifts or turns in
+        # the hand. An object held at its rim (a bowl) slides and pivots in a real two-finger grip; on 11-27 EASY15b the
+        # 25 mm / 0.25 rad envelope killed 97 stack_bowls practices, 13 of 21 measured with the bowl still in both
+        # fingers. RoboCasa, robosuite and ManiSkill have no such check (success is judged at the end); cuRobo re-measures
+        # the TCP-object transform at every plan (attachment.planner_context), so nothing relies on the grasp-time pose.
+        # Only a real drop (above) ends the carry. The shift is still measured and logged in native-physics.jsonl.
         current = np.linalg.inv(tcp_pose(self.env)) @ object_pose(self.env, self.held['target_id'])
-        translation, rotation = ((LONG_HELD_TRANSLATION_M, LONG_HELD_ROTATION_RAD) if self.arm_motion == 'long'
-                                 else effective_held_envelope(self.execution_settings))
-        if (np.linalg.norm(current[:3, 3] - self.held_transform[:3, 3]) > translation
-                or Rotation.from_matrix(current[:3, :3] @ self.held_transform[:3, :3].T).magnitude() > rotation):
-            raise RuntimeError('Held object exceeded the measured grasp envelope')
+        self.held_shift = [float(np.linalg.norm(current[:3, 3] - self.held_transform[:3, 3])),
+                           float(Rotation.from_matrix(current[:3, :3] @ self.held_transform[:3, :3].T).magnitude())]
         return self.held.copy()
 
     def register_grasp(self):
@@ -227,6 +231,7 @@ class FrankaExecutor:
             target = next(iter(contacts))
             self.held = dict(holder='right', target_id=target)
             self.held_transform = np.linalg.inv(tcp_pose(self.env)) @ object_pose(self.env, target)
+            self.held_shift = [0., 0.]
 
     def register_fixture_grasp(self):
         from .base_motion import fixture_grasp
@@ -282,7 +287,9 @@ class FrankaExecutor:
                  qpos=self.planner.state().tolist(), base_qpos=self.base_state().tolist(),
                  gripper_qpos=np.asarray(self.env.sim.data.qpos[self.finger_addresses]).tolist(),
                  # 11-27 (owner, item 5): the torso height, so a torso-drift stop can be explained (10 on 11-26, unlogged)
-                 torso_qpos=float(self.env.sim.data.qpos[self.torso_address])))
+                 torso_qpos=float(self.env.sim.data.qpos[self.torso_address]),
+                 # 11-27 (owner): the held object's shift in the hand [m, rad] (no limit; logged so it can be explained)
+                 held_shift=self.held_shift if self.held is not None else None))
         if self.frame_callback:
             self.frame_callback(self.sequence)
 
@@ -336,7 +343,7 @@ class FrankaExecutor:
 
     def recover(self):
         """After a measured velocity overshoot: hold the arm where it is until it is still, then require every state
-        check (joint limits, velocity within limits, held-object envelope) to pass. Only then is the
+        check (joint limits, velocity within limits, held object still gripped) to pass. Only then is the
         executor unlatched; any other failure, or a check failing while braking, keeps it failed."""
         vmax = np.array([self.max_speed[n] for n in self.planner.names])
         self.recovering = True

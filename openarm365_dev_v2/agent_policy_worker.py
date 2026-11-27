@@ -39,7 +39,25 @@ def send(value):
     PROTOCOL.flush()
 
 
-class DetectionValue:
+class _FieldAccess:
+    """11-27: also read fields as value["name"] (and .get/.keys/in), the way the docs say every return value is read.
+    Detections were attribute-only objects, so detection["class_name"] raised TypeError (4 Franka practices)."""
+    def __getitem__(self, key):
+        if not isinstance(key, str) or key.startswith('_') or key not in vars(self):
+            raise KeyError(key)
+        return vars(self)[key]
+
+    def __contains__(self, key):
+        return isinstance(key, str) and not key.startswith('_') and key in vars(self)
+
+    def get(self, key, default=None):
+        return self[key] if key in self else default
+
+    def keys(self):
+        return [k for k in vars(self) if not k.startswith('_')]
+
+
+class DetectionValue(_FieldAccess):
     def __init__(self, value):
         for key, item in value.items():
             if key == 'mask' and item is not None:
@@ -52,7 +70,7 @@ class DetectionValue:
         return {k: v for k, v in vars(self).items() if k != 'mask'}
 
 
-class SegmentationValue:
+class SegmentationValue(_FieldAccess):
     def __init__(self, envelope):
         for key in ('source', 'provider', 'camera_id', 'annotated_frame'):
             setattr(self, key, envelope[key])
