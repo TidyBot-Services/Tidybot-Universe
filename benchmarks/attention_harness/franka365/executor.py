@@ -287,8 +287,11 @@ class FrankaExecutor:
             self.log('native-actions.jsonl', dict(event='native_failure', sequence=self.sequence,
                      error=f'{type(exc).__name__}: {exc}'))
             if isinstance(exc, MeasuredVelocityExceeded) and self.recover():
-                raise MotionAborted(f'{exc}; this motion stopped, the arm is held at rest and verified within its '
-                                    'joint limits, so later calls in this execution work') from exc
+                # 11-27 (owner: "修这个"): this used to raise MotionAborted ("later calls in this execution work"), but
+                # the policy transport turns any SDK exception into fatal_sdk_error and ends the program, so no later
+                # call ever ran. After a verified recovery the program now gets a normal result and continues.
+                self.log('native-actions.jsonl', dict(event='velocity_overshoot_stopped', sequence=self.sequence))
+                return dict(ok=False, rejected=False, status='stopped', reason='velocity_limit')
             if isinstance(exc, HeldObjectDropped):
                 # 11-27 (owner, as HexaShell's Dropped): the motion stops and the program gets a normal result to act
                 # on; the practice goes on. The hand no longer counts as holding anything; recover() then holds the arm

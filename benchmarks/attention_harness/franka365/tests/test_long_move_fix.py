@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from benchmarks.attention_harness.franka365 import executor as ex_module
-from benchmarks.attention_harness.franka365.executor import FrankaExecutor, MeasuredVelocityExceeded, MotionAborted
+from benchmarks.attention_harness.franka365.executor import FrankaExecutor, MeasuredVelocityExceeded
 from curobo_v2.ik_path import quintic_path
 
 PLANNER_CORE = Path(ex_module.__file__).resolve().parents[3] / 'curobo_v2/service/curobo_service/planner_core.py'
@@ -85,9 +85,10 @@ def overshoot(e, sim):
 
 
 def test_a_velocity_overshoot_stops_that_move_but_later_moves_work():
+    # 11-27 (owner): a normal result, not MotionAborted; the transport made every SDK exception end the program.
     e, sim = executor()
-    with pytest.raises(MotionAborted, match='Measured Panda joint limits or velocity exceeded; this motion stopped'):
-        e._motion(overshoot(e, sim))
+    assert e._motion(overshoot(e, sim)) == dict(ok=False, rejected=False, status='stopped', reason='velocity_limit')
+    assert 'velocity_overshoot_stopped' in e.logged
     assert e.failed is False and e.recovering is False and 'native_recovered' in e.logged
     assert e.planner.prepared == set() and 'native_recovered' in e.invalidated
     assert e._motion(lambda: 'next move ran') == 'next move ran'
