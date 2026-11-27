@@ -23,7 +23,7 @@ def base_joint_delta(delta, before, base_initial):
 def check_path(env, world, delta, base_initial, *, limits=None, held_body_id=None, attached_pairs=None):
     return check_exact_base_path(env, world, None, delta, base_initial,
                                  robot_root_name=MODEL_ROOT_BODY, joint_delta=base_joint_delta,
-                                 limits=limits, held_body_id=held_body_id,
+                                 limits=limits, held_body_id=held_body_id, close_start_may_leave=True,
                                  **({'attached_pairs': attached_pairs} if attached_pairs else {}))
 
 

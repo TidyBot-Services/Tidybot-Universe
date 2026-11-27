@@ -154,10 +154,15 @@ def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=N
         # no_curobo: move_delta / move_to_pose / move_joints run as move_to, so a contact stop is reported, not hidden.
         value = getattr(executor, operation)(*args, **kwargs, request_id=rid)
         return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason') if k in value} if isinstance(value, dict) else None
+    # 11-27: a motion that ends without failing the practice can still say how it ended ("stopped": endpoint not
+    # reached or velocity overshoot; "dropped": held object lost). This branch discarded the result, so the program
+    # saw {ok: true}. A plain completion still returns None (the public result is then {ok: true}).
     if group == 'arm':
-        getattr(executor, operation)(*args, **kwargs, request_id=rid)
+        value = getattr(executor, operation)(*args, **kwargs, request_id=rid)
+        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason') if k in value} if isinstance(value, dict) and 'status' in value else None
     elif group == 'base':
-        executor.base_move(*args, **kwargs, request_id=rid)
+        value = executor.base_move(*args, **kwargs, request_id=rid)
+        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason') if k in value} if isinstance(value, dict) and 'status' in value else None
     elif group == 'gripper':
         if operation == 'move_to':
             executor.gripper_move_to(*args, **kwargs, request_id=rid)

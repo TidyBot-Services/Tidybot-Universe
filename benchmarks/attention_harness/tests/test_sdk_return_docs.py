@@ -48,3 +48,12 @@ def test_27c_documents_the_velocity_stop_and_27b_keeps_its_text():
     assert sdk.VELOCITY_STOPPED_TEXT in new and sdk.DROPPED_TEXT in new
     if sdk.MOTION_ABORTED_OLD in old:
         assert sdk.MOTION_ABORTED_OLD not in new and sdk.MOTION_ABORTED_20261127C in new
+
+
+def test_27d_documents_the_owner_limits_and_27c_keeps_its_text():
+    assert 'contact=True' not in sdk.prompt(config('2026-11-27c'))
+    long = sdk.prompt(config('2026-11-27d'))
+    assert sdk.limits_text_20261127d(config('2026-11-27d')) in long
+    assert 'contact=True' in long and '12 mrad' in long and '25 mm / 0.25 rad' in long and 'endpoint_not_reached' in long
+    short = sdk.prompt(dict(config('2026-11-27d'), arm_motion='short'))
+    assert '4 mrad' in short and '10 mm / 0.1 rad' in short

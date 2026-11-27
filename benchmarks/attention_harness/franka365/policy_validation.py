@@ -38,7 +38,11 @@ class Validator(BaseValidator):
 
 
 def validate_generated_policy(code, *, config=None, manifest=None):
-    if len(code.encode()) > 20000:
+    # 11-27 (owner, item 1): the limit Dev is told (docs: 131072 bytes for agent runs) and OpenArm uses. Franka had
+    # 20000 written in, so 20-27 KB programs passed submission and were refused at execution (58 practices, 11-26).
+    from openarm365_dev_v2.source_policy import source_limit
+    limit = 20000 if config is None else source_limit(config, manifest)
+    if len(code.encode()) > limit:
         raise GeneratedPolicyError('policy exceeds source size limit')
     tree = ast.parse(code)
     Validator(config).visit(tree)

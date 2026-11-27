@@ -126,6 +126,18 @@ MOTION_ABORTED_20261127C = ('or stops on a measured joint-velocity check (status
                             'a joint-limit breach still ends the practice).')
 
 
+
+def limits_text_20261127d(config):
+    """11-27 (owner, items 2-6). The bounds named here are the ones the executor enforces for this run."""
+    long = (config or {}).get('arm_motion', 'short') == 'long'
+    return ('A motion held back before its goal (the arm stays more than ' + ('12' if long else '4') + ' mrad from it) '
+            'stops and returns {"ok": false, "status": "stopped", "reason": "endpoint_not_reached"}; the program continues. '
+            'arm.move_to(..., contact=True) is a contact motion (press, push, insert): new contact does not stop it; '
+            'every other check still applies. A held object may shift up to ' + ('25 mm / 0.25 rad' if long else
+            '10 mm / 0.1 rad') + ' in the hand before the practice fails. A base move that starts with the arm or hand '
+            'within 3 mm of something may still move away from it (never closer).')
+
+
 def prompt(config):
     """Document the frozen motion envelope, including explicitly short runs."""
     text = SDK_PROMPT
@@ -155,6 +167,8 @@ def prompt(config):
     if sdk_docs_revised(config, '2026-11-27c'):
         text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + VELOCITY_STOPPED_TEXT)
         text = text.replace(MOTION_ABORTED_OLD, MOTION_ABORTED_20261127C)
+    if sdk_docs_revised(config, '2026-11-27d'):
+        text = text.replace(MOTION_RETURNS_20261127, MOTION_RETURNS_20261127 + ' ' + limits_text_20261127d(config))
     from openarm365_dev_v2.python_extras import enabled as extras
     if extras(config):
         # item 8 (owner 11-25): python_extras ON; docs/tools.md "Policy source rules" lists the exact names.
