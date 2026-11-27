@@ -378,9 +378,8 @@ class FrankaExecutor:
 
     def move_to_pose(self, pos, quat, *, request_id):
         try:
-            position, quaternion = vector(pos, 3), vector(quat, 4)
-            if abs(np.linalg.norm(quaternion) - 1.) > 1e-5:
-                raise ValueError('unit xyzw quaternion required')
+            from .motion_tools import unit_quaternion
+            position, quaternion = vector(pos, 3), unit_quaternion(vector(quat, 4))  # 11-27: same tolerance as probes
         except (ValueError, TypeError):
             return self.reject('invalid_pose')
         self.check_live()
