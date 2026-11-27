@@ -611,7 +611,7 @@ function drawTimeline() {
   for (const hd of holds) if (hd.object && frames > 1) { const i = document.createElement('i'); i.style.left = hd.start / (frames - 1) * 100 + '%'; i.style.width = Math.max(.4, (hd.end - hd.start) / (frames - 1) * 100) + '%'; i.title = hd.arm + ' hand carries ' + hd.object; $('holds').append(i); }
 }
 
-/* ---------- live: GET the newest frames about once a second (still nothing is ever sent the other way) ---------- */
+/* ---------- live: GET the newest frames about 2.5 times a second (still nothing is ever sent the other way) ---------- */
 async function liveStatus(base) {
   const r = await fetch(base + '/status.json', {credentials: 'same-origin', cache: 'no-store'});
   if (r.status === 404) return null;
@@ -644,7 +644,7 @@ function replayAfterLive(base) {
 const fromLiveParam = () => { const f = new URLSearchParams(location.search).get('from') || ''; return LIVE_BASE.test(f) ? f : ''; };
 async function liveTick(base, g = gen) {
   if (g !== gen) return;   // the page was told to show another bundle
-  let wait = 900;
+  let wait = 400;  // 11-26 (owner: live 3D by default): was 900 ms; the follower now writes about every 0.25 s
   try {
     const st = await liveStatus(base);
     if (g !== gen) return;
