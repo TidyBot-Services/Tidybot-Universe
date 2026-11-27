@@ -29,7 +29,7 @@ ARM_MOTION = {'short': dict(translation_limit_m=.05, endpoint_bound_rad=.004, se
 # sdk.md is hash-sealed per run, so only configs created with this key get the new text; older runs keep their bytes.
 # 11-27: Franka return values documented as the runtime returns them (sdk.RETURNS_TEXT). Revisions are ordered;
 # a run keeps the revision it was created with, so its sealed sdk.md bytes never change.
-SDK_DOCS_REVISIONS = ('2026-11-25', '2026-11-27')
+SDK_DOCS_REVISIONS = ('2026-11-25', '2026-11-27', '2026-11-27b')  # 27b: Franka 'dropped' motion result
 SDK_DOCS_REVISION = SDK_DOCS_REVISIONS[-1]
 OPENARM_BUILTINS_TEXT = 'Allowed builtins max,min,abs,range,len,str,list,dict,float,int,print,enumerate,sum,zip.'
 

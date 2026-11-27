@@ -17,10 +17,16 @@ def config(revision):
 
 
 def test_new_runs_get_the_measured_return_shapes():
-    assert SDK_DOCS_REVISION == '2026-11-27' and SDK_DOCS_REVISIONS == ('2026-11-25', '2026-11-27')
+    assert SDK_DOCS_REVISIONS[:2] == ('2026-11-25', '2026-11-27') and SDK_DOCS_REVISION == SDK_DOCS_REVISIONS[-1]
     text = sdk.prompt(config(SDK_DOCS_REVISION))
     assert sdk.MOTION_RETURNS_OLD not in text and sdk.MOTION_RETURNS_20261127 in text
     assert '{"position": [x, y, z], "quaternion_xyzw": [x, y, z, w]}' in text
+
+
+def test_the_27_revision_keeps_its_sealed_text_without_dropped():
+    text = sdk.prompt(config('2026-11-27'))
+    assert sdk.MOTION_RETURNS_20261127 in text and sdk.DROPPED_TEXT not in text
+    assert sdk.DROPPED_TEXT in sdk.prompt(config('2026-11-27b'))
 
 
 @pytest.mark.parametrize('revision', [None, '2026-11-25'])

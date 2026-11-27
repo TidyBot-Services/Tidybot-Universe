@@ -43,9 +43,9 @@ def kitchen(monkeypatch):
               geom_xpos=np.array([[0,0,0], [.2,0,.3], [.5,0,.3], [1,0,0], [1,0,.5], [0,0,0]]),
               body_xmat=np.tile(np.eye(3).reshape(1,9), (6,1)),
               body_xpos=np.array([[0,0,0], [0,0,0], [.2,0,.3], [.5,0,.3], [1,0,0], [1,0,.5]]),
-              qpos=np.zeros(7), contact=[], _data=object())
+              qpos=np.zeros(7), contact=[], _data=object(), time=0.)
     env = NS(sim=NS(model=model, data=data, forward=lambda: None),
-             obj_body_id={'apple': 2, 'mug': 3, 'drawer': 5})
+             obj_body_id={'apple': 2, 'mug': 3, 'drawer': 5}, control_timestep=.05)
     monkeypatch.setattr(fw, 'mount_pose', lambda env: np.eye(4))
     import benchmarks.attention_harness.franka365.planner as fp
     import benchmarks.attention_harness.franka365.executor as fe
@@ -145,6 +145,9 @@ def test_measured_grasp_provider_and_complete_service_attachment(kitchen, tmp_pa
     assert attached.sphere_count > 0 and len(attached.cuboids) == 1
     assert len(next(body for path, body in calls if path == '/warmup')['attachment']['shape_names']) == 1
     kitchen.sim.data.contact.pop()
+    # 11-27 (owner): one check without contact is not a loss; a whole control step (50 ms) without it is.
+    assert executor.planner_attachment() == dict(holder='right', target_id=2)
+    kitchen.sim.data.time += .05
     with pytest.raises(RuntimeError, match='bilateral grasp contact lost'):
         executor.planner_attachment()
 
