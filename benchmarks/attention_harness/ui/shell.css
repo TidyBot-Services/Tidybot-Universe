@@ -1463,23 +1463,25 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 #attentionbench-clear .op-attn-clock small:empty{display:none}
 
 /* 11-25 (user): the viewer's wage in the run page top bar (live.js wageControl); it re-ranks the run list. */
-#attentionbench-clear .op-wage{display:inline-flex;align-items:center;gap:6px;margin-right:8px;font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);white-space:nowrap}
-#attentionbench-clear .op-wage-field{display:inline-flex;align-items:center;gap:1px;padding:0 8px 0 7px;border-left:1px solid var(--sh-line)}
-#attentionbench-clear .op-wage-field b{font-weight:600;color:var(--sh-ink)}
-#attentionbench-clear .op-wage input{width:4.4ch;min-width:4.4ch;box-sizing:content-box;border:0;background:transparent;font:600 12.5px "DM Sans",system-ui,sans-serif;color:var(--sh-ink);text-align:right;font-variant-numeric:tabular-nums;padding:0;-moz-appearance:textfield}
-#attentionbench-clear .op-wage input::-webkit-inner-spin-button,#attentionbench-clear .op-wage input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-#attentionbench-clear .op-wage input:focus{outline:none}
-#attentionbench-clear .op-wage-presets:focus-within{border-color:var(--orange,#e05a2b)}
-#attentionbench-clear .op-wage{gap:5px;margin-right:6px}
-#attentionbench-clear .op-wage-presets button{padding:4px 8px}
-#attentionbench-clear .op-wage-presets{display:inline-flex;border:1px solid var(--sh-line);border-radius:999px;overflow:hidden}
-#attentionbench-clear .op-wage-presets button{border:0;background:transparent;padding:4px 9px;font:600 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);cursor:pointer;font-variant-numeric:tabular-nums}
-#attentionbench-clear .op-wage-presets button+button{border-left:1px solid var(--sh-line)}
-#attentionbench-clear .op-wage-presets button[aria-pressed="true"]{background:var(--sh-ink);color:var(--sh-bg,#fff)}
-#attentionbench-clear .op-wage-presets button:focus-visible{outline:2px solid var(--orange,#e05a2b);outline-offset:-2px}
-@media (max-width:1599px){#attentionbench-clear .op-wage-word{display:none}}
-@media (max-width:1359px){#attentionbench-clear .op-wage-field,#attentionbench-clear .op-wage-unit{display:none}}
-@media (max-width:1259px){#attentionbench-clear .op-wage{display:none}}
+/* 11-27 (owner picked version A): the wage box looks like the site's own tabs: a sunk track, the chosen wage a raised
+   card, and the typed wage the track's last segment (no white box of its own). The generic input rule in index.html
+   (:is(input:not(...)) = 1,3,1) outranked the old .op-wage input rule and drew that box; the input rules here are 1,4,3. */
+html body #attentionbench-clear .op-wage{display:inline-flex;align-items:center;gap:6px;margin-right:6px;font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);white-space:nowrap}
+html body #attentionbench-clear .op-wage-presets{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--sh-line2);border-radius:999px;background:var(--sh-sunk);transition:border-color var(--sh-t1) var(--sh-ease)}
+html body #attentionbench-clear .op-wage-presets:focus-within{border-color:var(--sh-acc)}
+html body #attentionbench-clear .op-wage-presets button{height:26px;min-height:0;margin:0;padding:0 10px;border:0;border-radius:999px;background:transparent;box-shadow:none;font:600 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);cursor:pointer;font-variant-numeric:tabular-nums;transition:background-color var(--sh-t1) var(--sh-ease),color var(--sh-t1) var(--sh-ease)}
+html body #attentionbench-clear .op-wage-presets button:hover{color:var(--sh-ink)}
+html body #attentionbench-clear .op-wage-presets button[aria-pressed="true"]{background:var(--sh-card);color:var(--sh-ink);box-shadow:0 1px 3px #24282233}
+html body #attentionbench-clear .op-wage-presets button:focus-visible{outline:2px solid var(--sh-acc);outline-offset:-2px}
+html body #attentionbench-clear .op-wage-field{display:inline-flex;align-items:center;gap:1px;height:26px;margin-left:2px;padding:0 8px 0 10px;border-left:1px solid var(--sh-line);color:var(--sh-ink);font:600 12px "DM Sans",system-ui,sans-serif}
+html body #attentionbench-clear .op-wage-field b{font-weight:600;color:var(--sh-ink)}
+html body #attentionbench-clear .op-wage .op-wage-field input[data-wage][type="number"]{width:3.6ch;min-width:3.6ch;height:auto;min-height:0;margin:0;padding:0 1px;box-sizing:content-box;border:0;border-bottom:1px dashed var(--sh-mut);border-radius:0;background:transparent;box-shadow:none;color:var(--sh-ink);font:600 12.5px "DM Sans",system-ui,sans-serif;text-align:right;font-variant-numeric:tabular-nums;-moz-appearance:textfield;color-scheme:inherit}
+html body #attentionbench-clear .op-wage .op-wage-field input[data-wage][type="number"]:focus{outline:none;border-bottom:1px solid var(--sh-acc)}
+html body #attentionbench-clear .op-wage .op-wage-field input[data-wage][type="number"]::-webkit-inner-spin-button,html body #attentionbench-clear .op-wage .op-wage-field input[data-wage][type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+html body #attentionbench-clear .op-wage-unit{margin-left:2px;color:var(--sh-mut);font-weight:500}
+@media (max-width:1599px){html body #attentionbench-clear .op-wage-word{display:none}}
+@media (max-width:1359px){html body #attentionbench-clear .op-wage-field,html body #attentionbench-clear .op-wage-unit{display:none}}
+@media (max-width:1259px){html body #attentionbench-clear .op-wage{display:none}}
 
 /* 11-25 (user: "when i dont touch it the run page keep scrolling up"): the browser's scroll anchoring moved the side column
    ~82 px on every redraw (every few seconds) while nobody touched it. The page keeps the column's place itself. */
