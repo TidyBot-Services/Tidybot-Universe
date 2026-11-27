@@ -252,8 +252,11 @@ def planner_fixture_joints(m, path):
     return out
 
 
-def load_franka_motion(m, exe: Path, reset, live=False, physics=None):
-    """PandaOmron logs one native row per control step; full scene rows supply objects and fixtures."""
+def load_franka_motion(m, exe: Path, reset, live=False, physics=None, prev=None):
+    """PandaOmron logs one native row per control step; full scene rows supply objects and fixtures.
+    prev (live only): (xpos, xquat, info) of the previous tick. Frames before the first one any new log row can change
+    are copied from it instead of recomputed (11-26: each live tick reran the whole attempt, so the 3D lagged more
+    the longer the attempt ran)."""
     from bisect import bisect_right
     from benchmarks.attention_harness.franka365.names import ARM_JOINTS, BASE_JOINTS
 
@@ -278,7 +281,15 @@ def load_franka_motion(m, exe: Path, reset, live=False, physics=None):
     d = mujoco.MjData(m)
     xpos = np.zeros((frames, m.nbody, 3), np.float32)
     xquat = np.zeros((frames, m.nbody, 4), np.float32)
-    for seq in range(frames):
+    start = 0
+    if prev is not None:
+        pxpos, pxquat, pinfo = prev
+        # A frame uses the latest scene row and native row at or before it; new rows only come after the ones already
+        # read, so every frame before the first new row's sequence is unchanged.
+        new_scene = [q for q in scene_sequences if q > pinfo.get('_last_scene_seq', -1)]
+        start = min(len(pxpos), frames, *(new_scene[:1] or [frames]))
+        xpos[:start], xquat[:start] = pxpos[:start], pxquat[:start]
+    for seq in range(start, frames):
         scene_index = bisect_right(scene_sequences, seq) - 1
         d.qpos[:] = scene[scene_index]['qpos'] if scene_index >= 0 else m.qpos0
         native_index = bisect_right(native_sequences, seq) - 1
@@ -295,15 +306,17 @@ def load_franka_motion(m, exe: Path, reset, live=False, physics=None):
                 fixture_joints={}, fixture_world_snapshots=[], object_reset_pose_source='scene-qpos.jsonl',
                 scene_state_source='scene-qpos.jsonl: latest full qpos at or before each control step; model defaults before first row',
                 scene_state_rows=len(scene))
+    if live:
+        info['_last_scene_seq'] = scene_sequences[-1] if scene_sequences else -1
     return xpos, xquat, info
 
 
-def load_motion(m, exe: Path, live=False, physics=None):
+def load_motion(m, exe: Path, live=False, physics=None, prev=None):
     """Poses of every body for each frame.  live=True: the attempt is still running, so the logs are read
     as far as they go, there is no final observation yet and doors and drawers stay where they started."""
     reset = json.loads((exe / "reset_receipt.json").read_text())
     if reset.get('capabilities', {}).get('robot') == 'PandaOmron':
-        return load_franka_motion(m, exe, reset, live=live, physics=physics)
+        return load_franka_motion(m, exe, reset, live=live, physics=physics, prev=prev)
     cond = reset["execution_conditions"]
     to_native = reset["physical_to_native"]
     if live:
@@ -737,9 +750,9 @@ def write_atomic(path: Path, data: bytes):
     tmp.replace(path)
 
 
-def follow(exe: Path, out: Path, tick=0.5, clock=None, sleep=None):
+def follow(exe: Path, out: Path, tick=0.25, clock=None, sleep=None):
     """Live 3D of a running attempt.  Reads the attempt's logs as they grow and writes, into `out` only:
-    scene.json and geom.bin.gz once, then poses.bin and status.json about twice a second.  Never writes
+    scene.json and geom.bin.gz once, then poses.bin and status.json about four times a second.  Never writes
     beside the run's own files and never talks to the simulation.  Removes `out` when it stops."""
     import gzip
     import shutil
@@ -788,11 +801,13 @@ def follow(exe: Path, out: Path, tick=0.5, clock=None, sleep=None):
         write_atomic(out / "scene.json", json.dumps(scene_json(m, exe, moving, xpos[0], geom, info, live=True, xquat0=xquat[0]), ensure_ascii=False).encode())
         ended_at = None
         shown = -1
+        last = None  # the previous tick's (xpos, xquat, info): Franka recomputes only the new frames
         while True:
             pull()
             ended = (exe / "native_result.json").is_file()
             if len(lines) != shown or ended:
-                xpos, xquat, info = load_motion(m, exe, live=True, physics=lines)
+                last = load_motion(m, exe, live=True, physics=lines, prev=last)
+                xpos, xquat, info = last
                 poses = np.concatenate([xpos[:, moving], xquat[:, moving]], axis=2).astype("<f4")
                 write_atomic(out / "poses.bin", poses.tobytes())
                 status = {"frames": info["frames"], "seconds_per_frame": info["seconds_per_frame"], "holds": info["holds"],

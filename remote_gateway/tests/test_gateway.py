@@ -606,6 +606,17 @@ def test_too_many_requests_are_slowed(world):
     assert browser.send('GET', '/ui/live.js')[0] == 200        # The page itself is never rationed.
 
 
+def test_live_3d_polls_use_the_live_allowance(world):
+    # 11-26 (owner: the running try opens on its live 3D): the 3D box polls status.json and new poses about 2.5 times a
+    # second next to the camera; on the ordinary allowance that ran the person out (429), so it shares the camera's.
+    browser = world.person();owned(world, browser)
+    world.gateway.gateway.rate.limits = Limits(requests_per_second=1, request_burst=2)
+    live = f'/api/dev-v2/experiments/{OWN}/cells/{CELL}/agent/files/free-view/live/'
+    statuses = [browser.send('GET', live + name)[0] for name in ('status.json', 'poses-0.bin') * 5]
+    assert 429 not in statuses
+    assert [browser.send('GET', '/api/session')[0] for _ in range(4)][-1] == 429  # other requests are still rationed
+
+
 def test_a_lost_run_host_is_said_plainly(world):
     browser = world.person();world.harness.close()
     status, value = browser.json('GET', '/api/runs')

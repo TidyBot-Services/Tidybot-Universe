@@ -541,7 +541,7 @@ class Handler(BaseHTTPRequestHandler):
         # 11-22 (user): manager membership alone grants nothing to an invite session.
         self.admin = bool(session and session['admin'] and self.gateway.store.is_manager(session['user_id']))
         # The page's own files are cheap and never reach the harness; losing one would break the page.
-        if not path.startswith('/ui/') and not self.gateway.rate.take(self.user or self.client_ip(), live=path.endswith(('/live', '/live/frame'))):raise policy.Refused('too_many_requests', 'Too many requests. Wait a moment.', 429)
+        if not path.startswith('/ui/') and not self.gateway.rate.take(self.user or self.client_ip(), live=path.endswith(('/live', '/live/frame')) or '/agent/files/free-view/live/' in path):raise policy.Refused('too_many_requests', 'Too many requests. Wait a moment.', 429)
         if session and self.command != 'GET' and not secrets.compare_digest(self.headers.get('X-Attention-Token', ''), session['csrf']):
             raise policy.Refused('csrf_token_required', 'Reload the page and try again.', 403)
         # 11-23 (yishao): staging over the live data only watches; signing in and out and the page's attention log still work.

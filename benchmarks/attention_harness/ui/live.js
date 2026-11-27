@@ -6088,7 +6088,8 @@
   const free3dFailed=new Set();
   function defaultFreeViewBase(bases,state){
     if(!state.auto||state.chosen||state.open)return null;
-    return bases.find(b=>!/\/free-view\/live$/.test(b)&&!state.failed.has(b))||null;
+    // 11-26 (owner): the running try opens on its live 3D too, like replays ("都默认只放3d view").
+    return bases.find(b=>!state.failed.has(b))||null;
   }
   function freeViewStateNow(snapshot){
     // Renderer checks run the markup functions without the page's 3D state: then nothing is pressed for 3D, as before.

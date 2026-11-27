@@ -1,4 +1,4 @@
-// 11-23 (user): a replayed try opens on 3D by default; a running try stays on Overview.
+// 11-23 (user): a replayed try opens on 3D by default. 11-26 (owner): a running try opens on its live 3D too.
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm');
 const source = fs.readFileSync(require.resolve('../ui/live.js'), 'utf8');
@@ -17,8 +17,10 @@ test('a replayed try opens on its 3D view', () => {
   assert.equal(pick([`${cell}/e000003`]), `${cell}/e000003`);
   assert.equal(pick([`${cell}/v0001/scene-2`]), `${cell}/v0001/scene-2`);
 });
-test('a try that is running stays on Overview (live 3D is never opened by default)', () => {
-  assert.equal(pick([`${cell}/live`]), null);
+test('11-26 (owner): a try that is running opens on its live 3D view too', () => {
+  assert.equal(pick([`${cell}/live`]), `${cell}/live`);
+  assert.equal(pick([`${cell}/live`], {chosen: true}), null);  // a camera picked by hand still wins
+  assert.equal(pick([`${cell}/live`], {auto: false}), null);   // and a 3D box closed by hand stays closed
 });
 test('no 3D button (no bundle, old run) means no default and no error', () => {
   assert.equal(pick([]), null);
