@@ -1,5 +1,6 @@
-// 11-23 (user): the LIVE 3D box must not say "waiting for the next one" when its attempt ends. It turns into that attempt's saved
-// replay (looping like any replay), shows a loading state until the bundle is built, and offers "Back to live".
+// 11-23 (user): an ended live attempt turned the LIVE 3D box into that attempt's replay with "Back to live".
+// 11-27 (owner: "这个界面希望他一直是live"): the live box stays live; it keeps the last frame and loads the next practice.
+// replayAfterLive / waitForReplay remain for replay links that still carry ?from=…/live.
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm');
 const html = fs.readFileSync(require.resolve('../ui/free_view.html'), 'utf8');
@@ -44,8 +45,12 @@ test('a replay reached from live loads quietly and retries until its bundle is b
   assert.equal(api(`?embed=1&data=${encodeURIComponent(cell + '/e000005')}`).waitForReplay(), false, 'a replay opened any other way fails at once as before');
   assert.equal(api(`?data=${encodeURIComponent(cell + '/e000005')}&from=${encodeURIComponent('/evil/live')}`).fromLiveParam(), '', 'only this site\'s live route is accepted');
 });
-test('both ways the live attempt ends switch to the replay before any "waiting" text; the replay has a Back to live control', () => {
-  assert.match(html, /if \(replayAfterLive\(base\)\) return;\s*if \(!liveEnded\)/);
-  assert.match(html, /if \(st\.ended\) \{ if \(replayAfterLive\(base\)\) return;/);
-  assert.match(html, /else if \(fromLiveParam\(\)\) \{[^}]*\$\('golive'\)\.hidden = false;/s);
+test('11-27: the live box never turns into a replay; it waits on the last frame and reloads for the next practice', () => {
+  const tick = html.slice(html.indexOf('async function liveTick('), html.indexOf('/* ---------- load'));
+  assert.doesNotMatch(tick, /replayAfterLive\(/);
+  assert.match(tick, /Practice ended · waiting for the next one/);
+  assert.match(tick, /if \(st\) \{ location\.reload\(\); return; \}/);
+  assert.match(tick, /wait = 1000;/);
+  // Back to live only shows while the live view is following a running practice and the viewer scrolled back.
+  assert.match(html, /\$\('golive'\)\.hidden = !live \|\| liveEnded \|\| liveFollow;/);
 });
