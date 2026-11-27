@@ -2,7 +2,7 @@
 
 1 source size = the documented 131072 bytes (was 20000 written into the Franka validator; 58 practices on 11-26)
 2 endpoint 12 mrad in long runs (owner's 11-12 OpenArm value) and a miss returns "stopped", not a failed practice
-3 held object vs hand 25 mm / 0.25 rad in long runs (owner's 11-12 OpenArm value)
+3 held object vs hand 25 mm / 0.25 rad in long runs (owner's 11-12 OpenArm value); later 11-27: no limit (test_held_slip)
 4 a base move that starts with the arm within 3 mm of something may move away, never closer
 5 torso height in every native-physics row
 6 arm.move_to(..., contact=True): new contact does not stop the motion
@@ -44,7 +44,7 @@ def test_2_endpoint_bound_follows_arm_motion():
     assert fake('long').endpoint_bound() == .012 and fake('short').endpoint_bound() == .004
 
 
-def test_3_held_envelope_follows_arm_motion(monkeypatch):
+def test_3_held_object_shift_has_no_limit(monkeypatch):
     import openarm365_dev.attachment as att
     import curobo_v2.attachment as catt
     moved = np.eye(4);moved[0, 3] = .020  # 20 mm: inside 25 mm (long), outside 10 mm (short)
@@ -52,7 +52,7 @@ def test_3_held_envelope_follows_arm_motion(monkeypatch):
     monkeypatch.setattr(att, 'object_pose', lambda env, bid: moved)
     monkeypatch.setattr(ex_mod, 'tcp_pose', lambda env: np.eye(4))
     monkeypatch.setattr(catt, 'effective_held_envelope', lambda settings: (.010, .10))
-    for motion, fails in (('long', False), ('short', True)):
+    for motion, fails in (('long', False), ('short', False)):  # 11-27 owner: no held-object envelope at all
         e = fake(motion)
         e.env = NS(sim=NS(data=NS(time=0.)), control_timestep=.05)
         e.held = dict(holder='right', target_id=7);e.held_transform = np.eye(4);e.held_missing_since = None
@@ -112,7 +112,7 @@ def test_motion_status_reaches_the_program(group, operation, method):
     executor = NS(no_curobo=False, **{method: answer})
     value = worker.dispatch(None, executor, dict(group=group, operation=operation, args=[.01, 0, 0], kwargs={}, request_id='r'), None)
     assert value == dict(ok=False, rejected=False, status='dropped', reason='held_object_lost') and calls == ['r']
-    executor = NS(no_curobo=False, **{method: lambda *a, **k: {'receipt': 1}})  # a plain completion stays None
+    executor = NS(no_curobo=False, **{method: lambda *a, **k: dict(status='completed', request_id='r')})  # the real receipt shape: None
     assert worker.dispatch(None, executor, dict(group=group, operation=operation, args=[.01, 0, 0], kwargs={}, request_id='r'), None) is None
 
 

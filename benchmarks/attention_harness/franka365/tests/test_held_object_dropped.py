@@ -79,13 +79,14 @@ def test_a_drop_whose_recovery_fails_still_fails_the_practice(monkeypatch):
     assert e.failed is True
 
 
-def test_the_envelope_check_is_unchanged_and_immediate(monkeypatch):
+def test_a_shift_in_the_hand_is_no_failure(monkeypatch):
+    # 11-27 (owner: "我同意"): the held-object envelope is gone (test_held_slip); a shifted object stays held
     e, clock = executor(monkeypatch, lambda t: True)
     moved = np.eye(4);moved[0, 3] = .011
     import openarm365_dev.attachment as att
     monkeypatch.setattr(att, 'object_pose', lambda env, bid: moved)
-    with pytest.raises(RuntimeError, match='Held object exceeded the measured grasp envelope'):
-        run(e, clock, .002)
+    run(e, clock, .002)
+    assert e.held is not None and e.held_shift[0] == pytest.approx(.011)
 
 
 @pytest.mark.sim

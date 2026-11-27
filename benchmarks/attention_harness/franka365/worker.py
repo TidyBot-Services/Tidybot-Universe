@@ -111,6 +111,13 @@ def observe(env, executor, episode, instruction=None):
     return value
 
 
+def _public_motion_result(value):
+    """A motion's public result: the stopped/dropped dict (it carries 'ok'), else None (public {ok: true})."""
+    if isinstance(value, dict) and 'ok' in value:
+        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason') if k in value}
+    return None
+
+
 def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=None, config=None):
     from . import sensors
     from .sdk import operations
@@ -157,12 +164,15 @@ def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=N
     # 11-27: a motion that ends without failing the practice can still say how it ended ("stopped": endpoint not
     # reached or velocity overshoot; "dropped": held object lost). This branch discarded the result, so the program
     # saw {ok: true}. A plain completion still returns None (the public result is then {ok: true}).
+    # 11-27 fix: pass a result through only when it carries 'ok' (the stopped/dropped results). A plain completion
+    # returns the private receipt, which also has status 'completed' but no 'ok'; passing it made base.move_delta
+    # (and cuRobo-layer arm calls) return {"status": "completed"}, so result["ok"] raised KeyError (26 practices).
     if group == 'arm':
         value = getattr(executor, operation)(*args, **kwargs, request_id=rid)
-        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason') if k in value} if isinstance(value, dict) and 'status' in value else None
+        return _public_motion_result(value)
     elif group == 'base':
         value = executor.base_move(*args, **kwargs, request_id=rid)
-        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason') if k in value} if isinstance(value, dict) and 'status' in value else None
+        return _public_motion_result(value)
     elif group == 'gripper':
         if operation == 'move_to':
             executor.gripper_move_to(*args, **kwargs, request_id=rid)
