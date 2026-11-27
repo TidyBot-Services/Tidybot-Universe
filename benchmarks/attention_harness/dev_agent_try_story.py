@@ -19,6 +19,11 @@ ERRORS = (
     (r'joint tracking exceeds', 'reach', 'The arm could not hold its target closely enough'),
     (r'exceeds original URDF limit', 'hold', 'The gripper moved past its safe limit'),
     (r'collaborator_timeout', 'other', 'The try ran out of time'),
+    # 11-27 (user: a stove practice's step said simple_ik_not_converged, the list said "failed without a recorded reason")
+    (r'simple_ik_not_converged|ik_not_converged|no_ik_solution', 'reach', 'The arm could not find a way to reach that pose'),
+    (r'endpoint_not_reached', 'reach', 'The arm stopped short of its target'),
+    (r'joint_limit', 'reach', "The move would pass the arm's joint limits"),
+    (r'held_object_lost', 'hold', 'The object slipped out of the gripper while moving'),
 )
 HELP_REASONS = {
     'stuck_within_version': 'The same failure kept repeating',
@@ -58,6 +63,9 @@ def _failure(public, eid):
     error = bad[-1].get('error') if bad else None
     message = error.get('message') if isinstance(error, dict) else error
     if message:return str(message)
+    # A refused SDK call keeps its reason in the result, not in error (11-27: simple_ik_not_converged was not shown).
+    result = bad[-1].get('result') if bad else None
+    if isinstance(result, dict) and isinstance(result.get('reason'), str) and result['reason']:return result['reason']
     try:lines = read_beneath(public, f'executions/{eid}/stderr.txt', LIMIT, shared=True).decode(errors='replace').strip().splitlines()
     except (OSError, ValueError):return ''
     return lines[-1] if lines else ''

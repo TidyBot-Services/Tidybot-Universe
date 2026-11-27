@@ -239,3 +239,13 @@ def test_a_try_without_a_video_says_why(tmp_path):
     assert rows[2]['no_video'] == 'No replay was saved for this try'
     video = private/'executions'/'e000002'/'franka365-dev-x';video.mkdir(parents=True);(video/'advisor_replay.mp4').write_bytes(b'v')
     assert 'no_video' not in {r['number']: r for r in story.tries(private)}[2] and 'video' in {r['number']: r for r in story.tries(private)}[2]
+
+
+def test_a_refused_call_keeps_its_reason_in_the_result(tmp_path):
+    """11-27 (user): a stove practice's step said simple_ik_not_converged; the list said "failed without a recorded reason"."""
+    private = tmp_path/'private';public = private/'public'
+    execution(public, 1, 'run', status='completed_with_rejections')
+    write(public, 'executions/e000001/trace.json', [dict(operation='move_to', status='rejected', error=None,
+          result=dict(ok=False, rejected=True, reason='simple_ik_not_converged'))])
+    row = story.tries(private)[0]
+    assert row['kind'] == 'reach' and row['why'] == 'The arm could not find a way to reach that pose'
