@@ -28,7 +28,6 @@ _COMPAT_MAX_BYTES=128*1024*1024
 def _terminal_compat(store,cell,name,*,wire_json=False):
     """Disposable JSON responses at the terminal projection's existing trust level."""
     from .dev_agent_view import artifact,terminal_signature
-    global _COMPAT_BYTES
     signature=terminal_signature(store,cell,'/api/dev-v2')
     key=(signature,name,wire_json)
     with _COMPAT_GUARD:
@@ -37,19 +36,46 @@ def _terminal_compat(store,cell,name,*,wire_json=False):
     if hit is not None:
         raw,kind,_=hit
         return (raw if wire_json else json.loads(raw)),kind
+    # 11-28 (owner: "从根本解决"): a finished run's first-screen files are kept on disk too, under the same terminal
+    # signature as its /view (run files + code digest), so a restart or a deploy (which warms them, perf_check
+    # --prepare-cache) does not rebuild each file from 20-33 run files. Before, a 13-version run's first screen took
+    # 3.0-4.4 s cold and blocked deploys again and again (11-26, 11-27 x3, 11-28).
+    from .view_cache import load as disk_load,save as disk_save
+    disk_key=['terminal-compat',signature,name,wire_json]  # wire bytes and the structured value are kept apart, as in memory
+    saved=disk_load(store,disk_key,namespace=COMPAT_DISK)
+    if isinstance(saved,dict) and isinstance(saved.get('raw'),str) and isinstance(saved.get('kind'),str):
+        raw=saved['raw'].encode();kind=saved['kind']
+        _remember(key,raw,kind)
+        return (raw if wire_json else json.loads(raw)),kind
     # Exceptions propagate and never enter the cache. No artifact builder or
     # recording verification is skipped on a miss.
     value,kind=artifact(cell,name,wire_json=wire_json)
     raw=value if wire_json else json.dumps(value,ensure_ascii=False).encode()
+    if terminal_signature(store,cell,'/api/dev-v2')==signature:
+        _remember(key,raw,kind)
+        disk_save(store,disk_key,dict(raw=raw.decode(),kind=kind),namespace=COMPAT_DISK,
+                  max_entries=COMPAT_DISK_ENTRIES,max_bytes=COMPAT_DISK_BYTES)
+    return value,kind
+
+
+COMPAT_DISK='terminal-compat'
+RUN_LIST_DISK='run-list-rows'
+RUN_LIST_DISK_ENTRIES=20000
+RUN_LIST_DISK_BYTES=512*1024**2
+COMPAT_DISK_ENTRIES=30000
+COMPAT_DISK_BYTES=3*1024**3  # ~5-10 MB per finished cell's first screen; qifei live had ~110 finished runs on 11-28
+
+
+def _remember(key,raw,kind):
+    global _COMPAT_BYTES
     size=len(raw)+len(json.dumps(key,ensure_ascii=False).encode())
-    if size<=_COMPAT_MAX_BYTES and terminal_signature(store,cell,'/api/dev-v2')==signature:
+    if size<=_COMPAT_MAX_BYTES:
         with _COMPAT_GUARD:
             previous=_COMPAT_JSON.pop(key,None)
             if previous is not None:_COMPAT_BYTES-=previous[2]
             _COMPAT_JSON[key]=(raw,kind,size);_COMPAT_BYTES+=size
             while len(_COMPAT_JSON)>_COMPAT_MAX_ENTRIES or _COMPAT_BYTES>_COMPAT_MAX_BYTES:
                 _,old=_COMPAT_JSON.popitem(last=False);_COMPAT_BYTES-=old[2]
-    return value,kind
 
 
 def bind_daily_advisor(selection,previous_selection):
@@ -212,9 +238,30 @@ class DailyDevV2:
         return DevV2Store.open_readonly(path) if read_only else DevV2Store(path)
     def list(self):
         rows=[]
-        for path in sorted(self.root.glob('devexp-*/ledger.sqlite3')):
-            for e in experiments.list_experiments(DevV2Store.open_readonly(path)):
-                rows.extend(self.sessions(experiments.snapshot(DevV2Store.open_readonly(path),e['experiment_id'])))
+        for path in sorted(self.root.glob('devexp-*/ledger.sqlite3')):rows.extend(self._ledger_rows(path))
+        return rows
+    def _ledger_rows(self,path):
+        """11-28 (owner: "从根本解决"): a finished run's rows are read from disk instead of re-reading its ledger, manifest and
+        every turn's usage (2354 whole-file reads, 1.1 s cold for ~110 runs on 11-28, growing with every run). The key is the
+        ledger and its WAL as they are on disk plus the code digest: any ledger write or code change rebuilds the rows."""
+        from types import SimpleNamespace
+        from .view_cache import code_digest,load as disk_load,save as disk_save
+        from .dev_agent_view import TERMINAL
+        def stamp(f):
+            try:st=f.stat();return [st.st_size,st.st_mtime_ns]
+            except FileNotFoundError:return None
+        holder=SimpleNamespace(path=path)
+        key=['run-list-rows',str(path.resolve()),stamp(path),stamp(Path(str(path)+'-wal')),code_digest()]
+        saved=disk_load(holder,key,namespace=RUN_LIST_DISK)
+        if isinstance(saved,dict) and isinstance(saved.get('rows'),list):return saved['rows']
+        rows=[];final=True
+        for e in experiments.list_experiments(DevV2Store.open_readonly(path)):
+            snap=experiments.snapshot(DevV2Store.open_readonly(path),e['experiment_id'])
+            final=final and bool(snap.get('cells')) and all(c.get('state') in TERMINAL for c in snap['cells'])
+            rows.extend(self.sessions(snap))
+        # Only finished runs: a running run's rows also carry its live wait and robot state, which change without a ledger write.
+        if final and rows and key[2]==stamp(path) and key[3]==stamp(Path(str(path)+'-wal')):
+            disk_save(holder,key,dict(rows=rows),namespace=RUN_LIST_DISK,max_entries=RUN_LIST_DISK_ENTRIES,max_bytes=RUN_LIST_DISK_BYTES)
         return rows
     def sessions(self,e):
         if e.get('validation_experiment'):return []

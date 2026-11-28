@@ -477,7 +477,7 @@ def main():
     base=[sys.executable,'-B',str(Path(__file__).resolve()),'--code-root',args.code_root,'--runs-root',str(root)]
     for key in ('store','catalog','url','cache_dir','server_pid'):
         if getattr(args,key):base+=['--'+key.replace('_','-'),str(getattr(args,key))]
-    rows=[];fills=[];signatures=[]
+    rows=[];fills=[];signatures=[];warmed=[]
     def old_failure(url,run,row,value):
         """True only when the live release returns the same non-200 status for this exact request:
         a pre-existing data problem, recorded in the report, not a regression of the candidate."""
@@ -494,6 +494,31 @@ def main():
             baseline_code_root=args.baseline_code_root,error=str(text(value))[:500],baseline_error=str(text(before.get('value')))[:500]))
         print(f'{url}: skipped, live release also returns HTTP {before["cold"]["status"]}',file=sys.stderr,flush=True)
         return True
+    def first_screen_names(view):
+        """The finished cell's files the page reads before its first draw (also warmed for every finished cell, 11-28)."""
+        compat=view.get('dev_v2_compat',{})
+        names=set()
+        executed={j['version'] for j in compat.get('jobs',[]) if j.get('kind')=='execute' and (j.get('receipt') or j.get('review_evidence') or {}).get('bundle')}
+        scope=first_screen_scope(args.code_root,view)  # 11-27: what live.js reads before its first draw (None: all)
+        in_scope=lambda version:scope is None or version in scope[0]
+        for v in compat.get('versions',[]):
+            if not in_scope(v['version']):continue
+            for key in ('frames',*(['bundle','trace'] if v['version'] in executed else [])):
+                ref=v.get(key)
+                if ref and ref['uri'].startswith('agent-view/'):names.add(ref['uri'][11:])
+            if v.get('execution_id') and v['version'] in executed:names.add('compat/'+v['version_id']+'/camera_views.json')
+            h=v.get('help_content') or {}
+            if h and not h.get('rejected') and h.get('provider')!='cache' and h.get('content') and v.get('model_input'):
+                ref=v['model_input']
+                if ref['uri'].startswith('agent-view/'):names.add(ref['uri'][11:])
+        for row in view.get('agent',{}).get('tries',[]):
+            if scope is not None and row.get('number') not in scope[1]:continue
+            if not row.get('submitted') and row.get('video') and row.get('execution_id'):names.add('compat/'+row['execution_id']+'/replay.json')
+        for vid,group in view.get('agent',{}).get('scenes',{}).items():
+            if scope is not None and not in_scope(int(str(vid)[1:])):continue
+            for row in group:
+                if row.get('video') and row.get('execution_id'):names.add('compat/'+row['execution_id']+'/replay.json')
+        return names
     def measure(url,run='-',discover=False):
         done=subprocess.run(base+['--request',url,'--run-id',run]+(['--discover'] if discover else []),capture_output=True,text=True)
         if done.returncode:raise RuntimeError(f'{url}: worker failed\n{done.stderr[-4000:]}')
@@ -511,7 +536,7 @@ def main():
         if not args.cache_dir:p.error('--prepare-cache requires --cache-dir outside run dirs')
         # Prepare every accessible finished cell, so a deploy does not move the
         # cold miss to the fourth-largest run. Measurement is a NEW process.
-        prime=largest(root,10**9,True)
+        prime=largest(root,10**9,True);warm=[]
         for _,eid,cell in reversed(prime):
             if cell.get('dev_mode')!='agent':continue
             if any(s['run']==eid for s in skipped):continue
@@ -521,6 +546,16 @@ def main():
                 if old_failure(row['request'],eid,row,value):continue
                 raise RuntimeError('cache preparation failed: '+row['request'])
             fills.append(dict(run=eid,cell=cell['key'],seconds=row['cold']['seconds']))
+            # 11-28: also the files its first screen reads (disk-cached for finished cells, daily_dev_v2._terminal_compat),
+            # so after a deploy no finished run's first screen rebuilds them from its run files.
+            names=first_screen_names(value)
+            if names:warm.append((eid,[f'/api/dev-v2/experiments/{eid}/cells/{cell["key"]}/agent/files/'+n for n in sorted(names)]))
+        def warm_one(item):
+            eid,urls=item
+            done=subprocess.run(base+['--batch',json.dumps(urls),'--run-id',eid],capture_output=True,text=True)
+            return dict(run=eid,files=len(urls),ok=done.returncode==0,error=None if done.returncode==0 else done.stderr[-500:])
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(4) as pool:warmed.extend(pool.map(warm_one,warm))
     if skipped:picked=choose()
     if not picked:p.error('no eligible runs: refusing an empty performance gate')
     index=0
@@ -546,27 +581,7 @@ def main():
         # Exact public evidence consumed by agentWorkspaceSnapshot: formal packets,
         # frame manifests, and try/extra-scene replay packets. Downloads are excluded.
         compat=view.get('dev_v2_compat',{})
-        names=set()
-        executed={j['version'] for j in compat.get('jobs',[]) if j.get('kind')=='execute' and (j.get('receipt') or j.get('review_evidence') or {}).get('bundle')}
-        scope=first_screen_scope(args.code_root,view)  # 11-27: what live.js reads before its first draw (None: all)
-        in_scope=lambda version:scope is None or version in scope[0]
-        for v in compat.get('versions',[]):
-            if not in_scope(v['version']):continue
-            for key in ('frames',*(['bundle','trace'] if v['version'] in executed else [])):
-                ref=v.get(key)
-                if ref and ref['uri'].startswith('agent-view/'):names.add(ref['uri'][11:])
-            if v.get('execution_id') and v['version'] in executed:names.add('compat/'+v['version_id']+'/camera_views.json')
-            h=v.get('help_content') or {}
-            if h and not h.get('rejected') and h.get('provider')!='cache' and h.get('content') and v.get('model_input'):
-                ref=v['model_input']
-                if ref['uri'].startswith('agent-view/'):names.add(ref['uri'][11:])
-        for row in view.get('agent',{}).get('tries',[]):
-            if scope is not None and row.get('number') not in scope[1]:continue
-            if not row.get('submitted') and row.get('video') and row.get('execution_id'):names.add('compat/'+row['execution_id']+'/replay.json')
-        for vid,group in view.get('agent',{}).get('scenes',{}).items():
-            if scope is not None and not in_scope(int(str(vid)[1:])):continue
-            for row in group:
-                if row.get('video') and row.get('execution_id'):names.add('compat/'+row['execution_id']+'/replay.json')
+        names=first_screen_names(view)
         for name in sorted(names):measure(files+name,eid)
         # The default selected attempt requests its recording with a browser-style
         # open-ended Range. Transfer the entire response (conservative vs browser abort).
@@ -602,7 +617,7 @@ def main():
         total['batch_rows']=batch['rows']
         totals.append(total)
     violations=budget_violations(rows,totals,polling,network=bool(args.url))
-    payload=dict(source_store=original_store,cold_definition='first observed request; running-server caches cannot be reset' if args.url else 'fresh process and empty in-process caches',page_cache='may be warm',provider_probes='running server unchanged' if args.url else 'paid/provider and network health probes disabled; local quota reads real',polling=polling,signatures=signatures,cache_fills=fills,skipped_old_failures=skipped,rows=rows,totals=totals,violations=violations)
+    payload=dict(source_store=original_store,cold_definition='first observed request; running-server caches cannot be reset' if args.url else 'fresh process and empty in-process caches',page_cache='may be warm',provider_probes='running server unchanged' if args.url else 'paid/provider and network health probes disabled; local quota reads real',polling=polling,signatures=signatures,cache_fills=fills,cache_warmed=warmed,skipped_old_failures=skipped,rows=rows,totals=totals,violations=violations)
     if args.output:args.output.write_text(json.dumps(payload,indent=2)+'\n')
     if args.json:print(json.dumps(payload))
     else:
