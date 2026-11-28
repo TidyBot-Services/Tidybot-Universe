@@ -140,3 +140,9 @@ test('11-27 (user): a run that stopped itself says why, in its list row and next
   assert.match(live,/\$\{esc\(endWhy \? `\$\{word\} · \$\{endWhy\}` : word\)\}/);
   assert.match(live,/<div class="ab-sidebar-pin" data-sidebar-pin><header class="ab-sidebar-header">/);
 });
+
+test('11-27 (user): Details says "Advisor time" (not "Human attention") and splits it into AI and human',()=>{
+  const live=require('fs').readFileSync(require('path').join(__dirname,'../ui/live.js'),'utf8');
+  assert.match(live,/`Advisor time · AI \$\{helpMin\(g\.aiSeconds\)\} · human \$\{helpMin\(g\.personSeconds\)\}`/);
+  assert.match(live,/personSeconds=rows\.filter\(r=>r\.responder==='human'\)/);
+});
