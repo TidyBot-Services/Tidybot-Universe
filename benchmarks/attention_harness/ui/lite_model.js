@@ -398,7 +398,8 @@
 
   // 11-25 (user): a run's money score, shared by the run list and the Analysis page. A run costs its tokens at public list
   // prices plus the owner's time on their own run's page (owner_active_seconds, counted by the gateway) at WAGE dollars an
-  // hour; the score divides that by the scenes the run solved (1 when none), so lower is better.
+  // hour, so lower is better. 11-28 (user: "the benchmark is supposed to measure the total that is dev + eval"): the
+  // run's total, no longer divided by the scenes it solved, so a bundle's total is the sum of its rows.
   // $ per 1M tokens: [new input, cached input, output]. OpenRouter list prices read 2026-11-23.
   const PRICES = {
     'gpt-6.1-sol': {label: 'gpt-6.1-sol', p: [2, 0.10, 10]},
@@ -457,7 +458,7 @@
   function atWage(c) {
     const help = num0(c.helpSeconds) / 3600 * wage;
     // A run that has used no tokens has not worked yet (cancelled before it began, or still starting): no score, not first place.
-    return {score: c.tokens == null || c.tokens === 0 ? null : (c.tokens + help) / Math.max(1, c.scenes), tokens: c.tokens, help, helpSeconds: num0(c.helpSeconds), scenes: c.scenes};
+    return {score: c.tokens == null || c.tokens === 0 ? null : c.tokens + help, tokens: c.tokens, help, helpSeconds: num0(c.helpSeconds), scenes: c.scenes};
   }
   // 11-25 (user: "solved def ranked first. so first rank by how many solved, then by price"): more scenes solved first;
   // among the same number, priced runs by score (lower first, then earlier), then unpriced runs, newest first.

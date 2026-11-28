@@ -51,7 +51,7 @@
     let saved=null;try{saved=localStorage.getItem(WAGE_KEY);}catch{}
     if(saved!=null&&saved!=='')LiteModel.setWage(saved);
     const box=document.createElement('label');box.className='op-wage';
-    box.title=`What an hour of a person's time is worth when runs are scored: (tokens + time on the run's page × this wage) ÷ scenes solved. It changes only your own view of the rankings; the default is $${LiteModel.DEFAULT_WAGE}/h.`;
+    box.title=`What an hour of a person's time is worth when runs are priced: Dev + Eval tokens + time on the run's page × this wage. It changes only your own view of the rankings; the default is $${LiteModel.DEFAULT_WAGE}/h.`;
     // 11-25 (user): the standard wages ($15, $50, $100) are one click; the field takes any other.
     box.innerHTML=`<span class="op-wage-word">Your time</span><span class="op-wage-presets" role="group" aria-label="Standard wages">${LiteModel.STANDARD_WAGES.map(w=>`<button type="button" data-wage-preset="${w}" aria-pressed="false">$${w}</button>`).join('')}<span class="op-wage-field"><b>$</b><input type="number" inputmode="decimal" min="0" max="${LiteModel.MAX_WAGE}" step="5" data-wage aria-label="Your time is worth, in dollars per hour"><span class="op-wage-unit">/h</span></span></span>`;
     const input=box.querySelector('input');input.value=String(LiteModel.WAGE);
@@ -473,7 +473,7 @@
       policy_ids:session.policy_segments?.length?session.policy_segments:session.policy_id?[session.policy_id]:(session.attention_control?.segments||[]).map(s=>s.policy_id),
       attempts_used:agent?(()=>{const value=Number(counts?.formal_versions??versions.length)||0,high=Math.max(value,versionsSeen.get(session.session_id)||0);versionsSeen.set(session.session_id,high);return high;})():session.used?.executions,attempts_limit:agent?(session.agent?.limits?.formal_versions??session.agent_resources?.limits?.formal_versions??session.agent_versions_limit??10):session.budget?.executions,
       first_success:session.first_success||null,best_scene:session.best_scene||null,
-      // 11-25 (user): the money score the run list ranks by (tokens + the owner's time on the run's page, ÷ scenes solved)
+      // 11-25 (user): the money score the run list ranks by (Dev + Eval tokens + the owner's time on the run's page; 11-28: the total, not per scene)
       cost:typeof LiteModel!=='undefined'&&LiteModel.runScore?LiteModel.runScore(session):null,
       scenes_v3:versions.some(v=>v.scenes_total===3),
       pending_seed_drawn:!!session.pending_seed_drawn,tiers_unknown:!!session.tiers_unknown,
@@ -774,7 +774,7 @@
   function treeScore(rank){
     const L=LiteModel,mins=Math.round(rank.helpSeconds/60);
     const why=rank.score==null?(rank.tokens===0?'This run has not used any tokens yet, so it has no score; it is listed after the scored runs.':'Token use not recorded for this run (or its model has no list price), so it has no score; it is listed after the scored runs.')
-      :`Tokens ${L.money(rank.tokens)} + time on its page ${mins} min (${L.money(rank.help)} at $${L.WAGE}/h) ÷ ${Math.max(1,rank.scenes)} scene${Math.max(1,rank.scenes)===1?'':'s'} solved${rank.scenes?'':' (none solved, divided by 1)'} = ${L.money(rank.score)}. Lower is better.`;
+      :`Dev + Eval tokens ${L.money(rank.tokens)} + time on its page ${mins} min (${L.money(rank.help)} at $${L.WAGE}/h) = ${L.money(rank.score)} in total. Ranked by scenes solved, then lower total.`;
     return `<span class="ab-tr-score" data-scored="${rank.score!=null}" title="${esc(why)}">${esc(L.money(rank.score))}</span>`;
   }
   // 11-25 (user): "a toggle to show just your run and your place for the task". Remembered in this browser.
