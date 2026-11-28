@@ -14,10 +14,9 @@ from dataclasses import asdict
 from . import dev_agent_policies as policies
 from .dev_agent_attention import Helper, flat_usage, request_view
 from . import dev_agent_human_reply as human_reply
-DEV_AUTHORED_VIEW_FIELDS = frozenset({'diff', 'reasoning', 'question'})
 from .dev_agent_eval import feedback
 from .dev_agent_workspace import atomic_write, encode, read_beneath, shared_name
-from .dev_help import public_screen
+from .dev_help import DEV_AUTHORED_VIEW_FIELDS, public_screen, screen_help_view, withhold_words  # noqa: F401 (name kept for importers)
 
 LIMIT = 32 * 1024 * 1024
 MAPS = ('versions', 'executions', 'requests')
@@ -338,8 +337,7 @@ class HelperV2(Helper):
             question = payload.get('question')
             if not isinstance(question, str) or not question.strip() or len(question)>2000:
                 return dict(status='policy_denied', reason='invalid_question')
-            try:public_screen(question)
-            except ValueError:return dict(status='policy_denied', reason='invalid_question')
+            # User 11-08: the question is Dev's own words, not screened for reserved words (screen_help_view).
             transition = self._transition(policies.PolicyEvent('ask_help'))
             if transition.action != 'request':return dict(status='not_eligible', reason=transition.reason)
             metadata=self._read_ref(self.state['executions'][transition.execution_id]['context_ref'])
@@ -372,9 +370,7 @@ class HelperV2(Helper):
         if self.ledger.snapshot()['remaining']['help']<=0:return rejected('assistance_budget_exhausted')
         try:
             view = self.view_builder(self, eid, decision, origin=origin, question=question)
-            # User 11-08: Dev's own words (its code diff, run log and code, its question) are not screened for
-            # evaluation terms; Dev never sees private evaluation, so a word like "evaluator" there is Dev's own.
-            public_screen({k:v for k,v in view.items() if k not in DEV_AUTHORED_VIEW_FIELDS})
+            screen_help_view(view)
         except Exception as exc:
             atomic_write(self.workspace.private, 'help/'+eid+'/error.json', encode(dict(error=str(exc))))
             return rejected('public_view_unavailable')
@@ -426,7 +422,8 @@ class HelperV2(Helper):
                 ai_view = advisor_evidence(view, self.config['advisor_proxy'], self.workspace.private, eid)
                 record = self.ask_provider(ai_view, self.config['advisor_proxy'], self.client,
                     cache_dir=self.workspace.private/'advisor-cache')
-                public_screen(record['feedback'])
+                # User 11-24: whichever Advisor answered, a reserved word in its text is replaced, never drops the help.
+                record = dict(record, feedback=withhold_words(record['feedback']));public_screen(record['feedback'])
                 row.update(status='delivered', delivered=True, provider='advisor', content=record['feedback'],
                     cache_hit=record.get('cache_hit', False), **human_seconds(view, record['feedback']))
                 atomic_write(self.workspace.private, 'help/'+eid+'/advisor.json', encode(record))

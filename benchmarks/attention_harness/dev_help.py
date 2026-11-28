@@ -25,6 +25,20 @@ def withhold_words(value):
     return value
 
 
+# User 11-08 (reaffirmed 11-27): Dev's own words in a help request view are not screened for reserved words: the
+# code diff, the code + run log + evidence block ('reasoning') and Dev's question. Dev never sees private
+# evaluation, so a word like "hidden" there is Dev's own (11-27: a policy printing "button hidden" made every
+# required help unavailable and the run ended agent_idle). Every screen of a help view (building it, HelperV2,
+# the Advisor) goes through screen_help_view, so the exemption cannot be undone by one more inner check.
+DEV_AUTHORED_VIEW_FIELDS=frozenset({'diff','reasoning','question'})
+
+
+def screen_help_view(view):
+    """Screen a help request view except the fields Dev wrote; any other field or any key keeps both checks."""
+    if not isinstance(view,dict):raise ValueError('help view must be a mapping')
+    public_screen({k:v for k,v in view.items() if k not in DEV_AUTHORED_VIEW_FIELDS})
+
+
 def public_screen(value):
     screen(value)
     if isinstance(value,dict):

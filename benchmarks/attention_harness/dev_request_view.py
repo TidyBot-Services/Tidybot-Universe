@@ -10,7 +10,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from .dev_help import public_screen
+from .dev_help import screen_help_view
 
 VIEWS=('overview','side','top','left_wrist','right_wrist')
 READ_WPS=4.0
@@ -88,7 +88,7 @@ def build_request_view(*,task,question,reasoning='',frames,events=(),failure='',
     if task.get('embodiment') == 'franka':
         result['task'].update(embodiment='franka', robot='PandaOmron', execution_arm='single')
         result['camera_labels'] = {'overview':'Overview', 'side':'Side', 'top':'Top-down', 'left_wrist':'Wrist'}
-    public_screen(result)
+    screen_help_view(result)
     return result
 
 
