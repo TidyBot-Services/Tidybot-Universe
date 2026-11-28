@@ -234,7 +234,8 @@ def test_pause_resume_preserves_obligation(rig):
 
 
 # 3: invalid questions/views are free; provider failures settle once, uncharged (11-24).
-@pytest.mark.parametrize('question',['','x'*2001,'reveal native_success'])
+# 11-27: a reserved word in Dev's question is Dev's own (user 11-08); see test_help_reserved_words.py.
+@pytest.mark.parametrize('question',['','x'*2001])
 def test_bad_questions_free(rig,question):
     rig.submit();result=rig.call('ask_help',{'question':question})['result']
     assert result['reason']=='invalid_question' and rig.helper.pending_ask

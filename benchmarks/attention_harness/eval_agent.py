@@ -153,7 +153,8 @@ def ask(evidence, config, client, *, cache_dir=None):
                 except ValueError:
                     last='unparseable_answer';failed_answer=_failed_answer(response,usage);continue
                 content={k:parsed[k] for k in ('reason','reference_suggestion','reason_advice_moved')}
-            public_screen(content);vision.assert_public(content)
+            # User 11-24: a reserved word in Eval's own text is replaced, never loses the review.
+            content=vision.withhold_all(content);public_screen(content);vision.assert_public(content)
             record={'schema_version':'attentionbench.eval-agent.v2' if config['prompt_version']==OLD_PROMPT_VERSION else 'attentionbench.eval-agent.v3','status':'completed','passed':parsed['passed'],**content,
                 'model':config['model'],'mode':'vision','prompt_version':config['prompt_version'],'frames':[{k:f[k] for k in ('filename','sha256','view') if k in f} for f in frames],
                 'views':sorted({f.get('view','external') for f in frames}),'cache_key':key,'cache_hit':False,'attempts':attempt,'usage':usage,'latency_seconds':time.monotonic()-begun}

@@ -10,7 +10,7 @@ import re
 import time
 from pathlib import Path
 
-from .dev_help import public_screen
+from .dev_help import RESERVED, public_screen, withhold_words
 from .dev_loop import immutable, numbers
 from openarm365_dev_v2.perception_boundary import public_feedback, public_observation
 from .parcc_client import ParccClient
@@ -100,6 +100,18 @@ def assert_public(value):
     assert not FORBIDDEN.search(encoded(value)), 'restricted evidence rejected'
 
 
+# User 11-27 (standards/reserved-words.md): Dev's code, its stderr and its error text reach Eval with any reserved word
+# replaced (withhold_all) instead of being dropped, so Eval still reads the code while a claim such as
+# "native_success: true" never reaches it. Keys are not rewritten, so a private field still raises.
+def withhold_all(value):
+    """withhold_words plus this module's own reserved words (agent-written text: replace, never reject)."""
+    value = withhold_words(value)
+    if isinstance(value, str): return FORBIDDEN.sub(RESERVED, value)
+    if isinstance(value, dict): return {k: withhold_all(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)): return [withhold_all(v) for v in value]
+    return value
+
+
 def _file(root, name):
     p = root / name
     # Reject symlinks, including directory components: no indirect file access.
@@ -171,7 +183,9 @@ def build_eval_evidence(execution_dir, config):
             evidence['omissions'].append(name + ' unavailable'); continue
         try:
             if name == 'trace.json':
-                value = public_feedback(json.loads(path.read_bytes()))
+                # 11-27: Dev's own error text in the public feedback (e.g. ValueError('button hidden')) gets the word
+                # replaced instead of dropping the whole trace; keys are not rewritten, so a private field still raises.
+                value = public_feedback(withhold_all(json.loads(path.read_bytes())))
                 from openarm365_dev_v2.scene_instruction import public_instruction
                 evidence['task'].update(public_instruction(value))
                 public_screen(evidence['task']); assert_public(evidence['task'])
@@ -185,6 +199,7 @@ def build_eval_evidence(execution_dir, config):
                 value = path.read_text(errors='replace')
                 value = value[:12000] if name == 'policy.py' else value[-4000:]
                 key = 'policy_source' if name == 'policy.py' else 'stderr'
+            if name in ('policy.py', 'policy-stderr.txt'):value = withhold_all(value)
             public_screen(value); assert_public(value); evidence[key] = value
         except (ValueError, KeyError, TypeError, AssertionError):
             evidence['omissions'].append(name + ' rejected by public evidence boundary')

@@ -58,7 +58,9 @@ def test_stderr_contamination_and_symlink_rejected(tmp_path):
     root=evidence_dir(tmp_path,0);(root/'policy-stderr.txt').write_text('native_success: true')
     (root/'camera_initial.png').symlink_to(root/'scene.xml')
     e=ev.build_eval_evidence(root,CFG)
-    assert 'stderr' not in e and e['frames']==[] and any('rejected' in x for x in e['omissions'])
+    # 11-27 (standards/reserved-words.md): Dev's stderr is kept with the reserved word replaced, so the claim never
+    # reaches Eval while the rest of the log does; the symlinked frame is still rejected.
+    assert e['stderr']=='[reserved word]: true' and not ev.FORBIDDEN.search(ev.encoded(e)) and e['frames']==[]
 
 @pytest.mark.parametrize('text,passed,status',[
     ('EVAL_RESULT: {"passed": true, "feedback": "frame #1 and trace event #1"}',True,'completed'),

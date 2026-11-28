@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from .core.dev_store import DevConflict
-from .dev_help import public_screen
+from .dev_help import public_screen, withhold_words
 
 MIN_SECONDS, MAX_SECONDS, DEFAULT_SECONDS, MAX_REPLY = 30, 600, 120, 2000
 # 11-24 (user): 'Only you' waits like Claude Code waits for its user: until a reply, a skip or the run ends. The wait
@@ -76,9 +76,10 @@ def submit(private, execution_id, *, content=None, skip=False, replied_by='opera
         raise ValueError(f'A reply is 1 to {MAX_REPLY} characters.')
     wait = _read(folder/WAIT)
     if not wait or wait['deadline_at'] <= time.time():raise DevConflict('This request is no longer waiting for a reply.')
-    outcome = dict(kind='skip', at=time.time()) if skip is True else dict(kind='reply', at=time.time(), content=content.strip(), replied_by=replied_by, assisted=assisted)
     if skip is not True:
-        try:public_screen(content)
-        except ValueError:raise ValueError('This reply cannot be sent: it quotes evaluation text.') from None
+        # User 11-27 (standards/reserved-words.md): a reserved word in a person's reply ("the button is hidden") is
+        # replaced, the reply is still sent; the person is never asked to reword it.
+        content = withhold_words(content);public_screen(content)
+    outcome = dict(kind='skip', at=time.time()) if skip is True else dict(kind='reply', at=time.time(), content=content.strip(), replied_by=replied_by, assisted=assisted)
     if _settle(folder, outcome) != outcome:raise DevConflict('This request is no longer waiting for a reply.')
     return dict(status='received', kind=outcome['kind'])

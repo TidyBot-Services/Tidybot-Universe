@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from . import v2_evaluator as vision
-from .dev_help import public_screen
+from .dev_help import public_screen, screen_help_view, withhold_words
 
 MODEL='parcc/Qwen'
 LEGACY_PROMPT_VERSION='advisor-vision-v3'
@@ -127,7 +127,7 @@ def ask(evidence, config, client, *, cache_dir=None):
     from .dev_request_view import human_seconds
     text={k:v for k,v in evidence.items() if k!='frames'}
     frames=evidence.get('frames',[])
-    public_screen(evidence)
+    screen_help_view(evidence)
     key=hashlib.sha256(vision.encoded({'namespace':'advisor','config':config,'view':text,'image_hashes':[(f['view'],f['sha256']) for f in frames]}).encode()).hexdigest()
     path=Path(cache_dir)/(config['cache_namespace']+'-'+key+'.json') if cache_dir else None
     if path and path.is_file():
@@ -152,7 +152,9 @@ def ask(evidence, config, client, *, cache_dir=None):
             if not answer:last='empty_answer';continue
             guard=None
             if config['prompt_version']==PROMPT_VERSION:answer,guard=guard_answer(answer)
-            public_screen(answer)
+            # User 11-24: a reserved word in agent-written text is replaced, never ends the help (the
+            # Advisor may quote Dev's own "button hidden").
+            answer=withhold_words(answer);public_screen(answer)
             record={'schema_version':'attentionbench.advisor-proxy.v3','kind':'hint','status':'completed','feedback':answer,
                 'model':config['model'],'mode':'vision','prompt_version':config['prompt_version'],
                 'frames':[{k:f[k] for k in ('filename','sha256','view')} for f in frames],
@@ -173,7 +175,7 @@ def ask(evidence, config, client, *, cache_dir=None):
 def _ask_v2(evidence,config,client,*,cache_dir=None):
     """Keep frozen text-only experiments readable and runnable as v2."""
     text={k:v for k,v in evidence.items() if k!='frames'}
-    text['mode']='text_only';public_screen(text);vision.assert_public(text)
+    text['mode']='text_only';screen_help_view(text);vision.assert_public(text)
     key=hashlib.sha256(vision.encoded({'config':config,'evidence':text,'image_hashes':[(f.get('view'),f.get('sha256')) for f in evidence.get('frames',[])]}).encode()).hexdigest()
     path=Path(cache_dir)/('advisor-'+key+'.json') if cache_dir else None
     if path and path.is_file():
@@ -185,7 +187,9 @@ def _ask_v2(evidence,config,client,*,cache_dir=None):
             response=vision._call(client,config['attempt_timeout_seconds'],model=config['model'],messages=[{'role':'system','content':OLD_SYSTEM},{'role':'user','content':vision.encoded(text)}],max_tokens=MAX_TOKENS,temperature=0)
             answer=response.content.strip()[:1500]
             if not answer:last='empty_answer';continue
-            public_screen(answer)
+            # User 11-24: a reserved word in agent-written text is replaced, never ends the help (the
+            # Advisor may quote Dev's own "button hidden").
+            answer=withhold_words(answer);public_screen(answer)
             record={'schema_version':'attentionbench.advisor-proxy.v2','kind':'hint','status':'completed','feedback':answer,'model':config['model'],'mode':'text_only','prompt_version':config['prompt_version'],'frames':[],'views':[],'cache_key':key,'cache_hit':False,'attempts':attempt,'usage':response.usage,'latency_seconds':time.monotonic()-begun}
             if getattr(response,'failed_attempts',()):record.update(provider_attempts=response.attempts,provider_failed_attempts=list(response.failed_attempts))
             if config.get('model_source')=='parcc':record.update(model_source='parcc',model=response.model)

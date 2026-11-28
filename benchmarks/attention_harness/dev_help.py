@@ -25,6 +25,30 @@ def withhold_words(value):
     return value
 
 
+# User 11-08 (reaffirmed 11-27): Dev's own words in a help request view are not screened for reserved words: the
+# code diff, the code + run log + evidence block ('reasoning') and Dev's question. Dev never sees private
+# evaluation, so a word like "hidden" there is Dev's own (11-27: a policy printing "button hidden" made every
+# required help unavailable and the run ended agent_idle). Every screen of a help view (building it, HelperV2,
+# the Advisor) goes through screen_help_view, so the exemption cannot be undone by one more inner check.
+DEV_AUTHORED_VIEW_FIELDS=frozenset({'diff','reasoning','question'})
+
+
+# 11-27: the fields of an SDK action event that hold Dev's own text (the arguments it passed, its source line and
+# stack). A reserved word there is replaced (withhold_words) before any screen; every other event field, the
+# SDK's own error text and every key are still screened and still raise (user 11-12: what Dev did not write is refused).
+DEV_AUTHORED_EVENT_FIELDS=frozenset({'arguments','policy_line','policy_stack'})
+
+
+def withhold_dev_event_fields(events):
+    return [dict(e,**{k:withhold_words(e[k]) for k in DEV_AUTHORED_EVENT_FIELDS if k in e}) if isinstance(e,dict) else e for e in events]
+
+
+def screen_help_view(view):
+    """Screen a help request view except the fields Dev wrote; any other field or any key keeps both checks."""
+    if not isinstance(view,dict):raise ValueError('help view must be a mapping')
+    public_screen({k:v for k,v in view.items() if k not in DEV_AUTHORED_VIEW_FIELDS})
+
+
 def public_screen(value):
     screen(value)
     if isinstance(value,dict):
