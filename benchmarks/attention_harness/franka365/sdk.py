@@ -316,7 +316,20 @@ def capability_text(config):
     if enabled(config, 'held_base_motion'):text += HELD_BASE_MOTION_TEXT
     if enabled(config, 'no_curobo'):
         text = no_curobo_text(text)
+    if enabled(config, 'contact_force_stop'):text += CONTACT_FORCE_STOP_TEXT
+    if enabled(config, 'contact_details'):text += CONTACT_DETAILS_TEXT
     return GRIPPER_FRAME_TEXT + text if text else ''
+
+
+# 11-28: switchable (dev_capabilities); configs without the keys keep their sealed text.
+CONTACT_DETAILS_TEXT = '''An arm move stopped by contact also says what touched:
+{"ok": false, "status": "stopped", "reason": "arm_contact", "contact": {"robot_part": "arm link 6"|"hand"|
+"left finger"|"right finger"|..., "touched": "<scene body name>", "force_n": <contact force, N>,
+"hand_stopped_at": [x, y, z] (TCP, WORLD)}}. Use it to move that part clear of that body.
+'''
+CONTACT_FORCE_STOP_TEXT = '''Contact stop threshold: a new arm or hand contact stops a move only when its force is above
+10 N; a lighter touch lets the move continue.
+'''
 
 
 CUROBO_SENTENCE = '''cuRobo performs IK and collision-free planning; the base and torso stay still

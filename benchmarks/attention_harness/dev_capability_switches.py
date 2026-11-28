@@ -24,6 +24,10 @@ CAPABILITIES = {
     'python_full': (('franka',), 'ordinary Python in policies (owner 11-27): common builtins (isinstance, map, filter, '
                     'set, ...) and import math / numpy / json; still no files, network, eval/exec/getattr, _names or '
                     'classes, and the bubblewrap process sandbox is unchanged (item 15)'),
+    'contact_details': (('franka',), 'default OFF for now: an arm move stopped by contact returns which robot part touched which scene '
+                        'body, the contact force and where the hand stopped (11-28)'),
+    'contact_force_stop': (('franka',), 'default OFF: a new arm contact stops a move only above 10 N; lighter touches '
+                           'are logged and the move continues (11-28)'),
     # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
     'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
                                   'seeded with the brief, notes.md and a harness summary of that version (item 10)'),
@@ -36,7 +40,10 @@ def applicable(embodiment):
 
 # Capabilities a new run gets OFF unless its selection switches them on. no_curobo was here for the 11-25 A/B
 # experiment; the owner made it the default on 11-26 (switch it off per run to get the cuRobo motion layer back).
-DEFAULT_OFF = frozenset()
+# 11-28: contact_force_stop loosens the owner's contact-stop safety rule (04-rules: owner in person), so it stays OFF
+# until the owner decides. contact_details starts OFF so the queued EASY15c batch keeps HARD15's switches; flip it
+# to the default (remove it here) once that batch is submitted.
+DEFAULT_OFF = frozenset({'contact_force_stop', 'contact_details'})
 
 
 def default(embodiment):
@@ -66,6 +73,8 @@ ADDED_LATER = frozenset({
     'uncapped_moves',
     'no_curobo',
     'python_full',
+    'contact_details',
+    'contact_force_stop',
 })
 
 
