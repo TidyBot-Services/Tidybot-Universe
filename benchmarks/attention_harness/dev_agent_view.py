@@ -120,6 +120,60 @@ def live_activity(private,turn,started_at=None):
     return dict(turn=turn,started_at=started_at,items=shown,total=len(merged))
 
 
+NOTE_TEXT=600       # characters kept per Dev message in its notes
+NOTE_LINES=16       # messages kept per submission (the newest)
+_NOTES_CACHE={}     # private folder -> (signature, notes)
+_NOTES_LOCK=threading.Lock()
+_SUBMIT=re.compile(r'devtool\.py[^\n]*?\bsubmit\b[^\n]*?--request-id[ =]\\?["\']?([A-Za-z0-9._-]{1,100})')
+
+
+def dev_notes(private,ws):
+    """11-27 (user: "is there a reasoning of its own mistakes on the ui?"): what Dev said while working toward each
+    submission, in order: [{'version': N, 'texts': [...]}, ..., {'version': None, 'texts': [...]}] (None = after the
+    last submission). A message belongs to the first submission sent after it; a submit is matched to its version
+    through its request id and the broker's response (rpc/responses/<id>.json). Codex keeps no private reasoning, so
+    these are Dev's spoken notes only. Cached by the turn files' sizes and times."""
+    turns=sorted(p for p in Path(private).glob('turns/t[0-9]*') if re.fullmatch(r't\d{6}',p.name))
+    sig=[]
+    for t in turns:
+        try:st=(t/'events.jsonl').stat();sig.append((t.name,st.st_size,st.st_mtime_ns))
+        except OSError:pass
+    sig=tuple(sig)
+    with _NOTES_LOCK:
+        hit=_NOTES_CACHE.get(str(private))
+        if hit and hit[0]==sig:return hit[1]
+    groups,pending,seen=[],[],set()
+    def version_of(request_id):
+        try:row=json.loads(read_beneath(ws,f'rpc/responses/{request_id}.json',VIEW_LIMIT))
+        except (OSError,ValueError):return None
+        m=re.fullmatch(r'v(\d{4})',str(row.get('version_id') or '')) if isinstance(row,dict) else None
+        return int(m[1]) if m else None
+    for t,_,_ in sig:
+        try:raw=read_beneath(private,f'turns/{t}/events.jsonl',VIEW_LIMIT)
+        except (OSError,ValueError):continue
+        for line in raw.splitlines():
+            try:event=json.loads(line)
+            except ValueError:continue
+            item=event.get('item') if isinstance(event,dict) else None
+            if not isinstance(item,dict):continue
+            kind=item.get('type')
+            if kind=='agent_message' and event.get('type')=='item.completed':
+                text=' '.join(str(item.get('text') or '').split())
+                if text:pending.append(clean(text if len(text)<=NOTE_TEXT else text[:NOTE_TEXT-1].rstrip()+'\u2026'))
+            elif kind=='command_execution':
+                for request_id in _SUBMIT.findall(str(item.get('command') or '')):
+                    if request_id in seen:continue
+                    version=version_of(request_id)
+                    if version is None:continue   # not sent yet, refused, or not a submission
+                    seen.add(request_id)
+                    groups.append(dict(version=version,texts=pending[-NOTE_LINES:]));pending=[]
+    if pending:groups.append(dict(version=None,texts=pending[-NOTE_LINES:]))
+    with _NOTES_LOCK:
+        if len(_NOTES_CACHE)>256:_NOTES_CACHE.clear()
+        _NOTES_CACHE[str(private)]=(sig,groups)
+    return groups
+
+
 def _read(root,name,default=None):
     try:return json.loads(read_beneath(root,name,VIEW_LIMIT,shared=shared_name(name)))
     except FileNotFoundError:return default
@@ -352,7 +406,10 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
         if cleanup_error.is_file():error('frame cleanup',json.loads(cleanup_error.read_bytes()))
         cleanup_receipt = Path(cell['artifact_dir'])/'frame-cleanup.json'
         if cleanup_receipt.is_file():
-            receipt = json.loads(cleanup_receipt.read_bytes())
+            # 11-27: through the receipt cache (a finished receipt can be 349 MB; this parsed it in full).
+            from .frame_cleanup import read_receipt
+            try:receipt = read_receipt(cleanup_receipt)
+            except ValueError:receipt = json.loads(cleanup_receipt.read_bytes())   # a path the cleanup guard refuses: as before
             if receipt.get('error'):error('frame cleanup',receipt['error'])
             for group in receipt.get('views',[]):
                 if group.get('skipped'):error('frame cleanup '+group['execution']+'/'+group['view'],group['skipped'])
@@ -494,6 +551,8 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
         advisor_model=advisor_model,
         quota_stop_percent=selection.get('quota_stop_percent',90),timeline=records,versions=clean(versions),
         memory_use=memory_use,history=links([('version history','history/version_history.json')]),state_basis='reset_scene'))
+    notes=dev_notes(private,root/'ws')
+    if notes:result['agent']['notes']=notes
     turn=next((j for j in active if j['kind']=='model_turn' and str(j['id']).startswith('turn:')),None)
     if turn and not stopped:
         live=live_activity(private,str(turn['id'])[5:],turn.get('reserved_at'))

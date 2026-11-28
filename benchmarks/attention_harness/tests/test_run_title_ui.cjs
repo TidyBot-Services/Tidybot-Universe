@@ -12,6 +12,7 @@ const shell = {
   esc, isTerminal: s => Boolean(s.ended), DEBUG_VIEW: false, root: {dataset: {}}, runAgainButton: () => '', continueButton: () => '', forkIcon: () => '',
   launchButton: (s, hero) => `<button class="ab-button-primary${hero ? ' op-new-run' : ''}" type="button" data-open-launch>New run</button>`,
   recordStatus: () => '', outcomeKind: () => '', fixtureSceneNotice: () => '',
+  recordIsActive: () => false, treeEndWhy: () => '', devEndSummary: () => ({title: ''}),   // 11-27: the end reason beside the status
 };
 
 function title(ended) {

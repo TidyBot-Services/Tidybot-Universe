@@ -532,7 +532,6 @@ html body #attentionbench-clear .c2 .c2-try.c2-norec{border-style:dashed!importa
 .op-try-mark circle{pointer-events:visible}
 html body #attentionbench-clear .op-attn-scroll .op-try-mark.norec.op-try-link:hover circle{stroke:var(--sh-acc)}
 .c2-tryname{font:600 10px/1 'DM Sans',system-ui,sans-serif;color:var(--sh-mut);margin-right:2px}
-html body #attentionbench-clear .c2 .c2-try.c2-tryname-chip{min-width:0;padding:0 7px!important;font:600 10px/1 "DM Sans",system-ui,sans-serif!important}   /* 11-24: a one-scene try with no known seed: the "T25" label itself is the chip */
 .c2-row-in{display:flex;gap:8px}
 .c2-row-in input{flex:1;min-width:0;height:38px;padding:0 14px;border:1px solid var(--sh-line);border-radius:999px;background:var(--sh-panel);color:var(--sh-ink);font:400 14px "DM Sans",system-ui,sans-serif}
 html body #attentionbench-clear .c2-row-in button{height:38px!important;margin:0!important;padding:0 18px!important;border:0!important;border-radius:999px!important;background:var(--sh-fill)!important;color:#fff!important;font:600 13px "DM Sans",system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important;box-shadow:none!important}
@@ -1561,3 +1560,19 @@ html[data-theme="dark"] #attentionbench-clear .op-kw-exit{color:#f09a86}
 @keyframes ab-pick-breathe{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(217,77,42,0))}50%{transform:scale(1.12);filter:drop-shadow(0 0 5px rgba(217,77,42,.55))}}
 #attentionbench-clear .op-attn-attempt.selected>circle:first-of-type,#attentionbench-clear .op-try-mark.selected>circle{transform-box:fill-box;transform-origin:center;animation:ab-pick-breathe 2.4s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){#attentionbench-clear .op-attn-attempt.selected>circle:first-of-type,#attentionbench-clear .op-try-mark.selected>circle{animation:none}}
+
+/* 11-27 (user): Dev's own notes under each submission card in Conversation */
+html body #attentionbench-clear .c2-devnotes{margin:8px 0 0;border-top:1px solid var(--sh-line);padding-top:6px}
+html body #attentionbench-clear .c2-devnotes>summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--sh-ink-2,var(--sh-ink));opacity:.8;list-style-position:inside}
+html body #attentionbench-clear .c2-devnotes>summary:hover{opacity:1}
+html body #attentionbench-clear .c2-devnotes ol{margin:6px 0 0;padding-left:18px;font-size:12.5px;line-height:1.45}
+html body #attentionbench-clear .c2-devnotes li{margin:0 0 5px}
+
+/* 11-27 (user): with many practices it was not clear which one is open; the picked (breathing) mark names it above: "P15". */
+#attentionbench-clear .op-try-mark .op-try-pick-label{display:none;font:700 11px/1 "DM Sans",system-ui,sans-serif;fill:#d94d2a;stroke:var(--sh-card,#fff);stroke-width:3px;paint-order:stroke;pointer-events:none}
+#attentionbench-clear .op-try-mark.selected .op-try-pick-label{display:inline}
+
+/* 11-27 (user): "All runs", search, simulators and All/Mine stay put while the run list scrolls; so does "Back to run →". */
+#attentionbench-clear .ab-sidebar>.ab-sidebar-pin{display:flow-root;position:sticky;top:calc(var(--lc-strip-h,0px) - 2px);z-index:6;margin:-2px -2px 0;padding:2px 2px 6px;background:var(--sh-bg)}
+#attentionbench-clear .ab-sidebar>.ab-sidebar-pin .ab-simp{position:static}
+#attentionbench-clear.c2-left[data-lc="runs"] .ab-sidebar>.lc-strip{position:sticky;top:-2px;z-index:7;margin:-2px 0 0;padding:2px 0 4px;background:var(--sh-bg)}

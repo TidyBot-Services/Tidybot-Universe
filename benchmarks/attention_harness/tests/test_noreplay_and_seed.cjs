@@ -41,7 +41,7 @@ test('the panel\'s line under the title is the reason only',()=>{
     view:{querySelector:()=>({dataset:{c2Why:'No replay was saved for this practice'}})},currentSnapshot:{}});
   assert.equal(generic(9),'','the generic sentence repeats the title, so no line');
 });
-test('Franka: the placeholder seed 0 is never shown; no empty circle: a one-scene practice is its "P<n>" chip, scenes show their number',()=>{
+test('Franka: the placeholder seed 0 is never shown; no empty circle: every practice shows its scene number (11-27: a one-scene one too)',()=>{
   assert.equal(fixture.view.seed,0);
   const m=build(fixture.view);
   assert.ok(tries(m).length>=12);
@@ -52,7 +52,7 @@ test('Franka: the placeholder seed 0 is never shown; no empty circle: a one-scen
   assert.ok(chips.length>=12);
   // 11-24 (owner): never an empty circle.
   assert.ok(chips.every(c=>c[2]!==''),'no empty circle');
-  for(const c of chips)assert.match(c[2],/^(P\d+|[123])$/,`chip ${c[1]}: "P<n>" for a one-scene practice, else the scene number`);
+  for(const c of chips)assert.match(c[2],/^[123]$/,`chip ${c[1]}: the scene number (11-27: a one-scene practice too, after its "P<n>" label)`);
   assert.ok(chips.filter(c=>/^[123]$/.test(c[2])).every(c=>/seed not recorded/.test(c[0])),'a scene number says the seed was not recorded');
   assert.doesNotMatch(html,/seed 0|s0<|scene seed/);
   assert.ok(m.setup.some(([k,v])=>k==='Scene'&&v==='seed not recorded'));

@@ -33,7 +33,7 @@ function check(name,{tries,timeline,versions}) {
   api.layoutAgentGaps(snapshot,model);
   const html=api.agentActivityMarks(snapshot,model);
   const dots=n=>((html.split(`<g data-agent-interval="${n}">`)[1]||'').split('<g data-agent-interval=')[0].match(/class="op-try-mark /g)||[]).length;
-  const caption=n=>((html.split(`<g data-agent-interval="${n}">`)[1]||'').split('<g data-agent-interval=')[0].match(/<text[^>]*>(?:<title>[^<]*<\/title>)?([^<]*)/)||[])[1]||'';
+  const caption=n=>((html.split(`<g data-agent-interval="${n}">`)[1]||'').split('<g data-agent-interval=')[0].replace(/<text class="op-try-pick-label"[^>]*>[^<]*<\/text>/g,'').match(/<text[^>]*>(?:<title>[^<]*<\/title>)?([^<]*)/)||[])[1]||'';
   chat.attempts.forEach((attempt,i)=>{
     assert.equal(dots(i+1),attempt.practice.length,`${name}: Submission ${i+1}: timeline dots == chat practices`);
     // The chat's chips are grouped under the same Try numbers as the timeline's caption (11-24).

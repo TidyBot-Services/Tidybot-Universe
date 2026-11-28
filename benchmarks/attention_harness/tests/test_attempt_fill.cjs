@@ -39,7 +39,7 @@ test('an attempt with no record is selectable by its number on every click path 
   assert.match(source,/const selKey=a=>a\.id\|\|`n:\$\{a\.index\+1\}`;/);
   assert.match(source,/stored\(`attention\.flow-attempt:\$\{runId\}`\)===selKey\(a\)/);
   assert.match(source,/data-attn-sel="\$\{esc\(selKey\(a\)\)\}"/);
-  assert.match(source,/\.op-attn-attempt\[data-attn-sel="\$\{id\}"\]`\)\?\.classList\.add\('selected'\)/);
+  assert.match(source,/\.op-attn-attempt\[data-attn-sel="\$\{CSS\.escape\(id\)\}"\]`;view\.querySelector\(sel\)\?\.classList\.add\('selected'\)/);  // 11-27: then the timeline scrolls to it
   assert.match(source,/aid=attemptIdOf\(att\.dataset\.attnAttempt\)\|\|`n:\$\{att\.dataset\.attnAttempt\}`;if\(rid\)chatMarkAttempt\(aid\)/);
   assert.match(source,/chatMarkAttempt\(attemptIdOf\(card\.dataset\.feedAttempt\)\|\|`n:\$\{card\.dataset\.feedAttempt\}`\)/);
 });

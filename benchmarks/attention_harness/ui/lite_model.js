@@ -185,7 +185,7 @@
     for (const r of a.timeline || []) for (const s of (r.result && r.result.scenes) || []) if (s && s.execution_id && Number.isInteger(s.scene)) sceneNo.set(s.execution_id, s.scene);
     const info = new Map();
     for (const r of [...attempts.flatMap(x => x.requests), ...current.requests])
-      r.scenes.forEach((t, i) => info.set(t.execution_id, {tryNo: r.label, scene: sceneNo.get(t.execution_id) || i + 1, of: r.scenes.length, request: r.primary.execution_id}));
+      r.scenes.forEach((t, i) => info.set(t.execution_id, {tryNo: r.label, scene: sceneNo.get(t.execution_id) || (Number.isInteger(t.scene) && t.scene > 0 ? t.scene : i + 1), of: r.scenes.length, request: r.primary.execution_id}));
     for (const x of attempts) if (x.submit) info.set(x.submit.execution_id, {tryNo: multi ? ordinals.get(x.submit.execution_id) : x.submit.number, scene: 1, of: 1, request: x.submit.execution_id});
     return {attempts, current, info, multiScene: [...attempts.flatMap(x => x.requests), ...current.requests].some(r => r.scenes.length > 1), ordinals};
   }
@@ -250,6 +250,8 @@
     const runSeed = franka && num(view.seed) === 0 ? null : num(view.seed);
     const seedOf = scene => Number.isFinite(sceneSeeds[scene]) ? sceneSeeds[scene] : scene === 1 || franka ? runSeed : null;
     const triesInfo = t => { const i = flow.info.get(t.execution_id) || {}; return {tryNo: i.tryNo || t.number, scene: i.scene || 1, of: i.of || 1, request: i.request || t.execution_id, seed: seedOf(i.scene || 1)}; };
+    // 11-27 (user): what Dev said while working toward each submission (server dev_agent_view.dev_notes).
+    const notesFor = n => ((a.notes || []).find(g => g && g.version === n)?.texts || []).map(clean).filter(Boolean);
     const attempts = [];
     let prevEnd = firstAt;
     flow.attempts.forEach(fa => {
@@ -272,7 +274,8 @@
         wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
         practice: fa.tries.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null, noVideo: t.video ? null : (t.no_video || null), ...triesInfo(t)})),
         replay: views.length ? {views, duration: num(trim ? rec.trim.trimmed_duration_seconds : rec.duration_seconds), real: trim ? num(rec.trim.original_duration_seconds) : null, trimmed: views.some(v => v.trimmed)} : null,
-        notRun: !(sub.execution_id || ver.execution_id)
+        notRun: !(sub.execution_id || ver.execution_id),
+        notes: notesFor(ver.version || fa.n)
       });
       prevEnd = end;
     });

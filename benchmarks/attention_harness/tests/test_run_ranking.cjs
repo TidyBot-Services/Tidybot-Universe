@@ -110,3 +110,33 @@ test('a run costs its Dev session plus its Eval calls at their own split; the Ad
   const old={...base,token_usage:{dev:{input:0,cached_input:0,output:0,unsplit:0},calls:13e6}};
   assert.ok(Math.abs(L.tokenCost(old)-26)<1e-9,'no split sent yet: the call total as new Eval input');
 });
+
+test('a submission card folds in what the AI said while working on it (11-27 user)',()=>{
+  const src=require('fs').readFileSync(require('path').join(__dirname,'../ui/chat02.js'),'utf8');
+  assert.match(src,/function devNotes\(a\)/);assert.match(src,/\$\{devNotes\(a\)\}<\/div><\/div>`;/);
+  assert.match(src,/What the AI said while working on it/);
+  const lm=require('fs').readFileSync(require('path').join(__dirname,'../ui/lite_model.js'),'utf8');
+  assert.match(lm,/notes: notesFor\(ver\.version \|\| fa\.n\)/);
+});
+
+test('the picked practice on the timeline names itself above its breathing mark, "P15" (11-27 user)',()=>{
+  const fs=require('fs'),p=require('path');
+  assert.match(fs.readFileSync(p.join(__dirname,'../ui/live.js'),'utf8'),/<text class="op-try-pick-label"[^`]*\$\{esc\(`P\$\{ord\}/);
+  assert.match(fs.readFileSync(p.join(__dirname,'../ui/shell.css'),'utf8'),/\.op-try-mark\.selected \.op-try-pick-label\{display:inline\}/);
+});
+
+test('11-27 (user): Franka scene chips are numbered 1-3 like Conversation, the rule says seeds, a clean run reads "Execution completed", a pick scrolls the timeline',()=>{
+  const fs=require('fs'),p=require('path'),live=fs.readFileSync(p.join(__dirname,'../ui/live.js'),'utf8'),chat=fs.readFileSync(p.join(__dirname,'../ui/chat02.js'),'utf8');
+  assert.match(live,/`seed \$\{franka\?1:/);assert.match(live,/`seed \$\{franka\?i\+2:/);
+  assert.match(live,/Each submission runs on all \$\{esc\(cs\.extra\+1\)\} seeds of the task/);
+  assert.match(chat,/'Execution completed'/);assert.doesNotMatch(chat+live,/not a task check/);
+  assert.match(live,/classList\.add\('selected'\);revealSoon\(sel\);\}/);assert.match(live,/function revealSoon\(sel\)/);
+});
+
+test('11-27 (user): a run that stopped itself says why, in its list row and next to its title',()=>{
+  const live=require('fs').readFileSync(require('path').join(__dirname,'../ui/live.js'),'utf8');
+  assert.match(live,/if\(reason==='dollar_cap'\)return `\$\{cap\|\|'\$35'\} limit`;/);
+  assert.match(live,/if\(tone==='failed'&&why\)return `<span class="ab-tr-out" data-o="no" title=/);
+  assert.match(live,/\$\{esc\(endWhy \? `\$\{word\} · \$\{endWhy\}` : word\)\}/);
+  assert.match(live,/<div class="ab-sidebar-pin" data-sidebar-pin><header class="ab-sidebar-header">/);
+});
