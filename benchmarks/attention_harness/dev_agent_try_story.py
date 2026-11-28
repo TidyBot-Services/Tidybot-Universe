@@ -24,6 +24,7 @@ ERRORS = (
     (r'endpoint_not_reached', 'reach', 'The arm stopped short of its target'),
     (r'joint_limit', 'reach', "The move would pass the arm's joint limits"),
     (r'held_object_lost', 'hold', 'The object slipped out of the gripper while moving'),
+    (r'arm_contact', 'reach', 'The arm touched something and stopped'),
 )
 HELP_REASONS = {
     'stuck_within_version': 'The same failure kept repeating',
@@ -55,6 +56,20 @@ def readable_review(review):
 def _json(root, name):
     try:return json.loads(read_beneath(root, name, LIMIT, shared=True))
     except (OSError, ValueError):return None
+
+
+def unfinished_move(events):
+    """11-27 (user: practices drawn as 'ran through' had stopped): a move can end early without an error (it returns
+    ok: false, e.g. arm_contact or held_object_lost) and the robot's code then quits on its own, so the program 'completes'.
+    The reason of the last such step, unless a later step of the same part (arm, base, gripper) succeeded; else None."""
+    # A refused move (rejected: true) is not counted here: the run decides on those itself (completed_with_rejections).
+    rows = [r for r in events if isinstance(r, dict) and isinstance(r.get('result'), dict) and 'ok' in r['result'] and r['result'].get('rejected') is not True]
+    for i in range(len(rows) - 1, -1, -1):
+        result = rows[i]['result']
+        if result.get('ok') is False:
+            later = [r for r in rows[i + 1:] if r.get('source') == rows[i].get('source') and r['result'].get('ok') is True]
+            return None if later else str(result.get('reason') or result.get('status') or 'move stopped')
+    return None
 
 
 def _failure(public, eid):
@@ -89,7 +104,9 @@ def _one(private, public, eid, attempt):
     run = _json(public, f'executions/{eid}/execution.json') or {}
     result = _json(public, f'executions/{eid}/result.json') or {}
     done = result.get('status') == 'completed'
-    kind, why = ('done', 'The code ran without errors') if done else plain_error(_failure(public, eid))
+    unfinished = unfinished_move(_json(public, f'executions/{eid}/trace.json') or []) if done else None
+    if unfinished:done = False
+    kind, why = ('done', 'The code ran without errors') if done else plain_error(unfinished or _failure(public, eid))
     row = dict(execution_id=eid, number=int(eid[1:]), submitted=run.get('op') == 'submit', ok=done, kind=kind, why=why)
     if type(run.get('scene')) is int and run['scene'] > 0:row['scene'] = run['scene']   # which scene it ran (11-27: shown on a one-scene practice)
     if row['submitted']:

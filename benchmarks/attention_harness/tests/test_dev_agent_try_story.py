@@ -249,3 +249,20 @@ def test_a_refused_call_keeps_its_reason_in_the_result(tmp_path):
           result=dict(ok=False, rejected=True, reason='simple_ik_not_converged'))])
     row = story.tries(private)[0]
     assert row['kind'] == 'reach' and row['why'] == 'The arm could not find a way to reach that pose'
+
+
+def test_a_move_that_stopped_early_makes_the_practice_stopped(tmp_path):
+    """11-27 (user: practices ending in held_object_lost were drawn as circles): the code quit on its own after a move
+    returned ok: false, so the program 'completed'; the practice is stopped, with that move's reason."""
+    private = tmp_path/'private';public = private/'public'
+    move = lambda ok, reason=None, source='arm': dict(operation='move_to', source=source, status='completed', result=dict(ok=ok, reason=reason))
+    execution(public, 1, 'run', status='completed')
+    write(public, 'executions/e000001/trace.json', [move(True), move(False, 'held_object_lost'), move(True, source='gripper')])
+    execution(public, 2, 'run', status='completed')
+    write(public, 'executions/e000002/trace.json', [move(False, 'arm_contact'), move(True)])   # it recovered
+    execution(public, 3, 'run', status='completed')
+    write(public, 'executions/e000003/trace.json', [move(True), move(False, 'arm_contact', 'base')])
+    rows = story.tries(private)
+    assert (rows[0]['ok'], rows[0]['kind'], rows[0]['why']) == (False, 'hold', 'The object slipped out of the gripper while moving')
+    assert rows[1]['ok'] is True and rows[1]['kind'] == 'done'
+    assert (rows[2]['ok'], rows[2]['why']) == (False, 'The arm touched something and stopped')
