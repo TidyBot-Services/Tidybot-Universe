@@ -306,6 +306,13 @@ def activity_intervals(cell, timeline):
             completed = outcome.get('completed') is True or outcome.get('status') in ('completed', 'completed_with_rejections')
             errors = ' '.join(json.dumps(e.get('error', '')) for e in events).lower()
             stopped = not completed and (outcome.get('status') == 'failed' or bool(outcome.get('error')))
+            # 11-27: the same rule as the practice list (dev_agent_try_story): a move that stopped early (not a refused
+            # one: those stay grey, 'move refused, continued') with the code quitting after it is a stopped practice.
+            from .dev_agent_try_story import unfinished_move, plain_error
+            early = unfinished_move(events) if completed else None
+            if early:
+                current['trials'].append(dict(execution_id=eid, color='red', cause=plain_error(early)[1]))
+                continue
             if completed:
                 cause = 'move refused, continued' if outcome.get('rejected_calls') else 'trial completed'
             elif 'gripper' in errors and ('velocity' in errors or 'speed' in errors):
