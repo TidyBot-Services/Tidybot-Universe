@@ -103,3 +103,85 @@ def test_required_help_reaches_the_advisor_when_dev_code_and_log_say_hidden(tmp_
         assert not r.helper.pending_ask
         assert RESERVED in r.helper.state['requests'][next(iter(r.helper.state['requests']))]['content']
     finally:r.close()
+
+
+# 11-27 (owner): the same rule for Eval's input and answer, and for a person's reply.
+def eval_dir(root, word):
+    import json
+    from PIL import Image
+    from openarm365_dev_v2.tests.fakes import vision_observation
+    root.mkdir(exist_ok=True)
+    (root / 'trace.json').write_text(json.dumps({'status': 'failed', 'error': f'ValueError: button {word}',
+        'sdk_events': [{'operation': 'move_delta', 'source': 'left_arm', 'status': 'failed', 'arguments': {'dz': .01}}]}))
+    (root / 'policy.py').write_text(f"print('button', '{word}')\nmove_to(mug)\n")
+    (root / 'policy-stderr.txt').write_text(f'ValueError: button {word}\n')
+    for label in ('initial', 'final'):
+        (root / (label + '_public_observation.json')).write_text(json.dumps(vision_observation()))
+    (root / 'recording_frames').mkdir(exist_ok=True)
+    Image.new('RGB', (64, 48), 'red').save(root / 'recording_frames' / '000.jpg')
+    return root
+
+
+EVAL_WORDS = sorted(set(WORDS) | {'native_result', 'safety'})
+
+
+@pytest.mark.parametrize('word', EVAL_WORDS)
+def test_eval_still_reads_dev_code_log_and_error_with_the_word_masked(tmp_path, word):
+    from benchmarks.attention_harness import v2_evaluator as ev
+    e = ev.build_eval_evidence(eval_dir(tmp_path / 'x', word), dict(task_id='coffee_setup_mug', task_prompt='Place the mug.'))
+    assert not [o for o in e['omissions'] if 'rejected' in o], e['omissions']
+    assert 'move_to(mug)' in e['policy_source'] and 'ValueError: button' in e['stderr'] and 'public_feedback' in e
+    wire = ev.encoded(ev.evaluator_messages(e))
+    assert not ev.FORBIDDEN.search(wire) and not dev_help.FORBIDDEN.search(ev.encoded({k: v for k, v in e.items() if k != 'frames'}))
+    assert RESERVED in e['policy_source']
+
+
+@pytest.mark.parametrize('word', ['hidden', 'evaluator', 'safety', 'native_success'])
+def test_eval_answer_with_a_reserved_word_is_kept_with_the_word_replaced(tmp_path, word):
+    import json
+    from benchmarks.attention_harness import eval_agent, v2_evaluator as ev
+    e = ev.build_eval_evidence(eval_dir(tmp_path / 'x', 'plain'), dict(task_id='t', task_prompt='Place the mug.'))
+    answer = json.dumps({'passed': False, 'reason': f'Frame #1: the button is {word} behind the mug.'})
+    record = eval_agent.ask(e, eval_agent.default_config(), Client(answer))
+    assert record['status'] == 'completed' and RESERVED in record['reason']
+
+
+@pytest.mark.parametrize('word', ['hidden', 'evaluator', 'native_success', 'private'])
+def test_a_persons_reply_with_a_reserved_word_is_sent_with_the_word_replaced(tmp_path, word):
+    import json, time
+    from benchmarks.attention_harness import dev_agent_human_reply as reply
+    folder = tmp_path / 'help' / 'e000001';folder.mkdir(parents=True)
+    (folder / reply.WAIT).write_text(json.dumps(dict(execution_id='e000001', question='q', started_at=time.time(),
+                                                     deadline_at=time.time() + 60, seconds=60)))
+    assert reply.submit(tmp_path, 'e000001', content=f'The button is {word} behind the mug.')['status'] == 'received'
+    sent = json.loads((folder / reply.OUTCOME).read_text())['content']
+    assert sent == f'The button is {RESERVED} behind the mug.'
+
+
+@pytest.mark.parametrize('word', WORDS)
+@pytest.mark.parametrize('field', ['arguments', 'policy_line', 'policy_stack'])
+def test_dev_text_inside_an_action_event_never_fails_the_try_or_the_help(tmp_path, field, word):
+    """Dev's arguments / source line in the SDK trace: the try settles, help is delivered; SDK text still raises."""
+    value = {'arguments': {'query': f'{word} button'}, 'policy_line': f"find('{word} button')",
+             'policy_stack': [f"main.py:3 find('{word} button')"]}[field]
+    r = Rig(tmp_path, 'agent_initiated_help')
+    seen = []
+    r.helper.ask_provider = lambda view, *a, **k: (seen.append(view), dict(feedback='Look left.', usage={}, cache_hit=False))[1]
+    original = r.executor.execute
+    def execute(source, directory, *, deadline):
+        out = original(source, directory, deadline=deadline)
+        out['trace'][0][field] = value
+        return out
+    r.executor.execute = execute
+    try:
+        response = r.call('run')
+        assert response['status'] == 'completed', response
+        assert r.call('ask_help', {'question': 'Where is it?'})['result']['delivered']
+    finally:r.close()
+
+
+def test_the_sdks_own_error_text_still_raises():
+    from benchmarks.attention_harness import dev_agent_policies as p
+    with pytest.raises(ValueError):
+        p.summarize_execution('e000001', p.PublicExecution(status='failed', trace=(dict(status='failed', error={'note': 'evaluator said no'}),),
+                                                           planner=(), stdout='', stderr='', artifacts=(), sequence=1, op='run'))

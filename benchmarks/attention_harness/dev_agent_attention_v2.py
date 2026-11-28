@@ -16,7 +16,7 @@ from .dev_agent_attention import Helper, flat_usage, request_view
 from . import dev_agent_human_reply as human_reply
 from .dev_agent_eval import feedback
 from .dev_agent_workspace import atomic_write, encode, read_beneath, shared_name
-from .dev_help import DEV_AUTHORED_VIEW_FIELDS, public_screen, screen_help_view, withhold_words  # noqa: F401 (name kept for importers)
+from .dev_help import DEV_AUTHORED_VIEW_FIELDS, public_screen, screen_help_view, withhold_dev_event_fields, withhold_words  # noqa: F401 (name kept for importers)
 
 LIMIT = 32 * 1024 * 1024
 MAPS = ('versions', 'executions', 'requests')
@@ -517,7 +517,7 @@ def public_request_view(helper, eid, decision, *, origin=None, question=None):
         if digest(raw)!=frame['sha256']:raise ValueError('public frame digest mismatch')
         verified.append(frame)
         frame_bytes[frame['filename']] = raw
-    events = [dict(row, event_id=str(row.get('event_id') or f'{eid}:{i}')) for i,row in enumerate(trace)]
+    events = [dict(row, event_id=str(row.get('event_id') or f'{eid}:{i}')) for i,row in enumerate(withhold_dev_event_fields(trace))]
     ids = [row['event_id'] for row in events if row.get('status') in ('failed','rejected','blocked')][:1]
     # Only an explicit common relative trace clock supports targeted selection.
     external = [r for r in verified if r.get('view') in ('external','overview')]

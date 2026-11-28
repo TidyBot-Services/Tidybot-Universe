@@ -18,7 +18,7 @@ from enum import Enum
 from typing import Any, Mapping
 
 from .core.assessment import _classify, _PASSED
-from .dev_help import public_screen
+from .dev_help import public_screen, withhold_dev_event_fields
 
 AGENT_POLICY_VERSION = "agent-policy-v2"
 AGENT_POLICY_IDS = (
@@ -248,7 +248,8 @@ def summarize_execution(execution_id: str, public: PublicExecution) -> Execution
         raise ValueError("invalid execution identity")
     if type(public.sequence) is not int or public.sequence < 0:
         raise ValueError("nonnegative acceptance sequence required")
-    public = replace(public, stdout=_withhold(public.stdout), stderr=_withhold(public.stderr))
+    public = replace(public, stdout=_withhold(public.stdout), stderr=_withhold(public.stderr),
+                     trace=tuple(withhold_dev_event_fields(public.trace)))
     _screen(asdict(public))
     events = list(public.trace)
     failed = next((e for e in events if e.get("status") in _FAILED or e.get("error")), None)
