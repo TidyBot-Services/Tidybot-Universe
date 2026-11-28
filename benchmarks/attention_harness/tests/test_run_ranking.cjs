@@ -132,3 +132,11 @@ test('11-27 (user): Franka scene chips are numbered 1-3 like Conversation, the r
   assert.match(chat,/'Execution completed'/);assert.doesNotMatch(chat+live,/not a task check/);
   assert.match(live,/classList\.add\('selected'\);revealSoon\(sel\);\}/);assert.match(live,/function revealSoon\(sel\)/);
 });
+
+test('11-27 (user): a run that stopped itself says why, in its list row and next to its title',()=>{
+  const live=require('fs').readFileSync(require('path').join(__dirname,'../ui/live.js'),'utf8');
+  assert.match(live,/if\(reason==='dollar_cap'\)return `\$\{cap\|\|'\$35'\} limit`;/);
+  assert.match(live,/if\(tone==='failed'&&why\)return `<span class="ab-tr-out" data-o="no" title=/);
+  assert.match(live,/\$\{esc\(endWhy \? `\$\{word\} · \$\{endWhy\}` : word\)\}/);
+  assert.match(live,/<div class="ab-sidebar-pin" data-sidebar-pin><header class="ab-sidebar-header">/);
+});

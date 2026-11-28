@@ -6620,7 +6620,10 @@
     // 11-18 (user): a paused run said "Running" here (the run list record does not know about pause); the run's own controls do
     const ctl = snapshot.dev_v2?.run_controls?.state;
     const word = record ? (ctl === 'paused' ? 'Paused' : ctl === 'pausing' ? 'Pausing' : recordStatus(record)) : '';
-    const status = record ? `<span class="op-title-status" data-outcome="${outcomeKind(word)}">${esc(word)}</span>` : '';
+    // 11-27 (user): a run that stopped itself says why here too ("Failed · $35 limit"), the full reason on hover.
+    const endWhy = record && !recordIsActive(record) && outcomeKind(word)==='bad' ? treeEndWhy(record) : '';
+    const endTip = endWhy ? ` title="${esc(devEndSummary({reason:record.reason,state:record.state||record.status,stop_detail:record.stop_detail}).title)}"` : '';
+    const status = record ? `<span class="op-title-status" data-outcome="${outcomeKind(word)}"${endTip}>${esc(endWhy ? `${word} · ${endWhy}` : word)}</span>` : '';
     // 11-18 ui改动 (user): New run is always in the title; while a run is live it is the quiet outlined form, so it does not compete with Pause/Stop.
     const ended = isTerminal(snapshot) || snapshot.lobby;
     const newRun = ended ? launchButton(snapshot, true) : launchButton(snapshot, true).replace('op-new-run"', 'op-new-run op-new-run-quiet"');
