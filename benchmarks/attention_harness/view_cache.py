@@ -53,7 +53,9 @@ def load(store, key, *, namespace=None):
     except (OSError, ValueError, KeyError, TypeError, RecursionError):return None
 
 
-def save(store, key, value, *, namespace=None, max_entries=MAX_ENTRIES, max_bytes=MAX_BYTES):
+def save(store, key, value, *, namespace=None, max_entries=None, max_bytes=None):
+    max_entries = MAX_ENTRIES if max_entries is None else max_entries  # read at call time (tests and callers may lower them)
+    max_bytes = MAX_BYTES if max_bytes is None else max_bytes
     try:target = _folder(store, namespace)
     except (OSError,ValueError):return
     try:

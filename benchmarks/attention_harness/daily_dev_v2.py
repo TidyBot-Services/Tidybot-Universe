@@ -41,7 +41,7 @@ def _terminal_compat(store,cell,name,*,wire_json=False):
     # --prepare-cache) does not rebuild each file from 20-33 run files. Before, a 13-version run's first screen took
     # 3.0-4.4 s cold and blocked deploys again and again (11-26, 11-27 x3, 11-28).
     from .view_cache import load as disk_load,save as disk_save
-    disk_key=['terminal-compat',signature,name]
+    disk_key=['terminal-compat',signature,name,wire_json]  # wire bytes and the structured value are kept apart, as in memory
     saved=disk_load(store,disk_key,namespace=COMPAT_DISK)
     if isinstance(saved,dict) and isinstance(saved.get('raw'),str) and isinstance(saved.get('kind'),str):
         raw=saved['raw'].encode();kind=saved['kind']

@@ -453,12 +453,14 @@ def test_terminal_compat_lru_entries_and_bytes(terminal_bridge,monkeypatch):
     monkeypatch.setattr(daily,'_COMPAT_MAX_ENTRIES',2)
     def get(name):return bridge.get(prefix+'compat/v0001/'+name+'.json')
     for name in ('bundle','trace','bundle','frames','trace'):get(name)
-    assert len(calls)==4 and len(daily._COMPAT_JSON)==2
+    # 11-28: the evicted 'trace' comes back from the finished cell's disk copy (daily_dev_v2._terminal_compat), not a rebuild.
+    assert len(calls)==3 and len(daily._COMPAT_JSON)==2
     assert daily._COMPAT_BYTES==sum(v[2] for v in daily._COMPAT_JSON.values())
     monkeypatch.setattr(daily,'_COMPAT_MAX_BYTES',max(v[2] for v in daily._COMPAT_JSON.values())+10)
     get('help');assert len(daily._COMPAT_JSON)==1
     monkeypatch.setattr(daily,'_COMPAT_MAX_BYTES',1)
-    get('eval');get('eval');assert len(calls)==7
+    # Too big for memory: the first eval is built, the second read from the disk copy (11-28), not rebuilt.
+    get('eval');get('eval');assert len(calls)==5
     # Oversize responses are never retained, including in an empty cache.
     daily._COMPAT_JSON.clear();daily._COMPAT_BYTES=0
     get('eval');assert daily._COMPAT_BYTES==0 and not daily._COMPAT_JSON
