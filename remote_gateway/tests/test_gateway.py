@@ -516,6 +516,19 @@ def test_lists_show_everyones_runs_and_nothing_else(world):
     assert value['dev_sessions'][1]['lobby']['nickname'] != value['dev_sessions'][0]['lobby']['nickname']
 
 
+def test_runs_past_the_lobbys_recent_list_still_carry_their_card(world, monkeypatch):
+    """11-28 (user: "补卡片要做"): the lobby lists the newest finished runs; /api/runs gives every run its card."""
+    from remote_gateway import policy
+    monkeypatch.setattr(policy, 'LOBBY_RECENT', 1)
+    first, second = world.person(), world.person()
+    owned(world, first);owned(world, second, OTHER)
+    world.harness.rows = [dict(experiment_id=OWN, state='completed', created_at=1), dict(experiment_id=OTHER, state='completed', created_at=2)]
+    lobby = first.json('GET', '/api/lobby')[1]
+    assert [c['experiment_id'] for c in lobby['recent']] == [OTHER] and 'earlier' not in lobby
+    rows = first.json('GET', '/api/runs')[1]['dev_sessions']
+    assert {r['experiment_id']: r['lobby']['mine'] for r in rows} == {OWN: True, OTHER: False}
+
+
 def test_options_hide_fixed_profiles_and_carry_the_limits(world):
     value = world.person().json('GET', '/api/run-options')[1]
     assert 'profiles' not in value and value['hosted']['limits']['noTimeLimit'] is True and value['dev_v2']['goal_key'] == 'set-by-host'
