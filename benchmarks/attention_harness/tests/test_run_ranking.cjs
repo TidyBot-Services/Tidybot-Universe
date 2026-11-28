@@ -1,5 +1,5 @@
 // 11-25 (user): in each task the runs are ranked by who did best: a money score (token cost at list prices + the owner's
-// time on their own run's page at $30/h), divided by the scenes solved (1 when none), lowest first; every row has the
+// time on their own run's page at $30/h); 11-28: the run's total, no longer divided by scenes; every row has the
 // owner's avatar, and "All runs | Mine" shows only your runs with your place in the task.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -8,13 +8,13 @@ const L=require('../ui/lite_model.js');
 const live=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8');
 const glm=(over={})=>({model:'parcc/GLM',token_usage:{dev:{input:2e6,cached_input:1e6,output:1e5},calls:0},owner_active_seconds:0,created_at:10,...over});
 
-test('the score is tokens plus the owner\'s page time at $30/h, divided by scenes solved (1 when none)',()=>{
+test('the score is the run\'s total: tokens plus the owner\'s page time (11-28: not divided by scenes)',()=>{
   const tokens=(1e6*0.07+1e6*0.0689+1e5*1.40)/1e6;
   L.setWage(30);const s=L.runScore(glm({owner_active_seconds:600,best_scene:{passed_of:2,total:3}}));L.setWage(L.DEFAULT_WAGE);
   assert.ok(Math.abs(s.tokens-tokens)<1e-9);
   assert.equal(s.help,5);assert.equal(s.scenes,2);
-  assert.ok(Math.abs(s.score-(tokens+5)/2)<1e-9);
-  assert.ok(Math.abs(L.runScore(glm()).score-tokens)<1e-9,'no scene solved: divided by 1');
+  assert.ok(Math.abs(s.score-(tokens+5))<1e-9,'the total, a bundle adds it up as shown');
+  assert.ok(Math.abs(L.runScore(glm()).score-tokens)<1e-9,'no scene solved: the same total');
   assert.equal(L.runScore(glm({first_success:{version:1}})).scenes,1,'a run from before 3 scenes counts its one solved scene');
   assert.equal(L.runScore({model:'unknown/model',token_usage:{dev:{input:5}}}).score,null,'no list price: no score');
   assert.equal(L.runScore(glm({token_usage:{dev:{input:0,cached_input:0,output:0,unsplit:0}}})).score,null,'no tokens used yet: no score, not first place');
