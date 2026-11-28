@@ -1021,3 +1021,39 @@ def test_a_bad_alias_declaration_is_ignored(tmp_path, monkeypatch, declared):
     value = {'wrong-target':f'{alias}={decoy}', 'not-a-link':f'{real}={real}', 'relative':f'ab-campus-data={real}'}[declared]  # not-a-link: alias == real
     monkeypatch.setenv(cleanup.DATA_ROOT_ALIAS_ENV, value)
     with pytest.raises(ValueError, match='refuses symlink'):cleanup.safe(alias/'harness/runs/devexp-x')
+
+
+def test_a_finished_receipt_is_read_through_a_compact_copy_in_the_view_cache(tmp_path, monkeypatch):
+    """11-27: a 349 MB receipt made a fresh process slow; readers get it without file_records and view file lists."""
+    import json
+    from benchmarks.attention_harness import frame_cleanup as fc
+    cache = tmp_path/'cache';monkeypatch.setenv('ATTENTIONBENCH_VIEW_CACHE', str(cache))
+    cell = tmp_path/'runs'/'devexp-x'/'cells'/'k';cell.mkdir(parents=True)
+    receipt = dict(schema=fc.SCHEMA, status='completed', file_records=[dict(name='a/f1.jpg')],
+                   views=[dict(view='top', files=['a/f1.jpg', 'a/f2.jpg'], deleted_files=['a/f1.jpg'], already_missing=[])])
+    (cell/'frame-cleanup.json').write_text(json.dumps(receipt))
+    fc._RECEIPTS.clear()
+    assert fc.was_cleaned(cell/'a/f1.jpg') and not fc.was_cleaned(cell/'a/f2.jpg')
+    copies = list((cache/'frame-cleanup').glob('*.json'))
+    assert len(copies) == 1 and b'file_records' not in copies[0].read_bytes()
+    fc._RECEIPTS.clear()
+    assert fc.was_cleaned(cell/'a/f1.jpg')                   # read back from the copy
+    copies[0].write_bytes(copies[0].read_bytes().replace(b'f1.jpg', b'f9.jpg'))
+    fc._RECEIPTS.clear()
+    assert fc.was_cleaned(cell/'a/f1.jpg')                   # a tampered copy is ignored: the real receipt is read
+
+
+def test_overlapping_identical_version_evidence_builds_run_once(monkeypatch):
+    """11-27: bundle.json and trace.json of one version arrive together; they share one build (and get separate copies)."""
+    import threading, time
+    from benchmarks.attention_harness import dev_agent_ui_projection as proj
+    calls = []
+    def slow(cell, version, *, media=True, instruments=True):
+        calls.append(1);time.sleep(0.2);return dict(row=1), dict(a=[1])
+    monkeypatch.setattr(proj, '_build_version_evidence', slow)
+    cell, version, out = dict(artifact_dir='/x', versions=[dict(version=1)]), dict(version=1), []
+    threads = [threading.Thread(target=lambda: out.append(proj._version_evidence(cell, version))) for _ in range(3)]
+    [t.start() for t in threads];[t.join() for t in threads]
+    assert len(calls) == 1 and len(out) == 3 and all(o == (dict(row=1), dict(a=[1])) for o in out)
+    assert len({id(o[0]) for o in out}) == 3
+    proj._version_evidence(cell, version);assert len(calls) == 2   # nothing kept after a build returns

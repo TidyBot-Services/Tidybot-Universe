@@ -87,16 +87,87 @@ def load(path):
 _RECEIPTS = {}
 
 
+_LOADING = {}                 # path -> lock: concurrent first reads of one receipt share a single parse
+_LOADING_GUARD = threading.Lock()
+
+
 def _receipt(path):
     stat = path.stat(); key = (stat.st_mtime_ns, stat.st_size)
     hit = _RECEIPTS.get(str(path))
     if hit and hit[0] == key:
         return hit[1]
+    # 11-27: a finished receipt can be hundreds of MB (devexp-96b7b839: 349 MB). The first screen asks for four compat/
+    # files at once; each parsed its own copy (2.2 s each instead of 1 s), which failed the deploy page budget.
+    with _LOADING_GUARD:
+        lock = _LOADING.setdefault(str(path), threading.Lock())
+    with lock:
+        hit = _RECEIPTS.get(str(path))
+        if hit and hit[0] == key:
+            return hit[1]
+        return _load_receipt(path, key)
+
+
+def _compact_file(path, key):
+    """Where a finished receipt's compact copy lives: the disposable view cache, outside the run (None if unknown)."""
+    configured = os.environ.get('ATTENTIONBENCH_VIEW_CACHE')
+    runs = [p for p in Path(path).parents if p.name.startswith('devexp-')]
+    base = Path(configured).expanduser() if configured else runs[-1].parent/'.view-cache' if runs else None
+    if base is None:return None
+    name = hashlib.sha256(json.dumps([str(Path(path).resolve()), *key, SCHEMA, 'compact-2']).encode()).hexdigest()
+    return base/'frame-cleanup'/(name+'.json')
+
+
+def _compact(value):
+    """A finished receipt as readers use it: without per-file records and each view's full file list (11-27: 349 MB → 97 MB)."""
+    out = {k: v for k, v in value.items() if k != 'file_records'}
+    out['views'] = [{k: v for k, v in g.items() if k not in ('files', 'deleted_files', 'already_missing')} for g in value.get('views', [])]
+    out['cleaned'] = sorted(_names(value))
+    return out
+
+
+def _names(value):
+    """Every file a receipt removed (or found already gone). A compact copy keeps only this flat list."""
+    if 'cleaned' in value:return frozenset(value['cleaned'])
+    return frozenset(n for group in value.get('views', [])
+                     for n in (*group.get('deleted_files', []), *group.get('already_missing', [])))
+
+
+def _load_receipt(path, key):
+    # 11-27: finished receipts are read through a compact copy in the view cache (a fresh server process parsed the full
+    # 349 MB file for the first compat/ request of a run). The copy carries the digest of its own bytes; any mismatch,
+    # a missing copy or an in-progress receipt reads the real file.
+    compact = None
+    try:compact = _compact_file(path, key)
+    except (OSError, ValueError):pass
+    if compact is not None:
+        try:
+            digest, _, raw = compact.read_bytes().partition(b'\n')
+            value = json.loads(raw) if digest.decode() == hashlib.sha256(raw).hexdigest() else None
+            if isinstance(value, dict) and value.get('status') != 'in_progress' and value.get('schema') == SCHEMA:
+                if len(_RECEIPTS) > 256: _RECEIPTS.clear()
+                _RECEIPTS[str(path)] = (key, value, _names(value))
+                return value
+        except (OSError, ValueError, UnicodeDecodeError):pass
     value = load(path)
+    if compact is not None and value.get('status') != 'in_progress' and value.get('schema') == SCHEMA:
+        try:
+            small = _compact(value)
+            raw = json.dumps(small, separators=(',', ':'), sort_keys=True).encode()
+            compact.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            pending = compact.with_name('.pending-'+compact.name+'.'+str(os.getpid())+'.'+str(threading.get_ident()))
+            pending.write_bytes(hashlib.sha256(raw).hexdigest().encode()+b'\n'+raw)
+            os.replace(pending, compact)
+            value = small
+        except (OSError, ValueError, TypeError):pass
     if value.get('status') != 'in_progress':
         if len(_RECEIPTS) > 256: _RECEIPTS.clear()
-        _RECEIPTS[str(path)] = (key, value, None)
+        _RECEIPTS[str(path)] = (key, value, _names(value))
     return value
+
+
+def read_receipt(path):
+    """A cell's receipt for display (finished ones through the cache and its compact copy)."""
+    return _receipt(safe(path))
 
 
 def receipt_for(path):
@@ -119,18 +190,21 @@ def cleaned_files(root, receipt):
         for name, (key, value, names) in _RECEIPTS.items():
             if value is receipt:
                 if names is None:
-                    names = frozenset(n for group in receipt['views']
-                                      for n in (*group.get('deleted_files', []), *group.get('already_missing', [])))
+                    names = _names(receipt)
                     _RECEIPTS[name] = (key, value, names)
                 return names
-    names = {n for group in receipt['views']
-             for n in (*group.get('deleted_files', []), *group.get('already_missing', []))}
+    names = set(_names(receipt))
     if receipt.get('status') == 'in_progress':
         names.update(n for group in receipt['views'] for n in group['files'] if not (root/n).exists())
     return names
 
 
 def was_cleaned(path):
+    # 11-27: cleanup deletes files, so a file still on disk was not cleaned; this skips parsing a large receipt
+    # (349 MB in devexp-96b7b839) for Eval citations of frames that are still there.
+    try:
+        if os.path.lexists(path):return False
+    except (OSError, ValueError):pass
     root, receipt = receipt_for(path)
     if receipt is None or not Path(path).is_relative_to(root):
         return False

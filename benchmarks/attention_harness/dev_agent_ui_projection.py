@@ -548,7 +548,38 @@ def version_evidence(cell, version, *, media=True, instruments=True):
     return copy.deepcopy(_version_evidence(cell,version,media=media,instruments=instruments))
 
 
+_INFLIGHT = {}
+_INFLIGHT_GUARD = threading.Lock()
+
+
 def _version_evidence(cell, version, *, media=True, instruments=True):
+    """11-27: the first screen asks for a version's bundle.json and trace.json at once, and each built the same evidence
+    (0.5 s on a long run). Identical calls that overlap now share one build; nothing is kept after it returns."""
+    try:
+        key = (str(cell.get('artifact_dir')), json.dumps(version, sort_keys=True, default=str), json.dumps(cell.get('versions'), sort_keys=True, default=str), media, instruments)
+    except (TypeError, ValueError):
+        return _build_version_evidence(cell, version, media=media, instruments=instruments)
+    with _INFLIGHT_GUARD:
+        slot = _INFLIGHT.get(key)
+        owner = slot is None
+        if owner:
+            slot = _INFLIGHT[key] = dict(done=threading.Event(), value=None, error=None)
+    if not owner:
+        slot['done'].wait()
+        if slot['error'] is not None:raise slot['error']
+        return copy.deepcopy(slot['value'])   # callers may add to the rows (compat sets before_attempt)
+    try:
+        slot['value'] = _build_version_evidence(cell, version, media=media, instruments=instruments)
+        return slot['value']
+    except BaseException as error:
+        slot['error'] = error
+        raise
+    finally:
+        with _INFLIGHT_GUARD:_INFLIGHT.pop(key, None)
+        slot['done'].set()
+
+
+def _build_version_evidence(cell, version, *, media=True, instruments=True):
     """Bind public evidence to the same identities checked by devWorkspaceSnapshot."""
     from .dev_agent_view import clean
     native = native_of(version)
