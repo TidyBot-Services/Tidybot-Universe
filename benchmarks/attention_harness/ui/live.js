@@ -730,13 +730,13 @@
   // Short end reasons for a run row (the run page's own words are longer: devEndSummary).
   function treeEndWhy(r){
     const reason=String(r.reason||''),cap=/\$[0-9]+(?:\.[0-9]+)?/.exec(String(r.stop_detail||''))?.[0];
-    if(reason==='dollar_cap')return `${cap||'$35'} limit`;
-    if(/^tokens?_|token_total_cap/.test(reason))return 'token limit';
-    if(reason==='no_progress'||reason==='no_progress_turns')return 'no progress';
-    if(reason==='repeated_rejection')return 'kept rejected';
-    if(/wall|deadline|time budget|timed?_?out/i.test(reason))return 'out of time';
-    if(/formal_versions|version limit|submissions?/i.test(reason))return 'out of submissions';
-    if(/infrastructure|dispatch unknown|outcome_unknown/i.test(reason))return 'system problem';
+    if(reason==='dollar_cap')return `${cap||'$35'} limit`;  // in red = not solved; the hover says the rest
+    if(/^tokens?_|token_total_cap/.test(reason))return 'Token limit';
+    if(reason==='no_progress'||reason==='no_progress_turns')return 'No progress';
+    if(reason==='repeated_rejection')return 'Kept rejected';
+    if(/wall|deadline|time budget|timed?_?out/i.test(reason))return 'Out of time';
+    if(/formal_versions|version limit|submissions?/i.test(reason))return 'No submissions left';
+    if(/infrastructure|dispatch unknown|outcome_unknown/i.test(reason))return 'System problem';
     if(reason==='eval_native_disagreement')return 'Eval disagreed';
     return '';
   }
@@ -750,7 +750,7 @@
     const word=recordStatus(r);
     // 11-27 (user: "the right of the run should say the fail reason, not just failed"): a run that stopped itself says why.
     const why=treeEndWhy(r);
-    if(tone==='failed'&&why)return `<span class="ab-tr-out" data-o="no" title="${esc(devEndSummary({reason:r.reason,state:r.state||r.status,stop_detail:r.stop_detail}).title)}">Not solved · ${esc(why)}</span>`;
+    if(tone==='failed'&&why)return `<span class="ab-tr-out" data-o="no" title="${esc(devEndSummary({reason:r.reason,state:r.state||r.status,stop_detail:r.stop_detail}).title)}">${esc(why)}</span>`;
     return `<span class="ab-tr-out" data-o="${tone==='failed'?'no':'idle'}">${esc(/^paused/i.test(word)?'Paused':tone==='failed'?'Not solved':tone==='waiting'?'Stopped':/^(planned|not_started|ready)$/i.test(word)?'Not started':word)}</span>`;
   }
   // inBundle (11-25, user): inside a bundle entry every run has the same person, help mode and model, so the row names only

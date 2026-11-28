@@ -1573,6 +1573,6 @@ html body #attentionbench-clear .c2-devnotes li{margin:0 0 5px}
 #attentionbench-clear .op-try-mark.selected .op-try-pick-label{display:inline}
 
 /* 11-27 (user): "All runs", search, simulators and All/Mine stay put while the run list scrolls; so does "Back to run →". */
-#attentionbench-clear .ab-sidebar>.ab-sidebar-pin{position:sticky;top:var(--lc-strip-h,0px);z-index:6;margin:0 -2px;padding:0 2px 6px;background:var(--sh-panel)}
+#attentionbench-clear .ab-sidebar>.ab-sidebar-pin{display:flow-root;position:sticky;top:calc(var(--lc-strip-h,0px) - 2px);z-index:6;margin:-2px -2px 0;padding:2px 2px 6px;background:var(--sh-bg)}
 #attentionbench-clear .ab-sidebar>.ab-sidebar-pin .ab-simp{position:static}
-#attentionbench-clear.c2-left[data-lc="runs"] .ab-sidebar>.lc-strip{position:sticky;top:0;z-index:7;margin:0;padding:0 0 4px;background:var(--sh-panel)}
+#attentionbench-clear.c2-left[data-lc="runs"] .ab-sidebar>.lc-strip{position:sticky;top:-2px;z-index:7;margin:-2px 0 0;padding:2px 0 4px;background:var(--sh-bg)}
