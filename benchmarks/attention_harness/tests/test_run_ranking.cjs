@@ -143,6 +143,6 @@ test('11-27 (user): a run that stopped itself says why, in its list row and next
 
 test('11-27 (user): Details says "Advisor time" (not "Human attention") and splits it into AI and human',()=>{
   const live=require('fs').readFileSync(require('path').join(__dirname,'../ui/live.js'),'utf8');
-  assert.match(live,/`Advisor time · AI \$\{helpMin\(g\.aiSeconds\)\} · human \$\{helpMin\(g\.personSeconds\)\}`/);
+  assert.match(live,/`Advisor time · AI \$\{g\.aiSeconds\?helpMin\(g\.aiSeconds\):'0 min'\} · human \$\{g\.personSeconds\?helpMin\(g\.personSeconds\):'0 min'\}`/);
   assert.match(live,/personSeconds=rows\.filter\(r=>r\.responder==='human'\)/);
 });
