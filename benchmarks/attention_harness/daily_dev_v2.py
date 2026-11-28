@@ -663,11 +663,11 @@ class DailyDevV2:
             from .memory_run_notes import turn_off
             return turn_off(s,body['cell'],body['note_id'])
         if command=='help-reply':
-            if not {'cell','execution_id'}<=set(body)<={'cell','execution_id','content','skip','assisted'}:raise ValueError('cell and execution_id required')
+            if not {'cell','execution_id'}<=set(body)<={'cell','execution_id','content','skip','assisted','hint'}:raise ValueError('cell and execution_id required')
             cell=s.cell(body['cell'])
             if cell['experiment_id']!=eid or not cell.get('artifact_dir'):raise ValueError('cell outside experiment')
             from .dev_agent_human_reply import submit
-            return submit(Path(cell['artifact_dir'])/'agent/private',body['execution_id'],content=body.get('content'),skip=body.get('skip',False),replied_by=replied_by,assisted=body.get('assisted',False))
+            return submit(Path(cell['artifact_dir'])/'agent/private',body['execution_id'],content=body.get('content'),skip=body.get('skip',False),replied_by=replied_by,assisted=body.get('assisted',False),hint=body.get('hint'))
         if command=='pause':
             if body:raise ValueError('Command body must be empty')
             return experiments.request_pause(s,eid)

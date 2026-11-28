@@ -201,6 +201,7 @@ def _link(base,label,root,name):
 
 def _public_name(name):
     if re.fullmatch(r'(?:events/forced-fallback\.json|history/help\.jsonl|executions/e\d+/(?:help|execution|evidence)\.json|versions/v\d+/(?:evidence|decision)\.json)',name):return True
+    if re.fullmatch(r'executions/e\d+/human-hint\.(?:jpg|png)',name):return True  # 11-28: a person's marked-up picture
     if re.fullmatch(r'executions/e\d+/(?:frames\.json|frames/(?:overview|side|top|left_wrist|right_wrist)-\d+-sim-\d+\.\d+s\.(?:png|jpg))',name):return True
     return bool(re.fullmatch(r'(?:events/demo\.json|probes/p\d+\.json|rpc/responses/[A-Za-z0-9_-]{1,64}\.json|history/(?:versions|executions|probes)\.jsonl|history/version_history\.json|versions/v\d+/(?:policy\.py|bundle\.py|bundle-map\.json|submission\.json|eval\.json|help\.json|continue\.json|sources/[A-Za-z0-9_-]+\.py)|executions/e\d+/(?:policy\.py|stdout\.txt|stderr\.txt|trace\.json|state_log\.json|result\.json|initial_observation\.json|final_observation\.json|diagnostics/planner\.json))',name))
 
@@ -295,6 +296,7 @@ def artifact(cell,name,*,_internal=False,wire_json=False):
         raise FileNotFoundError('Agent public evidence unavailable') from None
     except (OSError,ValueError) as exc:raise FileNotFoundError(f'Agent public evidence unavailable: {exc}') from None
     if raw!=canonical:raise FileNotFoundError('Agent public evidence digest mismatch')
+    if re.fullmatch(r'executions/e\d+/human-hint\.(?:jpg|png)',name):return raw,'image/png' if name.endswith('.png') else 'image/jpeg'
     if name.endswith(FRAME_SUFFIXES):
         import hashlib
         folder,filename=name.split('/frames/',1)

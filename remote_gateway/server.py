@@ -27,6 +27,7 @@ from .upstream import Upstream, UpstreamError
 
 COOKIE = 'ab_session'
 JSON_LIMIT = 8192
+HINT_LIMIT = 1_150_000
 # The page matches each camera frame to its identity with the X- headers, and throws away a frame that comes without them.
 PASSED_HEADERS = ('Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges', 'ETag', 'Last-Modified',
                   'X-Frame-Sequence', 'X-Frame-Version', 'X-Frame-Sha256', 'X-Frame-Age', 'X-Episode-Id', 'X-Preview-State', 'X-Live-State')
@@ -516,9 +517,9 @@ class Handler(BaseHTTPRequestHandler):
         if not 0 <= size <= limit:raise policy.Refused('body_too_large', 'Request too large.', 413)
         return self.rfile.read(size)
 
-    def read_json(self):
+    def read_json(self, limit=JSON_LIMIT):
         if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':raise policy.Refused('invalid_body', 'JSON required.', 400)
-        try:return json.loads(self.read_body())
+        try:return json.loads(self.read_body(limit))
         except ValueError:raise policy.Refused('invalid_body', 'JSON required.', 400) from None
 
     def cookie(self, value, max_age):
@@ -878,7 +879,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == 'POST' and suffix == 'help-reply' and not parts.query:
             # relay signs self.user; the harness records that login as replied_by.
             # Browser-supplied identities are discarded by help_reply.
-            return self.relay(self.path, json.dumps(policy.help_reply(self.read_json())).encode())
+            # 11-28 (DIY hint): a reply may carry its marked-up picture (the harness allows up to 1.2 MB).
+            return self.relay(self.path, json.dumps(policy.help_reply(self.read_json(HINT_LIMIT))).encode())
         if self.command != 'POST' or suffix not in policy.COMMANDS or parts.query:raise UNOWNED
         if self.read_json() != {}:raise policy.Refused('invalid_body', 'This command takes no settings.', 400)
         if suffix == 'run':

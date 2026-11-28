@@ -411,6 +411,18 @@ class HelperV2(Helper):
             row.update(status='delivered', delivered=True, provider='human_assisted' if assisted else 'human',
                 content=reply, replied_by=outcome['replied_by'],
                 actual_human_seconds=0 if assisted else outcome['at']-wait['started_at'], **cost)
+            if isinstance(outcome.get('hint'), dict):
+                # Owner 11-28 (DIY hint): the marked-up picture goes into Dev's workspace where the reply says it is.
+                hint = {k: v for k, v in outcome['hint'].items() if k not in ('record', 'picture_file')}
+                if outcome['hint'].get('picture_file') and hint.get('picture'):
+                    try:self.workspace.publish(hint['picture'], (folder/outcome['hint']['picture_file']).read_bytes())
+                    except (OSError, ValueError) as exc:
+                        # Every error shows: Dev is told the picture is missing, and the page says why.
+                        hint['picture_error'] = f'{type(exc).__name__}: {exc}'
+                        row['content'] = reply = reply.replace(hint['picture'] + ' (open it to see the numbered marks)', '(the picture could not be saved, so only the list below describes the marks)')
+                        hint['picture'] = None
+                row['hint'] = hint
+                if outcome.get('text') is not None:row['typed'] = outcome['text']
             atomic_write(self.workspace.private, 'help/'+eid+'/human.json', encode(dict(content=reply)))
         elif self.config.get('help_mode')=='human_only':
             # 11-20 (user): Human only — a skip, a forced stop or the run ending means no help; the Advisor is

@@ -1203,7 +1203,9 @@ def create_server(
                 try:
                     if dev_v2_bridge is None:raise FileNotFoundError('isolated bridge not configured')
                     size=int(self.headers.get('Content-Length','0'))
-                    if self.headers.get('Content-Type','').split(';')[0]!='application/json' or not 0<size<=32768:raise ValueError('bounded JSON object required')
+                    # 11-28 (DIY hint): a reply may carry its marked-up picture, so help-reply takes up to 1.2 MB.
+                    limit=1_200_000 if urlsplit(self.path).path.endswith('/help-reply') else 32768
+                    if self.headers.get('Content-Type','').split(';')[0]!='application/json' or not 0<size<=limit:raise ValueError('bounded JSON object required')
                     body=json.loads(self.rfile.read(size))
                     if not isinstance(body,dict):raise ValueError('JSON object required')
                     if urlsplit(self.path).path=='/api/dev-v2/experiments':

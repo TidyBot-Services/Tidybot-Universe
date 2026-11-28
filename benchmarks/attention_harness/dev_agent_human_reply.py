@@ -67,19 +67,49 @@ def pending(private, cell=None):
     return None
 
 
-def submit(private, execution_id, *, content=None, skip=False, replied_by='operator', assisted=False):
-    """One reply or skip from the page, on the run's open wait."""
+HINT_PICTURE = 'executions/{execution}/human-hint.{ext}'   # where Dev finds the drawn picture in its workspace
+
+
+def submit(private, execution_id, *, content=None, skip=False, replied_by='operator', assisted=False, hint=None):
+    """One reply or skip from the page, on the run's open wait.
+
+    hint (owner 11-28, "DIY hint"): an optional drawn hint (dev_agent_hint.parse). With one, the typed words may be empty;
+    Dev then reads the composed words (moment, picture, numbered marks) and the worker publishes the picture."""
     folder = _folder(private, execution_id)
     if not isinstance(replied_by, str) or not replied_by.strip():raise ValueError('Reply operator is required.')
     if type(assisted) is not bool:raise ValueError('assisted must be a boolean.')
-    if skip is not True and (not isinstance(content, str) or not content.strip() or len(content) > MAX_REPLY):
+    if content is None and hint is not None:content = ''
+    if skip is not True and (not isinstance(content, str) or len(content) > MAX_REPLY or not (content.strip() or hint is not None)):
         raise ValueError(f'A reply is 1 to {MAX_REPLY} characters.')
+    record = raw = picture = None
+    if skip is not True and hint is not None:
+        from . import dev_agent_hint
+        record, raw, ext = dev_agent_hint.parse(hint)
+        if not content.strip() and not record['marks']:raise ValueError(f'A reply is 1 to {MAX_REPLY} characters.')
+        picture = HINT_PICTURE.format(execution=record['anchor']['execution_id'], ext=ext) if raw is not None else None
     wait = _read(folder/WAIT)
     if not wait or wait['deadline_at'] <= time.time():raise DevConflict('This request is no longer waiting for a reply.')
     if skip is not True:
         # User 11-27 (standards/reserved-words.md): a reserved word in a person's reply ("the button is hidden") is
-        # replaced, the reply is still sent; the person is never asked to reword it.
+        # replaced, the reply is still sent; the person is never asked to reword it. Mark names are the person's words too.
         content = withhold_words(content);public_screen(content)
+        if record is not None:
+            from . import dev_agent_hint
+            record = withhold_words(record);typed = content.strip()
+            content = dev_agent_hint.describe(record, typed, picture);public_screen(content)
+    files = []
+    if record is not None:
+        # The full record (coordinates included) stays in the run's private folder. Written under a name of its own before
+        # the outcome, so a reply that reaches the worker always has its picture, and a reply that loses the race leaves none.
+        token = os.urandom(6).hex()
+        if raw is not None:files.append(folder/f'hint-{token}.{picture.rsplit(".", 1)[1]}');files[-1].write_bytes(raw)
+        files.append(folder/f'hint-{token}.json')
+        files[-1].write_text(json.dumps(dict(record, text=typed, picture=picture), ensure_ascii=False), encoding='utf-8')
     outcome = dict(kind='skip', at=time.time()) if skip is True else dict(kind='reply', at=time.time(), content=content.strip(), replied_by=replied_by, assisted=assisted)
-    if _settle(folder, outcome) != outcome:raise DevConflict('This request is no longer waiting for a reply.')
+    if record is not None:
+        from . import dev_agent_hint
+        outcome.update(text=typed, hint=dict(dev_agent_hint.summary(record, picture), record=files[-1].name, picture_file=files[0].name if raw is not None else None))
+    if _settle(folder, outcome) != outcome:
+        for path in files:path.unlink(missing_ok=True)
+        raise DevConflict('This request is no longer waiting for a reply.')
     return dict(status='received', kind=outcome['kind'])

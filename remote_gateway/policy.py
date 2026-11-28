@@ -343,8 +343,13 @@ def help_reply(body):
     if type(body.get('assisted', False)) is not bool:raise Refused('invalid_reply', 'assisted must be a boolean.', 400)
     if body.get('skip') is True:return dict(result, skip=True)
     content = body.get('content')
-    if not isinstance(content, str) or not 0 < len(content.strip()) <= 2000:raise Refused('invalid_reply', 'A reply is 1 to 2000 characters.', 400)
-    return dict(result, content=content, **({'assisted':body['assisted']} if 'assisted' in body else {}))
+    hint = body.get('hint')
+    # 11-28 (DIY hint): a drawn hint may come with no typed words; the harness checks every field of it.
+    if hint is not None and not isinstance(hint, dict):raise Refused('invalid_reply', 'Invalid drawn hint.', 400)
+    if hint is not None and content in (None, ''):content = ''
+    elif not isinstance(content, str) or not 0 < len(content.strip()) <= 2000:raise Refused('invalid_reply', 'A reply is 1 to 2000 characters.', 400)
+    if len(content) > 2000:raise Refused('invalid_reply', 'A reply is 1 to 2000 characters.', 400)
+    return dict(result, content=content, **({'assisted':body['assisted']} if 'assisted' in body else {}), **({'hint':hint} if hint is not None else {}))
 
 
 def audit_route(path):
