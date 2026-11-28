@@ -130,5 +130,5 @@ test('11-27 (user): Franka scene chips are numbered 1-3 like Conversation, the r
   assert.match(live,/`seed \$\{franka\?1:/);assert.match(live,/`seed \$\{franka\?i\+2:/);
   assert.match(live,/Each submission runs on all \$\{esc\(cs\.extra\+1\)\} seeds of the task/);
   assert.match(chat,/'Execution completed'/);assert.doesNotMatch(chat+live,/not a task check/);
-  assert.match(live,/g\?\.classList\.add\('selected'\);revealOnTimeline\(g\);\}/);
+  assert.match(live,/classList\.add\('selected'\);revealSoon\(sel\);\}/);assert.match(live,/function revealSoon\(sel\)/);
 });

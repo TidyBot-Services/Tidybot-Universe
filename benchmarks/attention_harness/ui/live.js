@@ -7614,9 +7614,11 @@
   view.addEventListener('click',e=>{if(noReplayFor.shown&&e.target.closest?.('[data-history-select],[data-attn-watch],[data-c2-attempt],[data-c2-scene],[data-operator-attempt],[data-try-watch],[data-feed-attempt]'))noReplayFor.shown=null;},true);
   // 11-27 (user): picking a practice or submission (in Conversation or anywhere) scrolls the timeline to it when it is off screen.
   function revealOnTimeline(el){const box=el?.closest('.op-attn-scroll');if(!box)return;const r=el.getBoundingClientRect(),b=box.getBoundingClientRect();
-    if(r.left>=b.left+8&&r.right<=b.right-8)return;box.scrollTo({left:Math.max(0,box.scrollLeft+(r.left+r.width/2)-(b.left+b.width/2)),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});}
-  function chatMarkTry(n){const rid=currentSnapshot?.run?.run_id;if(rid){stored(`attention.flow-try:${rid}`,String(n));stored(`attention.flow-attempt:${rid}`,null);}view.querySelectorAll('.op-try-mark.selected,.op-attn-attempt.selected').forEach(g=>g.classList.remove('selected'));const g=view.querySelector(`.op-try-mark[data-try-number="${n}"]`);g?.classList.add('selected');revealOnTimeline(g);}
-  function chatMarkAttempt(id){const rid=currentSnapshot?.run?.run_id;if(!rid||!id)return;stored(`attention.flow-attempt:${rid}`,id);stored(`attention.flow-try:${rid}`,null);stored(`attention.try:${rid}`,null);view.querySelectorAll('.op-try-mark.selected,.op-attn-attempt.selected').forEach(g=>g.classList.remove('selected'));const g=view.querySelector(`.op-attn-attempt[data-attn-sel="${id}"]`);g?.classList.add('selected');revealOnTimeline(g);}
+    if(r.left>=b.left+8&&r.right<=b.right-8)return;box.scrollLeft=Math.max(0,box.scrollLeft+(r.left+r.width/2)-(b.left+b.width/2));}
+  // The pick usually redraws the timeline right away (and the redraw restores the old scroll), so look again after it.
+  function revealSoon(sel){[0,150,600].forEach(ms=>setTimeout(()=>revealOnTimeline(view.querySelector(sel)),ms));}
+  function chatMarkTry(n){const rid=currentSnapshot?.run?.run_id;if(rid){stored(`attention.flow-try:${rid}`,String(n));stored(`attention.flow-attempt:${rid}`,null);}view.querySelectorAll('.op-try-mark.selected,.op-attn-attempt.selected').forEach(g=>g.classList.remove('selected'));const sel=`.op-try-mark[data-try-number="${n}"]`;view.querySelector(sel)?.classList.add('selected');revealSoon(sel);}
+  function chatMarkAttempt(id){const rid=currentSnapshot?.run?.run_id;if(!rid||!id)return;stored(`attention.flow-attempt:${rid}`,id);stored(`attention.flow-try:${rid}`,null);stored(`attention.try:${rid}`,null);view.querySelectorAll('.op-try-mark.selected,.op-attn-attempt.selected').forEach(g=>g.classList.remove('selected'));const sel=`.op-attn-attempt[data-attn-sel="${CSS.escape(id)}"]`;view.querySelector(sel)?.classList.add('selected');revealSoon(sel);}
   view.addEventListener('click',e=>{
     if(!view.querySelector('[data-c2-feed]'))return;
     const t=e.target;
