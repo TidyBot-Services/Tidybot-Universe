@@ -727,6 +727,19 @@
   const runPolicy=r=>{const ids=(r.development?r.policy_ids||[]:r.attention_control?.segments?.length?r.attention_control.segments.map(s=>s.policy_id):[r.initial_policy]).filter(Boolean).filter((id,i,a)=>id!==a[i-1]);return ids;};
   const modelShort=m=>{m=String(m||'');if(!m)return '';const t=m.split('/').pop();return /sol$/i.test(t)?'sol':/astra$/i.test(t)?'astra':/^glm/i.test(t)?'GLM':/^qwen/i.test(t)?'Qwen':t.replace(/^gpt-/,'').replace(/-flash$/,'');};
   const recentOf=rows=>Math.max(...rows.map(r=>Number(recordIsActive(r))*1e12+Number(r.created_at||r.started_at||0)));
+  // Short end reasons for a run row (the run page's own words are longer: devEndSummary).
+  function treeEndWhy(r){
+    const reason=String(r.reason||''),cap=/\$[0-9]+(?:\.[0-9]+)?/.exec(String(r.stop_detail||''))?.[0];
+    if(reason==='dollar_cap')return `${cap||'$35'} limit`;
+    if(/^tokens?_|token_total_cap/.test(reason))return 'token limit';
+    if(reason==='no_progress'||reason==='no_progress_turns')return 'no progress';
+    if(reason==='repeated_rejection')return 'kept rejected';
+    if(/wall|deadline|time budget|timed?_?out/i.test(reason))return 'out of time';
+    if(/formal_versions|version limit|submissions?/i.test(reason))return 'out of submissions';
+    if(/infrastructure|dispatch unknown|outcome_unknown/i.test(reason))return 'system problem';
+    if(reason==='eval_native_disagreement')return 'Eval disagreed';
+    return '';
+  }
   function treeOutcome(r){
     const tone=recordTone(r),c=r.lobby;
     if(tone==='waiting'&&recordIsActive(r))return `<span class="ab-tr-out" data-o="wait">${c&&!c.mine?'Needs a person':'Needs you'}</span>`;
@@ -735,6 +748,9 @@
     if(tone==='success'){const v=(r.versions||[]).findIndex(v=>r.scenes_v3?v.scenes_passed===3:v.native_success===true);return `<span class="ab-tr-out" data-o="ok">Solved${v>=0&&r.attempts_limit?` ${v+1}/${r.attempts_limit}`:''}</span>`;}
     const first=solvedWord(r);if(first)return `<span class="ab-tr-out" data-o="ok">${esc(first.replace(/ · best (\d+\/\d+) scenes/,' · $1 scenes'))}</span>`;
     const word=recordStatus(r);
+    // 11-27 (user: "the right of the run should say the fail reason, not just failed"): a run that stopped itself says why.
+    const why=treeEndWhy(r);
+    if(tone==='failed'&&why)return `<span class="ab-tr-out" data-o="no" title="${esc(devEndSummary({reason:r.reason,state:r.state||r.status,stop_detail:r.stop_detail}).title)}">Not solved · ${esc(why)}</span>`;
     return `<span class="ab-tr-out" data-o="${tone==='failed'?'no':'idle'}">${esc(/^paused/i.test(word)?'Paused':tone==='failed'?'Not solved':tone==='waiting'?'Stopped':/^(planned|not_started|ready)$/i.test(word)?'Not started':word)}</span>`;
   }
   // inBundle (11-25, user): inside a bundle entry every run has the same person, help mode and model, so the row names only
@@ -947,11 +963,11 @@
     const local=run&&switchRequests.get(run.run_id);
     const pending=request?.state==='Pending'||local?.state==='Requested';
     const executing=navigationRecords().filter(r=>recordIsActive(r)&&window.Lobby.isMine(r));
-    sidebar.innerHTML=`<header class="ab-sidebar-header"><span class="ab-sidebar-eyebrow">WORKSPACE</span><h2>${flatView?"All runs":"Tasks"}</h2><small>Choose a task to browse its history</small></header><div class="ab-sidebar-controls"><label class="ab-sidebar-search">Search tasks & history<span class="ab-search-field"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input data-run-search type="search" value="${esc(sidebarQuery)}" placeholder="Task, policy, model or person"></span></label>
+    sidebar.innerHTML=`<div class="ab-sidebar-pin" data-sidebar-pin><header class="ab-sidebar-header"><span class="ab-sidebar-eyebrow">WORKSPACE</span><h2>${flatView?"All runs":"Tasks"}</h2><small>Choose a task to browse its history</small></header><div class="ab-sidebar-controls"><label class="ab-sidebar-search">Search tasks & history<span class="ab-search-field"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input data-run-search type="search" value="${esc(sidebarQuery)}" placeholder="Task, policy, model or person"></span></label>
       ${DEBUG_VIEW||flatView?'':`${Lobby.controlsHtml()}${sidebarFilters(linked)}<div class="ab-chips" role="group" aria-label="List layout"><button type="button" class="ab-chip" data-sidebar-layout="flat" aria-pressed="false">Back to one list</button></div>`}</div>${DEBUG_VIEW||flatView?'':Lobby.pinnedHtml()}
       ${historyNotice?`<p class="ab-history-notice" data-history-notice role="status">${esc(historyNotice.message)}${historyNotice.kind?` <button type="button" data-history-undo>Undo</button>`:''}</p>`:''}
       ${DEBUG_VIEW ? `<details class="ab-record-jump"><summary>Jump to a record</summary><label class="live-run-picker">Viewing record<select id="ab-live-run" aria-label="Viewing record">${linked.map(r=>`<option value="${esc(r.run_id)}" ${r.run_id===(selectedDev||selectedRun)?'selected':''}>${esc(displayRun(r))}</option>`).join('')}</select></label></details>` : ''}
-      ${DEBUG_VIEW||sidebarQuery?`<div class="ab-task-library-label"><span>Task history</span><span>${sidebarQuery?`${candidates.length} matching records`:'Most recent first'}</span></div>`:''}${DEBUG_VIEW?'':window.Lobby?.simPanelHtml?.()||''}${flatView&&!DEBUG_VIEW?treeWhoHtml():''}<nav aria-label="Tasks">${flatView?(treeNavHtml(candidates)||'<p class="ab-sidebar-empty">No matching runs.<small>Pick another task, person or search.</small></p>'):[...groups].sort((a,b)=>Lobby.grouped?String(a[0]).localeCompare(String(b[0])):0).map(([group,rows],i,list)=>`${window.Lobby.groupDivider(group,i,list)}<details data-task-group="${esc(group)}" data-viewing="${rows.some(r=>r.run_id===(selectedDev||selectedRun))}" ${(sidebarQuery||(taskGroupChoices.get(`${selectedDev||selectedRun}:${group}`)??rows.some(r=>r.run_id===(selectedDev||selectedRun))))?'open':''}>${sidebarTaskSummary(rows,run)}<div class="ab-task-runs">${compactHistory(group,rows)}</div></details>`).join('')||'<p class="ab-sidebar-empty">No matching records.<small>Pick another task, name or robot.</small></p>'}</nav>
+      ${DEBUG_VIEW||sidebarQuery?`<div class="ab-task-library-label"><span>Task history</span><span>${sidebarQuery?`${candidates.length} matching records`:'Most recent first'}</span></div>`:''}${DEBUG_VIEW?'':window.Lobby?.simPanelHtml?.()||''}${flatView&&!DEBUG_VIEW?treeWhoHtml():''}</div><nav aria-label="Tasks">${flatView?(treeNavHtml(candidates)||'<p class="ab-sidebar-empty">No matching runs.<small>Pick another task, person or search.</small></p>'):[...groups].sort((a,b)=>Lobby.grouped?String(a[0]).localeCompare(String(b[0])):0).map(([group,rows],i,list)=>`${window.Lobby.groupDivider(group,i,list)}<details data-task-group="${esc(group)}" data-viewing="${rows.some(r=>r.run_id===(selectedDev||selectedRun))}" ${(sidebarQuery||(taskGroupChoices.get(`${selectedDev||selectedRun}:${group}`)??rows.some(r=>r.run_id===(selectedDev||selectedRun))))?'open':''}>${sidebarTaskSummary(rows,run)}<div class="ab-task-runs">${compactHistory(group,rows)}</div></details>`).join('')||'<p class="ab-sidebar-empty">No matching records.<small>Pick another task, name or robot.</small></p>'}</nav>
       ${deleted.length?(flatView?`<details class="ab-deleted-history ab-tr-deleted" data-deleted-history><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><b>Deleted</b><small>${deleted.length}</small></summary><div class="ab-tr-body">${deleted.map(r=>`<div class="ab-tr-delrow"><span title="${esc(displayRun(r))}"><b>${esc(taskTitle(r))}</b><small>${esc(relativeTime(r.created_at??r.started_at,shortRecordTime(r)))}</small></span><button type="button" class="ab-record-restore" data-restore-record="${esc(r.run_id)}" data-record-kind="${r.development?'dev':'run'}">Restore</button></div>`).join('')}</div></details>`:`<details class="ab-deleted-history" data-deleted-history><summary>Deleted records · ${deleted.length}</summary><small>Restore a record to return it to task history.</small>${deleted.map(r=>sidebarRunCard(r)).join('')}</details>`):''}
       ${DEBUG_VIEW ? `<section class="ab-policy-controller" data-policy-controller aria-label="Policy controller"><header class="ab-control-header"><span class="ab-control-icon">${sidebarControlIcon('controller')}</span><div><h2>Policy controller</h2><h3>Choose how this run requests help</h3></div><span class="ab-control-mode" data-read-only="${Boolean(readOnly)}">${readOnly?sidebarControlIcon('lock'):''}${readOnly?'Read-only':'Live'}</span></header><div class="ab-policy-context" title="${esc(run?displayRun(run):'No run selected')}"><span class="ab-context-label">${selectedDev?(readOnly?'Viewing Dev history':'Controlling Dev session'):'Viewing run'}</span><div><strong>${esc(run?taskDisplayName(run):'No run selected')}</strong>${run?`<span>${esc(recordTime(run))}</span>`:''}</div></div>${DEBUG_VIEW ? `<small class="ab-policy-note">${esc(selectedDev?(c?.binding?c.reason||'':''):readOnly?'Read-only history or frozen binding.':'Changes apply after executor confirmation at a safe action boundary.')}</small>` : ''}
       ${DEBUG_VIEW && selectedDev?devPolicySummary(c,currentSnapshot?.dev_session,readOnly,history,pending)+devPolicyUnavailable(c,currentSnapshot?.dev_session):''}
@@ -7393,6 +7409,8 @@
     // column's left edge and the way back, "Back to run →", at its right edge.
     if(up){const inList=leftTab==='runs',short=name.charAt(0)+name.slice(1).toLowerCase();up.textContent=inList?'Back to run →':'← All runs';up.dataset.dir=inList?'forward':'up';up.dataset.lc=inList?leftBack:'runs';up.hidden=inList&&!name;up.title=inList?`Back to ${short}`:'All runs';}
     if(crumb)crumb.hidden=leftTab==='runs';
+    // 11-27 (user): in the list, "Back to run →" and the list's head (title, search, simulators, All/Mine) stay at the top.
+    sidebar.style.setProperty('--lc-strip-h',`${leftTab==='runs'&&!up?.hidden?strip.getBoundingClientRect().height:0}px`);
     if(leftTab!=='runs'){if(panel.dataset.tab!==leftTab){panel.dataset.tab=leftTab;chatTab=leftTab;}if(panel.dataset.open!=='true')panel.dataset.open='true';}
     placeLeft();
   }
