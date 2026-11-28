@@ -80,6 +80,12 @@ def joint_mover(monkeypatch, arm_motion='long'):
     contacts = [set()]
     monkeypatch.setattr(tools, 'movable_bodies', lambda env: frozenset())
     monkeypatch.setattr(tools, 'robot_scene_contacts', lambda env, allowed: contacts[0] if e.sequence > 2 else set())
+    monkeypatch.setattr(tools, 'contact_forces', lambda env, pairs: {p: forces.get(p, 5.) for p in pairs})
+    monkeypatch.setattr(tools, 'describe_contact', lambda env, pair, force: dict(robot_part='arm link 6', touched='cab_main', force_n=force))
+    e.env.sim.model.site_name2id = lambda name: 0
+    e.env.sim.data.site_xpos = np.array([[.5, .1, .9]])
+    forces = {}
+    contacts.append(forces)
     return e, q, contacts
 
 

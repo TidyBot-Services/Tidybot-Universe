@@ -425,6 +425,40 @@ def robot_scene_contacts(env, allowed_bodies=frozenset()):
     return pairs
 
 
+def robot_part_name(body):
+    """'robot0_link4' -> 'arm link 4', 'gripper0_right_leftfinger' -> 'left finger', 'robot0_right_hand' -> 'hand'."""
+    name = body.split('_', 1)[1] if '_' in body else body
+    if name.startswith('right_'):name = name[6:]
+    if name.startswith('link'):return 'arm link ' + name[4:]
+    if 'leftfinger' in name or 'left_inner_finger' in name:return 'left finger'
+    if 'rightfinger' in name or 'right_inner_finger' in name:return 'right finger'
+    if 'hand' in name or 'gripper' in name or 'eef' in name:return 'hand'
+    return name.replace('_', ' ')
+
+
+def contact_forces(env, pairs):
+    """{(robot geom, scene geom): normal force [N]} for `pairs` (from robot_scene_contacts; largest contact per pair)."""
+    import mujoco
+    model, data = env.sim.model, env.sim.data
+    out = dict.fromkeys(pairs, 0.)
+    wrench = np.zeros(6)
+    for index, contact in enumerate(data.contact[:data.ncon]):
+        g1, g2 = int(contact.geom1), int(contact.geom2)
+        pair = (g1, g2) if (g1, g2) in pairs else (g2, g1) if (g2, g1) in pairs else None
+        if pair is None:continue
+        mujoco.mj_contactForce(model._model, data._data, index, wrench)
+        out[pair] = max(out[pair], abs(float(wrench[0])))
+    return out
+
+
+def describe_contact(env, pair, force):
+    """A contact pair in words for the program: which robot part touched which scene body, and how hard."""
+    model = env.sim.model
+    robot, other = pair
+    body = lambda g: model.body_id2name(int(model.geom_bodyid[g])) or ''
+    return dict(robot_part=robot_part_name(body(robot)), touched=body(other), force_n=round(float(force), 2))
+
+
 def movable_bodies(env):
     from .world import movable_object_roots
     model = env.sim.model

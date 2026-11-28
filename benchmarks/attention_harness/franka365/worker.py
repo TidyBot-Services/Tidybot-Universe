@@ -111,10 +111,15 @@ def observe(env, executor, episode, instruction=None):
     return value
 
 
+from ..dev_capability_switches import enabled as capability_enabled_early
+# 11-28 (dev_capabilities.contact_force_stop, default OFF): a new arm contact stops a move only above this force.
+CONTACT_STOP_FORCE_N = 10.0
+
+
 def _public_motion_result(value):
     """A motion's public result: the stopped/dropped dict (it carries 'ok'), else None (public {ok: true})."""
     if isinstance(value, dict) and 'ok' in value:
-        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason') if k in value}
+        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason', 'contact') if k in value}
     return None
 
 
@@ -156,11 +161,11 @@ def dispatch(env, executor, request, episode, *, agent_mode=False, instruction=N
         return executor.placements(*args, **kwargs)
     if (group, operation) in (('arm', 'move_to'), ('base', 'navigate_to'), ('gripper', 'grasp')):
         value = getattr(executor, operation)(*args, **kwargs, request_id=rid)
-        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason', 'heading_used_rad') if k in value}
+        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason', 'heading_used_rad', 'contact') if k in value}
     if group == 'arm' and getattr(executor, 'no_curobo', False):
         # no_curobo: move_delta / move_to_pose / move_joints run as move_to, so a contact stop is reported, not hidden.
         value = getattr(executor, operation)(*args, **kwargs, request_id=rid)
-        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason') if k in value} if isinstance(value, dict) else None
+        return {k: value[k] for k in ('ok', 'rejected', 'status', 'reason', 'contact') if k in value} if isinstance(value, dict) else None
     # 11-27: a motion that ends without failing the practice can still say how it ended ("stopped": endpoint not
     # reached or velocity overshoot; "dropped": held object lost). This branch discarded the result, so the program
     # saw {ok: true}. A plain completion still returns None (the public result is then {ok: true}).
@@ -305,7 +310,10 @@ def main(argv=None):
         executor = FrankaExecutor(env, planner, evidence=args.evidence, deadline=args.deadline,
                                   arm_motion=config.get('arm_motion', 'short'),
                                   cancel_check=stop.is_set, frame_callback=capture,
-                                  held_base_motion=held_base_motion_enabled(config), no_curobo=no_curobo)
+                                  held_base_motion=held_base_motion_enabled(config), no_curobo=no_curobo,
+                                  contact_details=capability_enabled_early(config, 'contact_details'),
+                                  contact_stop_force_n=CONTACT_STOP_FORCE_N
+                                  if capability_enabled_early(config, 'contact_force_stop') else None)
         from ..dev_capability_switches import enabled as capability_enabled
         if capability_enabled(config, 'uncapped_moves'):
             # 11-25 (owner, item 13): no per-call delta size cap; every physical check still applies.

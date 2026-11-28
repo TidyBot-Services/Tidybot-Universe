@@ -69,8 +69,11 @@ RECOVERY_LIMIT_MARGIN_RAD = .01  # 11-27: a joint past its range is driven this 
 
 
 class FrankaExecutor:
+    contact_details = False  # 11-28 switches (set in __init__); class defaults for executors built without it
+    contact_stop_force_n = None
+
     def __init__(self, env, planner, *, evidence, deadline, cancel_check, frame_callback=None, arm_motion='long',
-                 held_base_motion=False, no_curobo=False):
+                 held_base_motion=False, no_curobo=False, contact_details=False, contact_stop_force_n=None):
         from openarm365_dev.base_motion import base_limits
         if arm_motion not in ('short', 'long'):
             raise ValueError('arm_motion must be short or long')
@@ -81,6 +84,10 @@ class FrankaExecutor:
         # 11-25 owner A/B (dev_capabilities.no_curobo, default OFF): every arm motion goes through move_to's kinematic
         # IK and the robosuite joint-position controller; the planner is NoCuroboPlanner (no service started).
         self.no_curobo = no_curobo
+        # 11-28 (dev_capabilities.contact_details): an arm_contact stop says which part touched what, how hard and
+        # where the hand stopped. contact_force_stop (default OFF): only a new contact above this force stops a move.
+        self.contact_details = contact_details
+        self.contact_stop_force_n = contact_stop_force_n
         self.grasped_part = None
         self.arm_delta_limit = .30 if arm_motion == 'long' else .05
         self.arm_rotation_limit = .5  # 11-25 uncapped_moves: base_motion.uncap() lifts both
@@ -646,17 +653,26 @@ class FrankaExecutor:
 
         def execute():
             existing = tools.robot_scene_contacts(self.env, allowed)
-            status, reason = 'reached', None
+            status, reason, touched, light = 'reached', None, None, {}
             for i in range(1, count + 1):
                 s = .5 - .5 * math.cos(math.pi * i / count)
                 self.goals = before + s * (goal - before)
                 self.control_step()
                 # 11-27 (owner, item 6, as HexaShell's contact=True): a contact motion (press, push, insert) is not
                 # stopped by new contact; joint limits, velocity, torso, held-object and endpoint checks still apply.
-                if not contact and tools.robot_scene_contacts(self.env, allowed) - existing:
-                    status, reason = 'stopped', 'arm_contact'
-                    self.goals = self.planner.state().copy()
-                    break
+                if contact:continue
+                pairs = tools.robot_scene_contacts(self.env, allowed) - existing
+                if not pairs:continue
+                new = tools.contact_forces(self.env, pairs)
+                pair = max(new, key=new.get)
+                limit = self.contact_stop_force_n
+                if limit is not None and new[pair] <= limit:
+                    for p, f in new.items():light[p] = max(light.get(p, 0.), f)
+                    continue
+                status, reason = 'stopped', 'arm_contact'
+                touched = tools.describe_contact(self.env, pair, new[pair])
+                self.goals = self.planner.state().copy()
+                break
             sim = self.env.sim
             velocity_addresses = [sim.model.get_joint_qvel_addr(n) for n in names.ARM_JOINTS]
             for _ in range(40):
@@ -675,7 +691,18 @@ class FrankaExecutor:
             receipt = self.receipt(request_id, start, before_qpos=before.tolist(), after_qpos=self.planner.state().tolist(),
                                    primitive=primitive, primitive_status=status, primitive_reason=reason,
                                    maximum_endpoint_joint_error_rad=error)
-            return dict(ok=status == 'reached', rejected=False, status=status, reason=reason, receipt=receipt)
+            value = dict(ok=status == 'reached', rejected=False, status=status, reason=reason, receipt=receipt)
+            if touched is not None:
+                site = sim.model.site_name2id(names.GRIP_SITE)
+                touched['hand_stopped_at'] = [round(float(v), 4) for v in sim.data.site_xpos[site]]
+            if touched is not None or light:
+                # Logged in every run (the measurement for choosing a force threshold); returned only when switched on.
+                self.log('native-actions.jsonl', dict(event='arm_contact', sequence=self.sequence, request_id=request_id,
+                         stopped=touched, stop_force_n=self.contact_stop_force_n,
+                         passed_light=[tools.describe_contact(self.env, p, f) for p, f in light.items()]))
+            if touched is not None and self.contact_details:
+                value['contact'] = touched
+            return value
         return self._motion(execute)
 
     def placements(self, position, quaternion_xyzw=None, top=5):
