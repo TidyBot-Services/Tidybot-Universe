@@ -90,9 +90,17 @@ def running(row):
     return _state(row) not in IDLE_STATES | ENDED_STATES
 
 
+LOBBY_RECENT = 40  # finished runs the lobby lists (11-07); every run still carries its card in /api/runs (11-28)
+
+
+def lobby_view(board):
+    """What /api/lobby sends: the board without `earlier` (those cards are only for /api/runs rows)."""
+    return {k: v for k, v in board.items() if k != 'earlier'}
+
+
 def filter_runs(listing, owners, board=None):
     """Every run on this host is public. Each row carries its card, so the page can place it in the lobby."""
-    cards = {c['experiment_id']: c for c in (board['robot'].get('open', []) + [board['robot']['running']] + board['queue'] + board['recent']) if c} if board else {}
+    cards = {c['experiment_id']: c for c in (board['robot'].get('open', []) + [board['robot']['running']] + board['queue'] + board['recent'] + board.get('earlier', [])) if c} if board else {}
     rows = [dict(row, lobby=cards[row['experiment_id']]) if row.get('experiment_id') in cards else row
             for row in listing.get('dev_sessions', []) if row.get('experiment_id') in owners]
     return dict(runs=[], launches=[], dev_sessions=scrub(rows))
@@ -150,8 +158,12 @@ def board(listing, *, owners, nicknames, queue, viewer, limits, busy_seconds=0, 
     # No time limit, so no honest start estimate: a place in line is all the lobby says.
     line = [make(rows[eid], i + 1, None) for i, eid in enumerate(waiting)]
     done = sorted((row for eid, row in rows.items() if not running(row) and eid not in waiting), key=lambda r:r.get('created_at') or 0, reverse=True)
-    recent = [make(row) for row in done[:40]]
-    return dict(demo=False, robot=dict(running=live, executing=executing, sim_slots=sim.get('slots'), sim_per_run=sim.get('per_run'), sim_in_use=sim['in_use'] if type(sim.get('in_use')) is int else len(executing), planners=listing.get('planners') if isinstance(listing.get('planners'), dict) else None, open=opened, slots=limits.run_slots, waiting=sum(c['robot']['state'] == 'waiting' for c in opened)), queue=line, recent=recent,
+    recent = [make(row) for row in done[:LOBBY_RECENT]]
+    # 11-28 (user): every finished run gets its card too ("补卡片要做"). The lobby's "recently finished" list stays the newest
+    # LOBBY_RECENT; the rest ride along as `earlier` only for /api/runs, where the bundle and task lists need each run's person.
+    # Before this, runs past the newest 40 had no card and the bundle leaderboard dropped them (EASY15, EASY15b, part of MID15).
+    earlier = [make(row) for row in done[LOBBY_RECENT:]]
+    return dict(demo=False, robot=dict(running=live, executing=executing, sim_slots=sim.get('slots'), sim_per_run=sim.get('per_run'), sim_in_use=sim['in_use'] if type(sim.get('in_use')) is int else len(executing), planners=listing.get('planners') if isinstance(listing.get('planners'), dict) else None, open=opened, slots=limits.run_slots, waiting=sum(c['robot']['state'] == 'waiting' for c in opened)), queue=line, recent=recent, earlier=earlier,
                 me=dict(nickname=nicknames.get(viewer), manager=manager) if viewer else None, clock=dict(speed=1), events=[],
                 counts=dict(needs_you=sum(c['mine'] and c['state'] == 'waiting_human' for c in opened), queued=len(line), running=len(opened)), limits=dict(help_wait_seconds=limits.human_reply_seconds, active_runs=limits.active_runs))
 

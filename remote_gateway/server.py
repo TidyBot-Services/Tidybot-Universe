@@ -369,7 +369,7 @@ class Gateway:
         if self.stage2:
             own = self.store.own_runs()
             robot = board.get('robot') or {}
-            for card in [*(robot.get('open') or []), robot.get('running'), *board.get('queue', []), *board.get('recent', [])]:
+            for card in [*(robot.get('open') or []), robot.get('running'), *board.get('queue', []), *board.get('recent', []), *board.get('earlier', [])]:
                 if isinstance(card, dict) and card.get('experiment_id') in own and not card.get('stage2'):
                     card['stage2'] = True;card['nickname'] = f'{card.get("nickname") or "Someone"} · stage 2'
         return board
@@ -561,7 +561,7 @@ class Handler(BaseHTTPRequestHandler):
             status, value = self.gateway.upstream.json(PUBLIC, 'GET', path)
             return self.send_json(policy.filter_home(value) if status == 200 else policy.scrub(value), status)
         if path == '/api/home/scene' and self.command == 'GET':return self.relay(policy.home_scene(parts.query))
-        if path == '/api/lobby' and self.command == 'GET':return self.send_json(policy.scrub(self.gateway.board(self.user, manager=self.admin)))
+        if path == '/api/lobby' and self.command == 'GET':return self.send_json(policy.scrub(policy.lobby_view(self.gateway.board(self.user, manager=self.admin))))
         if path == '/api/run-options' and self.command == 'GET':return self.options()
         if path == '/api/runs' and self.command == 'GET':return self.runs()
         if path == '/api/notices' and self.command == 'GET':return self.send_json(dict(generated_at=None, notices=[]))

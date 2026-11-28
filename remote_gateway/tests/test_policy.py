@@ -527,3 +527,15 @@ def test_visitors_start_only_runs_where_help_happens_and_a_person_answers():
 def test_remote_runs_have_no_help_cap():
     # 11-24 (user): whatever the page sends, the harness gets its unlimited help budget.
     for sent in (2, 21, None, 'x'):assert rebuilt(body(help_budget=sent))['help_budget'] == policy.UNLIMITED_HELP == 1000
+
+
+def test_every_finished_run_has_its_card_in_the_run_list_while_the_lobby_lists_the_newest_40():
+    # 11-28 (user: "补卡片要做"): runs past the newest 40 had no card, so the bundle leaderboard dropped them.
+    rows = [dict(experiment_id=f'devexp-{i:024x}', state='completed', experiment_state='completed', created_at=i) for i in range(45)]
+    owners = {r['experiment_id']: 'u-1' for r in rows}
+    board = policy.board(dict(dev_sessions=rows), owners=owners, nicknames={'u-1': 'Fox-1'}, queue=[], limits=Limits(), viewer='u-1')
+    assert [c['experiment_id'] for c in board['recent']] == [r['experiment_id'] for r in reversed(rows)][:policy.LOBBY_RECENT]
+    assert len(board['earlier']) == 45 - policy.LOBBY_RECENT
+    listed = policy.filter_runs(dict(dev_sessions=rows), owners, board)['dev_sessions']
+    assert len(listed) == 45 and all(r['lobby']['person'] == 'Fox-1' for r in listed)
+    assert 'earlier' not in policy.lobby_view(board) and policy.lobby_view(board)['recent'] == board['recent']
