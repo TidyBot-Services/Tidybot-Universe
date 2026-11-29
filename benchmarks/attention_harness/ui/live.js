@@ -517,7 +517,7 @@
   // Colour of a status word, the same as the cover's task rail (shell.js outcome): ok, bad, run, or '' (amber).
   function outcomeKind(word){return String(word).startsWith('Solved')?'ok':String(word).startsWith('Not solved')||['Failed','System problem','Condition invalid'].includes(word)?'bad':['Running','Waiting'].includes(word)?'run':'';}
   // End task navigation projection.
-  function policyTitle(id){return ({agent_initiated_help:'Agent asks when stuck',demo_first:'Demo first',autonomous:'Zero shot',reactive_help:'Help after every failed submission',trace_aware_hint_only:'Trace aware Hint',full_trace_aware_attention_planner:'Full trace aware planner',retry_k_then_ask:'Help after 2 failed submissions'})[id]||label(id);}
+  function policyTitle(id){return ({shared_help:'You or the agent, anytime',agent_initiated_help:'Agent asks when stuck',demo_first:'Demo first',autonomous:'Zero shot',reactive_help:'Help after every failed submission',trace_aware_hint_only:'Trace aware Hint',full_trace_aware_attention_planner:'Full trace aware planner',retry_k_then_ask:'Help after 2 failed submissions'})[id]||label(id);}
   function devEndSummary(s){
     const reason=String(s.reason||'');
     if(reason==='eval_native_disagreement')return {title:'Ended · Eval passed twice but the task check did not confirm · Review required',short:'Eval disagreed',key:'eval_native_disagreement',review:true,
@@ -2882,7 +2882,7 @@
     ['retry_k_then_ask','Each submission is scored in the simulator by the ground-truth checker. After 2 failed submissions in a row, the agent must ask for help.'],
     ['reactive_help','Each submission is scored in the simulator by the ground-truth checker. After every failed one, the agent must ask for help.'],
     ['agent_initiated_help','The agent decides when it is stuck and asks, after any practice or submission. It may also never ask.'],
-    ['shared_help','Like Claude Code: you can step in at any moment, and the agent can ask whenever it wants.',{title:'You or the agent, anytime',soon:true}]];
+    ['shared_help','Like Claude Code: you can step in at any moment, and the agent can ask whenever it wants.',{title:'You or the agent, anytime'}]];
   const POLICY_HELP=Object.fromEntries(POLICY_STOPS.map(([id,note])=>[id,note]));
   Object.assign(POLICY_HELP,{
     budget_matched_random_escalation:'A hint arrives at a failure picked at random in advance. A control for testing whether timing matters.',
@@ -4469,9 +4469,16 @@
       form.execution_arm.addEventListener('change',syncProfile);
       bindSliders(form);
       syncPolicyCards(form);
+      // 11-29 ("You or the agent, anytime"): a person writes to the robot, so the run cannot be "AI only" (a frozen comparison
+      // nobody steps into). Picking Anytime moves Who answers help to "You first, then AI"; picking AI only moves an Anytime
+      // run back to "Agent asks when stuck".
+      const pickHelp=value=>{const r=form.querySelector(`[name="help_mode"][value="${value}"]`);if(r&&!r.checked){r.checked=true;syncHelpMode(form,'help');}};
       form.addEventListener('change',event=>{
+        if(event.target.name==='help_mode'&&event.target.value==='ai'&&form.v2_policy.value==='shared_help'&&[...form.v2_policy.options].some(o=>o.value==='agent_initiated_help')){
+          form.v2_policy.value='agent_initiated_help';syncPolicyCards(form);form.v2_policy.dispatchEvent(new Event('change',{bubbles:true}));return;}
         if(!event.target.matches('[data-policy-card]'))return;
         form.v2_policy.value=event.target.value;
+        if(event.target.value==='shared_help')pickHelp('human_first');
         syncPolicyCards(form);
         form.v2_policy.dispatchEvent(new Event('change',{bubbles:true}));
       });
@@ -7289,6 +7296,27 @@
   view.addEventListener('dblclick',e=>{if(e.target.closest?.('[data-c2-resize]'))c2SetWidth(C2_DEFAULT,true);});
   window.addEventListener('resize',()=>{const w=parseInt(getComputedStyle(root).getPropertyValue('--c2w'))||C2_DEFAULT;c2SetWidth(w,false);});
   let chatTab='chat';  // right panel tab: 'chat' | 'details' (11-18 user)
+  // 11-29 (owner, "You or the agent, anytime"): the message box's draft, compose clock and sending.
+  let steerAll=false,steerSince=null,steerBusy=false;
+  const steerKey=()=>'attention.steer:'+(currentSnapshot?.run?.run_id||'');
+  async function sendSteer(interrupt){
+    const snap=currentSnapshot,input=view.querySelector('[data-c2-steer-input]'),err=view.querySelector('[data-c2-steer-err]');
+    if(!snap?.dev_v2||!input||steerBusy)return;
+    const content=input.value.trim();
+    if(!content){if(err)err.textContent=interrupt?'Write what the robot should know, then press Interrupt now.':'Write a message first.';input.focus();return;}
+    const seconds=steerSince?Math.min(86400,Math.max(0,(Date.now()-steerSince)/1000)):null;
+    steerBusy=true;view.querySelectorAll('[data-c2-steer-send],[data-c2-steer-interrupt]').forEach(b=>b.disabled=true);if(err)err.textContent='';
+    try{
+      const response=await controlFetch(`/api/dev-v2/experiments/${encodeURIComponent(snap.dev_v2.experiment_id)}/message`,{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({cell:snap.rawCell?.key,content,interrupt,...(seconds!==null?{compose_seconds:Math.round(seconds*10)/10}:{})})});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(DEBUG_VIEW?(result.error||`HTTP ${response.status}`):plainError(result.error||`HTTP ${response.status}`));
+      stored(steerKey(),null);steerSince=null;input.value='';lastRendered='';await refresh();
+    }catch(error){const e=view.querySelector('[data-c2-steer-err]');if(e)e.textContent=error.message;}
+    finally{steerBusy=false;view.querySelectorAll('[data-c2-steer-send],[data-c2-steer-interrupt]').forEach(b=>b.disabled=false);}
+  }
+  view.addEventListener('input',e=>{if(e.target.matches?.('[data-c2-steer-input]')){if(steerSince===null&&e.target.value)steerSince=Date.now();stored(steerKey(),e.target.value||null);}});
+  view.addEventListener('keydown',e=>{if(e.target.matches?.('[data-c2-steer-input]')&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();sendSteer(false);}});
   // 11-24: a failure while drawing the conversation must never blank the column or stop the rest of the page.
   function chatSection(snapshot,detailsHtml=''){
     try{return chatSectionUnsafe(snapshot,detailsHtml);}
@@ -7329,10 +7357,13 @@
       stoppedBy:snapshot.lobby?.managed?.action==='stop'?'manager':null});
     // ?demo=wait: a sample drawn hint is shown here after "Send hint" (nothing is sent).
     if(m.wait?.demo&&demoHints.length)html+=demoHints.map((h,i)=>Chat02.youBubble(h,m.helps.length+1+i,'',' · <b class="c2-sample">SAMPLE</b>')).join('');
+    // 11-29 ("You or the agent, anytime"): your messages and the robot's replies come last, newest at the bottom, like a chat.
+    html+=Chat02.steerThread(m,{all:steerAll});
     if(m.wait&&!m.wait.demo)html=html.replace(/<span class="c2-count" data-c2-deadline="([^"]*)"><\/span>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';
-    const composer=wait||m.wait?.demo?'':(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can answer the robot on this run.</p></div>`:Chat02.idleComposer(m);
+    // 11-29 (owner, "You or the agent, anytime"): on such a run the owner's box is always open (not only when the robot asks).
+    const composer=wait||m.wait?.demo?'':(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can ${m.anytime?'write to':'answer'} the robot on this run.</p></div>`:m.anytime?Chat02.anytimeComposer(m,{draft:stored(steerKey())||''}):Chat02.idleComposer(m);
     // 11-29 (owner: "robot plan常驻在最上面"): the robot's plan stays at the top of the column; the conversation scrolls under it.
     const plan=Chat02.planList(planFor(snapshot,m));
     // 11-18 (user): a right-side panel, not part of 02. Opens by itself when the robot asks
@@ -7342,7 +7373,7 @@
     // 11-18 (user): open by default on wide screens; a close is kept for this run until the robot asks a new question.
     const wide=window.matchMedia?.('(min-width: 1500px)').matches!==false;  // 11-18: on a laptop the panel starts as its edge tab (it still opens itself when the robot asks)
     const open=choice==='open'||(asking&&!dismissed)||(choice!=='closed-now'&&wide);
-    const handle=`<button type="button" class="c2-handle${asking?' asking':''}" data-c2-toggle aria-expanded="${open}" title="${open?'Hide':'Show'} the conversation"><span class="c2-handle-dot" aria-hidden="true"></span><span class="c2-handle-text">${asking?'Robot asks you':'Conversation'}</span><b>${m.helps.length}</b></button>`;
+    const handle=`<button type="button" class="c2-handle${asking?' asking':''}" data-c2-toggle aria-expanded="${open}" title="${open?'Hide':'Show'} the conversation"><span class="c2-handle-dot" aria-hidden="true"></span><span class="c2-handle-text">${asking?'Robot asks you':'Conversation'}</span><b>${m.helps.length+(m.anytime&&m.steer?m.steer.count||0:0)}</b></button>`;
     if(asking&&m.wait.execution_id!==chatShownWait)chatTab='chat';  // a new question always shows the conversation
     const tab=detailsHtml?chatTab:'chat';
     const tabs=`<div class="c2-tabs" role="tablist"><button type="button" role="tab" data-c2-tab="chat" aria-selected="${tab==='chat'}">Conversation${asking?' <i class="c2-tab-dot" aria-label="the robot is asking"></i>':''}</button>${detailsHtml?`<button type="button" role="tab" data-c2-tab="details" aria-selected="${tab==='details'}">Details</button>`:''}</div>`;
@@ -7841,6 +7872,9 @@
     if(row){const first=row.querySelector('[data-c2-try]');if(first){pickTryNumber(first.dataset.c2Try,{toggle:false});chatMarkTry(first.dataset.c2Try);playTry(first.dataset.c2Try);}return;}
     const card=t.closest?.('[data-feed-attempt]');
     if(card&&!t.closest('a,summary,details')){const watch=card.querySelector('[data-c2-attempt]');e.preventDefault();if(watch)chatMarkAttempt(watch.dataset.c2Attempt);else if(card.classList.contains('c2-msg'))chatMarkAttempt(attemptIdOf(card.dataset.feedAttempt)||`n:${card.dataset.feedAttempt}`);if(card.classList.contains('c2-msg'))openAttempt(card.dataset.feedAttempt);return;}
+    if(t.closest?.('[data-c2-steer-send]')){e.preventDefault();sendSteer(false);return;}
+    if(t.closest?.('[data-c2-steer-interrupt]')){e.preventDefault();sendSteer(true);return;}
+    if(t.closest?.('[data-c2-thread-all]')){e.preventDefault();steerAll=true;lastRendered='';render(currentSnapshot);return;}
     if(t.closest?.('[data-c2-demo-send]')){const err=view.querySelector('[data-c2-demo-err]');if(err)err.textContent='This is a sample request, so nothing was sent.';}
   },true);
   // 11-18 (user: the 03 cards were too big for a dropdown): the same facts as a small list.
@@ -7950,7 +7984,7 @@
     Lobby.beforeRender(view);
     if(snapshot.dev_v2)snapshot.lobby=Lobby.card(snapshot.dev_v2.experiment_id)||undefined;
     Lobby.markView(snapshot);
-    const devDraft=view.querySelector('[data-dev-guidance] textarea,[data-agent-reply] textarea');
+    const devDraft=view.querySelector('[data-dev-guidance] textarea,[data-agent-reply] textarea,[data-c2-steer-input]');
     const devDraftFocus=devDraft&&document.activeElement===devDraft?[devDraft.selectionStart,devDraft.selectionEnd,devDraft.selectionDirection]:null;
     const previousRun = currentSnapshot?.run?.run_id;
     const overviewFocus=document.activeElement?.hasAttribute("data-overview-toggle")?"[data-overview-toggle]":document.activeElement?.hasAttribute("data-overview-drag")?"[data-overview-drag]":null;
@@ -8149,7 +8183,7 @@
     step('bindAgentReply',()=>bindAgentReply(snapshot));
     step('bindAgentHistory',()=>bindAgentHistory(snapshot));
     step('syncHelpAlert',()=>syncHelpAlert());
-    if(devDraftFocus){const input=view.querySelector('[data-dev-guidance] textarea,[data-agent-reply] textarea');if(input){input.focus({preventScroll:true});input.setSelectionRange(...devDraftFocus);}}
+    if(devDraftFocus){const input=view.querySelector('[data-dev-guidance] textarea,[data-agent-reply] textarea,[data-c2-steer-input]');if(input){input.focus({preventScroll:true});input.setSelectionRange(...devDraftFocus);}}
     if(previousRun===run.run_id)for(const [name,top,left] of scrolled){const box=[...view.querySelectorAll('[data-core-region] *')].find(e=>e.className===name);if(box){box.scrollTop=top;box.scrollLeft=left;}}
     step('refreshAttemptDag',()=>refreshAttemptDag(snapshot));
     step('refreshFlowDetail',()=>refreshFlowDetail(snapshot));

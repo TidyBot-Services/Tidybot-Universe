@@ -12,6 +12,7 @@
   const POLICY_TEXT = {
     reactive_help: 'Asks you after a failed submission.',
     agent_initiated_help: 'Decides for itself when to ask you.',
+    shared_help: 'You can write to it anytime; it may also ask you.',
     autonomous: 'Works alone and never asks you.',
     full_trace_aware_attention_planner: 'A planner decides when to ask you.'
   };
@@ -360,6 +361,8 @@
       attempts, current: {tries: current, start: currentStart, running: Boolean(a.executing)}, executing: a.executing || null,
       waitSeconds: num(sel.human_reply_seconds), helpBudget: (num(sel.help_budget) || num(a.limits && a.limits.help)) >= 1000 ? null : num(sel.help_budget) || num(a.limits && a.limits.help) || null,
       helps, humanHints, advisorHelps: helps.filter(h => !h.human && !h.refused), wait,
+      // 11-29 (owner, "You or the agent, anytime"): the person's messages (queued / delivered / acknowledged) and Dev's replies.
+      anytime: view.policy_id === 'shared_help', steer: a.steer || null,
       problems, runProblems, tryProblems, minor, stuck, setup, error,
       humanSeconds: num(att.actual_human_seconds) || 0, estimatedHumanSeconds: num(att.hint_human_seconds) || 0,
       quota: ownKey && a.quota ? {percent: a.quota.used_percent, runPoints: a.quota.run_points} : null,

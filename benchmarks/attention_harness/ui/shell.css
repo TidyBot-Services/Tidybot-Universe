@@ -1751,3 +1751,17 @@ html body #attentionbench-clear#attentionbench-clear .c2-frame-pic{width:108px;h
 .c2-plan-row i{color:var(--sh-mut);font-size:11px}
 .c2-plan li[data-state="ok"] .c2-plan-row i,.c2-plan li[data-state="stuck"] .c2-plan-row i{font-size:inherit}
 .c2-feed>.c2-needs{flex:none}
+/* 11-29 (owner, "You or the agent, anytime"): the always-open message box and the conversation with the robot.
+   Same pill and tokens as the hint box; each of your messages says where it is (queued / delivered / acknowledged). */
+html body #attentionbench-clear#attentionbench-clear .c2-steer-foot{display:flex;align-items:center;gap:12px;margin:8px 2px 0}
+html body #attentionbench-clear#attentionbench-clear .c2-steer-foot small{margin:0;font:500 11px "DM Sans",system-ui,sans-serif;color:var(--sh-mut)}
+html body #attentionbench-clear#attentionbench-clear .c2-steer-foot .c2-err:empty{display:none}
+html body #attentionbench-clear#attentionbench-clear .c2-steer-foot .c2-err{color:var(--sh-acc)}
+html body #attentionbench-clear#attentionbench-clear .c2-steer-foot [data-c2-steer-interrupt]{font:600 12px "DM Sans",system-ui,sans-serif;color:var(--sh-acc)}
+html body #attentionbench-clear#attentionbench-clear .c2-steer-foot [data-c2-steer-interrupt]:disabled,html body #attentionbench-clear#attentionbench-clear .c2-steer [data-c2-steer-send]:disabled{opacity:.5;cursor:default}
+.c2-steer-thread{display:flex;flex-direction:column;gap:8px;margin:10px 0 4px}
+.c2-steer-thread .c2-section{margin:0}
+.c2-steer-more{align-self:center;font:500 12px "DM Sans",system-ui,sans-serif}
+.c2-steer-state{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font:600 10.5px/1.5 "DM Sans",system-ui,sans-serif;background:var(--sh-warnbg);color:var(--sh-warnink)}
+.c2-steer-state[data-state="delivered"]{background:var(--sh-runbg);color:var(--sh-runink)}
+.c2-steer-state[data-state="acknowledged"]{background:var(--sh-okbg);color:var(--sh-okink)}
