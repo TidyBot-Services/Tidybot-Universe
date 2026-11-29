@@ -249,7 +249,7 @@ FRANKA_SEED_PLACEHOLDER = 0
 
 # 11-24 (user): Remote is a playground. Visitors start runs where help happens and a person answers it; the policies and
 # answer modes that need nobody (AI only, Zero shot, Demo first, the system-driven ones) are run by the lab, i.e. managers.
-VISITOR_POLICIES = ('retry_k_then_ask', 'reactive_help', 'agent_initiated_help')
+VISITOR_POLICIES = ('retry_k_then_ask', 'reactive_help', 'agent_initiated_help', 'shared_help')
 
 
 def rebuild(body, *, user, options, limits, credentials, lab_codex=None, manager=False):
@@ -350,6 +350,17 @@ def help_reply(body):
     elif not isinstance(content, str) or not 0 < len(content.strip()) <= 2000:raise Refused('invalid_reply', 'A reply is 1 to 2000 characters.', 400)
     if len(content) > 2000:raise Refused('invalid_reply', 'A reply is 1 to 2000 characters.', 400)
     return dict(result, content=content, **({'assisted':body['assisted']} if 'assisted' in body else {}), **({'hint':hint} if hint is not None else {}))
+
+
+def person_message(body):
+    """One message from a run's owner to its robot (shared_help), built from named fields."""
+    if not isinstance(body, dict) or not isinstance(body.get('cell'), str) or not CELL.fullmatch(body['cell']):raise Refused('invalid_body', 'Invalid request.', 400)
+    content = body.get('content')
+    if not isinstance(content, str) or not 0 < len(content.strip()) or len(content) > 2000:raise Refused('invalid_message', 'A message is 1 to 2000 characters.', 400)
+    if type(body.get('interrupt', False)) is not bool:raise Refused('invalid_message', 'interrupt must be a boolean.', 400)
+    seconds = body.get('compose_seconds')
+    if seconds is not None and (type(seconds) not in (int, float) or not 0 <= seconds <= 86400):raise Refused('invalid_message', 'Invalid compose time.', 400)
+    return dict(cell=body['cell'], content=content, interrupt=body.get('interrupt', False), **({'compose_seconds':seconds} if seconds is not None else {}))
 
 
 def audit_route(path):

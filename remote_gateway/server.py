@@ -873,7 +873,8 @@ class Handler(BaseHTTPRequestHandler):
         owner = self.gateway.store.owner(experiment_id)
         manager = owner != self.user
         if manager:
-            if not owner or self.command != 'POST' or suffix == 'help-reply' or not self.admin or suffix not in policy.COMMANDS:raise UNOWNED
+            # A manager never answers help or writes to someone else's robot (standards/remote-manager.md).
+            if not owner or self.command != 'POST' or suffix in ('help-reply', 'message') or not self.admin or suffix not in policy.COMMANDS:raise UNOWNED
             self.manager_action = dict(experiment_id=experiment_id, owner_id=owner, manager_id=self.user, email=self.login_email,
                                        action={'pause':'pause', 'run':'resume', 'cancel':'stop'}[suffix], session_tag=self.session_tag)
         if self.command == 'POST' and suffix == 'help-reply' and not parts.query:
@@ -881,6 +882,9 @@ class Handler(BaseHTTPRequestHandler):
             # Browser-supplied identities are discarded by help_reply.
             # 11-28 (DIY hint): a reply may carry its marked-up picture (the harness allows up to 1.2 MB).
             return self.relay(self.path, json.dumps(policy.help_reply(self.read_json(HINT_LIMIT))).encode())
+        if self.command == 'POST' and suffix == 'message' and not parts.query:
+            # 11-29 ("You or the agent, anytime"): the owner's message to the robot; relay signs self.user as its sender.
+            return self.relay(self.path, json.dumps(policy.person_message(self.read_json())).encode())
         if self.command != 'POST' or suffix not in policy.COMMANDS or parts.query:raise UNOWNED
         if self.read_json() != {}:raise policy.Refused('invalid_body', 'This command takes no settings.', 400)
         if suffix == 'run':

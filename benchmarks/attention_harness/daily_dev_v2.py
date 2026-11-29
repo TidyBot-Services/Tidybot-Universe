@@ -654,7 +654,7 @@ class DailyDevV2:
         # Same transport protocol as DevMainBridge. Daily legacy commands do
         # not mint approvals; shared-goal approval decisions stay on that bridge.
         if path=='/api/dev-v2/experiments':return self.create(body,keys=keys)
-        m=re.fullmatch(r'/api/dev-v2/experiments/(devexp-[a-f0-9]{24})/(run|cancel|switch|pause|run-note-off|help-reply)',path)
+        m=re.fullmatch(r'/api/dev-v2/experiments/(devexp-[a-f0-9]{24})/(run|cancel|switch|pause|run-note-off|help-reply|message)',path)
         if not m:raise FileNotFoundError('Unknown Dev v2 command')
         eid,command=m.groups();s=self.store(eid)
         if command=='run-note-off':
@@ -668,6 +668,15 @@ class DailyDevV2:
             if cell['experiment_id']!=eid or not cell.get('artifact_dir'):raise ValueError('cell outside experiment')
             from .dev_agent_human_reply import submit
             return submit(Path(cell['artifact_dir'])/'agent/private',body['execution_id'],content=body.get('content'),skip=body.get('skip',False),replied_by=replied_by,assisted=body.get('assisted',False),hint=body.get('hint'))
+        if command=='message':
+            # 11-29 (owner, "You or the agent, anytime"): the person writes to Dev at any moment; only shared_help runs.
+            if not {'cell','content'}<=set(body)<={'cell','content','interrupt','compose_seconds'}:raise ValueError('cell and content required')
+            cell=s.cell(body['cell'])
+            if cell['experiment_id']!=eid or not cell.get('artifact_dir'):raise ValueError('cell outside experiment')
+            if cell.get('policy_id')!='shared_help':raise DevConflict('This run does not take messages; the robot can only be answered when it asks.')
+            if cell.get('state') in ('completed','failed','cancelled','needs_review','stopped','condition_invalid','budget_exhausted'):raise DevConflict('This run has ended; messages are closed.')
+            from .dev_agent_steer import send
+            return send(Path(cell['artifact_dir'])/'agent/private',body['content'],interrupt=body.get('interrupt',False),replied_by=replied_by,compose_seconds=body.get('compose_seconds'))
         if command=='pause':
             if body:raise ValueError('Command body must be empty')
             return experiments.request_pause(s,eid)

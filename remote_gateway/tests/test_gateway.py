@@ -1489,3 +1489,18 @@ def test_openrouter_callback_page_hands_the_code_over_and_allows_only_its_own_sc
     status, body, response = Browser(world.port).send('GET', '/ui/openrouter-done?code=x');csp = response.getheader('Content-Security-Policy')
     assert status == 200 and b'BroadcastChannel("hail-openrouter")' in body
     assert "script-src 'sha256-" in csp and 'connect-src' not in csp
+
+
+def test_only_the_owner_writes_to_the_robot_anytime(world):
+    """11-29 ("You or the agent, anytime"): the owner's message is rebuilt and signed as the owner; a manager or another
+    person cannot write to someone else's robot (standards/remote-manager.md: managers never answer help)."""
+    a, b, m, owner, manager = manager_people(world)
+    path = f'/api/dev-v2/experiments/{OTHER}/message';cell = 'c' * 64
+    assert m.send('POST', path, dict(cell=cell, content='Turn left.'))[0] == 404
+    assert a.send('POST', path, dict(cell=cell, content='Turn left.'))[0] == 404
+    assert world.harness.calls == []
+    assert b.send('POST', path, dict(cell=cell, content='Turn left.', interrupt=True, compose_seconds=4.5, replied_by='spoofed'))[0] == 200
+    method, target, signer, body = world.harness.calls[-1][:4]
+    assert (method, target, signer) == ('POST', path, owner)
+    assert json.loads(body) == dict(cell=cell, content='Turn left.', interrupt=True, compose_seconds=4.5)
+    assert b.send('POST', path, dict(cell=cell, content=' '))[0] == 400

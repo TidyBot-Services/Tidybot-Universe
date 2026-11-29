@@ -582,6 +582,11 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
             scene_seeds=_scene_seeds(soft(private,'scenes.json',None),cell,selection),
             forced_fallback=clean(soft(public,'events/forced-fallback.json')),
             ask_required=[r for r in records if r.get('error')=='ask_required'])
+        if cell.get('policy_id')=='shared_help':
+            # 11-29 ("You or the agent, anytime"): the person's messages with queued / delivered / acknowledged, and Dev's replies.
+            from .dev_agent_steer import thread as steer_thread
+            result['agent']['steer']=clean(steer_thread(private)) or dict(rows=[],open=not stopped,count=0,compose_seconds=0)
+            if stopped:result['agent']['steer']['open']=False
     from .dev_agent_ui_projection import compat, error_groups, scenes_of
     if selection.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2':
         try:
