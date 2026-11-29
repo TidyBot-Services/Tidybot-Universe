@@ -85,6 +85,26 @@
     return own.native === 'passed' ? true : own.native === 'failed' ? false : null;
   }
 
+  // 11-29 (owner: "这一大段话太多了 … 你得取精华，且能让人一眼就懂"): each failed scene in a few plain words, scenes with the
+  // same cause grouped ("Scenes 1, 2: the arm found no path · Scene 3: the base path was blocked"). The full per-scene text stays
+  // behind Details. A fixed mapping from the recorded reason; anything unknown keeps the first clause of what was recorded.
+  function sceneWhy(s) {
+    const r = `${s.reason || ''} ${s.operation || ''}`, e = String(s.eval_reason || '');
+    if (s.native !== 'failed' && s.native !== 'passed') return 'not checked';
+    if (/motion planner could not find|no (?:valid |successful )?path|planning failed/i.test(r)) return /base|move_delta/i.test(r) ? 'the base found no path' : 'the arm found no path';
+    if (/base move was rejected|path is blocked/i.test(r)) return 'the base path was blocked';
+    if (/safe motion refusal|unsafe/i.test(r)) return 'stopped as unsafe';
+    if (/too close|collision|clearance|touched/i.test(r)) return 'came too close to something';
+    if (/drop|slip/i.test(r + e)) return 'dropped the object';
+    if (/time ?out|timed out|wall/i.test(r)) return 'ran out of time';
+    const first = clean(s.reason || e).split(/(?<=[.;:])\s|\s[·—-]\s/)[0].replace(/[.;:]$/, '');
+    return first ? (first.length > 60 ? first.slice(0, 57).replace(/\s+\S*$/, '') + '…' : first) : 'did not pass';
+  }
+  function sceneSummary(scenes) {
+    const groups = new Map();
+    for (const s of scenes) { const w = sceneWhy(s); groups.set(w, [...(groups.get(w) || []), s.scene]); }
+    return [...groups].map(([why, ns]) => `${ns.length > 1 ? 'Scenes' : 'Scene'} ${ns.join(', ')}: ${why}`).join(' · ');
+  }
   // 11-20: a native success on the run's own scene is only "solved" once the same code also passed 2 other scenes.
   function crossOf(ver, operatorScenes = []) {
     // The run view carries it on the row itself, and the compat copy under row.agent.
@@ -93,7 +113,9 @@
       const k = Number(ver.scenes_passed) || 0, here = k === 3;
       const failed = Array.isArray(c?.scenes) ? c.scenes.filter(s=>s.native!=='passed').map(s=>
         `Scene ${s.scene}: ${s.native}${s.failed_step?` at step ${s.failed_step} (${clean(s.operation)})`:''}${s.reason?` · ${clean(s.reason)}`:''} · Eval: ${s.eval||'unavailable'}${s.eval_reason?` — ${clean(s.eval_reason)}`:''}`).join(' | ') : '';
-      return {here, line: `${k} of 3 scenes passed.${ver.scenes_verdict==='unverified'?' Multi-scene unverified.':''}${failed?' '+failed:''}`, headline: `${k}/3`, partial: k > 0 && k < 3};
+      const bad = Array.isArray(c?.scenes) ? c.scenes.filter(s=>s.native!=='passed') : [];
+      return {here, line: `${k} of 3 scenes passed.${ver.scenes_verdict==='unverified'?' Multi-scene unverified.':''}${failed?' '+failed:''}`, headline: `${k}/3`, partial: k > 0 && k < 3,
+        short: `${k} of 3 scenes passed${bad.length ? ' · ' + sceneSummary(bad) : ''}${ver.scenes_verdict==='unverified'?' · not all scenes were checked':''}`, details: failed};
     }
     const here = !!(ver && ver.native_success === true);
     if (!c) return {here, line: '', headline: '', partial: false};
@@ -108,7 +130,9 @@
       return `Scene ${s.scene}${tierText?` (${tierText})`:''}: ${s.native}${s.failed_step?` at step ${s.failed_step} (${clean(s.operation)})`:''}${s.reason?` · ${clean(s.reason)}`:''} · Eval: ${s.eval||'unavailable'}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${clean(s.eval_reason)}`:''}`;
     }).join(' | ') : '';
     const partial = c.state === 'failed';
-    return {here, line: (details ? `${line} ${details}` : line) + tierNote, headline: partial ? `${k}/${total}` : '', partial};
+    const bad = Array.isArray(c.scenes) ? c.scenes.filter(s=>s.scene>1&&s.native!=='passed') : [];
+    return {here, line: (details ? `${line} ${details}` : line) + tierNote, headline: partial ? `${k}/${total}` : '', partial,
+      short: c.state === 'unverified' ? line : `Other scenes: ${c.passed} of ${c.extra} passed${bad.length ? ' · ' + sceneSummary(bad) : ''}`, details: details + tierNote};
   }
   const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Running'};
   function statusOf(view, exp, agent, wait) {
@@ -270,7 +294,7 @@
       const cross = crossOf(ver, a.scenes?.[ver.version_id] || []), solved = cross.here, story = ver.story || {};
       attempts.push({
         n: fa.n, version: ver.version || fa.n, executionId: sub.execution_id || ver.execution_id || null, start: prevEnd, end,
-        solved, ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
+        solved, ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, crossShort: cross.short || '', crossDetails: cross.details || '', headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
         sentence: clean(solved ? story.sentence || '' : sub.wrong || story.sentence || sub.why || ''),
         wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
         practice: fa.tries.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null, noVideo: t.video ? null : (t.no_video || null), ...triesInfo(t)})),

@@ -494,6 +494,9 @@ html[data-theme="dark"] #attentionbench-clear{--c2-dev:#6aa4ff;--c2-dev-t:#1d2a4
 .c2-needs-head .c2-av{width:24px;height:24px;margin:0}.c2-needs-head .c2-av>svg{width:14px;height:14px}.c2-needs-head .c2-av-name{display:none}
 .c2-card.c2-verdict{border-left:3px solid var(--c2-eval)}
 .c2-card.c2-submit>.c2-dim{margin:4px 0 0}
+.c2-cross-short{margin:4px 0 0;font-weight:600}
+.c2-cross-more>summary{cursor:pointer;color:var(--sh-mut);font-size:12px;margin-top:4px}
+.c2-cross-more>p{margin:4px 0 0;font-size:12px;color:var(--sh-mut)}
 .c2-card,.c2-bubble{min-width:0;max-width:100%;overflow-wrap:anywhere;padding:10px 14px;border:1px solid var(--sh-line);border-radius:14px;background:var(--sh-card);color:var(--sh-ink);font:400 14px/1.5 "DM Sans",system-ui,sans-serif}
 .c2-card p,.c2-bubble p{margin:4px 0 0}
 .c2-card.ask{background:var(--sh-chip);border-style:dashed}

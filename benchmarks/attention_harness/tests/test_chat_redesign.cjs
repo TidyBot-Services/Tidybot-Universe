@@ -91,3 +91,18 @@ test('four speakers, each with its own icon, name and colour; Eval speaks in its
   assert.equal(new Set(colours).size,4,'four different colours: '+colours);
   for(const k of ['dev','eval','adv','you']) assert.match(css,new RegExp(`html\\[data-theme="dark"\\] #attentionbench-clear\\{[^}]*--c2-${k}:#`),`dark value for ${k}`);
 });
+
+// 11-29 (owner: "这一大段话太多了 … 你得取精华，且能让人一眼就懂"): the per-scene result is one short line, causes grouped;
+// the full text is behind "Details per scene".
+test('a failed submission reads as one short line per cause, the full per-scene text folded away',()=>{
+  const scenes=[
+    {scene:1,native:'failed',failed_step:114,operation:'move_to_pose',reason:'The motion planner could not find a successful path.',eval:'failed',eval_reason:'Motion-planner rejection before grasping.'},
+    {scene:2,native:'failed',failed_step:106,operation:'move_to_pose',reason:'The motion planner could not find a successful path.',eval:'failed',eval_reason:'Planning failed before grasp closure.'},
+    {scene:3,native:'failed',failed_step:25,operation:'move_delta',reason:'The base move was rejected: its path is blocked (part of the robot would come too close to something in the scene).',eval:'failed',eval_reason:'The left drawer was not opened.'}];
+  const v={version:1,version_id:'v0001',execution_id:'e000001',native_success:false,agree:true,scenes_total:3,scenes_passed:0,cross_seed:{scenes}};
+  const m=LiteModel.build({view:{experiment_id:'x',key:'k',state:'running',dev_v2_compat:{versions:[v]},agent:{tries:[{number:1,execution_id:'e000001',submitted:true}],timeline:[]}},exp:{selection:{}},now:1e9});
+  assert.equal(m.attempts[0].crossShort,'0 of 3 scenes passed · Scenes 1, 2: the arm found no path · Scene 3: the base path was blocked');
+  const html=Chat02.feed(m,{});
+  assert.match(html,/<p class="c2-cross-short">0 of 3 scenes passed · Scenes 1, 2: the arm found no path · Scene 3: the base path was blocked<\/p><details class="c2-cross-more"><summary>Details per scene<\/summary><p>Scene 1: failed at step 114/);
+  assert.equal((html.match(/motion planner could not find/g)||[]).length,2,'the long text only inside Details');
+});
