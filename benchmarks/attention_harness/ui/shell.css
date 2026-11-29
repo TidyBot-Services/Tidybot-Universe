@@ -1806,3 +1806,11 @@ html body #attentionbench-clear#attentionbench-clear .c2-plan>summary .c2-plan-n
 .c2-plan-chev{flex:none;font-style:normal;color:var(--sh-mut);transition:transform .15s}
 .c2-plan[open] .c2-plan-chev{transform:rotate(180deg)}
 .c2-plan[open] ol{margin-top:2px;padding:4px 6px 6px;border-radius:8px;background:var(--sh-card)}
+/* 11-29 (owner: "做成白橙配色"): the plan bar is a white card with an orange edge and an orange "Plan", like the page's accent. */
+html body #attentionbench-clear#attentionbench-clear .c2-plan-pin{background:var(--sh-panel)!important;border-bottom:1px solid var(--sh-line2)!important;padding:8px 14px!important}
+html body #attentionbench-clear#attentionbench-clear .c2-plan{border:1px solid var(--sh-line2)!important;border-left:3px solid var(--sh-acc)!important;border-radius:10px!important;background:var(--sh-card)!important;box-shadow:0 1px 2px #0000000d}
+html body #attentionbench-clear#attentionbench-clear .c2-plan>summary{padding:7px 10px!important}
+html body #attentionbench-clear#attentionbench-clear .c2-plan-k{color:var(--sh-acc)}
+html body #attentionbench-clear#attentionbench-clear .c2-plan-chev{color:var(--sh-acc)}
+html body #attentionbench-clear#attentionbench-clear .c2-plan[open] ol{margin:0 8px;padding:4px 0 6px;border-top:1px solid var(--sh-line2);border-radius:0;background:transparent}
+html body #attentionbench-clear#attentionbench-clear .c2-plan:hover{border-color:color-mix(in srgb,var(--sh-acc) 45%,var(--sh-line2))!important}
