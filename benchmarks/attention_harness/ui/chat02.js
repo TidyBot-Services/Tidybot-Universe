@@ -404,7 +404,7 @@
     return `<details class="c2-plan" data-c2-plan${plan.closed ? '' : ' open'}><summary><span>Robot's plan</span><small>${esc(plan.source)}</small></summary><ol>${plan.rows.map((r, i) => `<li data-state="${r.state}"><button type="button" class="c2-plan-row" data-plan-try="${esc(plan.tryNo)}" data-plan-row="${r.row}" title="${r.state === 'todo' ? 'Not reached in this practice' : 'Watch when this ran'}"${r.state === 'todo' ? ' disabled' : ''}><i aria-hidden="true">${mark[r.state] || i + 1}</i><span>${esc(r.text)}</span>${r.state === 'stuck' ? `<em>failed ${r.fail} of ${r.n}</em><b class="c2-plan-watch">Watch ▶</b>` : ''}</button></li>`).join('')}</ol></details>`;
   }
   // While the robot asks: the NEEDS YOU card (tag, "The robot asks", time left, the question, the frame where it went wrong with
-  // Watch ▶ and Open to mark up →, and the reply box live.js puts inside). It ends the conversation, at its real moment.
+  // Watch ▶; 11-29 (owner: the pen and "Open to mark up" overlapped) the pen "Mark up" in the reply box is the one way into the editor). It ends the conversation, at its real moment.
   function needsYou(m, inner) {
     if (!m.wait) return '';
     return `<section class="c2-needs" data-feed-wait aria-label="The robot needs you"><div class="c2-needs-head"><span class="c2-needs-tag">NEEDS YOU</span>${av('dev')}<b>Dev asks</b>${m.wait.demo ? '<b class="c2-sample">SAMPLE</b>' : ''}<span class="c2-count" data-c2-deadline="${esc(m.wait.deadline_at)}"></span></div>${long(m.wait.question || '', 140)}${frameRow(m.wait.execution_id, !hintOpts.lookOnly)}${inner || ''}</section>`;
@@ -414,7 +414,7 @@
     if (!f) return '';
     const practice = /^Practice/.test(f.name || 'Practice');
     const pic = `<video data-replay-key="hint-card:${esc(executionId)}:needs" muted playsinline preload="metadata" src="${esc(f.url)}#t=${f.at != null ? f.at : 0}" aria-hidden="true" tabindex="-1"></video><i class="c2-frame-play" aria-hidden="true">▶</i>`;
-    return `<div class="c2-frame-row">${practice ? `<button type="button" class="c2-frame-pic" data-c2-try="${esc(f.tryNo)}" aria-label="Watch ${esc(frameLabel(f))}">${pic}</button>` : `<span class="c2-frame-pic">${pic}</span>`}<span class="c2-frame-text"><small>${esc(frameLabel(f))}</small><span>${practice ? `<button type="button" class="c2-link" data-c2-try="${esc(f.tryNo)}">Watch ▶</button>` : ''}<button type="button" class="c2-link" data-hint-open="${esc(executionId)}" data-hint-mode="${open ? 'edit' : 'look'}">${open ? 'Open to mark up →' : 'Look closer →'}</button></span></span></div>`;
+    return `<div class="c2-frame-row">${practice ? `<button type="button" class="c2-frame-pic" data-c2-try="${esc(f.tryNo)}" aria-label="Watch ${esc(frameLabel(f))}">${pic}</button>` : `<span class="c2-frame-pic">${pic}</span>`}<span class="c2-frame-text"><small>${esc(frameLabel(f))}</small><span>${practice ? `<button type="button" class="c2-link" data-c2-try="${esc(f.tryNo)}">Watch ▶</button>` : ''}${open ? '' : `<button type="button" class="c2-link" data-hint-open="${esc(executionId)}" data-hint-mode="look">Look closer →</button>`}</span></span></div>`;
   }
 
   global.Chat02 = {scrub, feed, idleComposer, demoComposer, anytimeComposer, steerThread, tryId, SEND_ICON, liveClock, pinChip, momentText, frameLabel, youBubble, planSteps, planList, needsYou};

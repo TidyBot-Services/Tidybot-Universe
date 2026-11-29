@@ -66,7 +66,7 @@ test('while the robot asks, the NEEDS YOU card ends the conversation and holds t
   const html=Chat02.feed(m,{helpFrame:eid=>frames[eid]||null,lookOnly:false,needsInner:'<div class="c2-hint live c2-needs-form">FORM</div>'});
   assert.ok(html.trimEnd().endsWith('FORM</div></section>'),'the card is the last thing in the conversation');
   assert.match(html,/<section class="c2-needs" data-feed-wait aria-label="The robot needs you"><div class="c2-needs-head"><span class="c2-needs-tag">NEEDS YOU<\/span><div class="c2-av dev"[^]*?<\/div><b>Dev asks<\/b><span class="c2-count" data-c2-deadline="1795400100"><\/span><\/div><p>How do I grip the upper drawer handle\?<\/p>/);
-  assert.match(html,/<button type="button" class="c2-link" data-c2-try="6">Watch ▶<\/button><button type="button" class="c2-link" data-hint-open="e000006" data-hint-mode="edit">Open to mark up →<\/button>/);
+  assert.match(html,/<button type="button" class="c2-link" data-c2-try="6">Watch ▶<\/button><\/span>/);assert.doesNotMatch(html,/Open to mark up/,'the pen is the one way in');
   assert.match(live,/agentReplyForm\(wait\)\.replace\('<button class="op-reply-send"',pen\+'<button class="op-reply-send"'\)/);
   assert.match(live,/const composer=wait\|\|m\.wait\?\.demo\?'':/);
   assert.match(live,/html=html\.replace\(\/<span class="c2-count" data-c2-deadline="\(\[\^"\]\*\)"><\\\/span>\/,`<b class="c2-count" data-agent-reply-countdown/,'the real countdown');

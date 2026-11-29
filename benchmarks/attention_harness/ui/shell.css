@@ -1759,7 +1759,7 @@ html body #attentionbench-clear#attentionbench-clear .c2-link{display:inline;mar
 html body #attentionbench-clear#attentionbench-clear .c2-link:hover{text-decoration:underline}
 .c2-needs-form [data-hint-preset]{display:none!important}
 html body #attentionbench-clear#attentionbench-clear .c2-needs-form .op-reply-compose{border-radius:999px!important;align-items:center}
-html body #attentionbench-clear#attentionbench-clear .c2-needs .c2-pen{width:30px;height:30px;border-radius:50%}
+html body #attentionbench-clear#attentionbench-clear .c2-needs .c2-pen{width:auto;height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:999px;font:600 13px "DM Sans",system-ui,sans-serif}
 .c2-frame-text>span{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
 html body #attentionbench-clear#attentionbench-clear .c2-frame-pic{width:108px;height:62px}
 .c2-plan-row i{color:var(--sh-mut);font-size:11px}

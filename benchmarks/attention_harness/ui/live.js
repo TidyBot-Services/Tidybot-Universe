@@ -7349,7 +7349,7 @@
     chatModel=m;
     // 11-29 (owner: "need you用这种样式"): while the robot asks, the NEEDS YOU card ends the conversation and holds the reply box
     // (one pill with the pen that opens the picture editor, Send, "Let the AI advisor decide"), so no second box at the bottom.
-    const pen=`<button type="button" class="c2-pen" data-hint-open="${esc(m.wait?.execution_id||'')}" data-hint-mode="edit" aria-label="Open the picture editor" title="Draw on the scene"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg></button>`;
+    const pen=`<button type="button" class="c2-pen" data-hint-open="${esc(m.wait?.execution_id||'')}" data-hint-mode="edit" aria-label="Mark up the scene" title="Draw on the scene: point, path or keep-out box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg><span>Mark up</span></button>`;
     const needsInner=wait?`<div class="c2-hint live c2-needs-form">${agentReplyForm(wait).replace('<button class="op-reply-send"',pen+'<button class="op-reply-send"')}</div>`:m.wait?.demo?Chat02.demoComposer(m).replace(/<label>[\s\S]*?<\/label>/,'').replace('<button type="button" class="c2-send"',pen+'<button type="button" class="c2-send"'):'';
     let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds,crossSeed:snapshot.agent.cross_seed||null,ownSeed:m.runSeed!==undefined?m.runSeed:(snapshot.rawCell?.seed??null),
       helpFrame,hintPicture,lookOnly:!(wait||m.wait?.demo),needsInner,steerAll,
