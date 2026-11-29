@@ -552,3 +552,15 @@ def test_a_person_message_is_rebuilt_from_named_fields():
 
 def test_visitors_may_choose_anytime():
     assert 'shared_help' in policy.VISITOR_POLICIES
+
+
+def test_every_file_the_run_page_loads_is_servable():
+    """11-29: hint_editor.js was added to the page but not to UI_ASSETS, so Remote answered 404 and the NEEDS YOU pen did nothing.
+    Every script, stylesheet and icon index.html names must be servable, so the next new file fails here instead of on live."""
+    import re
+    from pathlib import Path
+    html = (Path(__file__).resolve().parents[2] / 'benchmarks/attention_harness/ui/index.html').read_text(encoding='utf-8')
+    names = set(re.findall(r'(?:src|href)="(?:/ui/|\./)?([A-Za-z0-9_./-]+\.(?:js|css|svg|png|jpg|webp))(?:[?#][^"]*)?"', html))
+    assert 'hint_editor.js' in names and 'live.js' in names
+    missing = sorted(n for n in names if policy.ui_asset(n) is None)
+    assert not missing, missing

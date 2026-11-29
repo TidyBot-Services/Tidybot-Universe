@@ -20,6 +20,8 @@ UI_ASSETS = {'shell.css': 'text/css; charset=utf-8', 'shell.js': 'text/javascrip
              'home.css': 'text/css; charset=utf-8', 'home.js': 'text/javascript; charset=utf-8', 'memory_soon.css': 'text/css; charset=utf-8',
              # 11-18: the Run page's right-side Conversation panel
              'chat02.js': 'text/javascript; charset=utf-8', 'lite_model.js': 'text/javascript; charset=utf-8',
+             # 11-29: the DIY mark-up hint editor (diy-hints); without it the NEEDS YOU pen does nothing on Remote
+             'hint_editor.js': 'text/javascript; charset=utf-8',
              # 11-23: HAIL-Bench logo (tab icons; the header mark is inline SVG)
              'attention_log.js': 'text/javascript; charset=utf-8', 'analysis.js': 'text/javascript; charset=utf-8', 'pages.css': 'text/css; charset=utf-8', 'author-yifei-shao.jpg': 'image/jpeg', 'author-zhuohan-fang.jpg': 'image/jpeg', 'favicon.svg': 'image/svg+xml', 'favicon-32.png': 'image/png', 'apple-touch-icon.png': 'image/png'}
 # Home background (home-bg-hail): a poster and a muted loop.
