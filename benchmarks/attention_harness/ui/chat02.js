@@ -262,6 +262,8 @@
     html += liveSteps(m, st.kind === 'running' && !m.wait);
     (opts.memoryFailures || []).forEach(text => { html += `<div class="c2-sys bad" role="alert">Memory analysis error: ${esc(text)}</div>`; });
     if (st.ended) html += `<div class="c2-sys">${st.kind === 'solved' ? `Solved on Submission ${m.solvedAttempt ? m.solvedAttempt.n : ''}.` : st.kind === 'stopped' ? (opts.stoppedBy === 'manager' ? 'A manager stopped this run.' : 'You stopped this run.') : /^Solved/.test(st.label||'') ? (st.allScenes ? 'The run counts as solved: a submission passed all 3 scenes.' : `The run counts as solved: a submission passed the run's main scene (${st.label.replace('Solved · ','')}).`) + ` It ended with ${m.used} of ${m.limit} submissions used.` : `The run ended without solving the task (${m.used} of ${m.limit} submissions used).`} The conversation stays here.</div>`;
+    // 11-29 ("You or the agent, anytime"): your messages and the robot's replies, newest at the bottom; NEEDS YOU stays last.
+    html += steerThread(m, {all: opts.steerAll});
     if (m.wait) html += needsYou(m, opts.needsInner);   // the NEEDS YOU card is the newest thing, last in the conversation
     return html || '<div class="c2-sys">Nothing has happened yet.</div>';
   }

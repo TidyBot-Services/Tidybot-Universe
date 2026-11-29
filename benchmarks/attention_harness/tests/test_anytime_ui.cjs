@@ -55,9 +55,17 @@ test('the thread shows each message with its state and the robot replies, newest
   assert.doesNotMatch(Chat02.steerThread(model({steer:many}),{all:true}),/Show \d+ earlier/);
 });
 
+test('in the conversation the thread comes after the history and before a NEEDS YOU card',()=>{
+  const m=model({wait:{execution_id:'e000003',question:'Which handle?',deadline_at:Date.now()/1000+60},current:{tries:[]},used:0,limit:10});
+  const html=Chat02.feed(m,{needsInner:'<form>reply</form>'});
+  const thread=html.indexOf('data-c2-thread'),needs=html.indexOf('data-feed-wait');
+  assert.ok(thread>0&&needs>thread,`${thread} ${needs}`);
+  assert.doesNotMatch(Chat02.feed(model({current:{tries:[]},used:0,limit:10,anytime:false}),{}),/data-c2-thread/);
+});
+
 test('the page sends to /message with the compose time and keeps the draft, and the box replaces the dimmed one',()=>{
   assert.match(live,/\/message`,\{method:'POST'[\s\S]{0,200}content,interrupt,\.\.\.\(seconds!==null\?\{compose_seconds:/);
-  assert.match(live,/html\+=Chat02\.steerThread\(m,\{all:steerAll\}\);/,'the thread ends the conversation, newest at the bottom');
+  assert.match(live,/needsInner,steerAll,/);
   assert.match(live,/m\.anytime\?Chat02\.anytimeComposer\(m,\{draft:stored\(steerKey\(\)\)\|\|''\}\):Chat02\.idleComposer\(m\)/);
   assert.match(live,/Only \$\{esc\(ownerName\)\} can \$\{m\.anytime\?'write to':'answer'\} the robot on this run\./);
 });

@@ -7352,13 +7352,11 @@
     const pen=`<button type="button" class="c2-pen" data-hint-open="${esc(m.wait?.execution_id||'')}" data-hint-mode="edit" aria-label="Open the picture editor" title="Draw on the scene"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg></button>`;
     const needsInner=wait?`<div class="c2-hint live c2-needs-form">${agentReplyForm(wait).replace('<button class="op-reply-send"',pen+'<button class="op-reply-send"')}</div>`:m.wait?.demo?Chat02.demoComposer(m).replace(/<label>[\s\S]*?<\/label>/,'').replace('<button type="button" class="c2-send"',pen+'<button type="button" class="c2-send"'):'';
     let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds,crossSeed:snapshot.agent.cross_seed||null,ownSeed:m.runSeed!==undefined?m.runSeed:(snapshot.rawCell?.seed??null),
-      helpFrame,hintPicture,lookOnly:!(wait||m.wait?.demo),needsInner,
+      helpFrame,hintPicture,lookOnly:!(wait||m.wait?.demo),needsInner,steerAll,
       // 11-22 (user): a run a manager stopped says so in the conversation too.
       stoppedBy:snapshot.lobby?.managed?.action==='stop'?'manager':null});
     // ?demo=wait: a sample drawn hint is shown here after "Send hint" (nothing is sent).
     if(m.wait?.demo&&demoHints.length)html+=demoHints.map((h,i)=>Chat02.youBubble(h,m.helps.length+1+i,'',' · <b class="c2-sample">SAMPLE</b>')).join('');
-    // 11-29 ("You or the agent, anytime"): your messages and the robot's replies come last, newest at the bottom, like a chat.
-    html+=Chat02.steerThread(m,{all:steerAll});
     if(m.wait&&!m.wait.demo)html=html.replace(/<span class="c2-count" data-c2-deadline="([^"]*)"><\/span>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';
