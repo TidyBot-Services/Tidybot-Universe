@@ -12,6 +12,7 @@
   const POLICY_TEXT = {
     reactive_help: 'Asks you after a failed submission.',
     agent_initiated_help: 'Decides for itself when to ask you.',
+    shared_help: 'You can write to it anytime; it may also ask you.',
     autonomous: 'Works alone and never asks you.',
     full_trace_aware_attention_planner: 'A planner decides when to ask you.'
   };
@@ -306,6 +307,8 @@
         provider: answer.provider, trigger: answer.fallback_trigger || (answer.flags && answer.flags.fallback_trigger) || null, forced: Boolean(answer.forced_fallback),
         reasonText: refused ? refusalReason(r) : clean((answer.decision && answer.decision.reason) || answer.reason || ''), question: clean(question),
         refused, late: Boolean(late), lateText,
+        // 11-28 (DIY hint): a person's drawn hint (moment, marks, picture) and the words they typed themself.
+        hint: human && answer.hint && typeof answer.hint === 'object' ? answer.hint : null, typed: human && typeof answer.typed === 'string' ? clean(answer.typed) : null,
         failed: r.status === 'help_error' && !late, failText: r.status === 'help_error' ? (timedOut ? 'nobody answered in time and the request timed out' : 'the request could not be completed') : ''};
     });
 
@@ -358,6 +361,8 @@
       attempts, current: {tries: current, start: currentStart, running: Boolean(a.executing)}, executing: a.executing || null,
       waitSeconds: num(sel.human_reply_seconds), helpBudget: (num(sel.help_budget) || num(a.limits && a.limits.help)) >= 1000 ? null : num(sel.help_budget) || num(a.limits && a.limits.help) || null,
       helps, humanHints, advisorHelps: helps.filter(h => !h.human && !h.refused), wait,
+      // 11-29 (owner, "You or the agent, anytime"): the person's messages (queued / delivered / acknowledged) and Dev's replies.
+      anytime: view.policy_id === 'shared_help', steer: a.steer || null,
       problems, runProblems, tryProblems, minor, stuck, setup, error,
       humanSeconds: num(att.actual_human_seconds) || 0, estimatedHumanSeconds: num(att.hint_human_seconds) || 0,
       quota: ownKey && a.quota ? {percent: a.quota.used_percent, runPoints: a.quota.run_points} : null,

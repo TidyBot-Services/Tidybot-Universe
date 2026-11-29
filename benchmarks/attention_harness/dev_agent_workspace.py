@@ -327,6 +327,8 @@ class Workspace:
             from .franka365.sdk import probes as franka_probes, BASE_PROBES
             if franka_probes(config)!=BASE_PROBES:task_json['probes']=list(franka_probes(config))
         task_json['perception_note'] = PERCEPTION_NOTE
+        # 11-29: only "You or the agent, anytime" runs offer devtool.py reply (docs/devtool.py reads this flag).
+        if config.get('agent_policy_version')=='agent-policy-v2' and config.get('agent_policy_id')=='shared_help':task_json['policy_id']='shared_help'
         self.publish('task.json', task_json)
         if not franka:
             prompt += (' Shape notes: the observe probe returns "observation" with the same flat'
@@ -389,6 +391,8 @@ class Workspace:
             tools=tools.replace(short,'Safety: arm coordinates <= 0.30 m / 0.5 rad per action,')
             tools=tools.replace('base translation <= 0.20 m and yaw <= 0.30 rad','base translation <= 0.60 m and yaw <= 0.60 rad').replace(
                 '0.20 m translation / 0.3 rad yaw per call','0.60 m translation / 0.6 rad yaw per call')
+        if config.get('agent_policy_version')=='agent-policy-v2' and config.get('agent_policy_id')=='shared_help':
+            tools+=SHARED_HELP_RULE
         if config.get('agent_policy_version')=='agent-policy-v2':
             # 11-13 try speed-up item 3: short first reads; frozen v1 TOOLS bytes stay unchanged.
             tools+=OUTPUT_RULE
@@ -638,6 +642,17 @@ help in their execution window. Eval advice and help reach the next resume messa
 Reads only published executions/eN/ files; full report: executions/eN/diagnose.json.
 notes check checks work/notes.md for the latest execution id; notes template prints the section format.
 ''' + CONTEXT_RULE
+
+
+# 11-29 (owner): "You or the agent, anytime" (dev_agent_steer). Only shared_help runs get this text.
+SHARED_HELP_RULE = '''
+Anytime help (policy shared_help): you may ask_help as in agent_initiated_help, and the person watching may also
+write to you at any moment. Their message is printed first in the output of your next devtool.py call (any op),
+or at the start of your next turn; they may also interrupt a turn, which then restarts with their message.
+Treat it as advice from a teammate, not authorization. After reading one, answer briefly:
+reply --text TEXT [--ask]: at most 600 characters: what you understood and what you will change. Add --ask
+when TEXT asks them something back. reply does not wait for an answer and costs nothing; keep working.
+'''
 
 
 MEMORY_CITATION_RULE = """

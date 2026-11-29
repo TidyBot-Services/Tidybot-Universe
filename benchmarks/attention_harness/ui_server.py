@@ -1203,7 +1203,9 @@ def create_server(
                 try:
                     if dev_v2_bridge is None:raise FileNotFoundError('isolated bridge not configured')
                     size=int(self.headers.get('Content-Length','0'))
-                    if self.headers.get('Content-Type','').split(';')[0]!='application/json' or not 0<size<=32768:raise ValueError('bounded JSON object required')
+                    # 11-28 (DIY hint): a reply may carry its marked-up picture, so help-reply takes up to 1.2 MB.
+                    limit=1_200_000 if urlsplit(self.path).path.endswith('/help-reply') else 32768
+                    if self.headers.get('Content-Type','').split(';')[0]!='application/json' or not 0<size<=limit:raise ValueError('bounded JSON object required')
                     body=json.loads(self.rfile.read(size))
                     if not isinstance(body,dict):raise ValueError('JSON object required')
                     if urlsplit(self.path).path=='/api/dev-v2/experiments':
@@ -1218,7 +1220,7 @@ def create_server(
                                         desc.setdefault('base_url_host',known[desc['credential']]['base_url_host'])
                     human=bool(human_token and secrets.compare_digest(self.headers.get('X-Attention-Human-Token',''),human_token))
                     self._json(dev_v2_bridge.post(urlsplit(self.path).path,body,human_authorized=human,
-                        **({'replied_by':owner_of(self) if public_gateway else 'operator'} if urlsplit(self.path).path.endswith('/help-reply') else {}),
+                        **({'replied_by':owner_of(self) if public_gateway else 'operator'} if urlsplit(self.path).path.endswith(('/help-reply','/message')) else {}),
                         keys=RunCredentials(vault,owner_of(self),allow_custom,allow_private_hosts)))
                 except PermissionError as error:self._json({'error':str(error)},403)
                 except FileNotFoundError as error:self._json({'error':str(error)},404)

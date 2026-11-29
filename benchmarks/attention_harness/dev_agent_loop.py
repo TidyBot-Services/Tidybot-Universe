@@ -493,6 +493,15 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             prompt+=' Unseen events: '+json.dumps(events[delivered:],sort_keys=True)+'. Budgets left: '+json.dumps(ledger.snapshot()['remaining'],sort_keys=True)
             delivered=len(events);save()
         if initial_help:prompt+='\nPre-task demo: '+json.dumps(initial_help,ensure_ascii=False)
+        # 11-29 (owner, "You or the agent, anytime"): the person may write at any moment (dev_agent_steer). Between
+        # turns a queued message opens the next prompt; during a turn it rides on Dev's next devtool response (broker);
+        # "Interrupt now" ends a turn that has nothing in the simulator, and the next turn starts with the message.
+        steering=agent_policy_version=='agent-policy-v2' and policy=='shared_help'
+        if steering:from . import dev_agent_steer as steer
+        def with_messages(text):
+            if not steering:return text
+            rows=steer.take(workspace.private,'turn:t%06d'%(session.turn+1))
+            return (steer.for_dev(rows)+'\n\n'+text) if rows else text
         while stop is None:
             command=control()
             if command in ('pause','cancel'):
@@ -508,7 +517,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                 if capped:stop=capped;break
             jid='turn:t%06d'%(session.turn+1)
             ledger.reserve(jid,'model_turn',{'model_turns':1});ledger.claim(jid)
-            before=len(broker.records);last_sample=last_cap=time.monotonic();failure=None;progress_before=moved(snap);boundary=False
+            before=len(broker.records);last_sample=last_cap=last_steer=time.monotonic();failure=None;progress_before=moved(snap);boundary=False;interrupted=False
+            prompt=with_messages(prompt)
             try:
                 stream=session.resume(session.thread_id,prompt) if session.thread_id else session.start(prompt)
                 for event in stream:
@@ -541,6 +551,13 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                         # once an accepted submit is fully handled (response, Eval and help recorded, nothing running),
                         # end this turn; the version boundary below then starts the new thread.
                         boundary=True;session.cancel('version_boundary')
+                    if (steering and not boundary and not interrupted and stop is None and broker.stop_reason is None
+                            and broker.active is None and time.monotonic()-last_steer>=.25):
+                        # Never while a practice, submission or Eval runs: that request finishes and its response
+                        # carries the message instead (the interrupt then stays queued for nothing and is delivered there).
+                        last_steer=time.monotonic()
+                        if steer.interrupt_requested(workspace.private):
+                            interrupted=True;session.cancel('person_interrupt')
             except Exception as exc:
                 failure=str(exc)
             finally:
@@ -550,17 +567,18 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                     time.sleep(.02)
                 ledger.settle(jid,dict(error=failure),usage=session.usage if isinstance(session.usage,dict) else None)
             if stop is None and broker.stop_reason=='no_progress':stop='no_progress'
-            if boundary:failure=None  # ended by the harness at a version boundary, not a Dev failure
+            if boundary or interrupted:failure=None  # ended by the harness (version boundary) or the person, not a Dev failure
             session_failures=session_failures+1 if failure and stop is None else 0
             if stop:break
             if broker.quarantined or session_failures>=SESSION_FAILURE_LIMIT:stop='fatal_error';break
             # A turn whose only requests were unchanged_source rejections made no progress.
             new=list(broker.records.values())[before:]
-            idle=idle+1 if all(r['response'].get('error')=='unchanged_source' for r in new) else 0
+            # A turn the person interrupted is theirs, not Dev idling: it counts toward neither idle nor quiet turns.
+            idle=idle if interrupted else idle+1 if all(r['response'].get('error')=='unchanged_source' for r in new) else 0
             save()
             if idle>=3:stop='agent_idle';break
             if moved(ledger.snapshot())!=progress_before:quiet_turns=0;broker.rejection_streak=None
-            else:quiet_turns+=1
+            elif not interrupted:quiet_turns+=1
             save()
             if quiet_turns>=QUIET_TURN_LIMIT:stop='no_progress_turns';break
             if token_caps is not None:
@@ -576,10 +594,12 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                 prompt=fresh_prompt(bootstrap(workspace,ledger,policy),workspace,broker.histories['versions'][-1],thread_versions)+'\n'
                 failure=None
             if failure:prompt='The previous turn ended with an error: '+failure[:300]+'. '+prompt
+            if interrupted:prompt='The person watching interrupted your previous turn to tell you something (their message is above). '+prompt
             prompt+='Unseen events: '+json.dumps(unseen,sort_keys=True)+'. Budgets left: '+json.dumps(ledger.snapshot()['remaining'],sort_keys=True)
             if memory and memory_visible:prompt+='\n'+memory.message
             workspace.publish('events/resume-t%06d.json'%(session.turn+1),dict(message=prompt));save()
         if watching:watching.set()
+        if steering and stop!='operator_paused':steer.close(workspace.private)  # a paused run takes messages for its resume
         finish_v2(stop)
         if stop=='operator_paused':ledger.pause()
         extra_fields={}

@@ -178,12 +178,17 @@ def main():
         listed = json.loads(task_file.read_text()).get('probes')
         if isinstance(listed, list):
             probes = FRANKA_PROBES + tuple(p for p in FRANKA_OPTIONAL_PROBES if p in listed)
-    parser.add_argument('op', choices=['submit', 'run', *probes, 'ask_help', 'status', 'wait', 'diagnose', 'notes'])
+    ops = ['submit', 'run', *probes, 'ask_help', 'status', 'wait', 'diagnose', 'notes']
+    # 11-29: "You or the agent, anytime" runs answer the person with reply (the broker refuses it in other policies).
+    if task_file.is_file() and json.loads(task_file.read_text()).get('policy_id') == 'shared_help':ops.append('reply')
+    parser.add_argument('op', choices=ops)
     parser.add_argument('id', nargs='?')
     parser.add_argument('--entry'); parser.add_argument('--reason', default='')
     parser.add_argument('--summary')
     parser.add_argument('--text-prompt'); parser.add_argument('--camera-id', choices=cameras)
     parser.add_argument('--question', default=''); parser.add_argument('--no-eval', action='store_true')
+    parser.add_argument('--text', help='reply: your answer to the person (at most 600 characters)')
+    parser.add_argument('--ask', action='store_true', help='reply: your text asks the person something back')
     for name in ('target', 'action', 'start-joints', 'base-offset'):
         parser.add_argument('--' + name, type=json.loads)
     parser.add_argument('--top', type=int, help='base_placement: how many poses (1..8)')
@@ -226,6 +231,9 @@ def main():
             if args.entry:payload['entry']=args.entry
             if args.op == 'submit':payload['summary']=args.summary.strip()
         if args.op == 'ask_help': payload = dict(question=args.question)
+        if args.op == 'reply':
+            if not args.text or not args.text.strip(): parser.error('reply requires --text')
+            payload = dict(text=args.text, **({'ask': True} if args.ask else {}))
         # Only an explicit --scene is sent, so requests without it stay byte-identical to older runs.
         if args.scene and args.op == 'run':payload['scene']=args.scene
         elif args.scene:payload['scene']=args.scene[0]
@@ -243,6 +251,11 @@ def main():
         try: os.fsync(fd)
         finally: os.close(fd)
         value = wait(root, rid, args.timeout, hashlib.sha256(data).hexdigest())
+    # 11-29 (shared_help): a message from the person comes first, so Dev reads it before the step's own output.
+    note = value.pop('person_message_text', None) if isinstance(value, dict) else None
+    if note:
+        value.pop('person_messages', None)
+        print(note + '\n')
     print(completion(value, root, rid, args.full) if args.op in ('run', 'submit') else show(value, root, rid, args.full))
     return 0 if value['status'] == 'completed' else 2 if value['status'] == 'pending' else 1
 

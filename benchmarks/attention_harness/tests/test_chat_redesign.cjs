@@ -1,0 +1,74 @@
+// 11-29 (owner: "robot plan常驻在最上面 然后 need you用这种样式 其他的和现在的live的保持一致先就行，然后 robot plan 我觉得 你的文字
+// 正常人难以听懂"): the Conversation column is the live one, plus the robot's plan pinned at the top in plain words and, while the
+// robot asks, the NEEDS YOU card (with the reply box and the DIY hint pen) ending the conversation.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const LiteModel=require('../ui/lite_model.js'),window={LiteModel};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../ui/chat02.js'),'utf8'),{window,Date});
+const J=x=>JSON.parse(JSON.stringify(x));  // values from the page's own context
+const {Chat02}=window,live=fs.readFileSync(path.join(__dirname,'../ui/live.js'),'utf8'),css=fs.readFileSync(path.join(__dirname,'../ui/shell.css'),'utf8');
+
+// The code outline of a real Franka drawer policy (11-29 screenshot), one row per line, with its robot calls.
+const outline=[
+  {text:'obs = sensors.get_observation()',calls:['sensors.get_observation']},
+  {text:"result = yolo.segment_camera_3d('drawer handle, drawer door', obs['wrist_rgb'])",calls:['yolo.segment_camera_3d']},
+  {text:"bp = sensors.get_base_pose()['position']",calls:['sensors.get_base_pose']},
+  {text:'set dx, dy  (3 lines)',calls:[]},
+  {text:'checked(base.move_delta(amount * (ox - bp[0])))',calls:['base.move_delta']},
+  {text:'checked(base.move_delta(scale * (dx * fx)))',calls:['base.move_delta']},
+  {text:'checked(arm.move_to_pose(handle, quat))',calls:['arm.move_to_pose']},
+  {text:'gripper.close()',calls:['gripper.close']},
+  {text:'checked(arm.move_to_pose(back, quat))',calls:['arm.move_to_pose']}];
+const rows=(stats=[])=>outline.map((r,i)=>({row:i,text:r.text,calls:r.calls,pseudo:false,depth:1,kind:'call',n:stats[i]?.[0]||0,fail:stats[i]?.[1]||0,first:stats[i]?i:null}));
+
+test('the plan reads as plain steps, not code: a fixed mapping from robot calls, object names from the call, same kinds merged',()=>{
+  const steps=Chat02.planSteps(rows(),{lined:false});
+  assert.deepEqual(J(steps.map(s=>s.text)),['Look at the scene','Find the drawer handle','Move the base closer','Reach to the handle','Grip the handle','Pull the drawer open']);
+  assert.ok(steps.every(s=>s.state==='plain'),'no marks without line records');
+  assert.equal(steps[2].row,4,'a step opens the replay at its first line');
+  const html=Chat02.planList({tryNo:9,source:'Practice 9',rows:steps});
+  assert.doesNotMatch(html,/sensors\.|yolo\.|checked\(|older run|no ticks|more in the replay/);
+  assert.match(html,/<summary><span>Robot's plan<\/span><small>Practice 9<\/small><\/summary>/);
+  assert.match(html,/<li data-state="plain"><button type="button" class="c2-plan-row" data-plan-try="9" data-plan-row="1" title="Watch when this ran"><i aria-hidden="true">2<\/i><span>Find the drawer handle<\/span><\/button><\/li>/,'unmarked steps are numbered');
+});
+
+test('with line records: ✓ for steps that worked, "failed N of M" where it got stuck, later steps not reached',()=>{
+  const steps=Chat02.planSteps(rows([[1,0],[1,0],[2,0],,[3,0],[2,0],[4,3]]),{lined:true});
+  assert.deepEqual(J(steps.map(s=>[s.text,s.state])),[['Look at the scene','ok'],['Find the drawer handle','ok'],['Move the base closer','ok'],['Reach to the handle','stuck'],['Grip the handle','todo'],['Pull the drawer open','todo']]);
+  assert.equal(steps[3].fail,3);assert.equal(steps[3].n,4);
+  const html=Chat02.planList({tryNo:9,source:'Practice 9',rows:steps});
+  assert.match(html,/<i aria-hidden="true">✓<\/i><span>Look at the scene<\/span>/);
+  assert.match(html,/<i aria-hidden="true">✗<\/i><span>Reach to the handle<\/span><em>failed 3 of 4<\/em><b class="c2-plan-watch">Watch ▶<\/b>/);
+  assert.match(html,/<li data-state="todo"><button type="button" class="c2-plan-row"[^>]*disabled>/);
+});
+
+test('unknown calls fall back to a plain verb; a long plan keeps 7 steps around where it is stuck',()=>{
+  assert.deepEqual(J(Chat02.planSteps([{row:0,text:'head.tilt_down()',calls:['head.tilt_down']},{row:1,text:'torso.set_height(0.3)',calls:['torso.set_height']},{row:2,text:'sensors.get_observation()',calls:['sensors.get_observation']},{row:3,text:'robot.wave_hello()',calls:['robot.wave_hello']}],{}).map(s=>s.text)),['Look at the scene','Move the arm','Wave hello'],'a second look folds into the step before it');
+  const many=Array.from({length:12},(_,i)=>({row:i,text:`thing_${i}()`,calls:[`robot.step_${i}`],n:1,fail:i===9?1:0,first:i}));
+  const steps=Chat02.planSteps(many,{lined:true,max:7});
+  assert.equal(steps.length,7);assert.ok(steps.some(s=>s.state==='stuck'));
+});
+
+test('the plan is pinned above the conversation; the conversation itself is the live one (no Now bar, no "What happened")',()=>{
+  assert.match(live,/<div class="c2-pane" data-pane="chat">\$\{plan\?`<div class="c2-plan-pin" data-c2-plan-pin>\$\{plan\}<\/div>`:''\}<div class="c2-feed" data-c2-feed>\$\{html\}<\/div>\$\{composer\}<\/div>/);
+  assert.match(css,/\.c2-plan-pin\{flex:none;/);
+  assert.equal(Chat02.nowLine,undefined,'no Now bar');
+  assert.match(live,/const steps=Chat02\.planSteps\(/);assert.doesNotMatch(live,/older run, no ticks/);
+  const m={helps:[],attempts:[],current:{tries:[{number:1,ok:false,why:'Stopped'}],start:0},status:{kind:'running'},activity:{items:[]}};
+  assert.doesNotMatch(Chat02.feed(m,{}),/What happened|c2-hrow|c2-section/);
+});
+
+test('while the robot asks, the NEEDS YOU card ends the conversation and holds the reply box with the pen; no box at the bottom',()=>{
+  const frames={e000006:{url:'/r/e000006.mp4',at:31,why:'safe motion refusal',tryNo:6,name:'Practice 6'}};
+  const m={helps:[],attempts:[],current:{tries:[{number:6,ok:false,why:'safe motion refusal'}],start:0},status:{kind:'running'},activity:{items:[]},
+    wait:{execution_id:'e000006',question:'How do I grip the upper drawer handle?',deadline_at:1795400100}};
+  const html=Chat02.feed(m,{helpFrame:eid=>frames[eid]||null,lookOnly:false,needsInner:'<div class="c2-hint live c2-needs-form">FORM</div>'});
+  assert.ok(html.trimEnd().endsWith('FORM</div></section>'),'the card is the last thing in the conversation');
+  assert.match(html,/<section class="c2-needs" data-feed-wait aria-label="The robot needs you"><div class="c2-needs-head"><span class="c2-needs-tag">NEEDS YOU<\/span><b>The robot asks<\/b><span class="c2-count" data-c2-deadline="1795400100"><\/span><\/div><p>How do I grip the upper drawer handle\?<\/p>/);
+  assert.match(html,/<button type="button" class="c2-link" data-c2-try="6">Watch ▶<\/button><button type="button" class="c2-link" data-hint-open="e000006" data-hint-mode="edit">Open to mark up →<\/button>/);
+  assert.match(live,/agentReplyForm\(wait\)\.replace\('<button class="op-reply-send"',pen\+'<button class="op-reply-send"'\)/);
+  assert.match(live,/const composer=wait\|\|m\.wait\?\.demo\?'':/);
+  assert.match(live,/html=html\.replace\(\/<span class="c2-count" data-c2-deadline="\(\[\^"\]\*\)"><\\\/span>\/,`<b class="c2-count" data-agent-reply-countdown/,'the real countdown');
+  assert.match(live,/\[data-hint-pinned="\$\{execution\}"\],\[data-feed-wait\] \[data-hint-open="\$\{execution\}"\]/,'a typed reply is pinned to the card\'s moment');
+});

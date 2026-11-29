@@ -94,15 +94,50 @@
     return `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim c2-trylog"><div class="c2-meta">${esc(label)} · <b>${tries.length} ${tries.length === 1 ? 'practice' : 'practices'}</b>${stopped ? ` · ${stopped} stopped` : ''}${anySeed && anyScene ? ' · s = scene seed, a plain number is the scene' : anySeed ? ' · s = scene seed' : anyScene ? ' · circles show scenes' : ''}</div><ul class="c2-rows">${body}</ul></div></div>`;
   }
 
+  // 11-28 (owner, "DIY hint"): each help request shows the frame where it went wrong (the practice just before the ask, at the
+  // moment it stopped), labelled in plain words, with a button that opens the mark-up editor. A sent drawn hint shows the time
+  // chip, how many marks, the words and the marked-up picture; clicking the chip jumps the replay there, the picture reopens
+  // the editor read-only. live.js supplies the frames (opts.helpFrame) and the picture links (opts.hintPicture).
+  let hintOpts = {};
+  const PEN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg>';
+  const seconds = s => `${Math.round(s)} s`;
+  const momentText = a => a ? `${a.name || 'Practice ' + a.practice} · ${a.end - a.start < 0.5 ? 'at ' + seconds(a.start) : `${Math.round(a.start)}–${seconds(a.end)}`}` : '';
+  const frameLabel = f => `${f.name || 'Practice ' + f.tryNo}${f.at != null ? ` · at ${seconds(f.at)}` : ''}${f.why ? ` · ${f.why}` : ''}`;
+  // Every <video> here has its own data-replay-key: live.js keeps videos across redraws by that key (one without a key would
+  // be merged with the others and vanish from its card).
+  function frameCard(executionId, open, label) {
+    const f = hintOpts.helpFrame && executionId ? hintOpts.helpFrame(executionId) : null;
+    if (!f) return '';
+    return `<button type="button" class="c2-frame" data-hint-open="${esc(executionId)}" data-hint-mode="${open ? 'edit' : 'look'}" aria-label="${esc(frameLabel(f))} · ${open ? 'open to mark up' : 'open to look closer'}"><video data-replay-key="hint-card:${esc(executionId)}:${open ? 'wait' : 'ask'}" muted playsinline preload="metadata" src="${esc(f.url)}#t=${f.at != null ? f.at : 0}" aria-hidden="true" tabindex="-1"></video><span class="c2-frame-tag">${esc(frameLabel(f))}</span><span class="c2-frame-go">${PEN}${esc(label || (open ? 'Open to mark up' : 'Look closer'))}</span></button>`;
+  }
+  function hintParts(h, n) {
+    const hint = h.hint;
+    if (!hint) return '';
+    const marks = (hint.marks || []).length, pic = hint.picture && hintOpts.hintPicture ? hintOpts.hintPicture(hint.picture) : '';
+    const f = hintOpts.helpFrame && hint.anchor ? hintOpts.helpFrame(hint.anchor.execution_id) : null;
+    const thumb = pic ? `<img src="${esc(pic)}" alt="">` : f ? `<video data-replay-key="hint-chip:${n}" muted playsinline preload="metadata" src="${esc(f.url)}#t=${hint.anchor.start}" aria-hidden="true" tabindex="-1"></video>` : '';
+    const chip = hint.anchor ? `<button type="button" class="c2-pin" data-hint-jump="${n}" title="Show this moment in the replay with the marks">${thumb}<b>${esc(momentText(hint.anchor))}</b></button>` : '';
+    const count = marks ? `<span class="c2-marks">${marks} ${marks === 1 ? 'mark' : 'marks'}</span>` : '';
+    const missing = hint.picture_error ? `<p class="c2-dim" role="alert">The picture could not be saved: ${esc(hint.picture_error)}</p>` : '';
+    return { head: chip || count ? `<div class="c2-pins">${chip}${count}</div>` : '',
+      picture: pic ? `<button type="button" class="c2-hintpic" data-hint-view="${n}" aria-label="Your marked-up picture; open it again"><img src="${esc(pic)}" alt="" loading="lazy"></button>` : missing };
+  }
+
+  function youBubble(h, n, content, extra = '') {
+    const parts = hintParts(h, n), words = h.hint ? (h.typed ? long(h.typed) : '') : content;
+    return `<div class="c2-msg you"${h.sample ? ' data-hint-sample' : ''}><div class="c2-bubble${h.hint ? ' c2-hinted' : ''}"><div class="c2-meta">You · hint ${h.hintNo} · ${when(h.at)}${h.late ? ' · ' + esc(h.lateText) : ''}${extra}</div>${parts ? parts.head : ''}${words}${parts ? parts.picture : ''}</div><div class="c2-av you">Y</div></div>`;
+  }
+
   function exchange(m, h, n) {
     const anchor = `data-feed-help="${n}"`;
     const questionNote = h.question ? long(h.question) : '';
     if (h.refused) return `<div class="c2-sys" ${anchor}>${when(h.at)} · Help #${n}: the request was not accepted (${esc(h.reasonText)}). The robot carried on.${questionNote}</div>`;
     if (h.failed) return `<div class="c2-sys bad" ${anchor} title="${esc(h.failText)}">${when(h.at)} · Help #${n}: no answer arrived. ${/timed out/.test(h.failText) ? 'Nobody replied within the wait, and the request hit its time limit before the AI advisor could answer.' : 'The request could not be completed.'} The robot carried on without an answer.${questionNote}</div>`;
-    const ask = `<div class="c2-msg" ${anchor}><div class="c2-av">R</div><div class="c2-card slim ask"><div class="c2-meta"><b>Help #${n} · the robot asks</b> · ${when(h.at)}</div>${(h.question && long(h.question)) || '<p class="c2-dim">The question text was not recorded.</p>'}</div></div>`;
+    const ask = `<div class="c2-msg" ${anchor}><div class="c2-av">R</div><div class="c2-card slim ask"><div class="c2-meta"><b>Help #${n} · the robot asks</b> · ${when(h.at)}</div>${(h.question && long(h.question)) || '<p class="c2-dim">The question text was not recorded.</p>'}${frameCard(h.executionId, false)}</div></div>`;
     const content = (h.content && long(h.content)) || '<p class="c2-dim">Answered, but no text was recorded.</p>';
     if (h.human) {
-      return ask + `<div class="c2-msg you"><div class="c2-bubble"><div class="c2-meta">You · hint ${h.hintNo} · ${when(h.at)}${h.late ? ' · ' + esc(h.lateText) : ''}</div>${content}</div><div class="c2-av you">Y</div></div>`;
+      // A drawn hint: the person's own words (Dev also got the moment and the numbered list), the chips and the picture.
+      return ask + youBubble(h, n, content);
     }
     const why = h.late ? h.lateText : m.waitSeconds ? `you did not reply within ${m.waitSeconds} s` : 'answered for you';
     return ask + `<div class="c2-msg you"><div class="c2-bubble adv"><div class="c2-meta">AI advisor · ${when(h.at)} · ${esc(why)} · <b>0 min of your attention</b></div>${content}</div><div class="c2-av adv">AI</div></div>`;
@@ -188,6 +223,7 @@
   }
 
   function feed(m, opts) {
+    hintOpts = opts || {};
     const ids = opts.attemptIds || new Map(), recs = opts.tryRecordings || new Map();
     const claimed = new Set(), helpNo = new Map(m.helps.map((h, i) => [h, i + 1]));
     let html = '';
@@ -225,10 +261,10 @@
     // conversation. Replaces the 11-18 "Working" spinner row.
     html += liveSteps(m, st.kind === 'running' && !m.wait);
     (opts.memoryFailures || []).forEach(text => { html += `<div class="c2-sys bad" role="alert">Memory analysis error: ${esc(text)}</div>`; });
-    if (m.wait) {
-      html += `<div class="c2-msg" data-feed-wait><div class="c2-av">R</div><div class="c2-card ask live"><div class="c2-meta"><b>The robot asks you now</b>${m.wait.demo ? ' · <b class="c2-sample">SAMPLE, not a real request</b>' : ''}</div>${long(m.wait.question || '')}<div class="c2-count" data-c2-deadline="${esc(m.wait.deadline_at)}"></div></div></div>`;
-    }
     if (st.ended) html += `<div class="c2-sys">${st.kind === 'solved' ? `Solved on Submission ${m.solvedAttempt ? m.solvedAttempt.n : ''}.` : st.kind === 'stopped' ? (opts.stoppedBy === 'manager' ? 'A manager stopped this run.' : 'You stopped this run.') : /^Solved/.test(st.label||'') ? (st.allScenes ? 'The run counts as solved: a submission passed all 3 scenes.' : `The run counts as solved: a submission passed the run's main scene (${st.label.replace('Solved · ','')}).`) + ` It ended with ${m.used} of ${m.limit} submissions used.` : `The run ended without solving the task (${m.used} of ${m.limit} submissions used).`} The conversation stays here.</div>`;
+    // 11-29 ("You or the agent, anytime"): your messages and the robot's replies, newest at the bottom; NEEDS YOU stays last.
+    html += steerThread(m, {all: opts.steerAll});
+    if (m.wait) html += needsYou(m, opts.needsInner);   // the NEEDS YOU card is the newest thing, last in the conversation
     return html || '<div class="c2-sys">Nothing has happened yet.</div>';
   }
 
@@ -240,9 +276,129 @@
     if (m.status.ended) return '<div class="c2-composer off"><p class="c2-idle">The run has ended · hints are closed.</p></div>';
     return `<div class="c2-composer off c2-hint"><div class="c2-hint-head"><b>Hint for Submission ${m.attempts.length + 1}</b><span>Opens when the robot asks</span></div><div class="c2-hint-box"><textarea rows="1" disabled aria-label="Your hint" placeholder="Nothing to answer right now"></textarea><button type="button" class="c2-hint-send" disabled aria-label="Send hint">${SEND_ICON}</button></div></div>`;
   }
+  // 11-29 (owner, "You or the agent, anytime": "像和coding agent一样 随时能打断 在发送hint"): the box is always open. Send queues
+  // the words for the robot's next step (its next tool call, or its next turn); Interrupt now ends the robot's thinking so
+  // it reads them at once. A practice running in the simulator is never stopped: the words arrive with its result.
+  function anytimeComposer(m, opts = {}) {
+    if (m.status.ended) return '<div class="c2-composer off"><p class="c2-idle">The run has ended · messages are closed.</p></div>';
+    const sim = /^(waiting on execution|Eval)$/.test((m.activity || {}).phase || '');
+    const note = m.status.kind === 'paused' ? 'The robot reads it when the run resumes' : sim ? 'Arrives when this practice ends' : 'The robot reads it at its next step';
+    return `<div class="c2-composer live c2-hint c2-steer" data-c2-steer><div class="c2-hint-head"><b>Message the robot</b><span data-c2-steer-when>${esc(note)}</span></div><div class="c2-hint-box"><textarea rows="1" maxlength="2000" aria-label="Your message to the robot" placeholder="Tell it what to change, anytime" data-c2-steer-input>${esc(opts.draft || '')}</textarea><button type="button" class="c2-hint-send" data-c2-steer-send aria-label="Send at the robot's next step" title="Send · it reads this at its next step">${SEND_ICON}</button></div><div class="c2-steer-foot"><button type="button" class="c2-link" data-c2-steer-interrupt${sim || m.status.kind === 'paused' ? ' title="A running practice is never stopped; the message arrives when it ends"' : ''}>Interrupt now</button><small>Enter sends · Shift+Enter for a new line</small><small class="c2-err" data-c2-steer-err role="alert"></small></div></div>`;
+  }
+
+  // The conversation with the robot, oldest first: your messages on the right with where each one is
+  // (queued → delivered → acknowledged), the robot's replies on the left. Pinned above "What happened".
+  const STEER_STATE = {queued: ['Queued', 'waits for the robot\'s next step'], delivered: ['Delivered', 'the robot has read it'], acknowledged: ['Acknowledged', 'the robot answered']};
+  function steerThread(m, opts = {}) {
+    const t = m.steer;
+    if (!m.anytime || !t || !(t.rows || []).length) return '';
+    const rows = t.rows, shown = opts.all ? rows : rows.slice(-6), more = rows.length - shown.length;
+    const via = r => r.delivered_via === 'interrupt' ? ' · you interrupted' : r.delivered_via === 'step' ? ' · at its next step' : r.delivered_via === 'turn' ? ' · at its next turn' : '';
+    const body = shown.map(r => {
+      if (r.kind === 'dev') return `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim${r.ask ? ' ask' : ''}"><div class="c2-meta"><b>${r.ask ? 'The robot asks you back' : 'The robot'}</b> · ${when(r.at)}</div>${long(r.text)}</div></div>`;
+      const [label, why] = STEER_STATE[r.state] || [r.state, ''];
+      const chip = `<span class="c2-steer-state" data-state="${esc(r.state)}" title="${esc(why)}">${esc(label)}${esc(r.state !== 'queued' ? via(r) : r.interrupt ? ' · interrupt asked' : '')}</span>`;
+      return `<div class="c2-msg you"><div class="c2-bubble"><div class="c2-meta">You · ${when(r.at)} ${chip}</div>${long(r.text)}</div><div class="c2-av you">Y</div></div>`;
+    }).join('');
+    return `<section class="c2-steer-thread" data-c2-thread aria-label="Your conversation with the robot"><div class="c2-section">Talking with the robot · ${t.count} ${t.count === 1 ? 'message' : 'messages'} from you</div>${more > 0 ? `<button type="button" class="c2-link c2-steer-more" data-c2-thread-all>Show ${more} earlier</button>` : ''}${body}</section>`;
+  }
+
   function demoComposer(m) {
     return `<div class="c2-composer live"><label>Hint for Submission ${m.attempts.length + 1} · <b class="c2-sample">SAMPLE</b> · the robot keeps running while you decide</label><div class="c2-row-in"><input type="text" placeholder="Tell it what to do differently" data-c2-demo-input><button type="button" class="c2-send" data-c2-demo-send>Send</button><button type="button" class="c2-alt" data-c2-demo-send>Let the AI advisor decide</button></div><small class="c2-err" data-c2-demo-err></small></div>`;
   }
 
-  global.Chat02 = {scrub, feed, idleComposer, demoComposer, tryId, SEND_ICON, liveClock};
+  // The typed hint is pinned to the same moment as the card: a chip above the box (thumbnail and plain words) and a pen that
+  // opens the editor. Empty when the moment is not known.
+  function pinChip(executionId) {
+    const f = hintOpts.helpFrame && executionId ? hintOpts.helpFrame(executionId) : null;
+    if (!f) return '';
+    return `<div class="c2-pinrow"><span class="c2-pin" data-hint-pinned="${esc(executionId)}" title="Your hint is pinned to this moment"><video data-replay-key="hint-pin:${esc(executionId)}" muted playsinline preload="metadata" src="${esc(f.url)}#t=${f.at != null ? f.at : 0}" aria-hidden="true" tabindex="-1"></video><b>${esc(`${f.name || 'Practice ' + f.tryNo}${f.at != null ? ' · at ' + seconds(f.at) : ''}`)}</b>${f.why ? `<em>${esc(f.why)}</em>` : ''}</span><button type="button" class="c2-pen" data-hint-open="${esc(executionId)}" data-hint-mode="edit" aria-label="Open the picture editor" title="Draw on the scene">${PEN}</button></div>`;
+  }
+
+
+  // 11-29 (owner: "robot plan常驻在最上面 … 你的文字正常人难以听懂"): the robot's plan, always at the top of the column, in plain
+  // words. Built from the replay's code outline with a fixed mapping from robot calls to short steps (no model): each line's
+  // calls give it a kind (look, find, base, reach, grip, let go, pull), consecutive lines of one kind merge, and the object
+  // names come from the call's own words ("Find the drawer handle"). Steps follow the order they ran when the run recorded it.
+  function callKind(call) {
+    const [g, f = ''] = String(call).split('.');
+    if (g === 'yolo' && /to_world|project|depth/.test(f)) return 'look';   // turning a detection into a point: part of finding it
+    if (g === 'yolo' || /detect|segment|locate|find/.test(f)) return 'find';
+    if (/gripper$/.test(g)) return /close|grasp|grip/.test(f) ? 'grip' : /get_|state|width/.test(f) ? 'look' : 'open';
+    if (/grasp|grip|pick/.test(f)) return 'grip';
+    if (/release|place|drop/.test(f)) return 'release';
+    if (/pull|open_(drawer|door)/.test(f)) return 'pull';
+    if (/push|close_(drawer|door)/.test(f)) return 'push';
+    if (g === 'sensors' || g === 'head' || /^get_|observation/.test(f)) return 'look';
+    if (g === 'base') return 'base';
+    if (/arm$|^bimanual$|^torso$/.test(g)) return 'reach';
+    return 'other';
+  }
+  const KIND_RANK = ['pull', 'push', 'grip', 'release', 'open', 'reach', 'base', 'find', 'look', 'other'];
+  // The first quoted name in the call that is an object, not a camera or a field ("'drawer handle, drawer door'" → drawer handle).
+  const NOT_OBJECT = /^(overview|(left |right )?wrist|head|front|side|top|back|base|position|orientation|rgb|depth|cam(era)?)$/;
+  const objectIn = text => {
+    for (const q of String(text || '').matchAll(/(['"])([^'"]{2,80})\1/g)) {
+      const w = q[2].split(/[,;|]/)[0].trim().replace(/[_-]+/g, ' ').toLowerCase();
+      if (/^[a-z][a-z ]{1,40}$/.test(w) && !NOT_OBJECT.test(w)) return w;
+    }
+    return '';
+  };
+  const plainVerb = call => { const f = String(call).split('.').pop().replace(/_+/g, ' ').trim(); return f ? f[0].toUpperCase() + f.slice(1) : 'Move'; };
+  function planSteps(rows, opts = {}) {
+    const lined = !!opts.lined, max = opts.max || 7;
+    let list = rows.filter(r => r.pseudo ? r.moves !== false && r.kind !== 'loop' : (r.calls || []).length);
+    if (lined) list = list.map((r, i) => ({r, i})).sort((x, y) => (x.r.first == null ? Infinity : x.r.first) - (y.r.first == null ? Infinity : y.r.first) || x.i - y.i).map(x => x.r);
+    let target = '', holding = false;
+    const steps = [];
+    list.forEach(r => {
+      let text, kind;
+      if (r.pseudo) { text = String(r.text || '').replace(/:\s*$/, '').trim(); kind = 'own'; }
+      else {
+        const kinds = r.calls.map(callKind);
+        kind = KIND_RANK.find(k => kinds.includes(k)) || 'other';
+        const short = target ? target.split(' ').pop() : '', noun = /\b(drawer|door|cabinet|fridge|oven|lid)\b/.exec(target)?.[1];
+        if (holding && (kind === 'reach' || kind === 'base')) kind = 'pull';
+        if (kind === 'look') text = 'Look at the scene';
+        else if (kind === 'find') { const o = objectIn(r.text); if (o) target = o; text = o ? `Find the ${o}` : short ? `Look for the ${short} again` : 'Find the target'; }
+        else if (kind === 'base') text = target ? 'Move the base closer' : 'Move the base';
+        else if (kind === 'reach') text = short ? `Reach to the ${short}` : 'Move the arm';
+        else if (kind === 'grip') { holding = true; text = short ? `Grip the ${short}` : 'Close the gripper'; }
+        else if (kind === 'release' || (kind === 'open' && holding)) { holding = false; text = 'Let go'; }
+        else if (kind === 'open') text = 'Open the gripper';
+        else if (kind === 'pull') text = noun ? `Pull the ${noun} open` : 'Pull back';
+        else if (kind === 'push') text = noun ? `Push the ${noun} closed` : 'Push';
+        else text = plainVerb(r.calls[0]);
+      }
+      const last = steps[steps.length - 1];
+      // One step per run of the same kind; a second look at the scene folds into the step before it.
+      if (last && (last.text === text || (kind === 'look' && steps.length))) { last.n += r.n || 0; last.fail += r.fail || 0; if (r.fail && !last.failRow) last.failRow = r.row; return; }
+      steps.push({text, row: r.row, failRow: r.fail ? r.row : null, n: r.n || 0, fail: r.fail || 0});
+    });
+    let stuck = false;
+    steps.forEach(s => { s.state = !lined ? 'plain' : !s.n ? 'todo' : s.fail && !stuck ? (stuck = true, 'stuck') : s.fail ? 'ran' : 'ok'; if (s.failRow != null && s.state === 'stuck') s.row = s.failRow; delete s.failRow; });
+    if (steps.length <= max) return steps;
+    const at = Math.max(0, steps.findIndex(s => s.state === 'stuck')), from = Math.max(0, Math.min(at - Math.floor(max / 2), steps.length - max));
+    return steps.slice(from, from + max);
+  }
+  function planList(plan) {
+    if (!plan || !plan.rows || !plan.rows.length) return '';
+    const mark = {ok: '✓', stuck: '✗', todo: '', ran: '·', plain: ''};
+    return `<details class="c2-plan" data-c2-plan${plan.closed ? '' : ' open'}><summary><span>Robot's plan</span><small>${esc(plan.source)}</small></summary><ol>${plan.rows.map((r, i) => `<li data-state="${r.state}"><button type="button" class="c2-plan-row" data-plan-try="${esc(plan.tryNo)}" data-plan-row="${r.row}" title="${r.state === 'todo' ? 'Not reached in this practice' : 'Watch when this ran'}"${r.state === 'todo' ? ' disabled' : ''}><i aria-hidden="true">${mark[r.state] || i + 1}</i><span>${esc(r.text)}</span>${r.state === 'stuck' ? `<em>failed ${r.fail} of ${r.n}</em><b class="c2-plan-watch">Watch ▶</b>` : ''}</button></li>`).join('')}</ol></details>`;
+  }
+  // While the robot asks: the NEEDS YOU card (tag, "The robot asks", time left, the question, the frame where it went wrong with
+  // Watch ▶ and Open to mark up →, and the reply box live.js puts inside). It ends the conversation, at its real moment.
+  function needsYou(m, inner) {
+    if (!m.wait) return '';
+    return `<section class="c2-needs" data-feed-wait aria-label="The robot needs you"><div class="c2-needs-head"><span class="c2-needs-tag">NEEDS YOU</span><b>The robot asks</b>${m.wait.demo ? '<b class="c2-sample">SAMPLE</b>' : ''}<span class="c2-count" data-c2-deadline="${esc(m.wait.deadline_at)}"></span></div>${long(m.wait.question || '', 140)}${frameRow(m.wait.execution_id, !hintOpts.lookOnly)}${inner || ''}</section>`;
+  }
+  function frameRow(executionId, open) {
+    const f = hintOpts.helpFrame && executionId ? hintOpts.helpFrame(executionId) : null;
+    if (!f) return '';
+    const practice = /^Practice/.test(f.name || 'Practice');
+    const pic = `<video data-replay-key="hint-card:${esc(executionId)}:needs" muted playsinline preload="metadata" src="${esc(f.url)}#t=${f.at != null ? f.at : 0}" aria-hidden="true" tabindex="-1"></video><i class="c2-frame-play" aria-hidden="true">▶</i>`;
+    return `<div class="c2-frame-row">${practice ? `<button type="button" class="c2-frame-pic" data-c2-try="${esc(f.tryNo)}" aria-label="Watch ${esc(frameLabel(f))}">${pic}</button>` : `<span class="c2-frame-pic">${pic}</span>`}<span class="c2-frame-text"><small>${esc(frameLabel(f))}</small><span>${practice ? `<button type="button" class="c2-link" data-c2-try="${esc(f.tryNo)}">Watch ▶</button>` : ''}<button type="button" class="c2-link" data-hint-open="${esc(executionId)}" data-hint-mode="${open ? 'edit' : 'look'}">${open ? 'Open to mark up →' : 'Look closer →'}</button></span></span></div>`;
+  }
+
+  global.Chat02 = {scrub, feed, idleComposer, demoComposer, anytimeComposer, steerThread, tryId, SEND_ICON, liveClock, pinChip, momentText, frameLabel, youBubble, planSteps, planList, needsYou};
 })(typeof window !== 'undefined' ? window : globalThis);

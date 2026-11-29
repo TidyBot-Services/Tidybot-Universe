@@ -567,7 +567,7 @@ def test_loop_final_snapshot_and_stop_reason(tmp_path,mode):
     assert result['resources']['used']['help']==(mode in ('idle','versions','executions','session_failure'))
     if mode=='session_failure':assert result['fatal_cause']=='session_failure'
 
-@pytest.mark.parametrize('policy',policies.AGENT_POLICY_IDS[:-1])
+@pytest.mark.parametrize('policy',[p for p in policies.AGENT_POLICY_IDS if p not in ('agent_initiated_help','shared_help')])  # both newer than d1d50d1
 def test_v1_public_bytes_and_legacy_decide_golden(tmp_path,policy):
     """Run the committed P1 classes as an independent pre-change oracle."""
     import shutil

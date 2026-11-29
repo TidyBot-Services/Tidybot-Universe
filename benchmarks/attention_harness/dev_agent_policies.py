@@ -25,7 +25,11 @@ AGENT_POLICY_IDS = (
     "autonomous", "demo_first", "reactive_help", "retry_k_then_ask",
     "budget_matched_random_escalation", "trace_aware_hint_only",
     "full_trace_aware_attention_planner", "agent_initiated_help",
+    # 11-29 (owner): "You or the agent, anytime". Dev asks as in agent_initiated_help; the person may also write at any
+    # moment (dev_agent_steer). Appended last so every index above keeps its meaning.
+    "shared_help",
 )
+AGENT_ASKS = ("agent_initiated_help", "shared_help")
 TRACE_POLICIES = AGENT_POLICY_IDS[5:7]
 _DEFAULTS = {
     "retry_k_then_ask": {"k": 2},
@@ -34,6 +38,7 @@ _DEFAULTS = {
     "trace_aware_hint_only": {"m": 3, "n": 2},
     "full_trace_aware_attention_planner": {"m": 3, "n": 2},
     "agent_initiated_help": {"min_new_executions": 1},
+    "shared_help": {"min_new_executions": 1},
 }
 _CODE = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,127}$")
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -522,7 +527,7 @@ def decide_agent(policy_id: str, parameters: dict, state: PolicyState,
     if event.kind == "execution":
         return out("continue", "execution_recorded")
     if event.kind == "ask_help":
-        if policy_id != "agent_initiated_help" and not state.pending_ask:
+        if policy_id not in AGENT_ASKS and not state.pending_ask:
             return out("continue", "not_eligible")
         if help_remaining <= 0:
             return out("continue", "assistance_budget_exhausted")
@@ -530,10 +535,10 @@ def decide_agent(policy_id: str, parameters: dict, state: PolicyState,
             return out("continue", "request_already_pending")
         if not state.completed_execution_count:
             return out("continue", "no_completed_execution")
-        if policy_id == "agent_initiated_help" and (
+        if policy_id in AGENT_ASKS and (
                 state.completed_execution_count - state.last_help_execution_count < p["min_new_executions"]):
             return out("continue", "new_execution_required")
-        return out("request", state.pending_ask.reason if state.pending_ask else "agent_initiated_help")
+        return out("request", state.pending_ask.reason if state.pending_ask else "agent_initiated_help")  # Dev asked, in either policy
     if state.pending_ask:
         raise ValueError("ask_required: pending obligation before next accepted submit")
     if evidence and evidence.version_id != event.version_id:
@@ -548,7 +553,7 @@ def decide_agent(policy_id: str, parameters: dict, state: PolicyState,
         return out("stop", "trace_safety_interrupt")
     if not failed:
         return out("continue", "eval_passed" if passed else "eval_unavailable")
-    if policy_id in {"autonomous", "demo_first", "agent_initiated_help"}:
+    if policy_id in {"autonomous", "demo_first", *AGENT_ASKS}:
         return out("continue", "no_online_assistance")
     if policy_id == "retry_k_then_ask" and state.retry_failures < p["k"]:
         return out("continue", "retry_before_threshold")

@@ -939,7 +939,7 @@ def execution_help_intervals(cell, agent, ledger_jobs):
         help_value['actual_help_count'] = job.get('resources',{}).get('help',0) if help_value['charged'] else 0
         help_value['actual_cost_known'] = job.get('state') == 'settled'
         help_value['ask_kind'] = ('forced' if cell['policy_id'] in ('reactive_help','retry_k_then_ask') else
-                                  'agent_initiated' if cell['policy_id']=='agent_initiated_help' else 'system_injected')
+                                  'agent_initiated' if cell['policy_id'] in ('agent_initiated_help','shared_help') else 'system_injected')
         raw = _read(private, f'help/{eid}/request-view.json')
         view = clean(display_request_view(raw)) if raw else None
         intervals.append(dict(help_content=clean(help_value), help={'uri':ROOT+f'/executions/{eid}/help.json'},

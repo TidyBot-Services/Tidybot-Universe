@@ -201,6 +201,7 @@ def _link(base,label,root,name):
 
 def _public_name(name):
     if re.fullmatch(r'(?:events/forced-fallback\.json|history/help\.jsonl|executions/e\d+/(?:help|execution|evidence)\.json|versions/v\d+/(?:evidence|decision)\.json)',name):return True
+    if re.fullmatch(r'executions/e\d+/human-hint\.(?:jpg|png)',name):return True  # 11-28: a person's marked-up picture
     if re.fullmatch(r'executions/e\d+/(?:frames\.json|frames/(?:overview|side|top|left_wrist|right_wrist)-\d+-sim-\d+\.\d+s\.(?:png|jpg))',name):return True
     return bool(re.fullmatch(r'(?:events/demo\.json|probes/p\d+\.json|rpc/responses/[A-Za-z0-9_-]{1,64}\.json|history/(?:versions|executions|probes)\.jsonl|history/version_history\.json|versions/v\d+/(?:policy\.py|bundle\.py|bundle-map\.json|submission\.json|eval\.json|help\.json|continue\.json|sources/[A-Za-z0-9_-]+\.py)|executions/e\d+/(?:policy\.py|stdout\.txt|stderr\.txt|trace\.json|state_log\.json|result\.json|initial_observation\.json|final_observation\.json|diagnostics/planner\.json))',name))
 
@@ -295,6 +296,7 @@ def artifact(cell,name,*,_internal=False,wire_json=False):
         raise FileNotFoundError('Agent public evidence unavailable') from None
     except (OSError,ValueError) as exc:raise FileNotFoundError(f'Agent public evidence unavailable: {exc}') from None
     if raw!=canonical:raise FileNotFoundError('Agent public evidence digest mismatch')
+    if re.fullmatch(r'executions/e\d+/human-hint\.(?:jpg|png)',name):return raw,'image/png' if name.endswith('.png') else 'image/jpeg'
     if name.endswith(FRAME_SUFFIXES):
         import hashlib
         folder,filename=name.split('/frames/',1)
@@ -580,6 +582,11 @@ def _projection(store,cell,*,api='/api/dev-v2',now=None):
             scene_seeds=_scene_seeds(soft(private,'scenes.json',None),cell,selection),
             forced_fallback=clean(soft(public,'events/forced-fallback.json')),
             ask_required=[r for r in records if r.get('error')=='ask_required'])
+        if cell.get('policy_id')=='shared_help':
+            # 11-29 ("You or the agent, anytime"): the person's messages with queued / delivered / acknowledged, and Dev's replies.
+            from .dev_agent_steer import thread as steer_thread
+            result['agent']['steer']=clean(steer_thread(private)) or dict(rows=[],open=not stopped,count=0,compose_seconds=0)
+            if stopped:result['agent']['steer']['open']=False
     from .dev_agent_ui_projection import compat, error_groups, scenes_of
     if selection.get('agent_policy_version','agent-policy-v1')=='agent-policy-v2':
         try:

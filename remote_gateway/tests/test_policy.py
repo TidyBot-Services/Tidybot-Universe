@@ -539,3 +539,28 @@ def test_every_finished_run_has_its_card_in_the_run_list_while_the_lobby_lists_t
     listed = policy.filter_runs(dict(dev_sessions=rows), owners, board)['dev_sessions']
     assert len(listed) == 45 and all(r['lobby']['person'] == 'Fox-1' for r in listed)
     assert 'earlier' not in policy.lobby_view(board) and policy.lobby_view(board)['recent'] == board['recent']
+
+
+def test_a_person_message_is_rebuilt_from_named_fields():
+    cell = 'a' * 64
+    assert policy.person_message(dict(cell=cell, content='Go left.', by='spoofed')) == dict(cell=cell, content='Go left.', interrupt=False)
+    assert policy.person_message(dict(cell=cell, content='Go left.', interrupt=True, compose_seconds=3)) == dict(cell=cell, content='Go left.', interrupt=True, compose_seconds=3)
+    for bad in (dict(cell='x', content='a'), dict(cell=cell, content=' '), dict(cell=cell, content='a' * 2001), dict(cell=cell),
+                dict(cell=cell, content='a', interrupt='yes'), dict(cell=cell, content='a', compose_seconds=-1), []):
+        with pytest.raises(policy.Refused):policy.person_message(bad)
+
+
+def test_visitors_may_choose_anytime():
+    assert 'shared_help' in policy.VISITOR_POLICIES
+
+
+def test_every_file_the_run_page_loads_is_servable():
+    """11-29: hint_editor.js was added to the page but not to UI_ASSETS, so Remote answered 404 and the NEEDS YOU pen did nothing.
+    Every script, stylesheet and icon index.html names must be servable, so the next new file fails here instead of on live."""
+    import re
+    from pathlib import Path
+    html = (Path(__file__).resolve().parents[2] / 'benchmarks/attention_harness/ui/index.html').read_text(encoding='utf-8')
+    names = set(re.findall(r'(?:src|href)="(?:/ui/|\./)?([A-Za-z0-9_./-]+\.(?:js|css|svg|png|jpg|webp))(?:[?#][^"]*)?"', html))
+    assert 'hint_editor.js' in names and 'live.js' in names
+    missing = sorted(n for n in names if policy.ui_asset(n) is None)
+    assert not missing, missing

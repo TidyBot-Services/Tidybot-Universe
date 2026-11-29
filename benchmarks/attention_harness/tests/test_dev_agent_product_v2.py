@@ -31,7 +31,7 @@ def test_options_preserve_one_call_and_passthrough():
     assert options['agent_policies']==policies.policy_options()
     bridge=object.__new__(DailyDevV2);bridge.memory=None;bridge.profiles=[];bridge.per_run_budget=True
     assert bridge.options()['agent_policies']==options['agent_policies']
-    assert len(options['agent_policies']['policies'])==8
+    assert len(options['agent_policies']['policies'])==9 and options['agent_policies']['policies'][-1]['policy_id']=='shared_help'  # 11-29: You or the agent, anytime
 
 
 @pytest.mark.parametrize('policy',policies.AGENT_POLICY_IDS)

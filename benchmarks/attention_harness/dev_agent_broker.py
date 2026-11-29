@@ -23,13 +23,14 @@ from .sim_timeshare import SimWaitCancelled
 from .planner_slots import PlannerSlotsBusy
 
 SCHEMA = 'attentionbench.dev-agent-request.v1'
-OPS = {'submit', 'run', 'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run', 'base_placement', 'ask_help', 'status'}
+OPS = {'submit', 'run', 'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run', 'base_placement', 'ask_help', 'status', 'reply'}
 PROBES = {'observe', 'segment_camera_3d', 'find_fixtures', 'ik_check', 'plan_dry_run', 'base_placement'}  # each prober validates its own
 # Probes that take --scene K (one scene of a cross-seed run). 11-25: base_placement was missing from these tables,
 # so the broker rejected every base_placement request as invalid_payload before the prober saw it.
 SCENE_PROBES = ('observe', 'segment_camera_3d', 'ik_check', 'plan_dry_run', 'base_placement')
 PAYLOAD_FIELDS = {
     'submit': {'entry', 'reason', 'summary'}, 'run': {'entry', 'reason', 'scene'}, 'ask_help': {'question'},
+    'reply': {'text', 'ask'},  # shared_help only (dev_agent_steer)
     'segment_camera_3d': {'text_prompt', 'camera_id'},
     'ik_check': {'target', 'start_joints', 'base_offset', 'held_object', 'attachment'},
     'plan_dry_run': {'action', 'start_joints', 'base_offset', 'held_object', 'attachment'},
@@ -186,6 +187,9 @@ class Broker:
         if self.helper is not None:
             try: self.helper.cancelled = self.closing.is_set
             except AttributeError: pass
+        # 11-29 (owner, "You or the agent, anytime"): the person's queued messages ride on Dev's next devtool response.
+        self.steering = self.helper is not None and getattr(self.helper, 'policy', None) == 'shared_help'
+        self._steer_done = set()
         self.records = {}; self.active = None; self.quarantined = False; self.failure = None; self.owner_start_failures = 0; self.step_errors = []
         self.rejection_streak = None; self.repeated_rejection = None
         self.histories = {k: [] for k in ('versions', 'executions', 'probes')}
@@ -210,6 +214,7 @@ class Broker:
                 if path.exists():self.histories[kind]=[json.loads(line) for line in path.read_bytes().splitlines()]
             workspace.published={str(p.relative_to(workspace.canonical)) for p in workspace.canonical.rglob('*') if p.is_file()}
             workspace.regenerate()
+            self._steer_done.update(self.records)  # a recovered receipt is replayed as it was, never given new messages
             for record in self.records.values():self._publish(record['response'])
 
     def status(self):
@@ -218,6 +223,14 @@ class Broker:
 
     def _publish(self, response):
         rid = response['request_id']
+        if self.steering and response['status'] in ('completed','rejected','needs_review') and rid not in self._steer_done:
+            # First final receipt only: a replayed request id returns the same receipt, so a message is delivered once.
+            self._steer_done.add(rid)
+            from . import dev_agent_steer as steer
+            try:rows = steer.take(self.workspace.private, 'request:' + rid)
+            except Exception as exc:
+                rows = [];response['person_messages_error'] = redact_text(type(exc).__name__ + ': ' + str(exc))[:300]
+            if rows:response.update(person_messages=rows, person_message_text=steer.for_dev(rows))
         atomic_write(self.journal, rid + '.json', encode(self.records[rid]))
         if response['status'] in ('completed','rejected','needs_review'):
             self._regenerate_history()
@@ -298,6 +311,17 @@ class Broker:
             if self.validation and op=='ask_help':return reject('policy_denied')
             if op == 'status':
                 response.update(status='completed', result=self.status())
+                return self._publish(response)
+            if op == 'reply':
+                # Dev's answer to the person (shared_help only). Never waits, costs nothing, allowed while a practice runs.
+                if not self.steering:return reject('policy_denied')
+                if set(payload) - payload_fields(op):
+                    response['validation_error']=invalid_payload_detail(op,set(payload)-payload_fields(op),payload_fields(op))
+                    return reject('invalid_payload')
+                from . import dev_agent_steer as steer
+                try:response.update(status='completed', result=steer.reply(self.workspace.private, payload.get('text'), ask=payload.get('ask', False), request_id=rid))
+                except ValueError as exc:
+                    response['validation_error']=str(exc);return reject('invalid_reply')
                 return self._publish(response)
             if self.quarantined: return reject('needs_review')
             if self.active is not None: return reject('busy')
