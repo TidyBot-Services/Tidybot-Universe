@@ -32,7 +32,7 @@ test('submission circles, submission cards and scene chips resolve by id, never 
   assert.match(live,/if\(id===base\)return n\?openAttempt\(n\):false;\s*if\(openReplay\(id\)\)return true;/);
   assert.match(live,/showNoReplay\(n\|\|0,\{kind:'scene'/);
   assert.match(live,/e\.preventDefault\(\);e\.stopPropagation\(\);openAttempt\(att\.dataset\.attnAttempt\);/,'timeline circle');
-  assert.match(live,/openScene\(id,base,sceneButton\.dataset\.label\|\|sceneButton\.textContent/,'scene chip (11-29: a ▶ on a scene line carries its name)');
+  assert.match(live,/openScene\(id,base,sceneButton\.textContent/,'scene chip');
   assert.match(live,/if\(card\.classList\.contains\('c2-msg'\)\)openAttempt\(card\.dataset\.feedAttempt\);/,'submission card');
   assert.doesNotMatch(live,/let left=40;const go=\(\)=>/,'the old 2-second wait for the scene strip is gone');
 });

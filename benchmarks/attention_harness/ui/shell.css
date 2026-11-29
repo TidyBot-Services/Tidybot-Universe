@@ -1700,24 +1700,9 @@ html.he-open{overflow:hidden}
 .he-replay-pic img{display:block;width:100%}
 .he-replay p{margin:6px 0 0}
 
-/* 11-28 (owner, "Conversation redesign", all six ideas with the big NEEDS YOU card): a block pinned above the feed (Now line,
-   robot's plan, NEEDS YOU), rounds folded to one line, submissions led by Changed / Result, each help kept with its answer. */
-.c2-top{flex:none;display:flex;flex-direction:column;gap:8px;max-height:72%;overflow:auto;padding:10px 14px;border-bottom:1px solid var(--sh-line2);background:var(--sh-panel)}
-.c2-now{border-radius:10px;background:var(--sh-ins);color:var(--sh-insink);font:500 13px/1.35 "DM Sans",system-ui,sans-serif}
-div.c2-now,.c2-now>summary{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 11px}
-.c2-now>summary{cursor:pointer;list-style:none}.c2-now>summary::-webkit-details-marker{display:none}
-.c2-now b{flex:none;font-weight:700}
-.c2-now span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sh-insmut)}
-.c2-now .c2-live-time{flex:none;margin-left:auto;font:500 12px "IBM Plex Mono",ui-monospace,monospace;color:var(--sh-insink)}
-.c2-now .c2-now-more{flex:none;margin-left:6px;padding:1px 7px;border-radius:999px;background:#ffffff1f;color:var(--sh-insink);font-size:11px}
-.c2-now .c2-now-more::after{content:" ▾"}.c2-now[open] .c2-now-more::after{content:" ▴"}
-.c2-now-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--sh-insmut)}
-.c2-now-dot[data-state="live"]{background:#69db7c;box-shadow:0 0 0 3px #69db7c33;animation:c2-now-pulse 1.6s ease-in-out infinite}
-.c2-now-dot[data-state="ask"]{background:var(--sh-acc)}
-@keyframes c2-now-pulse{50%{box-shadow:0 0 0 6px #69db7c00}}
-@media (prefers-reduced-motion:reduce){.c2-now-dot[data-state="live"]{animation:none}}
-.c2-now .c2-live-steps{margin:0;padding:2px 12px 10px 28px;max-height:180px;overflow:auto;color:var(--sh-insmut);font-size:12.5px}
-.c2-now .c2-live-steps li{margin:2px 0}.c2-now .c2-live-say{color:var(--sh-insink);font-style:italic}
+/* 11-29 (owner: "robot plan常驻在最上面 然后 need you用这种样式 其他的和现在的live的保持一致"): the robot's plan pinned at the top
+   of the Conversation column (the conversation scrolls under it), and the NEEDS YOU card ending the conversation while the robot asks. */
+.c2-plan-pin{flex:none;padding:10px 14px 8px;border-bottom:1px solid var(--sh-line2);background:var(--sh-panel)}
 .c2-plan{border-radius:10px;background:var(--sh-card);border:1px solid var(--sh-line2);font:400 13px/1.35 "DM Sans",system-ui,sans-serif;color:var(--sh-ink)}
 .c2-plan>summary{display:flex;justify-content:space-between;gap:8px;padding:7px 11px;cursor:pointer;list-style:none;font:600 11px/1.4 "DM Sans",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--sh-mut)}
 .c2-plan>summary::-webkit-details-marker{display:none}
@@ -1749,64 +1734,8 @@ html body #attentionbench-clear#attentionbench-clear .c2-needs .c2-frame{margin:
 html body #attentionbench-clear#attentionbench-clear .c2-needs-form{padding:0}
 .c2-needs-form .op-reply-ask{display:none}
 .c2-needs .c2-composer{padding:0;border:0;background:none}
-/* rounds fold to one line */
-.c2-fold.c2-round{align-self:stretch;border:1px solid var(--sh-line2);border-radius:10px;background:var(--sh-card)}
-.c2-round>summary{display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;list-style:none}
-.c2-round>summary::-webkit-details-marker{display:none}
-.c2-round>summary::before{content:"▸";color:var(--sh-mut);font-size:11px}.c2-round[open]>summary::before{content:"▾"}
-.c2-fold-line{flex:1;min-width:0;display:flex;flex-direction:column}
-.c2-fold-line small{font:500 11px/1.3 "DM Sans",system-ui,sans-serif;color:var(--sh-mut)}
-.c2-fold-line b{font:600 13px/1.35 "DM Sans",system-ui,sans-serif;color:var(--sh-ink)}
-.c2-round .c2-fold-body{padding:0 10px 9px 28px}
-html body #attentionbench-clear#attentionbench-clear .c2-fold-watch{flex:none;margin:0}
-/* submissions: Changed / Result first */
-.c2-attempt .c2-sum{margin:5px 0 0;font-size:13.5px}
-.c2-attempt .c2-sum b{font-weight:700}
-.c2-fold-in{margin-top:6px}
-.c2-fold-in>summary{cursor:pointer;font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut)}
-.c2-fold-in>summary:hover{color:var(--sh-ink)}
-/* each help with its answer */
-.c2-qa{display:flex;flex-direction:column;gap:6px}
-.c2-qa-head{font:600 11px/1.4 "DM Sans",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--sh-mut)}
-.c2-feed>.c2-sys{background:none;padding:2px 8px;font-size:11.5px;text-align:center}
-.c2-feed>.c2-sys.bad{background:var(--sh-badbg)}
 .c2-plan>summary span{flex:none}.c2-plan>summary small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* 11-28 (owner, C2-Final + C3-Now STEP 1): the Now bar's kinds by dot colour, orange while the robot waits for you */
-.c2-now[data-kind] .c2-now-dot{background:var(--sh-insmut);animation:none;box-shadow:none}
-.c2-now[data-kind="dev"] .c2-now-dot{background:#74c0fc}
-.c2-now[data-kind="sim"] .c2-now-dot{background:#69db7c;box-shadow:0 0 0 3px #69db7c33;animation:c2-now-pulse 1.6s ease-in-out infinite}
-.c2-now[data-kind="check"] .c2-now-dot{background:#b197fc}
-.c2-now[data-kind="ask"]{background:var(--sh-acc);color:#fff}
-.c2-now[data-kind="ask"] .c2-now-dot{background:#fff}
-.c2-now[data-kind="ask"] .c2-now-text{color:#fff}
-.c2-now .c2-now-text{flex:1;min-width:0}
-.c2-now .c2-count{flex:none;font:700 12px "IBM Plex Mono",ui-monospace,monospace;color:inherit}
-html body #attentionbench-clear#attentionbench-clear .c2-now-go{flex:none;margin:0;padding:0 2px;border:0;background:none;box-shadow:none;color:#f5b800;font:600 12px "DM Sans",system-ui,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer}
-html body #attentionbench-clear#attentionbench-clear .c2-now[data-kind="ask"] .c2-now-go{color:#fff;text-decoration:underline}
-.c2-now .c2-live-steps{border-top:1px solid #ffffff1f;margin:0 11px;padding:6px 0 4px 16px}
-.c2-now-fold{padding:0 11px 7px;color:var(--sh-insmut);font-size:11.5px}
-.c2-now-fold::before{content:"▾ "}
-.c2-section{font:600 11px/1.4 "DM Sans",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--sh-mut)}
-/* P chips: "P7 ●", red dot = stopped, green = ran through; each opens the replay */
-.c2-pchips{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
-html body #attentionbench-clear#attentionbench-clear .c2-pchip{display:inline-flex;align-items:center;gap:4px;margin:0;padding:1px 6px;border:1px solid var(--sh-line2);border-radius:999px;background:var(--sh-card);box-shadow:none;color:var(--sh-ink);font:500 11px/1.5 "IBM Plex Mono",ui-monospace,monospace;text-transform:none;letter-spacing:0;cursor:pointer}
-html body #attentionbench-clear#attentionbench-clear .c2-pchip:hover{border-color:var(--sh-acc)}
-.c2-pchip i{width:7px;height:7px;border-radius:50%;background:var(--sh-badink)}
-.c2-pchip.ok i{background:var(--sh-okink)}
-html body #attentionbench-clear#attentionbench-clear .c2-pchip.c2-norec{opacity:.6;border-style:dashed}
-.c2-pchip-more{color:var(--sh-mut);font-size:11px}
-.c2-round>summary .c2-pchips{flex:none;max-width:48%;justify-content:flex-end}
-.c2-att-tries{margin-top:6px}
-.c2-att-res{font-weight:600;color:var(--sh-ink)}
-.c2-att-fold>summary{cursor:pointer;list-style:none}
-.c2-att-fold>summary::-webkit-details-marker{display:none}
-.c2-att-fold>summary .c2-meta::before{content:"▸ ";color:var(--sh-mut)}
-.c2-att-fold[open]>summary .c2-meta::before{content:"▾ "}
-html body #attentionbench-clear .c2 .c2-watch.inline{height:auto!important;margin-left:6px!important;padding:0 4px!important;font-size:12px!important}
-.c2-trylog .c2-rows{margin:4px 0 6px}
-/* plan: the stuck line offers a failure to watch */
 .c2-plan-watch{flex:none;margin-left:auto;color:var(--sh-acc);font-size:11.5px;font-weight:600}
-/* NEEDS YOU: the frame with a play mark, "Watch · Open to mark up", one pill reply box with the pen */
 .c2-frame-row{display:flex;align-items:center;gap:10px}
 html body #attentionbench-clear#attentionbench-clear .c2-frame-pic{position:relative;flex:none;display:block;width:130px;height:72px;margin:0;padding:0;border:0;border-radius:7px;overflow:hidden;background:var(--sh-ins);box-shadow:none;cursor:pointer}
 .c2-frame-pic video{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
@@ -1817,76 +1746,8 @@ html body #attentionbench-clear#attentionbench-clear .c2-link:hover{text-decorat
 .c2-needs-form [data-hint-preset]{display:none!important}
 html body #attentionbench-clear#attentionbench-clear .c2-needs-form .op-reply-compose{border-radius:999px!important;align-items:center}
 html body #attentionbench-clear#attentionbench-clear .c2-needs .c2-pen{width:30px;height:30px;border-radius:50%}
-
-.c2-top{overflow-x:hidden}
-.c2-now .c2-now-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .c2-frame-text>span{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
-html body #attentionbench-clear#attentionbench-clear .c2-attempt .c2-head{display:flex;flex-wrap:nowrap;align-items:center;gap:8px}
-html body #attentionbench-clear#attentionbench-clear .c2-attempt .c2-head .c2-meta{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html body #attentionbench-clear#attentionbench-clear .c2-frame-pic{width:108px;height:62px}
-
-/* 11-29 (owner, C4-Clean): one scroll for the whole column (the Now bar, plan and NEEDS YOU card scroll with the list),
-   and "What happened" as one quiet list: a dot, a bold short title, one grey line clipped to one line, ▶ on the right. */
-.c2-feed>.c2-top{flex:none;max-height:none;overflow:visible;padding:0 0 4px;border:0;background:none}
-.c2-endnote{align-self:center;max-width:92%;color:var(--sh-mut);font:500 11.5px/1.4 "DM Sans",system-ui,sans-serif;text-align:center}
-.c2-hist{flex:none;display:flex;flex-direction:column;border-radius:12px;background:var(--sh-card);border:1px solid var(--sh-line2);overflow:hidden}
-.c2-hrow{--dot:var(--sh-mut);min-width:0}
-.c2-hrow+.c2-hrow{border-top:1px solid var(--sh-line2)}
-.c2-hrow>summary,.c2-hrow>.c2-hsum{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;list-style:none;cursor:default;color:var(--sh-ink);font:400 13.5px/1.4 "DM Sans",system-ui,sans-serif}
-.c2-hrow>summary{cursor:pointer}
-.c2-hrow>summary::-webkit-details-marker{display:none}
-.c2-hrow>summary:hover{background:var(--sh-sunk)}
-.c2-hrow>summary:focus-visible{outline:2px solid var(--sh-acc);outline-offset:-2px}
-.c2-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dot)}
-.c2-hrow[data-tone="bad"]{--dot:#c0392b}
-.c2-hrow[data-tone="good"]{--dot:#2f9e5b}
-.c2-hrow[data-tone="mid"]{--dot:#d9921a}
-.c2-hrow[data-tone="try"]{--dot:#cfc8bd}
-.c2-hrow[data-tone~="help"]{--dot:#8b7fd4}
-.c2-hrow[data-tone~="off"]{--dot:#b9b2c9}
-.c2-htext{flex:1;min-width:0;display:flex;flex-direction:column}
-.c2-htitle{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c2-htitle b{font-weight:600}
-.c2-hline{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sh-mut);font-size:12px}
-.c2-hnow{color:var(--sh-runink);font-weight:600}
-html body #attentionbench-clear .c2-hplay{flex:none;width:28px!important;height:28px!important;margin:0!important;padding:0!important;border:0!important;border-radius:50%!important;background:transparent!important;color:var(--sh-mut)!important;box-shadow:none!important;font:500 12px/28px system-ui!important;text-align:center;cursor:pointer}
-html body #attentionbench-clear .c2-hplay:hover{background:var(--sh-sunk)!important;color:var(--sh-ink)!important}
-.c2-hmore{flex:none;width:28px;text-align:center;color:var(--sh-mut);transition:transform .15s}
-.c2-hrow[open]>summary .c2-hmore{transform:rotate(90deg)}
-.c2-hrow[open]>summary{background:var(--sh-sunk)}
-.c2-hbody{display:flex;flex-direction:column;gap:8px;padding:4px 14px 12px 30px;min-width:0;font:400 13px/1.5 "DM Sans",system-ui,sans-serif;color:var(--sh-ink)}
-.c2-hbody p{margin:0}
-.c2-hbody .c2-av{display:none}
-.c2-hbody .c2-msg,.c2-hbody .c2-msg.you{max-width:100%;margin:0}
-.c2-hbody .c2-qa{display:flex;flex-direction:column;gap:8px}
-.c2-hbody .c2-card,.c2-hbody .c2-bubble{padding:0;border:0;border-radius:0;background:none;box-shadow:none;font-size:13px}
-.c2-hbody .c2-bubble{padding-left:10px;border-left:2px solid var(--sh-line)}
-.c2-hbody .c2-trylog .c2-rows{margin:4px 0 0}
-.c2-hbody .c2-att-tries{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.c2-hbody .c2-att-tries small{color:var(--sh-mut)}
-.c2-hrow.c2-flash>summary,.c2-hrow.c2-flash>.c2-hsum{animation:c2-flash 1.2s ease-out}
-
-/* 11-29 (owner: one conversation in time order): practice rounds and submissions are quiet rows inside the stream; the Now
-   line stays pinned at the top of the scrolling column; scene and failure lines are one short line each. */
-.c2-feed>.c2-top{display:contents}
-.c2-feed>.c2-top>.c2-now{position:sticky;top:-14px;z-index:4;flex:none;box-shadow:0 6px 12px -8px #0005}
-.c2-feed>.c2-hrow{flex:none;border:1px solid var(--sh-line2);border-radius:12px;background:var(--sh-card);overflow:hidden}
-.c2-feed>.c2-needs{flex:none;margin-top:4px}
-.c2-scn,.c2-kinds{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-.c2-scn>li,.c2-kinds>li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;font-size:13px}
-.c2-scn-line{flex:1;min-width:0}
-.c2-scn-line i{font-style:normal;font-weight:700}
-.c2-scn>li[data-tone="ok"] .c2-scn-line i,.c2-kinds>li[data-tone="ok"] .c2-scn-line i{color:#2f9e5b}
-.c2-scn>li[data-tone="fail"] .c2-scn-line i,.c2-kinds>li[data-tone="fail"] .c2-scn-line i{color:#c0392b}
-.c2-scn>li[data-tone="off"]{color:var(--sh-mut)}
-.c2-kinds small{color:var(--sh-mut)}
-.c2-scn-note,.c2-scn-err{flex-basis:100%;min-width:0}
-.c2-scn-note>summary,.c2-scn-err>summary{cursor:pointer;color:var(--sh-mut);font-size:12px;list-style:none}
-.c2-scn-note>summary::-webkit-details-marker,.c2-scn-err>summary::-webkit-details-marker{display:none}
-.c2-scn-note>summary::before{content:"▸ "}
-.c2-scn-err>summary{font-size:13px}
-.c2-scn-err>summary::after{content:" ▸"}
-.c2-scn-note[open]>summary::before{content:"▾ "}
-.c2-scn-err[open]>summary::after{content:" ▾"}
-.c2-scn-note>p,.c2-scn-note>.c2-more,.c2-scn-err>p{margin:4px 0 0;padding-left:10px;border-left:2px solid var(--sh-line);color:var(--sh-mut);font-size:12px;overflow-wrap:anywhere}
-.c2-hbody .c2-next{padding:0;border:0;background:none}
+.c2-plan-row i{color:var(--sh-mut);font-size:11px}
+.c2-plan li[data-state="ok"] .c2-plan-row i,.c2-plan li[data-state="stuck"] .c2-plan-row i{font-size:inherit}
+.c2-feed>.c2-needs{flex:none}
