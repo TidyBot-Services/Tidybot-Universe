@@ -5298,7 +5298,7 @@
     input.addEventListener('input',()=>{stored(key,input.value);grow();});
     input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();form.requestSubmit();}});
     // 11-28 (DIY hint): a typed hint in the conversation is pinned to the moment its card shows (no marks, no picture).
-    const pinned=()=>{const chip=/^e\d{6}$/.test(execution)&&view.querySelector?.(`[data-hint-pinned="${execution}"],[data-feed-wait] [data-hint-open="${execution}"]`),f=chip&&typeof helpFrame==='function'&&helpFrame(execution);return f?{anchor:{practice:f.tryNo,name:f.name,execution_id:execution,start:f.at,end:f.at,mode:'3d'},marks:[]}:null;};
+    const pinned=()=>{const chip=/^e\d{6}$/.test(execution)&&view.querySelector?.(`[data-hint-pinned="${execution}"],[data-feed-wait] [data-hint-open="${execution}"],.c2-dock [data-hint-open="${execution}"]`),f=chip&&typeof helpFrame==='function'&&helpFrame(execution);return f?{anchor:{practice:f.tryNo,name:f.name,execution_id:execution,start:f.at,end:f.at,mode:'3d'},marks:[]}:null;};
     form.addEventListener('submit',event=>{event.preventDefault();if(form.reportValidity()){const hint=pinned();send({content:input.value,assisted:form.elements.assisted.checked,...(hint?{hint}:{})});}});
     grow();updateAgentClock();
     form.querySelector('[data-hr-skip]').addEventListener('click',()=>send({skip:true}));
@@ -7349,8 +7349,10 @@
     chatModel=m;
     // 11-29 (owner: "need you用这种样式"): while the robot asks, the NEEDS YOU card ends the conversation and holds the reply box
     // (one pill with the pen that opens the picture editor, Send, "Let the AI advisor decide"), so no second box at the bottom.
-    const pen=`<button type="button" class="c2-pen" data-hint-open="${esc(m.wait?.execution_id||'')}" data-hint-mode="edit" aria-label="Open the picture editor" title="Draw on the scene"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg></button>`;
-    const needsInner=wait?`<div class="c2-hint live c2-needs-form">${agentReplyForm(wait).replace('<button class="op-reply-send"',pen+'<button class="op-reply-send"')}</div>`:m.wait?.demo?Chat02.demoComposer(m).replace(/<label>[\s\S]*?<\/label>/,'').replace('<button type="button" class="c2-send"',pen+'<button type="button" class="c2-send"'):'';
+    const pen=`<button type="button" class="c2-pen" data-hint-open="${esc(m.wait?.execution_id||'')}" data-hint-mode="edit" aria-label="Mark up the scene" title="Draw on the scene: point, path or keep-out box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg><span>Mark up</span></button>`;
+    // 11-29 (owner: "应该是一个常驻栏 放在最底下 more like claude"): the reply form is the bottom bar, not inside the NEEDS YOU card.
+    const replyDock=wait?`<div class="c2-composer live c2-hint c2-dock c2-needs-form"><div class="c2-hint-head"><b>Reply to Dev</b></div>${agentReplyForm(wait).replace('<button class="op-reply-send"',pen+'<button class="op-reply-send"')}</div>`:m.wait?.demo?Chat02.demoComposer(m).replace('<button type="button" class="c2-hint-send c2-send"',pen+'<button type="button" class="c2-hint-send c2-send"'):'';
+    const needsInner='';
     let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds,crossSeed:snapshot.agent.cross_seed||null,ownSeed:m.runSeed!==undefined?m.runSeed:(snapshot.rawCell?.seed??null),
       helpFrame,hintPicture,lookOnly:!(wait||m.wait?.demo),needsInner,steerAll,
       // 11-22 (user): a run a manager stopped says so in the conversation too.
@@ -7361,7 +7363,7 @@
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';
     // 11-29 (owner, "You or the agent, anytime"): on such a run the owner's box is always open (not only when the robot asks).
-    const composer=wait||m.wait?.demo?'':(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can ${m.anytime?'write to':'answer'} the robot on this run.</p></div>`:m.anytime?Chat02.anytimeComposer(m,{draft:stored(steerKey())||''}):Chat02.idleComposer(m);
+    const composer=wait||m.wait?.demo?replyDock:(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can ${m.anytime?'write to':'answer'} the robot on this run.</p></div>`:m.anytime?Chat02.anytimeComposer(m,{draft:stored(steerKey())||''}):Chat02.idleComposer(m);
     // 11-29 (owner: "robot plan常驻在最上面"): the robot's plan stays at the top of the column; the conversation scrolls under it.
     const plan=Chat02.planList(planFor(snapshot,m));
     // 11-18 (user): a right-side panel, not part of 02. Opens by itself when the robot asks

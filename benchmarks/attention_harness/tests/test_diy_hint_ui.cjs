@@ -29,14 +29,18 @@ test('a help request shows the frame where it went wrong, in plain words, with a
   assert.match(html,/Look closer/);
 });
 
-test('while the robot asks, its card opens the editor to mark up',()=>{
+// 11-29 (owner: the pen and "Open to mark up" overlapped): while the robot asks, the pen "Mark up" in the reply box is the one way
+// into the editor; the card's picture row keeps Watch only.
+test('while the robot asks, the pen in the reply box is the one way to mark up',()=>{
   const html=Chat02.feed(model([],{execution_id:'e000002',question:'Where now?',deadline_at:1795400100}),opts({lookOnly:false}));
-  assert.match(html,/data-feed-wait[\s\S]*data-hint-open="e000002" data-hint-mode="edit"[\s\S]*Open to mark up/);
+  assert.doesNotMatch(html,/Open to mark up|Look closer/);
+  const live=require('node:fs').readFileSync(require('node:path').join(__dirname,'../ui/live.js'),'utf8');
+  assert.match(live,/class="c2-pen" data-hint-open="\$\{esc\(m\.wait\?\.execution_id\|\|''\)\}" data-hint-mode="edit"[^`]*<span>Mark up<\/span><\/button>`/);
 });
 
 test('a help with no recording has no card, and nothing breaks',()=>{
   const html=Chat02.feed(model([{...ask,executionId:'e000009'}]),opts());
-  assert.doesNotMatch(html,/c2-frame/);assert.match(html,/Help #1 · the robot asks/);
+  assert.doesNotMatch(html,/c2-frame/);assert.match(html,/Help #1 · Dev asks/);
 });
 
 test('the typed hint is pinned to the moment: thumbnail and plain words, never a code like "@ P2 0:41"',()=>{

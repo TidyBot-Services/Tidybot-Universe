@@ -38,7 +38,7 @@ test('rejected empty help results do not create or number a conversation exchang
   assert.equal(m.advisorHelps.length, 0);
   const html = chatWindow.Chat02.feed(m, {});
   assert.equal((html.match(/data-feed-help=/g) || []).length, 1);
-  assert.match(html, /Help #1 · the robot asks/);
+  assert.match(html, /Help #1 · Dev asks/);
   assert.match(html, /You · hint 1/);
   assert.match(html, /Open the gripper before approaching\./);
   assert.doesNotMatch(html, /Help #2|Answered, but no text was recorded\./);
@@ -80,9 +80,9 @@ test('journal-only asks recover late Advisor answers around a refused call, in t
   assert.equal(m.humanHints.length, 0);
   const html = chatWindow.Chat02.feed(m, {});
   assert.equal((html.match(/data-feed-help=/g) || []).length, 3);
-  assert.match(html, /Help #1 · the robot asks/);
+  assert.match(html, /Help #1 · Dev asks/);
   assert.match(html, /Help #2: the request was not accepted \(not eligible\)\. The robot carried on\./);
-  assert.match(html, /Help #3 · the robot asks/);
+  assert.match(html, /Help #3 · Dev asks/);
   for (const question of [first.question, refused.question, last.question]) assert.ok(html.includes(question));
   assert.match(html, /Back off and observe the left wrist\./);
   assert.match(html, /Raise the wrist before lifting\./);
@@ -228,7 +228,7 @@ test('full-v2 remote summary shows each scene failure and Eval verdict', () => {
     {scene:1,native:'passed',eval:'passed'},
     {scene:2,native:'failed',failed_step:3,operation:'move_delta',reason:'The base move was rejected: its path is blocked.',eval:'failed',eval_reason:'Base route blocked.',eval_rule:'none'},
     {scene:3,native:'passed',eval:'passed'}]});
-  assert.match(a.cross,/Scene 2: failed at step 3 \(move_delta\)/);
+  assert.match(a.cross,/Scene 2: failed at step 3 · /);
   assert.match(a.cross,/Eval: failed \(no success condition\)/);
   assert.match(a.cross,/Scene 3: passed/);
 });

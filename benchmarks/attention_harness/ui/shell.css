@@ -480,9 +480,23 @@ html body #attentionbench-clear .op-try-card .op-try-why{margin:6px 0 0;font:500
 .c2-feed{position:relative;max-height:520px;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;scroll-behavior:auto}
 .c2-msg{display:flex;align-items:flex-start;gap:10px;max-width:860px}
 .c2-msg.you{align-self:flex-end;justify-content:flex-end;max-width:760px}
-.c2-av{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--sh-ink);color:var(--sh-bg);font:700 12px "DM Sans",system-ui,sans-serif}
-.c2-av.adv{background:var(--sh-mut)}
-.c2-av.you{background:var(--sh-fill);color:#fff}
+/* 11-29 (owner): four speakers, four colours and glyphs, the name under the icon. Style C (owner pick): tinted circle, coloured
+   ring, filled glyph. Dev blue, Eval violet, Advisor teal, Human orange; --c2-*-t is each one's tint. */
+#attentionbench-clear{--c2-dev:#2b62c9;--c2-dev-t:#e3ecfb;--c2-eval:#6b43cf;--c2-eval-t:#ece5fb;--c2-adv:#0d8a6b;--c2-adv-t:#dcf3ec;--c2-you:#c94220;--c2-you-t:#fbe5dc}
+html[data-theme="dark"] #attentionbench-clear{--c2-dev:#6aa4ff;--c2-dev-t:#1d2a40;--c2-eval:#b192ff;--c2-eval-t:#2a2342;--c2-adv:#45d6ab;--c2-adv-t:#15332c;--c2-you:#ff8257;--c2-you-t:#3a2219}
+.c2-av{flex:none;position:relative;display:grid;place-items:center;width:32px;height:32px;margin-bottom:12px;border-radius:50%;background:var(--sh-sunk);color:var(--sh-ink);font:700 12px "DM Sans",system-ui,sans-serif}
+.c2-av>svg{display:block}
+.c2-av-name{position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);font:700 9.5px/1 "DM Sans",system-ui,sans-serif;letter-spacing:.02em;white-space:nowrap;color:var(--sh-mut)}
+.c2-av.dev{--c2-cut:var(--c2-dev-t);background:var(--c2-dev-t);color:var(--c2-dev);box-shadow:inset 0 0 0 1.5px var(--c2-dev)}.c2-av.dev .c2-av-name{color:var(--c2-dev)}
+.c2-av.eval{--c2-cut:var(--c2-eval-t);background:var(--c2-eval-t);color:var(--c2-eval);box-shadow:inset 0 0 0 1.5px var(--c2-eval)}.c2-av.eval .c2-av-name{color:var(--c2-eval)}
+.c2-av.adv{--c2-cut:var(--c2-adv-t);background:var(--c2-adv-t);color:var(--c2-adv);box-shadow:inset 0 0 0 1.5px var(--c2-adv)}.c2-av.adv .c2-av-name{color:var(--c2-adv)}
+.c2-av.you{--c2-cut:var(--c2-you-t);background:var(--c2-you-t);color:var(--c2-you);box-shadow:inset 0 0 0 1.5px var(--c2-you)}.c2-av.you .c2-av-name{color:var(--c2-you)}
+.c2-needs-head .c2-av{width:24px;height:24px;margin:0}.c2-needs-head .c2-av>svg{width:14px;height:14px}.c2-needs-head .c2-av-name{display:none}
+.c2-card.c2-verdict{border-left:3px solid var(--c2-eval)}
+.c2-card.c2-submit>.c2-dim{margin:4px 0 0}
+.c2-cross-short{margin:4px 0 0;font-weight:600}
+.c2-cross-more>summary{cursor:pointer;color:var(--sh-mut);font-size:12px;margin-top:4px}
+.c2-cross-more>p{margin:4px 0 0;font-size:12px;color:var(--sh-mut)}
 .c2-card,.c2-bubble{min-width:0;max-width:100%;overflow-wrap:anywhere;padding:10px 14px;border:1px solid var(--sh-line);border-radius:14px;background:var(--sh-card);color:var(--sh-ink);font:400 14px/1.5 "DM Sans",system-ui,sans-serif}
 .c2-card p,.c2-bubble p{margin:4px 0 0}
 .c2-card.ask{background:var(--sh-chip);border-style:dashed}
@@ -1245,7 +1259,7 @@ html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pa
 .c2-card.slim.c2-trylog{background:transparent;border:1px dashed color-mix(in srgb,var(--sh-line) 60%,var(--sh-mut));box-shadow:none;padding:7px 12px;font-size:12.5px;color:var(--sh-mut)}
 .c2-card.slim.c2-trylog .c2-meta{color:var(--sh-mut)}
 .c2-card.slim.c2-trylog .c2-why{color:color-mix(in srgb,var(--sh-ink) 72%,var(--sh-mut))}
-.c2-msg:has(>.c2-card.c2-trylog) .c2-av{transform:scale(.78);opacity:.55}
+.c2-msg:has(>.c2-card.c2-trylog) .c2-av{transform:scale(.85)}
 .c2-card.c2-attempt .c2-head{flex-wrap:wrap;row-gap:4px}
 .c2-card.c2-attempt .c2-head .c2-meta{flex:1 0 100%;white-space:normal;overflow:visible}
 /* 11-21 (user: too many colours, then all-grey too plain): calm, low-saturation hues by kind — none of them the
@@ -1766,7 +1780,7 @@ html body #attentionbench-clear#attentionbench-clear .c2-link{display:inline;mar
 html body #attentionbench-clear#attentionbench-clear .c2-link:hover{text-decoration:underline}
 .c2-needs-form [data-hint-preset]{display:none!important}
 html body #attentionbench-clear#attentionbench-clear .c2-needs-form .op-reply-compose{border-radius:999px!important;align-items:center}
-html body #attentionbench-clear#attentionbench-clear .c2-needs .c2-pen{width:30px;height:30px;border-radius:50%}
+html body #attentionbench-clear#attentionbench-clear .c2-needs .c2-pen{width:auto;height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:999px;font:600 13px "DM Sans",system-ui,sans-serif}
 .c2-frame-text>span{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
 html body #attentionbench-clear#attentionbench-clear .c2-frame-pic{width:108px;height:62px}
 .c2-plan-row i{color:var(--sh-mut);font-size:11px}
@@ -1786,3 +1800,16 @@ html body #attentionbench-clear#attentionbench-clear .c2-steer-foot [data-c2-ste
 .c2-steer-state{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font:600 10.5px/1.5 "DM Sans",system-ui,sans-serif;background:var(--sh-warnbg);color:var(--sh-warnink)}
 .c2-steer-state[data-state="delivered"]{background:var(--sh-runbg);color:var(--sh-runink)}
 .c2-steer-state[data-state="acknowledged"]{background:var(--sh-okbg);color:var(--sh-okink)}
+
+/* 11-29 (owner: "常驻栏 放在最底下 more like claude"): one reply bar at the bottom of the column. A rounded box, words on top,
+   tools underneath: the pen "Mark up" on the left, Send on the right; the line under it holds "let the AI decide" and the keys. */
+html body #attentionbench-clear#attentionbench-clear .c2-dock{padding:10px 14px 12px;border-top:1px solid var(--sh-line2);background:var(--sh-panel)}
+html body #attentionbench-clear#attentionbench-clear .c2-dock :is(.c2-hint-box,.op-reply-compose){flex-wrap:wrap;align-items:center;gap:6px;padding:10px 10px 8px 14px!important;border-radius:18px!important;background:var(--sh-card)!important;box-shadow:0 1px 2px #0000000d,0 6px 18px -8px #0000002e}
+html body #attentionbench-clear#attentionbench-clear .c2-dock textarea{flex:1 1 100%;min-height:24px;padding:2px 0 4px!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .c2-pen{margin-right:auto;width:auto;height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 11px;border-radius:999px;font:600 12.5px "DM Sans",system-ui,sans-serif}
+html body #attentionbench-clear#attentionbench-clear .c2-dock :is(.c2-hint-send,.op-reply-send){margin-left:auto!important;border-radius:50%!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .c2-pen+:is(.c2-hint-send,.op-reply-send){margin-left:0!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .op-chips{order:2;margin:8px 0 0!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock form{display:flex;flex-direction:column}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .op-chips [data-hr-skip]{border:0!important;padding:0!important;background:none!important;font:600 12px "DM Sans",system-ui,sans-serif!important;color:var(--sh-acc)!important}
+.c2-needs-reply{margin:8px 0 0;font:600 12px "DM Sans",system-ui,sans-serif;color:var(--sh-acc)}
