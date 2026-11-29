@@ -480,16 +480,17 @@ html body #attentionbench-clear .op-try-card .op-try-why{margin:6px 0 0;font:500
 .c2-feed{position:relative;max-height:520px;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;scroll-behavior:auto}
 .c2-msg{display:flex;align-items:flex-start;gap:10px;max-width:860px}
 .c2-msg.you{align-self:flex-end;justify-content:flex-end;max-width:760px}
-/* 11-29 (owner): four speakers, four colours and glyphs, the name under the icon. Dev blue, Eval violet, Advisor teal, Human orange. */
-#attentionbench-clear{--c2-dev:#2c62a8;--c2-eval:#6d4bc4;--c2-adv:#17806a;--c2-you:#c44420}
-html[data-theme="dark"] #attentionbench-clear{--c2-dev:#5b93dc;--c2-eval:#9a7ff0;--c2-adv:#3cae93;--c2-you:#e8643c}
-.c2-av{flex:none;position:relative;display:grid;place-items:center;width:32px;height:32px;margin-bottom:12px;border-radius:50%;background:var(--sh-ink);color:#fff;font:700 12px "DM Sans",system-ui,sans-serif}
+/* 11-29 (owner): four speakers, four colours and glyphs, the name under the icon. Style C (owner pick): tinted circle, coloured
+   ring, filled glyph. Dev blue, Eval violet, Advisor teal, Human orange; --c2-*-t is each one's tint. */
+#attentionbench-clear{--c2-dev:#2b62c9;--c2-dev-t:#e3ecfb;--c2-eval:#6b43cf;--c2-eval-t:#ece5fb;--c2-adv:#0d8a6b;--c2-adv-t:#dcf3ec;--c2-you:#c94220;--c2-you-t:#fbe5dc}
+html[data-theme="dark"] #attentionbench-clear{--c2-dev:#6aa4ff;--c2-dev-t:#1d2a40;--c2-eval:#b192ff;--c2-eval-t:#2a2342;--c2-adv:#45d6ab;--c2-adv-t:#15332c;--c2-you:#ff8257;--c2-you-t:#3a2219}
+.c2-av{flex:none;position:relative;display:grid;place-items:center;width:32px;height:32px;margin-bottom:12px;border-radius:50%;background:var(--sh-sunk);color:var(--sh-ink);font:700 12px "DM Sans",system-ui,sans-serif}
 .c2-av>svg{display:block}
 .c2-av-name{position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);font:700 9.5px/1 "DM Sans",system-ui,sans-serif;letter-spacing:.02em;white-space:nowrap;color:var(--sh-mut)}
-.c2-av.dev{background:var(--c2-dev)}.c2-av.dev .c2-av-name{color:var(--c2-dev)}
-.c2-av.eval{background:var(--c2-eval)}.c2-av.eval .c2-av-name{color:var(--c2-eval)}
-.c2-av.adv{background:var(--c2-adv)}.c2-av.adv .c2-av-name{color:var(--c2-adv)}
-.c2-av.you{background:var(--c2-you)}.c2-av.you .c2-av-name{color:var(--c2-you)}
+.c2-av.dev{--c2-cut:var(--c2-dev-t);background:var(--c2-dev-t);color:var(--c2-dev);box-shadow:inset 0 0 0 1.5px var(--c2-dev)}.c2-av.dev .c2-av-name{color:var(--c2-dev)}
+.c2-av.eval{--c2-cut:var(--c2-eval-t);background:var(--c2-eval-t);color:var(--c2-eval);box-shadow:inset 0 0 0 1.5px var(--c2-eval)}.c2-av.eval .c2-av-name{color:var(--c2-eval)}
+.c2-av.adv{--c2-cut:var(--c2-adv-t);background:var(--c2-adv-t);color:var(--c2-adv);box-shadow:inset 0 0 0 1.5px var(--c2-adv)}.c2-av.adv .c2-av-name{color:var(--c2-adv)}
+.c2-av.you{--c2-cut:var(--c2-you-t);background:var(--c2-you-t);color:var(--c2-you);box-shadow:inset 0 0 0 1.5px var(--c2-you)}.c2-av.you .c2-av-name{color:var(--c2-you)}
 .c2-needs-head .c2-av{width:24px;height:24px;margin:0}.c2-needs-head .c2-av>svg{width:14px;height:14px}.c2-needs-head .c2-av-name{display:none}
 .c2-card.c2-verdict{border-left:3px solid var(--c2-eval)}
 .c2-card.c2-submit>.c2-dim{margin:4px 0 0}

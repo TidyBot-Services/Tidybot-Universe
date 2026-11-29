@@ -126,14 +126,16 @@
   // 11-29 (owner: "应该有4个icon，Dev，Eval，Advisor，Human，eval也要单独说话 … 颜色要有差别 图标要足够清晰"): every speaker in the
   // conversation has its own colour, glyph and name under the icon. Dev writes and runs the robot's code, Eval checks each submission,
   // Advisor is the AI that answers when nobody does, Human is the person on the page.
+  // 11-29 (owner picked style C): tinted circle, coloured ring, filled glyph in the speaker's colour. var(--c2-cut) is the circle's
+  // own tint, so the eyes and the check read as cut-outs in both themes.
   const GLYPH = {
-    dev: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="3.6" r="1.2" fill="currentColor" stroke="none"/><circle cx="9.3" cy="13" r="1.4" fill="currentColor" stroke="none"/><circle cx="14.7" cy="13" r="1.4" fill="currentColor" stroke="none"/><path d="M3 12.5v3M21 12.5v3"/>',
-    eval: '<rect x="5.5" y="4.5" width="13" height="16" rx="2"/><path d="M9.5 4.5V3h5v1.5"/><path d="M9 13l2.2 2.2L15.5 10.5"/>',
-    adv: '<path d="M9.2 17.5h5.6M10 20.5h4"/><path d="M12 3.5a5.6 5.6 0 0 0-3.3 10.1c.5.4.8 1 .8 1.6v.3h5v-.3c0-.6.3-1.2.8-1.6A5.6 5.6 0 0 0 12 3.5z"/>',
-    you: '<circle cx="12" cy="8" r="3.6"/><path d="M4.8 20.5c.8-3.9 3.6-6 7.2-6s6.4 2.1 7.2 6"/>'
+    dev: '<circle cx="12" cy="2.2" r="1.6"/><rect x="11" y="1.5" width="2" height="4" rx="1"/><path d="M7 6.5h10a3.5 3.5 0 0 1 3.5 3.5v6A3.5 3.5 0 0 1 17 19.5H7A3.5 3.5 0 0 1 3.5 16v-6A3.5 3.5 0 0 1 7 6.5z"/><rect x="1" y="10.5" width="2" height="5" rx="1"/><rect x="21" y="10.5" width="2" height="5" rx="1"/><circle cx="9.4" cy="12.8" r="1.7" fill="var(--c2-cut)"/><circle cx="14.6" cy="12.8" r="1.7" fill="var(--c2-cut)"/>',
+    eval: '<path d="M12 1.5l8.5 3.2v6.1c0 5.3-3.6 9.8-8.5 11.7C7.1 20.6 3.5 16.1 3.5 10.8V4.7z"/><path d="M8 11.8l2.8 2.8L16.3 9" fill="none" stroke="var(--c2-cut)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    adv: '<path d="M12 1.8l1.9 5.3 5.3 1.9-5.3 1.9L12 16.2l-1.9-5.3L4.8 9l5.3-1.9z"/><path d="M18.5 14.5l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z"/><path d="M5.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+    you: '<circle cx="12" cy="7.5" r="4.5"/><path d="M3.5 21.5c.6-5 4-8 8.5-8s7.9 3 8.5 8z"/>'
   };
   const SPEAKER = {dev: 'Dev', eval: 'Eval', adv: 'Advisor', you: 'Human'};
-  const av = (kind, title) => `<div class="c2-av ${kind}" title="${esc(title || SPEAKER[kind])}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GLYPH[kind]}</svg><span class="c2-av-name">${SPEAKER[kind]}</span></div>`;
+  const av = (kind, title) => `<div class="c2-av ${kind}" title="${esc(title || SPEAKER[kind])}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">${GLYPH[kind]}</svg><span class="c2-av-name">${SPEAKER[kind]}</span></div>`;
 
   function youBubble(h, n, content, extra = '') {
     const parts = hintParts(h, n), words = h.hint ? (h.typed ? long(h.typed) : '') : content;
