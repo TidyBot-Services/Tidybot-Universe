@@ -106,3 +106,20 @@ test('a failed submission reads as one short line per cause, the full per-scene 
   assert.match(html,/<p class="c2-cross-short">0 of 3 scenes passed · Scenes 1, 2: the arm found no path · Scene 3: the base path was blocked<\/p><details class="c2-cross-more"><summary>Details per scene<\/summary><p>Scene 1: failed at step 114/);
   assert.equal((html.match(/motion planner could not find/g)||[]).length,2,'the long text only inside Details');
 });
+
+// 11-29 (owner: "不允许出现 ValueError: resource source drift: [host path] 这种不明所以的描述，你都需要加一层翻译成人话").
+test('system errors never reach the conversation raw: scenes, practices and the robot\'s words are in plain words',()=>{
+  assert.equal(LiteModel.plainErrors('ValueError: resource source drift: [host path]'),'a system file changed during the run, so it could not be checked (a system problem, not the robot\'s)');
+  assert.equal(LiteModel.plainErrors('and the program raised a RuntimeError. It stopped.'),'and the program stopped. It stopped.');
+  assert.equal(LiteModel.plainErrors('The same source ran as e000017 before.'),'The same source ran as practice 17 before.');
+  const scenes=[
+    {scene:1,native:'failed',failed_step:121,operation:'move_to_pose',reason:'The motion planner could not find a successful path.',eval:'failed',eval_reason:'The planner rejected the final insertion motion and the program raised a RuntimeError.'},
+    {scene:2,native:'unverified',eval:'unavailable',eval_reason:'ValueError: resource source drift: [host path]'},
+    {scene:3,native:'unverified',eval:'unavailable',eval_reason:'ValueError: resource source drift: [host path]'}];
+  const v={version:1,version_id:'v0001',execution_id:'e000001',native_success:false,agree:true,scenes_total:3,scenes_passed:0,cross_seed:{scenes}};
+  const m=LiteModel.build({view:{experiment_id:'x',key:'k',state:'running',dev_v2_compat:{versions:[v]},agent:{tries:[{number:1,execution_id:'e000001',submitted:true,ok:false,why:'execution_error: ValueError: [artifact withheld by public screening]'}],timeline:[]}},exp:{selection:{}},now:1e9});
+  assert.equal(m.attempts[0].crossShort,'0 of 3 scenes passed · Scene 1: the arm found no path · Scenes 2, 3: not checked (a system problem)');
+  const text=Chat02.feed(m,{all:true}).replace(/<[^>]+>/g,' ');
+  assert.match(text,/Scene 2: not checked — a system file changed during the run/);
+  assert.doesNotMatch(text,/\b\w+(?:Error|Exception)\b|\[host path\]|source drift|unverified|Eval: unavailable|execution_error/);
+});

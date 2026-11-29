@@ -228,7 +228,7 @@ test('full-v2 remote summary shows each scene failure and Eval verdict', () => {
     {scene:1,native:'passed',eval:'passed'},
     {scene:2,native:'failed',failed_step:3,operation:'move_delta',reason:'The base move was rejected: its path is blocked.',eval:'failed',eval_reason:'Base route blocked.',eval_rule:'none'},
     {scene:3,native:'passed',eval:'passed'}]});
-  assert.match(a.cross,/Scene 2: failed at step 3 \(move_delta\)/);
+  assert.match(a.cross,/Scene 2: failed at step 3 · /);
   assert.match(a.cross,/Eval: failed \(no success condition\)/);
   assert.match(a.cross,/Scene 3: passed/);
 });
