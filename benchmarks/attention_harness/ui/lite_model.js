@@ -306,6 +306,8 @@
         provider: answer.provider, trigger: answer.fallback_trigger || (answer.flags && answer.flags.fallback_trigger) || null, forced: Boolean(answer.forced_fallback),
         reasonText: refused ? refusalReason(r) : clean((answer.decision && answer.decision.reason) || answer.reason || ''), question: clean(question),
         refused, late: Boolean(late), lateText,
+        // 11-28 (DIY hint): a person's drawn hint (moment, marks, picture) and the words they typed themself.
+        hint: human && answer.hint && typeof answer.hint === 'object' ? answer.hint : null, typed: human && typeof answer.typed === 'string' ? clean(answer.typed) : null,
         failed: r.status === 'help_error' && !late, failText: r.status === 'help_error' ? (timedOut ? 'nobody answered in time and the request timed out' : 'the request could not be completed') : ''};
     });
 

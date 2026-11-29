@@ -585,13 +585,17 @@ def geometry(m, xpos0, xquat0, moving):
                 walls[g] = {"name": name, "centre": (bp + br @ gp).round(4).tolist(), "normal": (br @ gr)[:, thin].round(4).tolist()}
             else:
                 key = ("static",)
-        groups.setdefault(key, []).append((v.astype(np.float32), n.astype(np.float32), f, rgba))
+        # 11-28 (DIY hint): the still parts are one range; each part keeps its body's name so a click can say what it hit.
+        groups.setdefault(key, []).append((v.astype(np.float32), n.astype(np.float32), f, rgba, m.body(b).name))
 
     verts, idx, ranges = [], [], []
     vcount = icount = 0
     for key in sorted(groups, key=lambda k: (0 if k[0] == "static" else 1 if k[0] == "wall" else 2, k[1:] )):
         first = icount
-        for v, n, f, rgba in groups[key]:
+        parts = []
+        for v, n, f, rgba, body in groups[key]:
+            if parts and parts[-1][2] == body:parts[-1][1] += f.size
+            else:parts.append([icount, f.size, body])
             rec = np.zeros(len(v), dtype=[("p", "<f4", 3), ("n", "i1", 4), ("c", "u1", 4)])
             rec["p"] = v
             ln = np.linalg.norm(n, axis=1, keepdims=True)
@@ -607,6 +611,8 @@ def geometry(m, xpos0, xquat0, moving):
             entry["name"] = m.body(key[1]).name
         if key[0] == "wall":
             entry.update(walls[key[1]])
+        if key[0] == "static":
+            entry["parts"] = parts  # [first index, index count, body name], in draw order
         ranges.append(entry)
 
     vbytes = np.concatenate(verts).tobytes()

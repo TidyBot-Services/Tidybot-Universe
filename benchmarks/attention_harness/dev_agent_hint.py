@@ -20,8 +20,10 @@ SPACE = {'pick': '3d', 'path3d': '3d', 'box3d': '3d', 'marker': 'image', 'arrow'
 SIDES = {'top': 'its top', 'bottom': 'its underside', 'front': 'the side facing the robot', 'back': 'the side away from the robot',
          'left': 'its left side (as the robot faces it)', 'right': 'its right side (as the robot faces it)'}
 DIRECTIONS = ('up', 'down', 'forward', 'back', 'left', 'right', 'toward the robot', 'away from the robot')
+COLOURS = {'#f5b800', '#2f6fd6', '#d33'}
 VIEWS = re.compile(r'[a-z][a-z_]{0,31}')
 EXECUTION = re.compile(r'e\d{6}')
+NAME = re.compile(r'(?:Practice|Submission) [1-9]\d{0,4}')
 IMAGE_TYPES = {'data:image/jpeg;base64': ('jpg', b'\xff\xd8\xff'), 'data:image/png;base64': ('png', b'\x89PNG\r\n\x1a\n')}
 
 
@@ -50,7 +52,7 @@ def _points(value, dims, field):
 
 def _mark(value, n):
     if not isinstance(value, dict):raise ValueError('Each mark is an object.')
-    allowed = {'n', 'kind', 'object', 'label', 'side', 'from_object', 'to_object', 'over_object', 'direction', 'points', 'view'}
+    allowed = {'n', 'kind', 'object', 'label', 'side', 'from_object', 'to_object', 'over_object', 'direction', 'points', 'view', 'colour'}
     extra = set(value) - allowed
     if extra:raise ValueError('Unknown mark field: ' + ', '.join(sorted(extra)))
     kind = value.get('kind')
@@ -69,6 +71,11 @@ def _mark(value, n):
         if not isinstance(direction, list) or len(direction) > 3 or any(d not in DIRECTIONS for d in direction):raise ValueError('Unknown direction.')
         if direction:mark['direction'] = list(dict.fromkeys(direction))
     mark['points'] = _points(value.get('points'), 3 if mark['space'] == '3d' else 2, 'mark %d' % n)
+    colour = value.get('colour')
+    if colour is not None:
+        # Only so the page can draw the mark list in the picture's colours; never part of what Dev reads.
+        if colour not in COLOURS:raise ValueError('Unknown mark colour.')
+        mark['colour'] = colour
     view = value.get('view')
     if view is not None:
         if not isinstance(view, str) or not VIEWS.fullmatch(view):raise ValueError('Unknown camera view.')
@@ -77,7 +84,7 @@ def _mark(value, n):
 
 
 def _anchor(value):
-    if not isinstance(value, dict) or set(value) - {'practice', 'execution_id', 'start', 'end', 'mode'}:raise ValueError('The hint needs a moment of the run.')
+    if not isinstance(value, dict) or set(value) - {'practice', 'name', 'execution_id', 'start', 'end', 'mode'}:raise ValueError('The hint needs a moment of the run.')
     practice = value.get('practice')
     if type(practice) is not int or not 1 <= practice <= 100000:raise ValueError('The moment names a practice.')
     execution = value.get('execution_id')
@@ -86,7 +93,10 @@ def _anchor(value):
     if end < start:raise ValueError('The moment ends before it starts.')
     mode = value.get('mode', '3d')
     if mode not in ('3d', 'camera'):raise ValueError('Unknown picture mode.')
-    return dict(practice=practice, execution_id=execution, start=round(start, 2), end=round(end, 2), mode=mode)
+    # 'Practice 3' or 'Submission 1': a help asked right after a submission points at that submission's run.
+    name = value.get('name', f'Practice {practice}')
+    if not isinstance(name, str) or not NAME.fullmatch(name):raise ValueError('Unknown moment name.')
+    return dict(practice=practice, name=name, execution_id=execution, start=round(start, 2), end=round(end, 2), mode=mode)
 
 
 def _image(value):
@@ -168,7 +178,7 @@ def describe(record, text, picture):
     start, end = anchor['start'], anchor['end']
     moment = f'{start:g} s' if end - start < 0.5 else f'{start:g}–{end:g} s'
     parts = [text.strip()] if text and text.strip() else []
-    lead = f'This hint is about Practice {anchor["practice"]} (execution {anchor["execution_id"]}), at {moment} into its replay.'
+    lead = f'This hint is about {anchor.get("name") or "Practice %d" % anchor["practice"]} (execution {anchor["execution_id"]}), at {moment} into its replay.'
     if picture:lead += f' The person marked a picture of that moment: {picture} (open it to see the numbered marks).'
     parts.append(lead)
     if record['marks']:parts.append('Marks:\n' + '\n'.join(sentence(m) for m in record['marks']))

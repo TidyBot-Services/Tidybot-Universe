@@ -94,15 +94,50 @@
     return `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim c2-trylog"><div class="c2-meta">${esc(label)} · <b>${tries.length} ${tries.length === 1 ? 'practice' : 'practices'}</b>${stopped ? ` · ${stopped} stopped` : ''}${anySeed && anyScene ? ' · s = scene seed, a plain number is the scene' : anySeed ? ' · s = scene seed' : anyScene ? ' · circles show scenes' : ''}</div><ul class="c2-rows">${body}</ul></div></div>`;
   }
 
+  // 11-28 (owner, "DIY hint"): each help request shows the frame where it went wrong (the practice just before the ask, at the
+  // moment it stopped), labelled in plain words, with a button that opens the mark-up editor. A sent drawn hint shows the time
+  // chip, how many marks, the words and the marked-up picture; clicking the chip jumps the replay there, the picture reopens
+  // the editor read-only. live.js supplies the frames (opts.helpFrame) and the picture links (opts.hintPicture).
+  let hintOpts = {};
+  const PEN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg>';
+  const seconds = s => `${Math.round(s)} s`;
+  const momentText = a => a ? `${a.name || 'Practice ' + a.practice} · ${a.end - a.start < 0.5 ? 'at ' + seconds(a.start) : `${Math.round(a.start)}–${seconds(a.end)}`}` : '';
+  const frameLabel = f => `${f.name || 'Practice ' + f.tryNo}${f.at != null ? ` · at ${seconds(f.at)}` : ''}${f.why ? ` · ${f.why}` : ''}`;
+  // Every <video> here has its own data-replay-key: live.js keeps videos across redraws by that key (one without a key would
+  // be merged with the others and vanish from its card).
+  function frameCard(executionId, open, label) {
+    const f = hintOpts.helpFrame && executionId ? hintOpts.helpFrame(executionId) : null;
+    if (!f) return '';
+    return `<button type="button" class="c2-frame" data-hint-open="${esc(executionId)}" data-hint-mode="${open ? 'edit' : 'look'}" aria-label="${esc(frameLabel(f))} · ${open ? 'open to mark up' : 'open to look closer'}"><video data-replay-key="hint-card:${esc(executionId)}:${open ? 'wait' : 'ask'}" muted playsinline preload="metadata" src="${esc(f.url)}#t=${f.at != null ? f.at : 0}" aria-hidden="true" tabindex="-1"></video><span class="c2-frame-tag">${esc(frameLabel(f))}</span><span class="c2-frame-go">${PEN}${esc(label || (open ? 'Open to mark up' : 'Look closer'))}</span></button>`;
+  }
+  function hintParts(h, n) {
+    const hint = h.hint;
+    if (!hint) return '';
+    const marks = (hint.marks || []).length, pic = hint.picture && hintOpts.hintPicture ? hintOpts.hintPicture(hint.picture) : '';
+    const f = hintOpts.helpFrame && hint.anchor ? hintOpts.helpFrame(hint.anchor.execution_id) : null;
+    const thumb = pic ? `<img src="${esc(pic)}" alt="">` : f ? `<video data-replay-key="hint-chip:${n}" muted playsinline preload="metadata" src="${esc(f.url)}#t=${hint.anchor.start}" aria-hidden="true" tabindex="-1"></video>` : '';
+    const chip = hint.anchor ? `<button type="button" class="c2-pin" data-hint-jump="${n}" title="Show this moment in the replay with the marks">${thumb}<b>${esc(momentText(hint.anchor))}</b></button>` : '';
+    const count = marks ? `<span class="c2-marks">${marks} ${marks === 1 ? 'mark' : 'marks'}</span>` : '';
+    const missing = hint.picture_error ? `<p class="c2-dim" role="alert">The picture could not be saved: ${esc(hint.picture_error)}</p>` : '';
+    return { head: chip || count ? `<div class="c2-pins">${chip}${count}</div>` : '',
+      picture: pic ? `<button type="button" class="c2-hintpic" data-hint-view="${n}" aria-label="Your marked-up picture; open it again"><img src="${esc(pic)}" alt="" loading="lazy"></button>` : missing };
+  }
+
+  function youBubble(h, n, content, extra = '') {
+    const parts = hintParts(h, n), words = h.hint ? (h.typed ? long(h.typed) : '') : content;
+    return `<div class="c2-msg you"${h.sample ? ' data-hint-sample' : ''}><div class="c2-bubble${h.hint ? ' c2-hinted' : ''}"><div class="c2-meta">You · hint ${h.hintNo} · ${when(h.at)}${h.late ? ' · ' + esc(h.lateText) : ''}${extra}</div>${parts ? parts.head : ''}${words}${parts ? parts.picture : ''}</div><div class="c2-av you">Y</div></div>`;
+  }
+
   function exchange(m, h, n) {
     const anchor = `data-feed-help="${n}"`;
     const questionNote = h.question ? long(h.question) : '';
     if (h.refused) return `<div class="c2-sys" ${anchor}>${when(h.at)} · Help #${n}: the request was not accepted (${esc(h.reasonText)}). The robot carried on.${questionNote}</div>`;
     if (h.failed) return `<div class="c2-sys bad" ${anchor} title="${esc(h.failText)}">${when(h.at)} · Help #${n}: no answer arrived. ${/timed out/.test(h.failText) ? 'Nobody replied within the wait, and the request hit its time limit before the AI advisor could answer.' : 'The request could not be completed.'} The robot carried on without an answer.${questionNote}</div>`;
-    const ask = `<div class="c2-msg" ${anchor}><div class="c2-av">R</div><div class="c2-card slim ask"><div class="c2-meta"><b>Help #${n} · the robot asks</b> · ${when(h.at)}</div>${(h.question && long(h.question)) || '<p class="c2-dim">The question text was not recorded.</p>'}</div></div>`;
+    const ask = `<div class="c2-msg" ${anchor}><div class="c2-av">R</div><div class="c2-card slim ask"><div class="c2-meta"><b>Help #${n} · the robot asks</b> · ${when(h.at)}</div>${(h.question && long(h.question)) || '<p class="c2-dim">The question text was not recorded.</p>'}${frameCard(h.executionId, false)}</div></div>`;
     const content = (h.content && long(h.content)) || '<p class="c2-dim">Answered, but no text was recorded.</p>';
     if (h.human) {
-      return ask + `<div class="c2-msg you"><div class="c2-bubble"><div class="c2-meta">You · hint ${h.hintNo} · ${when(h.at)}${h.late ? ' · ' + esc(h.lateText) : ''}</div>${content}</div><div class="c2-av you">Y</div></div>`;
+      // A drawn hint: the person's own words (Dev also got the moment and the numbered list), the chips and the picture.
+      return ask + youBubble(h, n, content);
     }
     const why = h.late ? h.lateText : m.waitSeconds ? `you did not reply within ${m.waitSeconds} s` : 'answered for you';
     return ask + `<div class="c2-msg you"><div class="c2-bubble adv"><div class="c2-meta">AI advisor · ${when(h.at)} · ${esc(why)} · <b>0 min of your attention</b></div>${content}</div><div class="c2-av adv">AI</div></div>`;
@@ -188,6 +223,7 @@
   }
 
   function feed(m, opts) {
+    hintOpts = opts || {};
     const ids = opts.attemptIds || new Map(), recs = opts.tryRecordings || new Map();
     const claimed = new Set(), helpNo = new Map(m.helps.map((h, i) => [h, i + 1]));
     let html = '';
@@ -226,7 +262,7 @@
     html += liveSteps(m, st.kind === 'running' && !m.wait);
     (opts.memoryFailures || []).forEach(text => { html += `<div class="c2-sys bad" role="alert">Memory analysis error: ${esc(text)}</div>`; });
     if (m.wait) {
-      html += `<div class="c2-msg" data-feed-wait><div class="c2-av">R</div><div class="c2-card ask live"><div class="c2-meta"><b>The robot asks you now</b>${m.wait.demo ? ' · <b class="c2-sample">SAMPLE, not a real request</b>' : ''}</div>${long(m.wait.question || '')}<div class="c2-count" data-c2-deadline="${esc(m.wait.deadline_at)}"></div></div></div>`;
+      html += `<div class="c2-msg" data-feed-wait><div class="c2-av">R</div><div class="c2-card ask live"><div class="c2-meta"><b>The robot asks you now</b>${m.wait.demo ? ' · <b class="c2-sample">SAMPLE, not a real request</b>' : ''}</div>${long(m.wait.question || '')}${frameCard(m.wait.execution_id, !hintOpts.lookOnly)}<div class="c2-count" data-c2-deadline="${esc(m.wait.deadline_at)}"></div></div></div>`;
     }
     if (st.ended) html += `<div class="c2-sys">${st.kind === 'solved' ? `Solved on Submission ${m.solvedAttempt ? m.solvedAttempt.n : ''}.` : st.kind === 'stopped' ? (opts.stoppedBy === 'manager' ? 'A manager stopped this run.' : 'You stopped this run.') : /^Solved/.test(st.label||'') ? (st.allScenes ? 'The run counts as solved: a submission passed all 3 scenes.' : `The run counts as solved: a submission passed the run's main scene (${st.label.replace('Solved · ','')}).`) + ` It ended with ${m.used} of ${m.limit} submissions used.` : `The run ended without solving the task (${m.used} of ${m.limit} submissions used).`} The conversation stays here.</div>`;
     return html || '<div class="c2-sys">Nothing has happened yet.</div>';
@@ -244,5 +280,13 @@
     return `<div class="c2-composer live"><label>Hint for Submission ${m.attempts.length + 1} · <b class="c2-sample">SAMPLE</b> · the robot keeps running while you decide</label><div class="c2-row-in"><input type="text" placeholder="Tell it what to do differently" data-c2-demo-input><button type="button" class="c2-send" data-c2-demo-send>Send</button><button type="button" class="c2-alt" data-c2-demo-send>Let the AI advisor decide</button></div><small class="c2-err" data-c2-demo-err></small></div>`;
   }
 
-  global.Chat02 = {scrub, feed, idleComposer, demoComposer, tryId, SEND_ICON, liveClock};
+  // The typed hint is pinned to the same moment as the card: a chip above the box (thumbnail and plain words) and a pen that
+  // opens the editor. Empty when the moment is not known.
+  function pinChip(executionId) {
+    const f = hintOpts.helpFrame && executionId ? hintOpts.helpFrame(executionId) : null;
+    if (!f) return '';
+    return `<div class="c2-pinrow"><span class="c2-pin" data-hint-pinned="${esc(executionId)}" title="Your hint is pinned to this moment"><video data-replay-key="hint-pin:${esc(executionId)}" muted playsinline preload="metadata" src="${esc(f.url)}#t=${f.at != null ? f.at : 0}" aria-hidden="true" tabindex="-1"></video><b>${esc(`${f.name || 'Practice ' + f.tryNo}${f.at != null ? ' · at ' + seconds(f.at) : ''}`)}</b>${f.why ? `<em>${esc(f.why)}</em>` : ''}</span><button type="button" class="c2-pen" data-hint-open="${esc(executionId)}" data-hint-mode="edit" aria-label="Open the picture editor" title="Draw on the scene">${PEN}</button></div>`;
+  }
+
+  global.Chat02 = {scrub, feed, idleComposer, demoComposer, tryId, SEND_ICON, liveClock, pinChip, momentText, frameLabel, youBubble};
 })(typeof window !== 'undefined' ? window : globalThis);

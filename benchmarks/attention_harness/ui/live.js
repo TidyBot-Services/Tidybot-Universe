@@ -5290,7 +5290,9 @@
     const input=form.elements.content,grow=()=>{input.style.height='auto';input.style.height=Math.min(140,input.scrollHeight)+'px';};
     input.addEventListener('input',()=>{stored(key,input.value);grow();});
     input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();form.requestSubmit();}});
-    form.addEventListener('submit',event=>{event.preventDefault();if(form.reportValidity())send({content:input.value,assisted:form.elements.assisted.checked});});
+    // 11-28 (DIY hint): a typed hint in the conversation is pinned to the moment its card shows (no marks, no picture).
+    const pinned=()=>{const chip=/^e\d{6}$/.test(execution)&&view.querySelector?.(`[data-hint-pinned="${execution}"]`),f=chip&&typeof helpFrame==='function'&&helpFrame(execution);return f?{anchor:{practice:f.tryNo,name:f.name,execution_id:execution,start:f.at,end:f.at,mode:'3d'},marks:[]}:null;};
+    form.addEventListener('submit',event=>{event.preventDefault();if(form.reportValidity()){const hint=pinned();send({content:input.value,assisted:form.elements.assisted.checked,...(hint?{hint}:{})});}});
     grow();updateAgentClock();
     form.querySelector('[data-hr-skip]').addEventListener('click',()=>send({skip:true}));
   }
@@ -6939,6 +6941,8 @@
         list.forEach(i=>labelX.set(i.id,i.x));
       });
     }
+    // 11-28 (DIY hint): a help answered with a drawn hint gets a small square beside its label; it jumps the replay to the hint.
+    const hintMark=(r,x0,apex)=>r.help?.hint?.anchor?`<g class="op-attn-hintmark" role="button" tabindex="0" data-hint-jump="${esc(r.number)}" aria-label="Hint for Help #${esc(r.number)} · ${esc(Chat02.momentText(r.help.hint.anchor))} · show it in the replay"><title>Hint · ${esc(Chat02.momentText(r.help.hint.anchor))}${(r.help.hint.marks||[]).length?` · ${r.help.hint.marks.length} marks`:''} · click to show it in the replay</title><rect x="${x0}" y="${apex-8}" width="16" height="16" rx="4"/><path d="M${x0+4} ${apex+4}l1.5-4.5 5-4 1.5 1.5-4 5z"/></g>`:'';
     const marks=model.requests.map(r=>{
       const group=helpGroups.get(r.id);
       if(group){
@@ -6966,9 +6970,9 @@
         // Label straight above the try (stacked helps keep their heights), a stem down to the dot, and a small arrowhead.
         const tipY=target.tipY,lx=labelX.get(r.id)??px,sx=Math.max(lx-pill/2+10,Math.min(lx+pill/2-10,px));
         const shape=lowestAt.get(px)===r.top?`<path class="op-attn-arc op-attn-pointer" d="M ${sx} ${apex+11} L ${px} ${tipY}"/><path class="op-attn-pointer-head" d="M ${px-4.5} ${tipY-6} L ${px} ${tipY} L ${px+4.5} ${tipY-6}"/>`:'';
-        return `<g class="op-attn-help op-attn-help-point ${r.responder==='human'?'person':'automatic'}${r.dashed?' dashed':''}${!r.help.delivered?' op-agent-refused':''}${!attentionFilterMatches(r,filter)?' dim':''}${selected?.id===r.id?' selected':''}" role="button" tabindex="0" data-attn-help="${esc(r.id)}" aria-label="${esc(tip)}"><title>${esc(tip)}</title>${shape}<rect class="op-attn-help-label" x="${lx-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${lx}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text></g>`;
+        return `<g class="op-attn-help op-attn-help-point ${r.responder==='human'?'person':'automatic'}${r.dashed?' dashed':''}${!r.help.delivered?' op-agent-refused':''}${!attentionFilterMatches(r,filter)?' dim':''}${selected?.id===r.id?' selected':''}" role="button" tabindex="0" data-attn-help="${esc(r.id)}" aria-label="${esc(tip)}"><title>${esc(tip)}</title>${shape}<rect class="op-attn-help-label" x="${lx-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${lx}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text>${hintMark(r,lx+pill/2+4,apex)}</g>`;
       }
-      return `<g class="op-attn-help ${r.responder==='human'?'person':'automatic'}${r.dashed?' dashed':''}${snapshot.agent&&!r.help.delivered?' op-agent-refused':''}${!attentionFilterMatches(r,filter)?' dim':''}${selected?.id===r.id?' selected':''}" role="button" tabindex="0" data-attn-help="${esc(r.id)}" aria-label="${esc(tip)}"><title>${esc(tip)}</title><path class="op-attn-arc" d="M ${x0} ${y0} Q ${cx} ${cy} ${x1} ${y0}"/><rect class="op-attn-help-label" x="${r.x-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${r.x}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text>${snapshot.agent?'':`<rect class="op-attn-cost" x="${r.x-13}" y="${baseline+costBottom-bar}" width="26" height="${bar}" rx="4"/><text class="op-attn-cost-label" x="${r.x}" y="${baseline+costBottom+16}" text-anchor="middle">${esc(cost)}</text>`}</g>`;
+      return `<g class="op-attn-help ${r.responder==='human'?'person':'automatic'}${r.dashed?' dashed':''}${snapshot.agent&&!r.help.delivered?' op-agent-refused':''}${!attentionFilterMatches(r,filter)?' dim':''}${selected?.id===r.id?' selected':''}" role="button" tabindex="0" data-attn-help="${esc(r.id)}" aria-label="${esc(tip)}"><title>${esc(tip)}</title><path class="op-attn-arc" d="M ${x0} ${y0} Q ${cx} ${cy} ${x1} ${y0}"/><rect class="op-attn-help-label" x="${r.x-pill/2}" y="${apex-11}" width="${pill}" height="22" rx="11"/><text x="${r.x}" y="${apex+4}" text-anchor="middle">${esc(shown)}</text>${hintMark(r,r.x+pill/2+4,apex)}${snapshot.agent?'':`<rect class="op-attn-cost" x="${r.x-13}" y="${baseline+costBottom-bar}" width="26" height="${bar}" rx="4"/><text class="op-attn-cost-label" x="${r.x}" y="${baseline+costBottom+16}" text-anchor="middle">${esc(cost)}</text>`}</g>`;
     }).join('');
     // 11-22 (user, option A "半绿"): own scene passed but an extra scene failed is a half-green node with k/3, the same for
     // every such attempt; the run's first success only adds a small mark. 3/3 stays a green ✓, own scene failed a red ✕.
@@ -7305,7 +7309,8 @@
     catch(error){return `<p class="op-memory-error" role="alert">The conversation could not be drawn: ${esc(error.message)}</p>`;}
     const own=!(root.dataset.remote==='1'&&snapshot.lobby?.mine!==true),wait=own?snapshot.agent.human_wait:null;
     if(wait)m.wait={...wait,question:wait.question||m.wait?.question||''};
-    else if(chatDemo()&&!m.status.ended){const now=Date.now()/1000;m.wait={execution_id:'e000099',cell:m.key,question:(m.helps[0]&&m.helps[0].question)||'Where exactly should I put the item down?',deadline_at:now+74,seconds:m.waitSeconds||120,demo:true};}
+    // 11-28: the sample also opens on a finished run, so the hint flow can be shown on old runs (nothing is ever sent).
+    else if(chatDemo()){const now=Date.now()/1000;const lastStopped=[...m.attempts.flatMap(a=>a.practice||[]),...(m.current?.tries||[])].filter(t=>!t.ok).pop();m.wait={execution_id:lastStopped?Chat02.tryId(lastStopped.number):'e000099',cell:m.key,question:(m.helps[0]&&m.helps[0].question)||'Where exactly should I put the item down?',deadline_at:now+74,seconds:m.waitSeconds||120,demo:true};}
     const attemptIds=new Map((snapshot.attempts||[]).filter(a=>!a.try_number).map(a=>[a.index+1,a.attempt_id]));
     const tryRecordings=new Map([...(snapshot.attempts||[]),...(snapshot.try_attempts||[])].filter(a=>a.try_number).map(a=>[a.try_number,a.attempt_id]));
     // Memory goes into the conversation (11-18 user): one sentence per note before the attempt that got it.
@@ -7313,13 +7318,17 @@
     const memoryFailures=(snapshot.agent.errors||[]).filter(e=>e.source==='Memory analysis').map(e=>typeof e.error==='object'?JSON.stringify(e.error):String(e.error));
     const sceneIds=new Map();
     for(const sc of snapshot.scene_attempts||[]){if(!sceneIds.has(sc.dev_version))sceneIds.set(sc.dev_version,[]);sceneIds.get(sc.dev_version).push({id:sc.attempt_id,of:sc.scene_of,label:sc.scene_label,seed:sc.seed,ok:sc.status==='succeeded'});}
+    chatModel=m;
     let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds,crossSeed:snapshot.agent.cross_seed||null,ownSeed:m.runSeed!==undefined?m.runSeed:(snapshot.rawCell?.seed??null),
+      helpFrame,hintPicture,lookOnly:!(wait||m.wait?.demo),
       // 11-22 (user): a run a manager stopped says so in the conversation too.
       stoppedBy:snapshot.lobby?.managed?.action==='stop'?'manager':null});
+    // ?demo=wait: a sample drawn hint is shown here after "Send hint" (nothing is sent).
+    if(m.wait?.demo&&demoHints.length)html+=demoHints.map((h,i)=>Chat02.youBubble(h,m.helps.length+1+i,'',' · <b class="c2-sample">SAMPLE</b>')).join('');
     if(m.wait&&!m.wait.demo)html=html.replace(/<div class="c2-count" data-c2-deadline="([^"]*)"><\/div>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';
-    const composer=wait?`<div class="c2-composer live c2-hint"><div class="c2-hint-head"><b>Hint for Submission ${m.attempts.length+1}</b><span class="c2-hint-live">The robot is waiting</span></div>${agentReplyForm(wait)}</div>`:m.wait?.demo?Chat02.demoComposer(m):(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can answer the robot on this run.</p></div>`:Chat02.idleComposer(m);
+    const composer=wait?`<div class="c2-composer live c2-hint"><div class="c2-hint-head"><b>Hint for Submission ${m.attempts.length+1}</b><span class="c2-hint-live">The robot is waiting</span></div>${Chat02.pinChip(wait.execution_id)}${agentReplyForm(wait)}</div>`:m.wait?.demo?Chat02.demoComposer(m).replace('<div class="c2-row-in">',Chat02.pinChip(m.wait.execution_id)+'<div class="c2-row-in">'):(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can answer the robot on this run.</p></div>`:Chat02.idleComposer(m);
     // 11-18 (user): a right-side panel, not part of 02. Opens by itself when the robot asks
     // (once per question: closing it during that question is remembered); a manual open/close is kept for this run.
     const runId=snapshot.run.run_id,choice=stored(`attention.c2:${runId}`),asking=Boolean(m.wait);
@@ -7574,6 +7583,96 @@
     const stopped=att.status==='failed';
     return {url:video.media_url,view:{left_wrist:'left wrist',right_wrist:'right wrist',external:'overview',side:'side',top:'top-down'}[view]||view,fail:Number.isFinite(fail)?fail:null,stopped,label:att.try_label||''};
   }
+  // 11-28 (owner, "DIY hint"): what the conversation and the mark-up editor (hint_editor.js) need from this page: for a practice,
+  // its recordings, where it stopped, its 3D bundle and the 3D frame for any replay time; for a help request, the practices
+  // before it. Nothing here is fetched: it all comes from the snapshot the page already has.
+  let chatModel=null,demoHints=[];
+  const HINT_VIEW_LABEL={external:'Overview',side:'Side',top:'Top',left_wrist:'Wrist',right_wrist:'Right wrist'};
+  // The reason in a few words: "Safe motion refusal: Orient vertical finger…" -> "safe motion refusal".
+  const shortWhy=w=>{let t=String(w||'').replace(/\s+/g,' ').trim();if(!t)return '';const cut=t.search(/[:;(]|\s[–—-]\s/);if(cut>=8)t=t.slice(0,cut).trim();const s=t[0].toLowerCase()+t.slice(1);return s.length>40?s.slice(0,39).replace(/\s+\S*$/,'')+'…':s;};
+  function hintStretches(){const m=chatModel;return m?[...m.attempts.map(a=>a.practice||[]),m.current?.tries||[]]:[];}
+  function hintPractice(n,why){
+    const snap=currentSnapshot;if(!snap)return null;
+    // A help asked right after a submission points at that submission's run (its execution), not at a practice.
+    const eid=Chat02.tryId(n),all=[...(snap.attempts||[]),...(snap.try_attempts||[])],traceOf=a=>a&&Object.values(snap.traces||{}).find(t=>t.attempt_id===a.attempt_id);
+    const att=all.find(a=>String(a.try_number)===String(n))||all.find(a=>traceOf(a)?.execution_id===eid);
+    const trace=traceOf(att);
+    const name=!att||att.try_number?`Practice ${n}`:`Submission ${att.index+1}`;
+    const videos=(trace?.evidence||[]).filter(e=>e.mime_type?.startsWith('video/')&&e.media_url).map(e=>{const v=String(e.kind||'').replace(/^advisor_replay_?/,'')||'external';return {view:v,label:HINT_VIEW_LABEL[v]||v,url:e.media_url};})
+      .sort((a,b)=>(a.view==='external'?0:1)-(b.view==='external'?0:1));
+    let fail=null;try{fail=trace?operatorFailureTime(trace,true):null;}catch(_){fail=null;}
+    const times=trace?.recording?.replay_timing?.frame_video_seconds,duration=Array.isArray(times)&&times.length?times[times.length-1]:null;
+    const video=(trace?.evidence||[]).find(e=>/\/agent\/files\/replays\/(?:e\d+|x\d{4}-[1-9])\//.test(e.media_url||''));
+    const mm=video&&/^(.*\/cells\/[a-f0-9]{64})\/agent\/files\/replays\/(e\d+|x(\d{4})-([1-9]))\//.exec(video.media_url);
+    const base=mm?`${mm[1]}/agent/files/free-view/${mm[3]?`v${mm[3]}/scene-${Number(mm[4])+1}`:mm[2]}`:null;
+    const t=(snap.agent?.tries||[]).find(x=>String(x.number)===String(n));
+    return {tryNo:Number(n),name,executionId:eid,why:shortWhy(why||(att&&!att.try_number&&att.status==='failed'?'not solved':'')),fail:Number.isFinite(fail)?fail:null,duration:Number.isFinite(duration)&&duration>0?duration:null,
+      videos,freeView:base,frameAt:sec=>trace?freeViewFrame(trace,sec):null,noVideo:t?.no_video||''};
+  }
+  function hintTryOf(eid){const n=/^e(\d{6})$/.exec(String(eid||''))?.[1];if(!n)return null;const num=Number(n);for(const s of hintStretches()){const t=s.find(x=>Number(x.number)===num);if(t)return {t,stretch:s};}return {t:{number:num,ok:false,why:''},stretch:[]};}
+  function helpFrame(eid){
+    const hit=hintTryOf(eid);if(!hit)return null;
+    const p=hintPractice(hit.t.number,hit.t.ok?'':hit.t.why);if(!p||!p.videos.length)return null;
+    const at=p.fail!=null?p.fail:p.duration?Math.max(0,p.duration-0.5):0;
+    return {url:p.videos[0].url,at:Math.round(at*10)/10,why:p.why,tryNo:p.tryNo,name:p.name,executionId:p.executionId};
+  }
+  function hintPracticesFor(eid){
+    const hit=hintTryOf(eid);if(!hit)return [];
+    const list=(hit.stretch.length?hit.stretch:[hit.t]).filter(t=>Number(t.number)<=Number(hit.t.number)).sort((a,b)=>a.number-b.number);
+    return list.map(t=>hintPractice(t.number,t.ok?'':t.why)).filter(Boolean);
+  }
+  const hintPicture=path=>/^data:image\//.test(String(path||''))?path:currentSnapshot?.dev_session?devFile(currentSnapshot.dev_session,'agent-view/'+path):null;
+  function chatHelp(n){const m=chatModel;if(!m)return null;const k=Number(n);return k<=m.helps.length?m.helps[k-1]:demoHints[k-m.helps.length-1]||null;}
+  function openHintEditor(eid,mode){
+    if(typeof HintEditor==='undefined'||!chatModel)return;
+    const snap=currentSnapshot,m=chatModel,wait=m.wait&&m.wait.execution_id===eid?m.wait:null,f=helpFrame(eid);
+    const canSend=mode==='edit'&&wait&&(wait.demo||(snap.agent?.human_wait?.execution_id===eid&&!(root.dataset.remote==='1'&&snap.lobby?.mine!==true)));
+    const known=m.helps.findIndex(h=>h.executionId===eid),n=wait?m.helps.length+1:known+1||m.helps.length+1;
+    const at=f?f.at:0,draftKey='attention.agent-reply:'+eid;
+    HintEditor.open({title:`Mark up · Help #${n}`,question:(wait?wait.question:m.helps[known]?.question)||'',deadline:canSend&&wait.deadline_at<Date.now()/1000+86400?wait.deadline_at:null,
+      practices:hintPracticesFor(eid),start:{executionId:eid,at,start:Math.max(0,at-3),end:at+1},lookOnly:!canSend,text:canSend?stored(draftKey)||'':'',
+      onText:v=>stored(draftKey,v),
+      onSend:async(payload,extra)=>{
+        if(wait.demo){
+          // ?demo=wait: a sample only. The bubble is drawn here and nothing is sent.
+          demoHints.push({human:true,sample:true,at:Date.now()/1000,hintNo:m.humanHints.length+demoHints.length+1,typed:payload.text.trim(),content:payload.text,question:wait.question,executionId:eid,
+            hint:{anchor:payload.hint.anchor,marks:extra.marks,picture:payload.hint.image}});
+          lastRendered='';render(currentSnapshot);return;
+        }
+        const response=await controlFetch(`/api/dev-v2/experiments/${encodeURIComponent(snap.dev_v2.experiment_id)}/help-reply`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cell:wait.cell,execution_id:eid,content:payload.text,hint:payload.hint})});
+        const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(DEBUG_VIEW?(result.error||`HTTP ${response.status}`):plainError(result.error||`HTTP ${response.status}`));
+        stored(draftKey,null);lastRendered='';await refresh();
+      }});
+  }
+  // A frame card asks for the stop moment; a trimmed recording's last frames can be black, so a stop at its very end shows one second earlier.
+  view.addEventListener('loadedmetadata',e=>{const v=e.target;if(!(v instanceof HTMLVideoElement)||!v.closest('.c2-frame,.c2-pin'))return;
+    if(Number.isFinite(v.duration)&&v.currentTime>=v.duration-1)v.currentTime=Math.max(0,v.duration-1);},true);
+  function openSentHint(n){
+    const h=chatHelp(n);if(!h||!h.hint||typeof HintEditor==='undefined')return;
+    const a=h.hint.anchor||{};
+    HintEditor.open({title:`Your hint ${h.hintNo||''} · Help #${n}`,question:h.question||'',readOnly:true,practices:hintPracticesFor(a.execution_id),start:{executionId:a.execution_id,at:a.end,start:a.start,end:a.end},
+      sent:{anchor:a,marks:h.hint.marks||[],picture:h.hint.picture?hintPicture(h.hint.picture):null,text:h.typed||''},onJump:()=>hintJump(n)});
+  }
+  // Jump: the replay opens on that practice at the hint's moment, paused, with the marked-up picture laid over its corner.
+  let hintOverlay=null;
+  function closeHintOverlay(){if(hintOverlay){cancelAnimationFrame(hintOverlay.raf);hintOverlay.el.remove();hintOverlay=null;}}
+  function hintJump(n,playTry){
+    const h=chatHelp(n);if(!h||!h.hint?.anchor)return;
+    const a=h.hint.anchor;closeHintOverlay();
+    if(playTry)playTry(a.practice);else view.querySelector(`.c2-try[data-c2-try="${a.practice}"]`)?.click();
+    const until=Date.now()+6000;
+    const seekWhenReady=()=>{const v=view.querySelector('#ab-history-replay');
+      if(v&&v.readyState>=1){try{v.pause();v.currentTime=Math.min(a.start,(v.duration||1e9)-0.05);}catch(_){}return;}
+      if(Date.now()<until)setTimeout(seekWhenReady,150);};
+    setTimeout(seekWhenReady,250);
+    const pic=h.hint.picture?hintPicture(h.hint.picture):null,el=document.createElement('div');
+    el.className='he-replay';el.dataset.hintOverlay=String(n);el.setAttribute('role','status');
+    el.innerHTML=`<div class="he-replay-head"><b>Hint ${esc(h.hintNo||'')} · ${esc(Chat02.momentText(a))}</b><span>${(h.hint.marks||[]).length?`${h.hint.marks.length} marks shown`:'words only'}</span><button type="button" aria-label="Hide the hint marks" data-hint-overlay-close>✕</button></div>${pic?`<button type="button" class="he-replay-pic" data-hint-view="${esc(n)}" aria-label="Open the hint again"><img src="${esc(pic)}" alt="Your marked-up picture"></button>`:''}${h.typed?`<p>${esc(h.typed)}</p>`:''}`;
+    document.body.append(el);
+    el.addEventListener('click',e=>{if(e.target.closest('[data-hint-overlay-close]'))closeHintOverlay();else if(e.target.closest('[data-hint-view]')){openSentHint(n);}});
+    const place=()=>{const shown=[...view.querySelectorAll('[data-execution-viewer] .op-video,[data-execution-viewer] iframe')].find(x=>x.getBoundingClientRect().width>50),stage=shown||view.querySelector('[data-execution-viewer]');if(stage){const r=stage.getBoundingClientRect();el.style.left=`${Math.max(8,r.left+12)}px`;el.style.top=`${Math.max(76,r.top+12)}px`;el.hidden=r.bottom<90||r.top>innerHeight-60;}hintOverlay.raf=requestAnimationFrame(place);};
+    hintOverlay={el,raf:0};place();
+  }
   let peekTimer=0,peekFor=null;
 
   function closeTryPeek(){clearTimeout(peekTimer);peekFor=null;const box=document.querySelector('[data-try-peek]');if(box){box.querySelector('video')?.pause();box.remove();}}
@@ -7666,6 +7765,14 @@
     // 11-24 (owner: the chat block jumped around): a try with no recording is marked on its chip and its timeline dot (dashed grey
     // circle, reason in the tooltip); clicking it shows the reason in the viewer. Nothing is ever inserted into a chip row.
     const playTry=n=>{const id=recordingOfTry(n);if(!id){showNoReplay(n);return false;}if(noReplayFor.shown){noReplayFor.shown=null;render(currentSnapshot);}if(!openTryRecording(id))return false;chatPlaySoon();return true;};
+    // 11-28 (DIY hint): the frame card and the pen open the editor; a sent hint's chip (or its timeline mark) jumps the replay
+    // there with the marks; its picture reopens the editor read-only.
+    const hintOpen=t.closest?.('[data-hint-open]');
+    if(hintOpen){e.preventDefault();e.stopPropagation();openHintEditor(hintOpen.dataset.hintOpen,hintOpen.dataset.hintMode);return;}
+    const hintView=t.closest?.('[data-hint-view]');
+    if(hintView){e.preventDefault();e.stopPropagation();openSentHint(hintView.dataset.hintView);return;}
+    const hintGo=t.closest?.('[data-hint-jump]');
+    if(hintGo){e.preventDefault();e.stopPropagation();hintJump(hintGo.dataset.hintJump,playTry);return;}
     const hg=t.closest?.('[data-help-group]');
     if(hg){e.preventDefault();e.stopPropagation();openHelpGroup(hg);return;}
     const hrow=t.closest?.('.op-help-row[data-help-id]');

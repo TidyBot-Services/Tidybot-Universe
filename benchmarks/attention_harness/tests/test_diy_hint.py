@@ -80,7 +80,7 @@ def test_submit_keeps_the_record_privately_and_sends_dev_the_words(tmp_path):
     assert outcome['content'].startswith('Use the [reserved word] handle.') and '2. Keep clear (crossed out on the picture): [reserved word] door, side camera.' in outcome['content']
     assert outcome['text'] == 'Use the [reserved word] handle.'
     summary = outcome['hint']
-    assert summary['picture'] == 'executions/e000002/human-hint.jpg' and summary['anchor'] == ANCHOR
+    assert summary['picture'] == 'executions/e000002/human-hint.jpg' and summary['anchor'] == dict(ANCHOR, name='Practice 2')
     assert all('points' not in m for m in summary['marks']), 'the reply row is published to Dev: no points in it'
     record = json.loads((folder/summary['record']).read_text())
     assert record['marks'][0]['points'] == [[1.23456, -0.98765, 0.91234]], 'the coordinates are kept for the record'
@@ -124,6 +124,12 @@ def test_dev_gets_the_picture_in_its_workspace_and_the_numbered_list(tmp_path):
         assert value['hint']['picture'] == picture and value['typed'] == 'Lift it by the near rim.'
         assert 'record' not in value['hint'] and not re.search(r'1\.23|0\.98', json.dumps(value)), 'nothing Dev sees carries a point'
     finally:r.close()
+
+
+def test_a_help_after_a_submission_names_the_submission():
+    record, _, _ = H.parse(dict(anchor=dict(ANCHOR, name='Submission 1', execution_id='e000004', practice=4), marks=[]))
+    assert H.describe(record, 'Go wider.', None).endswith('This hint is about Submission 1 (execution e000004), at 38–44 s into its replay.')
+    with pytest.raises(ValueError, match='moment name'):H.parse(dict(anchor=dict(ANCHOR, name='Drop table'), marks=[]))
 
 
 def test_the_reply_routes_accept_the_hint():
