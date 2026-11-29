@@ -154,3 +154,20 @@ test('hover previews play 10 recorded frames either side of the failure, and sce
   assert.match(live,/const chip=e\.target\.closest\?\.\('\[data-c2-try\],\[data-c2-scene\]'\);/,'scene chips open the preview on hover');
   assert.doesNotMatch(live,/src\.fail-3|d-4\)/,'no fixed 3 s / 4 s windows left');
 });
+
+// 11-29 (owner: "在没有收到下一个步的消息的时候 默认他在进行中"): while a practice runs, finished steps are ticked and the next one is
+// running until its own result arrives; a refused call stops the plan there.
+test('a running practice ticks finished steps and shows the next one as running',()=>{
+  const lines=[{row:0,text:'look at the scene',pseudo:true,depth:1,kind:'call',calls:[]},{row:1,text:'find the handle',pseudo:true,depth:1,kind:'call',calls:[]},{row:2,text:'reach the handle',pseudo:true,depth:1,kind:'call',calls:[]},{row:3,text:'pull the drawer',pseudo:true,depth:1,kind:'call',calls:[]}];
+  const at=(k,fail)=>lines.map((l,i)=>({...l,n:i<=k?1:0,fail:fail&&i===k?1:0,first:i<=k?i:null}));
+  const runPlan=(k,fail)=>{const steps=Chat02.planSteps(at(k,fail),{lined:true});if(!steps.some(s=>s.state==='stuck')){const n=steps.find(s=>s.state==='todo');if(n)n.state='running';}return Chat02.planList({tryNo:12,source:'Practice 12 · now',rows:steps,live:true,closed:true});};
+  const h=runPlan(1,false);
+  assert.match(h,/data-c2-plan data-live><summary><b class="c2-plan-k">Plan<\/b><span class="c2-plan-now" data-state="running">step 3 of 4: reach the handle<\/span>/);
+  assert.match(h,/<li data-state="ok">[^]*?<i aria-hidden="true">✓<\/i><span>look at the scene/);
+  assert.match(h,/<li data-state="running"><button[^>]*title="Running now" disabled><i aria-hidden="true">●<\/i><span>reach the handle/);
+  assert.match(h,/<li data-state="todo"><button[^>]*title="Not reached yet" disabled><i aria-hidden="true">4<\/i><span>pull the drawer/);
+  assert.match(runPlan(-1,false),/step 1 of 4: look at the scene/,'nothing finished yet: the first step is running');
+  const f=runPlan(2,true);assert.match(f,/data-state="stuck">stuck at step 3: reach the handle/);assert.doesNotMatch(f,/data-state="running"/,'a refusal stops the plan there');
+  assert.match(live,/function livePlanFor\(snap\)/);assert.match(live,/const live=livePlanFor\(snapshot\);if\(live\)return live;/);
+  assert.match(live,/if\(\/\^e\\d\{6\}\$\/\.test\(String\(meta\.execution_id\|\|''\)\)\)/,'the frame stream feeds it');
+});

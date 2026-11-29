@@ -149,6 +149,7 @@ class OpenArm365DevRunnerV2:
         def event(row):
             lines=current_policy_lines()
             events.append(dict(row,timestamp=time.monotonic()-started,timestamp_basis='relative',**({'policy_line':lines[0],'policy_stack':list(lines)} if lines else {})))
+            live_step(episode,events[-1],len(events))
         try:
             probe=probe_sandbox();ready=owner.bind(deadline) if prespawned is not None else owner.start();attested=True
             instruction_fields=self.instruction_fields(ready)
@@ -237,3 +238,18 @@ class OpenArm365DevRunnerV2:
         if tier:result['dev_tier_budget']=tier
         if self.runner_boundary=='formal':result['grasp_generation']=trace['grasp_generation']
         write(episode/'result.json',result);return result
+
+# 11-29 (owner: "在没有收到下一个步的消息的时候 默认他在进行中"): each finished robot call is published next to the live frames
+# (live/step.json: which policy line it was on, done or refused), so the Run page can tick plan steps while a practice runs and
+# show the next one as in progress. Line numbers and operation names only; a failed write never touches the practice.
+def live_step(episode,row,seq):
+    try:
+        folder=Path(episode)/'live';folder.mkdir(parents=True,exist_ok=True)
+        step=dict(seq=seq,t=round(float(row.get('timestamp') or 0),3),status=str(row.get('status') or ''),
+            source=str(row.get('source') or ''),operation=str(row.get('operation') or ''),
+            refused=bool(isinstance(row.get('result'),dict) and row['result'].get('rejected') is True))
+        if isinstance(row.get('policy_line'),int):step['policy_line']=row['policy_line']
+        if isinstance(row.get('policy_stack'),list):step['policy_stack']=[v for v in row['policy_stack'] if isinstance(v,int)][:16]
+        tmp=folder/'.step.json.tmp';tmp.write_text(json.dumps(step));tmp.replace(folder/'step.json')
+    except Exception:
+        pass

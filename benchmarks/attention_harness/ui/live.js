@@ -331,6 +331,8 @@
   }
   function readPreviewState(key,meta) {
     if (!meta || typeof meta.state !== 'string') throw new Error('Invalid camera metadata');
+    // 11-29 (owner): the robot call that finished last in the running practice ticks the pinned plan live (throttled redraw of the plan only).
+    if(/^e\d{6}$/.test(String(meta.execution_id||''))){const prev=livePlanStep,st=meta.step&&typeof meta.step==='object'?meta.step:null;livePlanStep={execution_id:meta.execution_id,step:st};if(!prev||prev.execution_id!==meta.execution_id||prev.step?.seq!==st?.seq)scheduleLivePlan();}
     const waitingAt=previewReading?.key===key?previewReading.waitingAt:performance.now();
     previewReading={key,meta,receivedAt:performance.now(),waitingAt};
     // Only a successfully decoded frame clears a decode/download error.
@@ -7696,7 +7698,37 @@
   // all worked is done (✓), the first line with failures is where it is stuck (failed N of M), lines it never reached are grey.
   // The plan's open/closed choice is kept for every run (it is new on the first render, so the page's detail memory would close it).
   view.addEventListener('toggle',e=>{if(e.target.matches?.('[data-c2-plan]'))stored('attention.c2.plan',e.target.open?'open':null);},true);
+  let livePlanStep=null,livePlanTimer=0;
+  function scheduleLivePlan(){
+    if(livePlanTimer)return;
+    livePlanTimer=setTimeout(()=>{livePlanTimer=0;if(!currentSnapshot||!chatModel)return;
+      const html=Chat02.planList(planFor(currentSnapshot,chatModel)),pin=view.querySelector('[data-c2-plan-pin]');
+      if(pin){const open=pin.querySelector('[data-c2-plan]')?.open;pin.innerHTML=html;const d=pin.querySelector('[data-c2-plan]');if(d&&open)d.open=true;}
+      else if(html){lastRendered='';render(currentSnapshot);}},700);
+  }
+  // The practice running now, when the live stream names it and the cell says it is executing that one.
+  function livePlanFor(snap){
+    const run=livePlanStep,executing=String(snap?.station?.camera_monitor_identity||'').split(':')[1];
+    if(!run||!executing||executing!==run.execution_id||!snap.agent?.files_base)return null;
+    const url=`${snap.agent.files_base}code-outline/${run.execution_id}.json`,got=codeOutlinesMap().get(url);
+    if(!got){const entry={state:'loading',tries:0};codeOutlinesMap().set(url,entry);
+      fetch(url,{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(v=>{entry.state='ok';entry.rows=v.rows||[];entry.pseudo=v.pseudo||null;entry.pseudoState=v.pseudo_state||'unavailable';entry.tools=v.tools||null;})
+        .catch(()=>{if(entry.state!=='ok')entry.state='none';}).finally(()=>{if(entry.state==='ok')scheduleLivePlan();});
+      return null;}
+    if(got.state!=='ok')return null;
+    const lines=codeLines(got);if(!lines.length)return null;
+    const st=run.step,stack=st?[st.policy_line,...(Array.isArray(st.policy_stack)?st.policy_stack.slice(1):[])].filter(Number.isInteger):[];
+    const at=stack.length?codeLineOf(lines,stack):-1,failed=!!st&&(['failed','blocked','rejected'].includes(st.status)||st.refused);
+    // Every line up to the last finished one has run; that one failed if its call was refused or raised.
+    const steps=Chat02.planSteps(lines.map((l,i)=>({row:i,text:l.text,calls:l.pseudo?null:(got.rows||[])[i]?.calls||[],pseudo:!!l.pseudo,moves:l.moves,depth:l.depth,kind:l.kind,
+      n:i<=at?1:0,fail:failed&&i===at?1:0,first:i<=at?i:null})),{lined:true});
+    if(!steps.length)return null;
+    if(!steps.some(x=>x.state==='stuck')){const next=steps.find(x=>x.state==='todo');if(next)next.state='running';}
+    const n=Number(run.execution_id.slice(1));
+    return {tryNo:n,source:`Practice ${n} · now`,rows:steps,live:true,closed:stored('attention.c2.plan')!=='open'};
+  }
   function planFor(snapshot,m){
+    const live=livePlanFor(snapshot);if(live)return live;
     const snap=snapshot;if(!snap?.agent||!m)return null;
     const tries=[...m.attempts.flatMap(a=>a.practice||[]),...(m.current?.tries||[])].sort((a,b)=>b.number-a.number);
     const all=[...(snap.attempts||[]),...(snap.try_attempts||[])];

@@ -1870,3 +1870,10 @@ html body #attentionbench-clear#attentionbench-clear .c2-plan-k{color:var(--sh-a
 html body #attentionbench-clear#attentionbench-clear .c2-plan-chev{color:var(--sh-acc)}
 html body #attentionbench-clear#attentionbench-clear .c2-plan[open] ol{margin:0 8px;padding:4px 0 6px;border-top:1px solid var(--sh-line2);border-radius:0;background:transparent}
 html body #attentionbench-clear#attentionbench-clear .c2-plan:hover{border-color:color-mix(in srgb,var(--sh-acc) 45%,var(--sh-line2))!important}
+/* 11-29 (owner): while a practice runs, the step after the last finished one shows as running (orange ●, softly pulsing). */
+html body #attentionbench-clear#attentionbench-clear .c2-plan li[data-state="running"] .c2-plan-row{color:var(--sh-ink);font-weight:600}
+html body #attentionbench-clear#attentionbench-clear .c2-plan li[data-state="running"] i{color:var(--sh-acc);animation:c2-plan-pulse 1.2s ease-in-out infinite}
+html body #attentionbench-clear#attentionbench-clear .c2-plan-now[data-state="running"]{color:var(--sh-ink)}
+html body #attentionbench-clear#attentionbench-clear .c2-plan[data-live] .c2-plan-k::after{content:" · live";color:var(--sh-acc);font-weight:600}
+@keyframes c2-plan-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){html body #attentionbench-clear#attentionbench-clear .c2-plan li[data-state="running"] i{animation:none}}
