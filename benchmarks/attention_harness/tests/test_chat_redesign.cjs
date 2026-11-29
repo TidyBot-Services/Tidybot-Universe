@@ -29,7 +29,7 @@ test('the plan reads as plain steps, not code: a fixed mapping from robot calls,
   assert.equal(steps[2].row,4,'a step opens the replay at its first line');
   const html=Chat02.planList({tryNo:9,source:'Practice 9',rows:steps});
   assert.doesNotMatch(html,/sensors\.|yolo\.|checked\(|older run|no ticks|more in the replay/);
-  assert.match(html,/<details class="c2-plan" data-c2-plan><summary><i class="c2-plan-dot" data-state="ok" aria-hidden="true"><\/i><b class="c2-plan-k">Plan<\/b><span class="c2-plan-now" data-state="ok">6 steps<\/span><small>Practice 9<\/small><i class="c2-plan-chev" aria-hidden="true">▾<\/i><\/summary>/,'one line, closed unless opened');
+  assert.match(html,/<details class="c2-plan" data-c2-plan><summary><b class="c2-plan-k">Plan<\/b><span class="c2-plan-now" data-state="ok">6 steps<\/span><small>Practice 9<\/small><i class="c2-plan-chev" aria-hidden="true">▾<\/i><\/summary>/,'one line, closed unless opened');
   assert.match(html,/<li data-state="plain"><button type="button" class="c2-plan-row" data-plan-try="9" data-plan-row="1" title="Watch when this ran"><i aria-hidden="true">2<\/i><span>Find the drawer handle<\/span><\/button><\/li>/,'unmarked steps are numbered');
 });
 

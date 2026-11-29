@@ -1862,23 +1862,3 @@ html body #attentionbench-clear#attentionbench-clear .c2-plan>summary .c2-plan-n
 .c2-plan-chev{flex:none;font-style:normal;color:var(--sh-mut);transition:transform .15s}
 .c2-plan[open] .c2-plan-chev{transform:rotate(180deg)}
 .c2-plan[open] ol{margin-top:2px;padding:4px 6px 6px;border-radius:8px;background:var(--sh-card)}
-/* 11-29 (owner: liked the "Now bar" boards): the plan is a dark rounded bar like the Now bar, a coloured dot (green = ran,
-   red = stuck), light words, the practice in mono on the right; ▾ unfolds the steps inside the same bar. Dark in both themes. */
-html body #attentionbench-clear#attentionbench-clear .c2-plan{border-radius:10px!important;background:#1d1b18!important;color:#fff}
-html body #attentionbench-clear#attentionbench-clear .c2-plan>summary{padding:8px 11px!important;color:#d8d2c8!important}
-.c2-plan-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#69db7c}
-.c2-plan-dot[data-state="stuck"]{background:#ff6b5a}
-html body #attentionbench-clear#attentionbench-clear .c2-plan-k{color:#fff}
-html body #attentionbench-clear#attentionbench-clear .c2-plan-now{color:#d8d2c8}
-html body #attentionbench-clear#attentionbench-clear .c2-plan-now[data-state="stuck"]{color:#ffb3a7}
-html body #attentionbench-clear#attentionbench-clear .c2-plan>summary small{font:500 11.5px "JetBrains Mono",ui-monospace,monospace;color:#9a948b}
-html body #attentionbench-clear#attentionbench-clear .c2-plan-chev{color:#9a948b}
-html body #attentionbench-clear#attentionbench-clear .c2-plan[open] ol{margin:0 11px;padding:6px 0 8px;border-top:1px solid #3a3733;border-radius:0;background:transparent}
-html body #attentionbench-clear#attentionbench-clear .c2-plan .c2-plan-row{color:#d8d2c8}
-html body #attentionbench-clear#attentionbench-clear .c2-plan .c2-plan-row:not(:disabled):hover{background:#ffffff14}
-html body #attentionbench-clear#attentionbench-clear .c2-plan .c2-plan-row:disabled{color:#7d776e}
-html body #attentionbench-clear#attentionbench-clear .c2-plan li[data-state="ok"] i{color:#69db7c}
-html body #attentionbench-clear#attentionbench-clear .c2-plan li[data-state="stuck"] i,html body #attentionbench-clear#attentionbench-clear .c2-plan .c2-plan-row em{color:#ff8a7a}
-html body #attentionbench-clear#attentionbench-clear .c2-plan li[data-state="stuck"] .c2-plan-row{color:#fff}
-html body #attentionbench-clear#attentionbench-clear .c2-plan .c2-plan-row i{color:#9a948b}
-html body #attentionbench-clear#attentionbench-clear .c2-plan .c2-plan-watch{color:#f5b800}
