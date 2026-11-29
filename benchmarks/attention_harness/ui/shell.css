@@ -1795,3 +1795,14 @@ html body #attentionbench-clear#attentionbench-clear .c2-dock .op-chips [data-hr
 .c2-frame-edit{position:relative;cursor:pointer}
 .c2-frame-mark{position:absolute;left:6px;bottom:6px;padding:2px 8px;border-radius:999px;background:#000000b3;color:#fff;font:600 11px "DM Sans",system-ui,sans-serif;font-style:normal}
 .c2-frame-edit:hover .c2-frame-mark{background:var(--sh-acc)}
+/* 11-29 (owner): the plan is one quiet line in the top bar, like the rest of the column; ▾ opens the full list. */
+.c2-plan-pin{padding:6px 14px!important}
+.c2-plan{border:0!important;border-radius:8px!important;background:transparent!important}
+html body #attentionbench-clear#attentionbench-clear .c2-plan>summary{display:flex;align-items:center;justify-content:flex-start!important;gap:8px;padding:5px 4px!important;letter-spacing:0!important;text-transform:none!important;font:500 12.5px/1.3 "DM Sans",system-ui,sans-serif!important;color:var(--sh-ink)}
+.c2-plan-k{flex:none;font:700 12px "DM Sans",system-ui,sans-serif;color:var(--c2-dev,var(--sh-ink))}
+html body #attentionbench-clear#attentionbench-clear .c2-plan>summary .c2-plan-now{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c2-plan-now[data-state="stuck"]{color:var(--sh-badink)}
+.c2-plan>summary small{flex:none;color:var(--sh-mut)}
+.c2-plan-chev{flex:none;font-style:normal;color:var(--sh-mut);transition:transform .15s}
+.c2-plan[open] .c2-plan-chev{transform:rotate(180deg)}
+.c2-plan[open] ol{margin-top:2px;padding:4px 6px 6px;border-radius:8px;background:var(--sh-card)}

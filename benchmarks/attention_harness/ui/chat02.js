@@ -372,7 +372,8 @@
     const steps = [];
     list.forEach(r => {
       let text, kind;
-      if (r.pseudo) { text = String(r.text || '').replace(/:\s*$/, '').trim(); kind = 'own'; }
+      // 11-29: the model marks scene objects as [stove]; the plan shows plain words.
+      if (r.pseudo) { text = String(r.text || '').replace(/\[([^\]\n]{1,40})\]/g, '$1').replace(/:\s*$/, '').trim(); kind = 'own'; }
       else {
         const kinds = r.calls.map(callKind);
         kind = KIND_RANK.find(k => kinds.includes(k)) || 'other';
@@ -403,7 +404,11 @@
   function planList(plan) {
     if (!plan || !plan.rows || !plan.rows.length) return '';
     const mark = {ok: '✓', stuck: '✗', todo: '', ran: '·', plain: ''};
-    return `<details class="c2-plan" data-c2-plan${plan.closed ? '' : ' open'}><summary><span>Robot's plan</span><small>${esc(plan.source)}</small></summary><ol>${plan.rows.map((r, i) => `<li data-state="${r.state}"><button type="button" class="c2-plan-row" data-plan-try="${esc(plan.tryNo)}" data-plan-row="${r.row}" title="${r.state === 'todo' ? 'Not reached in this practice' : 'Watch when this ran'}"${r.state === 'todo' ? ' disabled' : ''}><i aria-hidden="true">${mark[r.state] || i + 1}</i><span>${esc(r.text)}</span>${r.state === 'stuck' ? `<em>failed ${r.fail} of ${r.n}</em><b class="c2-plan-watch">Watch ▶</b>` : ''}</button></li>`).join('')}</ol></details>`;
+    // 11-29 (owner: "违和感太足 … 应该是一个一行的东西，固定在上边栏，然后可以按键展开"): one line pinned at the top (where the robot
+    // is in its plan), the full list behind the chevron.
+    const rows = plan.rows, stuckAt = rows.findIndex(r => r.state === 'stuck'), done = rows.filter(r => r.state === 'ok').length;
+    const now = stuckAt >= 0 ? `stuck at step ${stuckAt + 1}: ${rows[stuckAt].text}` : done === rows.length ? `all ${rows.length} steps ran` : done ? `${done} of ${rows.length} steps ran` : `${rows.length} steps`;
+    return `<details class="c2-plan" data-c2-plan${plan.closed === false ? ' open' : ''}><summary><b class="c2-plan-k">Plan</b><span class="c2-plan-now" data-state="${stuckAt >= 0 ? 'stuck' : 'ok'}">${esc(now)}</span><small>${esc(plan.source)}</small><i class="c2-plan-chev" aria-hidden="true">▾</i></summary><ol>${plan.rows.map((r, i) => `<li data-state="${r.state}"><button type="button" class="c2-plan-row" data-plan-try="${esc(plan.tryNo)}" data-plan-row="${r.row}" title="${r.state === 'todo' ? 'Not reached in this practice' : 'Watch when this ran'}"${r.state === 'todo' ? ' disabled' : ''}><i aria-hidden="true">${mark[r.state] || i + 1}</i><span>${esc(r.text)}</span>${r.state === 'stuck' ? `<em>failed ${r.fail} of ${r.n}</em><b class="c2-plan-watch">Watch ▶</b>` : ''}</button></li>`).join('')}</ol></details>`;
   }
   // While the robot asks: the NEEDS YOU card (tag, "The robot asks", time left, the question, the frame where it went wrong with
   // Watch ▶; 11-29 (owner: the pen and "Open to mark up" overlapped) the pen "Mark up" in the reply box is the one way into the editor). It ends the conversation, at its real moment.

@@ -29,7 +29,7 @@ test('the plan reads as plain steps, not code: a fixed mapping from robot calls,
   assert.equal(steps[2].row,4,'a step opens the replay at its first line');
   const html=Chat02.planList({tryNo:9,source:'Practice 9',rows:steps});
   assert.doesNotMatch(html,/sensors\.|yolo\.|checked\(|older run|no ticks|more in the replay/);
-  assert.match(html,/<summary><span>Robot's plan<\/span><small>Practice 9<\/small><\/summary>/);
+  assert.match(html,/<details class="c2-plan" data-c2-plan><summary><b class="c2-plan-k">Plan<\/b><span class="c2-plan-now" data-state="ok">6 steps<\/span><small>Practice 9<\/small><i class="c2-plan-chev" aria-hidden="true">▾<\/i><\/summary>/,'one line, closed unless opened');
   assert.match(html,/<li data-state="plain"><button type="button" class="c2-plan-row" data-plan-try="9" data-plan-row="1" title="Watch when this ran"><i aria-hidden="true">2<\/i><span>Find the drawer handle<\/span><\/button><\/li>/,'unmarked steps are numbered');
 });
 
@@ -41,6 +41,16 @@ test('with line records: ✓ for steps that worked, "failed N of M" where it got
   assert.match(html,/<i aria-hidden="true">✓<\/i><span>Look at the scene<\/span>/);
   assert.match(html,/<i aria-hidden="true">✗<\/i><span>Reach to the handle<\/span><em>failed 3 of 4<\/em><b class="c2-plan-watch">Watch ▶<\/b>/);
   assert.match(html,/<li data-state="todo"><button type="button" class="c2-plan-row"[^>]*disabled>/);
+  assert.match(html,/<span class="c2-plan-now" data-state="stuck">stuck at step 4: Reach to the handle<\/span>/,'the one line says where it is stuck');
+});
+
+// 11-29 (owner: "robot plan … 违和感太足 … 一行的东西，固定在上边栏，然后可以按键展开"; the [stove] brackets).
+test('the plan is one line in the top bar, opened only on request, with object names in plain words',()=>{
+  const own=[{row:0,text:'detect the [stove] and [knobs] with 3 cameras:',pseudo:true,depth:1,kind:'call',calls:['yolo.segment_camera_3d'],n:0,fail:0,first:null}];
+  const html=Chat02.planList({tryNo:5,source:'Practice 5',rows:Chat02.planSteps(own,{lined:false}),closed:true});
+  assert.match(html,/detect the stove and knobs with 3 cameras/);assert.doesNotMatch(html,/\[stove\]|\[knobs\]/);
+  assert.match(html,/^<details class="c2-plan" data-c2-plan><summary>/,'closed by default');
+  assert.match(live,/stored\('attention\.c2\.plan',e\.target\.open\?'open':null\)/);assert.match(live,/closed:stored\('attention\.c2\.plan'\)!=='open'/);
 });
 
 test('unknown calls fall back to a plain verb; a long plan keeps 7 steps around where it is stuck',()=>{

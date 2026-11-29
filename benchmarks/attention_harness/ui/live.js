@@ -7687,7 +7687,7 @@
   // (code-outline/<e>.json, already cached for the page). Read for the newest practice with a recording: a line whose calls
   // all worked is done (✓), the first line with failures is where it is stuck (failed N of M), lines it never reached are grey.
   // The plan's open/closed choice is kept for every run (it is new on the first render, so the page's detail memory would close it).
-  view.addEventListener('toggle',e=>{if(e.target.matches?.('[data-c2-plan]'))stored('attention.c2.plan',e.target.open?null:'closed');},true);
+  view.addEventListener('toggle',e=>{if(e.target.matches?.('[data-c2-plan]'))stored('attention.c2.plan',e.target.open?'open':null);},true);
   function planFor(snapshot,m){
     const snap=snapshot;if(!snap?.agent||!m)return null;
     const tries=[...m.attempts.flatMap(a=>a.practice||[]),...(m.current?.tries||[])].sort((a,b)=>b.number-a.number);
@@ -7716,7 +7716,7 @@
       const lined=codeLined(trace);
       const steps=Chat02.planSteps(lines.map((l,i)=>({row:i,text:l.text,calls:l.pseudo?null:(got.rows||[])[i]?.calls||[],pseudo:!!l.pseudo,moves:l.moves,depth:l.depth,kind:l.kind,n:stats[i]?.n||0,fail:stats[i]?.fail||0,first:stats[i]?stats[i].first:null})),{lined,max:m.wait?5:7});
       if(!steps.length)return null;
-      return {tryNo:t.number,source:`Practice ${t.tryNo||t.number}`,rows:steps,closed:stored('attention.c2.plan')==='closed'};
+      return {tryNo:t.number,source:`Practice ${t.tryNo||t.number}`,rows:steps,closed:stored('attention.c2.plan')!=='open'};
     }
     return null;
   }
