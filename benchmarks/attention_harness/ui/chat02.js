@@ -46,13 +46,24 @@
     const cut = t.slice(0, limit).replace(/\s+\S*$/, '') + '…';
     return `<details class="c2-more"><summary><span class="c2-short">${esc(cut)}</span><span class="c2-show">Show more</span></summary><p>${esc(t)}</p></details>`;
   }
-  const watch = (attr, id) => id ? `<button type="button" class="c2-watch" ${attr}="${esc(id)}">Watch →</button>` : '';
+  // 11-28 (owner, C2-Final): every ▶ and every P chip opens the replay at that moment.
+  const watch = (attr, id) => id ? `<button type="button" class="c2-watch" ${attr}="${esc(id)}">Watch ▶</button>` : '';
+  // Practice chips "P7 ● P8 ●": one per practice (the first scene of a several-scene practice), each opens its replay.
+  function pchips(tries, recordings, max = 8) {
+    const seen = new Set(), list = [];
+    [...tries].sort((x, y) => (Number(x.number) || 0) - (Number(y.number) || 0)).forEach(t => { const k = t.request || t.number; if (!seen.has(k)) { seen.add(k); list.push(t); } });
+    const shown = list.length > max ? list.slice(-max) : list;
+    return `<span class="c2-pchips">${list.length > max ? '<span class="c2-pchip-more">…</span>' : ''}${shown.map(t => {
+      const rec = recordings.has(t.number), name = `Practice ${t.tryNo || t.number}`;
+      return `<button type="button" class="c2-pchip ${t.ok ? 'ok' : 'no'}${rec ? '' : ' c2-norec'}" data-c2-try="${t.number}"${rec ? '' : ` data-c2-why="${esc(t.noVideo || 'No replay for this practice')}"`} title="${esc(name + (t.ok ? ' · ran through' : t.why ? ' · ' + t.why : '') + (rec ? ' · click to watch' : ' · no replay'))}">P${esc(t.tryNo || t.number)}<i aria-hidden="true"></i></button>`;
+    }).join('')}</span>`;
+  }
 
   // Tries before an attempt: one message, one row per reason (most frequent first, "ran through" last),
   // each row with the same mini marks as the chart and the try numbers to open.
   const MARK={no:'<svg class="c2-m no" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8"/></svg>',
     ok:'<svg class="c2-m ok" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle class="d" cx="8" cy="8" r="2"/></svg>'};
-  function practice(m, tries, label, recordings) {
+  function practice(m, tries, label, recordings, mode) {
     if (!tries.length) return '';
     const groups = new Map();
     tries.forEach(t => { const key = (t.ok ? 'ok|' : 'no|') + (t.ok ? '' : t.why); if (!groups.has(key)) groups.set(key, {ok: t.ok, why: t.why, items: []}); groups.get(key).items.push(t); });
@@ -95,9 +106,9 @@
     // reasons (plain words) and the practice chips are inside. "Watch last" on the line opens the newest replay in one click.
     const kinds = rows.filter(r => !r.ok), top = kinds.length === 1 ? kinds[0] : null;
     const line = `Tried ${tries.length} ${tries.length === 1 ? 'time' : 'times'}${!stopped ? ' · all ran through' : top ? ` · ${lowerFirst(top.why)}${top.items.length > 1 ? ` ×${top.items.length}` : ''}` : ` · ${kinds.length} kinds of failure`}`;
-    const last = [...tries].sort((x, y) => (Number(y.number) || 0) - (Number(x.number) || 0)).find(t => recordings.has(t.number));
-    const watchLast = last ? `<button type="button" class="c2-watch c2-fold-watch" data-c2-try="${last.number}" title="Watch Practice ${esc(last.tryNo || last.number)}">Watch last →</button>` : '';
-    return `<details class="c2-fold c2-round" data-persist-detail="c2-round:${esc(label)}" ${tries.map(t => `data-feed-try-${t.number}`).join(' ')}><summary><span class="c2-fold-line"><small>${esc(label)}</small><b>${esc(line)}</b></span>${watchLast}</summary><div class="c2-fold-body c2-trylog"><div class="c2-meta"><b>${tries.length} ${tries.length === 1 ? 'practice' : 'practices'}</b>${stopped ? ` · ${stopped} stopped` : ''}${anySeed && anyScene ? ' · s = scene seed, a plain number is the scene' : anySeed ? ' · s = scene seed' : anyScene ? ' · circles show scenes' : ''}</div><ul class="c2-rows">${body}</ul></div></details>`;
+    const legend = `<div class="c2-meta"><b>${tries.length} ${tries.length === 1 ? 'practice' : 'practices'}</b>${stopped ? ` · ${stopped} stopped` : ''}${anySeed && anyScene ? ' · s = scene seed, a plain number is the scene' : anySeed ? ' · s = scene seed' : anyScene ? ' · circles show scenes' : ''}</div>`;
+    if (mode === 'inner') return `<div class="c2-trylog">${legend}<ul class="c2-rows">${body}</ul></div>`;
+    return `<details class="c2-fold c2-round" data-persist-detail="c2-round:${esc(label)}" ${tries.map(t => `data-feed-try-${t.number}`).join(' ')}><summary><span class="c2-fold-line"><small>${esc(label)}</small><b>${esc(line)}</b></span>${pchips(tries, recordings, 5)}</summary><div class="c2-fold-body c2-trylog"><div class="c2-meta"><b>${tries.length} ${tries.length === 1 ? 'practice' : 'practices'}</b>${stopped ? ` · ${stopped} stopped` : ''}${anySeed && anyScene ? ' · s = scene seed, a plain number is the scene' : anySeed ? ' · s = scene seed' : anyScene ? ' · circles show scenes' : ''}</div><ul class="c2-rows">${body}</ul></div></details>`;
   }
   const lowerFirst = t => { const x = String(t || ''); return x ? x[0].toLowerCase() + x.slice(1) : x; };
 
@@ -137,13 +148,14 @@
 
   // 11-28 (owner, redesign idea 6): each help question is kept together with its answer: robot on the left, you or the AI
   // advisor on the right, system notes small and centred.
-  const together = (n, inner) => `<section class="c2-qa" data-feed-help="${n}"><div class="c2-qa-head">Help #${n} · question and answer</div>${inner}</section>`;
+  const together = (n, inner) => `<section class="c2-qa" data-feed-help="${n}" aria-label="Help #${n}: question and answer">${inner}</section>`;
+  const askWatch = eid => { const n = /^e(\d{6})$/.exec(String(eid || ''))?.[1]; return n && hintOpts.tryRecordings && hintOpts.tryRecordings.has(Number(n)) ? ` <button type="button" class="c2-watch inline" data-c2-try="${Number(n)}" title="Watch the practice before this question">Watch ▶</button>` : ''; };
   function exchange(m, h, n) {
     const anchor = `data-feed-help-note="${n}"`;
     const questionNote = h.question ? long(h.question) : '';
     if (h.refused) return `<div class="c2-sys" data-feed-help="${n}">${when(h.at)} · Help #${n}: the request was not accepted (${esc(h.reasonText)}). The robot carried on.${questionNote}</div>`;
     if (h.failed) return `<div class="c2-sys bad" data-feed-help="${n}" title="${esc(h.failText)}">${when(h.at)} · Help #${n}: no answer arrived. ${/timed out/.test(h.failText) ? 'Nobody replied within the wait, and the request hit its time limit before the AI advisor could answer.' : 'The request could not be completed.'} The robot carried on without an answer.${questionNote}</div>`;
-    const ask = `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim ask"><div class="c2-meta"><b>Help #${n} · the robot asks</b> · ${when(h.at)}</div>${(h.question && long(h.question)) || '<p class="c2-dim">The question text was not recorded.</p>'}${frameCard(h.executionId, false)}</div></div>`;
+    const ask = `<div class="c2-msg"><div class="c2-av">R</div><div class="c2-card slim ask"><div class="c2-meta"><b>Help #${n} · the robot asks</b> · ${when(h.at)}${askWatch(h.executionId)}</div>${(h.question && long(h.question)) || '<p class="c2-dim">The question text was not recorded.</p>'}</div></div>`;
     const content = (h.content && long(h.content)) || '<p class="c2-dim">Answered, but no text was recorded.</p>';
     if (h.human) {
       // A drawn hint: the person's own words (Dev also got the moment and the numbered list), the chips and the picture.
@@ -166,19 +178,23 @@
   // and says "not recorded" when it wrote none.
   const firstSentence = (t, limit = 150) => { const x = tidy(t).replace(/^#+\s*/, ''); if (!x) return ''; const cut = x.search(/(?<=[.!?])\s/); const one = cut > 0 ? x.slice(0, cut) : x; return one.length > limit ? one.slice(0, limit - 1).replace(/\s+\S*$/, '') + '…' : one; };
   function resultLine(a) {
-    const k = /^(\d+)\/(\d+)$/.exec(a.headline || '');
+    const k = /^(\d+)\/(\d+)$/.exec(a.headline || '') || /(\d+) of (\d+) scenes/.exec(a.cross || '');
     const scenes = a.solved ? 'solved' : k ? `${k[1]} of ${k[2]} scenes` : a.notRun ? 'did not run' : 'not solved';
     const why = a.solved ? '' : firstSentence(a.wrong || a.sentence, 110);
     return scenes + (why ? ` · ${lowerFirst(why)}` : '');
   }
-  function attempt(m, a, ids, scenes, ownSeed) {
-    const tag = a.partial ? `<span class="c2-tag mid">${esc(a.headline)}</span>` : a.solved ? '<span class="c2-tag good">solved</span>' : `<span class="c2-tag bad">${esc(a.headline || 'not solved')}</span>`;
+  function attempt(m, a, ids, scenes, ownSeed, recordings = new Map(), open = true) {
     const notes = Array.isArray(a.notes) ? a.notes.filter(Boolean) : [];
     const changed = notes.length ? firstSentence(notes[notes.length - 1]) : '';
-    const more = [a.sentence && 'what happened', a.cross && 'each scene', a.next && !a.solved && scrub(a.next) && "checker's advice", notes.length && "robot's notes"].filter(Boolean);
-    const details = `${long(a.sentence, 240)}${a.cross ? `<div class="c2-cross">${long(a.cross, 200)}</div>` : ''}${a.next && !a.solved && scrub(a.next) ? `<div class="c2-next"><b>Checker suggests</b>${long(a.next, 200)}</div>` : ''}${devNotes(a)}`;
-    return `<div class="c2-msg" data-feed-attempt="${a.n}"><div class="c2-av">R</div><div class="c2-card c2-attempt" data-outcome="${a.partial ? 'mid' : a.solved ? 'good' : 'bad'}"><div class="c2-head"><div class="c2-meta"><b class="c2-att-label">Submission ${a.n}</b> · ${when(a.end || a.start)}</div>${tag}${watch('data-c2-attempt', a.notRun ? null : ids.get(a.n))}</div>
-      <p class="c2-sum"><b>Changed:</b> ${changed ? esc(changed) : '<span class="c2-dim">not recorded</span>'}</p><p class="c2-sum"><b>Result:</b> ${esc(resultLine(a))}</p>${scenes.length ? `<p class="c2-scenes">${[[m.franka || ownSeed == null ? 'scene 1' : `seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map((x, i) => [m.franka || x.seed == null ? `scene ${i + 2}` : `seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : ''}${more.length ? `<details class="c2-fold-in" data-persist-detail="c2-att:${a.n}"><summary>${esc(more.join(' · '))}</summary>${details}</details>` : ''}</div></div>`;
+    const tries = a.practice || [];
+    const more = [tries.length && `tried ${tries.length} ${tries.length === 1 ? 'time' : 'times'}`, a.sentence && 'what happened', a.cross && 'each scene', a.next && !a.solved && scrub(a.next) && "checker's advice", notes.length && "robot's notes"].filter(Boolean);
+    const details = `${practice(m, tries, '', recordings, 'inner')}${long(a.sentence, 240)}${a.cross ? `<div class="c2-cross">${long(a.cross, 200)}</div>` : ''}${a.next && !a.solved && scrub(a.next) ? `<div class="c2-next"><b>Checker suggests</b>${long(a.next, 200)}</div>` : ''}${devNotes(a)}`;
+    const outcome = a.partial ? 'mid' : a.solved ? 'good' : 'bad', short = resultLine(a).split(' · ')[0];
+    const head = `<div class="c2-meta" title="${esc(when(a.end || a.start))}"><b class="c2-att-label">Submission ${a.n}</b> · <span class="c2-att-res">${esc(short)}</span></div>${watch('data-c2-attempt', a.notRun ? null : ids.get(a.n))}`;
+    const body = `<p class="c2-sum"><b>Changed:</b> ${changed ? esc(changed) : '<span class="c2-dim">not recorded</span>'}</p><p class="c2-sum"><b>Result:</b> ${esc(resultLine(a))}</p>${scenes.length ? `<p class="c2-scenes">${[[m.franka || ownSeed == null ? 'scene 1' : `seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map((x, i) => [m.franka || x.seed == null ? `scene ${i + 2}` : `seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : ''}${tries.length ? `<div class="c2-att-tries">${pchips(tries, recordings)}</div>` : ''}${more.length ? `<details class="c2-fold-in" data-persist-detail="c2-att:${a.n}"><summary>${esc(more.join(' · '))}</summary>${details}</details>` : ''}`;
+    // The newest submission is open; an older one is one line ("Submission 1 · 0 of 3 scenes · Watch ▶") that opens in place.
+    return open ? `<div class="c2-msg" data-feed-attempt="${a.n}"><div class="c2-av">R</div><div class="c2-card c2-attempt" data-outcome="${outcome}"><div class="c2-head">${head}</div>${body}</div></div>`
+      : `<div class="c2-msg" data-feed-attempt="${a.n}"><div class="c2-av">R</div><details class="c2-card c2-attempt c2-att-fold" data-outcome="${outcome}" data-persist-detail="c2-att-card:${a.n}"><summary class="c2-head">${head}</summary>${body}</details></div>`;
   }
 
   // Memory: what the system handed the robot and what the robot itself said about it.
@@ -252,46 +268,30 @@
     return `${p.fold}<div class="c2-live" role="status" aria-live="polite"><div class="c2-live-head"><span class="c2-spin" aria-hidden="true"></span><b>${esc(p.line)}</b>${p.since}</div>${p.rows ? `<ol class="c2-live-steps">${p.rows}</ol>` : ''}</div>`;
   }
 
+  // 11-28 (owner, C2-Final): "What happened" lists the newest first: the round in progress, then each submission (the newest
+  // open, older ones one line, its practices as P chips inside), each help kept with its answer, system notes small.
   function feed(m, opts) {
     hintOpts = opts || {};
     const ids = opts.attemptIds || new Map(), recs = opts.tryRecordings || new Map();
-    const claimed = new Set(), helpNo = new Map(m.helps.map((h, i) => [h, i + 1]));
-    let html = '';
-    const helpsAfterTry = (tries) => {
-      // A help asked right after one of these tries sits after that stretch.
-      return m.helps.filter(h => !claimed.has(h) && tries.some(t => tryId(t.number) === h.executionId));
-    };
-    const stretch = (tries, label) => {
-      let out = '', group = [];
-      const flush = () => { if (group.length) { out += practice(m, group, label, recs); group = []; } };
-      tries.forEach(t => {
-        group.push(t);
-        const hs = m.helps.filter(h => h.executionId === tryId(t.number) && !claimed.has(h));
-        if (hs.length) { flush(); hs.forEach(h => { claimed.add(h); out += exchange(m, h, helpNo.get(h)); }); }
-      });
-      flush();
-      return out;
-    };
+    const claimed = new Set(), helpNo = new Map(m.helps.map((h, i) => [h, i + 1])), blocks = [];
+    const helpsFor = eids => m.helps.filter(h => !claimed.has(h) && eids.has(h.executionId)).forEach(h => { claimed.add(h); blocks.push(exchange(m, h, helpNo.get(h))); });
     const memory = new Map((opts.memory || []).map(e => [e.version, e]));
-    m.attempts.forEach(a => {
-      html += stretch(a.practice, `Before Submission ${a.n}`);
-      if (memory.has(a.version)) html += memoryMsg(memory.get(a.version), a.n);
-      html += attempt(m, a, ids, (opts.sceneIds && opts.sceneIds.get(a.version)) || [], opts.ownSeed);
-      m.helps.filter(h => h.executionId === a.executionId && !claimed.has(h)).forEach(h => { claimed.add(h); html += exchange(m, h, helpNo.get(h)); });
+    const st = m.status, current = !(st.kind === 'solved' && m.solvedAttempt) && m.current.tries.length;
+    m.attempts.forEach((a, i) => {
+      helpsFor(new Set((a.practice || []).map(t => tryId(t.number))));
+      if (memory.has(a.version)) blocks.push(memoryMsg(memory.get(a.version), a.n));
+      blocks.push(attempt(m, a, ids, (opts.sceneIds && opts.sceneIds.get(a.version)) || [], opts.ownSeed, recs, i === m.attempts.length - 1 && !current));
+      helpsFor(new Set([a.executionId]));
     });
-    const st = m.status;
-    if (!(st.kind === 'solved' && m.solvedAttempt) && (m.current.tries.length || !st.ended)) {
-      const n = m.attempts.length + 1;
-      html += stretch(m.current.tries, `Before Submission ${n}`);
-      if (!st.ended) html += `<div class="c2-sys" data-feed-attempt="${n}">Submission ${n} · ${m.executing ? 'running practice ' + Number(String(m.executing).slice(1)) + ' now' : m.current.tries.length ? m.current.tries.length + (m.current.tries.length === 1 ? ' practice' : ' practices') + ' so far' : 'nothing has run yet'}</div>`;
+    if (current) {
+      blocks.push(practice(m, m.current.tries, `Before Submission ${m.attempts.length + 1} · in progress`, recs));
+      helpsFor(new Set(m.current.tries.map(t => tryId(t.number))));
     }
-    m.helps.filter(h => !claimed.has(h)).forEach(h => { claimed.add(h); html += exchange(m, h, helpNo.get(h)); });
-    // 11-25 (user): while the robot side works, live steps appear here (what it is doing now, the Dev agent's latest
-    // words and actions in its running turn); when that turn ends they fold into one line that fades, and what stays is the
-    // conversation. Replaces the 11-18 "Working" spinner row.
-    (opts.memoryFailures || []).forEach(text => { html += `<div class="c2-sys bad" role="alert">Memory analysis error: ${esc(text)}</div>`; });
-    if (st.ended) html += `<div class="c2-sys">${st.kind === 'solved' ? `Solved on Submission ${m.solvedAttempt ? m.solvedAttempt.n : ''}.` : st.kind === 'stopped' ? (opts.stoppedBy === 'manager' ? 'A manager stopped this run.' : 'You stopped this run.') : /^Solved/.test(st.label||'') ? (st.allScenes ? 'The run counts as solved: a submission passed all 3 scenes.' : `The run counts as solved: a submission passed the run's main scene (${st.label.replace('Solved · ','')}).`) + ` It ended with ${m.used} of ${m.limit} submissions used.` : `The run ended without solving the task (${m.used} of ${m.limit} submissions used).`} The conversation stays here.</div>`;
-    return html || '<div class="c2-sys">Nothing has happened yet.</div>';
+    m.helps.filter(h => !claimed.has(h)).forEach(h => { claimed.add(h); blocks.push(exchange(m, h, helpNo.get(h))); });
+    (opts.memoryFailures || []).forEach(text => { blocks.push(`<div class="c2-sys bad" role="alert">Memory analysis error: ${esc(text)}</div>`); });
+    if (st.ended) blocks.push(`<div class="c2-sys">${st.kind === 'solved' ? `Solved on Submission ${m.solvedAttempt ? m.solvedAttempt.n : ''}.` : st.kind === 'stopped' ? (opts.stoppedBy === 'manager' ? 'A manager stopped this run.' : 'You stopped this run.') : /^Solved/.test(st.label||'') ? (st.allScenes ? 'The run counts as solved: a submission passed all 3 scenes.' : `The run counts as solved: a submission passed the run's main scene (${st.label.replace('Solved · ','')}).`) + ` It ended with ${m.used} of ${m.limit} submissions used.` : `The run ended without solving the task (${m.used} of ${m.limit} submissions used).`} The conversation stays here.</div>`);
+    if (!blocks.length) return '<div class="c2-sys">Nothing has happened yet.</div>';
+    return `<div class="c2-section">What happened</div>${blocks.reverse().join('')}`;
   }
 
   // Composer shown when the robot is not asking: says why it is off.
@@ -310,24 +310,45 @@
   // putting the bowl on the shelf · 2:13") that opens to the running turn's steps and the robot's latest words (the
   // "✓ N steps done" fold-away stays); the robot's plan as a short checklist; and, while the robot asks, the big NEEDS YOU
   // card with the question, the frame where it went wrong and the reply box inside it.
-  function nowLine(m) {
-    const st = m.status, working = st.kind === 'running' && !m.wait;
-    const parts = liveParts(m, working);
-    let head, live = false;
-    if (m.wait) head = `<b>Now</b><span>${m.wait.demo ? 'Sample: the robot waits for your answer' : 'The robot waits for your answer'}</span>`;
-    else if (working) { live = true; head = `<b>Now</b><span>${esc(parts.line)}</span>${parts.since}`; }
-    else if (st.ended) head = `<b>Ended</b><span>${esc(st.kind === 'solved' ? `solved on Submission ${m.solvedAttempt ? m.solvedAttempt.n : ''}` : st.kind === 'stopped' ? 'stopped' : /^Solved/.test(st.label || '') ? 'counts as solved' : `not solved · ${m.used} of ${m.limit} submissions used`)}</span>`;
-    else head = `<b>Now</b><span>${esc(m.executing ? 'Practice ' + Number(String(m.executing).slice(1)) + ' is running' : 'Waiting for the robot')}</span>`;
-    const dot = `<i class="c2-now-dot" data-state="${m.wait ? 'ask' : live ? 'live' : st.ended ? 'ended' : 'idle'}" aria-hidden="true"></i>`;
-    const body = parts.rows ? `<ol class="c2-live-steps">${parts.rows}</ol>` : '';
-    const box = body ? `<details class="c2-now" data-persist-detail="c2-now"><summary role="status" aria-live="polite">${dot}${head}<span class="c2-now-more">${parts.count} step${parts.count === 1 ? '' : 's'}</span></summary>${body}</details>`
-      : `<div class="c2-now" role="status" aria-live="polite">${dot}${head}</div>`;
-    return parts.fold + box;
+  // 11-28 (owner, C3-Now, STEP 1 only: what the page already knows): blue = the Dev agent works (its live steps open under the
+  // bar, foldable; "✓ N steps done" when the turn ends), green = a practice runs in the simulator (timer + Watch live), grey =
+  // waiting in line, purple = the checker reviews, orange = waiting for you (points at the NEEDS YOU card). No step tracking
+  // inside a running practice (STEP 2, not built).
+  // The bar's own short clock ("1:47"); live.js ticks every [data-c2-left] each second. Over a day: the run waits until you reply.
+  function leftText(deadline) {
+    const t = Math.max(0, Math.round(Number(deadline) - Date.now() / 1000));
+    return !isFinite(t) ? '' : t > 86400 ? '' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  }
+  function nowLine(m, opts = {}) {
+    const st = m.status, act = m.activity || {}, phase = act.phase || '', working = st.kind === 'running' && !m.wait;
+    const parts = liveParts(m, working && phase === 'turn running');
+    const clockOf = since => Number.isFinite(since) ? `<span class="c2-live-time" data-c2-since="${since}">${liveClock(since)}</span>` : '';
+    let kind = 'idle', text = '', tail = '', list = '';
+    if (m.wait) {
+      kind = 'ask'; text = m.wait.demo ? 'Sample · waiting for you' : 'Waiting for your reply';
+      tail = `<span class="c2-count" data-c2-left="${esc(m.wait.deadline_at)}">${esc(leftText(m.wait.deadline_at))}</span><button type="button" class="c2-now-go" data-now-answer>Answer ↓</button>`;
+    } else if (st.ended) {
+      kind = 'ended'; text = st.kind === 'solved' ? `Ended · solved on Submission ${m.solvedAttempt ? m.solvedAttempt.n : ''}` : st.kind === 'stopped' ? 'Ended · stopped' : /^Solved/.test(st.label || '') ? 'Ended · counts as solved' : `Ended · not solved · ${m.used} of ${m.limit} submissions used`;
+    } else if (phase === 'turn running') {
+      kind = 'dev'; text = parts.line || act.now || 'The Dev agent is working'; tail = parts.since; list = parts.rows;
+    } else if (phase === 'waiting on execution') {
+      kind = 'sim'; text = act.now || 'Running in the simulator'; tail = clockOf(act.execSince) + '<button type="button" class="c2-now-go" data-now-live>Watch live ▶</button>';
+    } else if (/^waiting for/.test(phase)) {
+      kind = 'queue'; text = act.now || 'Waiting for a simulator';
+    } else if (phase === 'Eval') {
+      kind = 'check'; text = act.now || 'The checker is reviewing';
+    } else {
+      text = act.now || (m.executing ? 'Practice ' + Number(String(m.executing).slice(1)) + ' is running' : 'Working');
+    }
+    const head = `<i class="c2-now-dot" aria-hidden="true"></i><b>Now</b><span class="c2-now-text">${esc(text)}</span>${tail}`;
+    const box = list ? `<details class="c2-now" data-kind="${kind}" data-c2-now${opts.closed ? '' : ' open'}><summary role="status" aria-live="polite">${head}</summary><ol class="c2-live-steps">${list}</ol><div class="c2-now-fold" aria-hidden="true">${parts.count} step${parts.count === 1 ? '' : 's'} · fold</div></details>`
+      : `<div class="c2-now" data-kind="${kind}" role="status" aria-live="polite">${head}</div>`;
+    return box + parts.fold;
   }
   function planList(plan) {
     if (!plan || !plan.rows || !plan.rows.length) return '';
     const mark = {ok: '✓', stuck: '▶', todo: '○', ran: '·', plain: '·'};
-    return `<details class="c2-plan" data-c2-plan${plan.closed ? '' : ' open'}><summary><span>Robot's plan</span><small>${esc(plan.source)}${plan.note ? ' · ' + esc(plan.note) : ''}</small></summary><ol>${plan.rows.map(r => `<li data-state="${r.state}"><button type="button" class="c2-plan-row" data-plan-try="${esc(plan.tryNo)}" data-plan-row="${r.row}" title="${r.state === 'todo' ? 'Not reached in this practice' : r.state === 'plain' ? 'Watch this practice' : 'Watch when this ran'}"${r.state === 'todo' ? ' disabled' : ''}><i aria-hidden="true">${mark[r.state] || '·'}</i><span>${esc(r.text)}</span>${r.state === 'stuck' ? `<em>failed ${r.fail} of ${r.n}</em>` : r.n > 1 ? `<small>×${r.n}</small>` : ''}</button></li>`).join('')}${plan.more > 0 ? `<li class="c2-plan-more">+ ${plan.more} more in the replay's code panel</li>` : ''}</ol></details>`;
+    return `<details class="c2-plan" data-c2-plan${plan.closed ? '' : ' open'}><summary><span>Robot's plan</span><small>${esc(plan.source)}${plan.note ? ' · ' + esc(plan.note) : ''}</small></summary><ol>${plan.rows.map(r => `<li data-state="${r.state}"><button type="button" class="c2-plan-row" data-plan-try="${esc(plan.tryNo)}" data-plan-row="${r.row}" title="${r.state === 'todo' ? 'Not reached in this practice' : r.state === 'plain' ? 'Watch this practice' : 'Watch when this ran'}"${r.state === 'todo' ? ' disabled' : ''}><i aria-hidden="true">${mark[r.state] || '·'}</i><span>${esc(r.text)}</span>${r.state === 'stuck' ? `<em>failed ${r.fail} of ${r.n}</em><b class="c2-plan-watch">Watch a failure ▶</b>` : r.n > 1 ? `<small>×${r.n}</small>` : ''}</button></li>`).join('')}${plan.more > 0 ? `<li class="c2-plan-more">+ ${plan.more} more in the replay's code panel</li>` : ''}</ol></details>`;
   }
   function needsYou(m, inner) {
     if (!m.wait) return '';
@@ -337,8 +358,11 @@
   function frameRow(executionId, open) {
     const f = hintOpts.helpFrame && executionId ? hintOpts.helpFrame(executionId) : null;
     if (!f) return '';
-    return `<button type="button" class="c2-frame-row" data-hint-open="${esc(executionId)}" data-hint-mode="${open ? 'edit' : 'look'}" aria-label="${esc(frameLabel(f))} · ${open ? 'open to mark up' : 'open to look closer'}"><video data-replay-key="hint-card:${esc(executionId)}:needs" muted playsinline preload="metadata" src="${esc(f.url)}#t=${f.at != null ? f.at : 0}" aria-hidden="true" tabindex="-1"></video><span><small>${esc(frameLabel(f))}</small><b>${PEN}${open ? 'Open to mark up' : 'Look closer'} →</b></span></button>`;
+    const practice = /^Practice/.test(f.name || 'Practice');
+    const pic = `<video data-replay-key="hint-card:${esc(executionId)}:needs" muted playsinline preload="metadata" src="${esc(f.url)}#t=${f.at != null ? f.at : 0}" aria-hidden="true" tabindex="-1"></video><i class="c2-frame-play" aria-hidden="true">▶</i>`;
+    return `<div class="c2-frame-row">${practice ? `<button type="button" class="c2-frame-pic" data-c2-try="${esc(f.tryNo)}" aria-label="Watch ${esc(frameLabel(f))}">${pic}</button>` : `<span class="c2-frame-pic">${pic}</span>`}<span class="c2-frame-text"><small>${esc(frameLabel(f))}</small><span>${practice ? `<button type="button" class="c2-link" data-c2-try="${esc(f.tryNo)}">Watch ▶</button>` : ''}<button type="button" class="c2-link" data-hint-open="${esc(executionId)}" data-hint-mode="${open ? 'edit' : 'look'}">${open ? 'Open to mark up →' : 'Look closer →'}</button></span></span></div>`;
   }
+
 
   // The typed hint is pinned to the same moment as the card: a chip above the box (thumbnail and plain words) and a pen that
   // opens the editor. Empty when the moment is not known.
@@ -348,5 +372,5 @@
     return `<div class="c2-pinrow"><span class="c2-pin" data-hint-pinned="${esc(executionId)}" title="Your hint is pinned to this moment"><video data-replay-key="hint-pin:${esc(executionId)}" muted playsinline preload="metadata" src="${esc(f.url)}#t=${f.at != null ? f.at : 0}" aria-hidden="true" tabindex="-1"></video><b>${esc(`${f.name || 'Practice ' + f.tryNo}${f.at != null ? ' · at ' + seconds(f.at) : ''}`)}</b>${f.why ? `<em>${esc(f.why)}</em>` : ''}</span><button type="button" class="c2-pen" data-hint-open="${esc(executionId)}" data-hint-mode="edit" aria-label="Open the picture editor" title="Draw on the scene">${PEN}</button></div>`;
   }
 
-  global.Chat02 = {scrub, feed, idleComposer, demoComposer, tryId, SEND_ICON, liveClock, pinChip, momentText, frameLabel, youBubble, nowLine, planList, needsYou};
+  global.Chat02 = {leftText, scrub, feed, idleComposer, demoComposer, tryId, SEND_ICON, liveClock, pinChip, momentText, frameLabel, youBubble, nowLine, planList, needsYou};
 })(typeof window !== 'undefined' ? window : globalThis);

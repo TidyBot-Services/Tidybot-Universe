@@ -1771,3 +1771,56 @@ html body #attentionbench-clear#attentionbench-clear .c2-fold-watch{flex:none;ma
 .c2-feed>.c2-sys{background:none;padding:2px 8px;font-size:11.5px;text-align:center}
 .c2-feed>.c2-sys.bad{background:var(--sh-badbg)}
 .c2-plan>summary span{flex:none}.c2-plan>summary small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 11-28 (owner, C2-Final + C3-Now STEP 1): the Now bar's kinds by dot colour, orange while the robot waits for you */
+.c2-now[data-kind] .c2-now-dot{background:var(--sh-insmut);animation:none;box-shadow:none}
+.c2-now[data-kind="dev"] .c2-now-dot{background:#74c0fc}
+.c2-now[data-kind="sim"] .c2-now-dot{background:#69db7c;box-shadow:0 0 0 3px #69db7c33;animation:c2-now-pulse 1.6s ease-in-out infinite}
+.c2-now[data-kind="check"] .c2-now-dot{background:#b197fc}
+.c2-now[data-kind="ask"]{background:var(--sh-acc);color:#fff}
+.c2-now[data-kind="ask"] .c2-now-dot{background:#fff}
+.c2-now[data-kind="ask"] .c2-now-text{color:#fff}
+.c2-now .c2-now-text{flex:1;min-width:0}
+.c2-now .c2-count{flex:none;font:700 12px "IBM Plex Mono",ui-monospace,monospace;color:inherit}
+html body #attentionbench-clear#attentionbench-clear .c2-now-go{flex:none;margin:0;padding:0 2px;border:0;background:none;box-shadow:none;color:#f5b800;font:600 12px "DM Sans",system-ui,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer}
+html body #attentionbench-clear#attentionbench-clear .c2-now[data-kind="ask"] .c2-now-go{color:#fff;text-decoration:underline}
+.c2-now .c2-live-steps{border-top:1px solid #ffffff1f;margin:0 11px;padding:6px 0 4px 16px}
+.c2-now-fold{padding:0 11px 7px;color:var(--sh-insmut);font-size:11.5px}
+.c2-now-fold::before{content:"▾ "}
+.c2-section{font:600 11px/1.4 "DM Sans",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--sh-mut)}
+/* P chips: "P7 ●", red dot = stopped, green = ran through; each opens the replay */
+.c2-pchips{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+html body #attentionbench-clear#attentionbench-clear .c2-pchip{display:inline-flex;align-items:center;gap:4px;margin:0;padding:1px 6px;border:1px solid var(--sh-line2);border-radius:999px;background:var(--sh-card);box-shadow:none;color:var(--sh-ink);font:500 11px/1.5 "IBM Plex Mono",ui-monospace,monospace;text-transform:none;letter-spacing:0;cursor:pointer}
+html body #attentionbench-clear#attentionbench-clear .c2-pchip:hover{border-color:var(--sh-acc)}
+.c2-pchip i{width:7px;height:7px;border-radius:50%;background:var(--sh-badink)}
+.c2-pchip.ok i{background:var(--sh-okink)}
+html body #attentionbench-clear#attentionbench-clear .c2-pchip.c2-norec{opacity:.6;border-style:dashed}
+.c2-pchip-more{color:var(--sh-mut);font-size:11px}
+.c2-round>summary .c2-pchips{flex:none;max-width:48%;justify-content:flex-end}
+.c2-att-tries{margin-top:6px}
+.c2-att-res{font-weight:600;color:var(--sh-ink)}
+.c2-att-fold>summary{cursor:pointer;list-style:none}
+.c2-att-fold>summary::-webkit-details-marker{display:none}
+.c2-att-fold>summary .c2-meta::before{content:"▸ ";color:var(--sh-mut)}
+.c2-att-fold[open]>summary .c2-meta::before{content:"▾ "}
+html body #attentionbench-clear .c2 .c2-watch.inline{height:auto!important;margin-left:6px!important;padding:0 4px!important;font-size:12px!important}
+.c2-trylog .c2-rows{margin:4px 0 6px}
+/* plan: the stuck line offers a failure to watch */
+.c2-plan-watch{flex:none;margin-left:auto;color:var(--sh-acc);font-size:11.5px;font-weight:600}
+/* NEEDS YOU: the frame with a play mark, "Watch · Open to mark up", one pill reply box with the pen */
+.c2-frame-row{display:flex;align-items:center;gap:10px}
+html body #attentionbench-clear#attentionbench-clear .c2-frame-pic{position:relative;flex:none;display:block;width:130px;height:72px;margin:0;padding:0;border:0;border-radius:7px;overflow:hidden;background:var(--sh-ins);box-shadow:none;cursor:pointer}
+.c2-frame-pic video{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.c2-frame-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#00000099;color:#fff;font-size:11px;font-style:normal}
+.c2-frame-text{display:flex;flex-direction:column;gap:3px;min-width:0;font:400 12px/1.35 "DM Sans",system-ui,sans-serif;color:var(--sh-mut)}
+html body #attentionbench-clear#attentionbench-clear .c2-link{display:inline;margin:0;padding:0;border:0;background:none;box-shadow:none;color:var(--sh-acc);font:600 12.5px "DM Sans",system-ui,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer}
+html body #attentionbench-clear#attentionbench-clear .c2-link:hover{text-decoration:underline}
+.c2-needs-form [data-hint-preset]{display:none!important}
+html body #attentionbench-clear#attentionbench-clear .c2-needs-form .op-reply-compose{border-radius:999px!important;align-items:center}
+html body #attentionbench-clear#attentionbench-clear .c2-needs .c2-pen{width:30px;height:30px;border-radius:50%}
+
+.c2-top{overflow-x:hidden}
+.c2-now .c2-now-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c2-frame-text>span{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+html body #attentionbench-clear#attentionbench-clear .c2-attempt .c2-head{display:flex;flex-wrap:nowrap;align-items:center;gap:8px}
+html body #attentionbench-clear#attentionbench-clear .c2-attempt .c2-head .c2-meta{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body #attentionbench-clear#attentionbench-clear .c2-frame-pic{width:108px;height:62px}

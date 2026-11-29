@@ -7327,8 +7327,10 @@
     if(m.wait?.demo&&demoHints.length)html+=demoHints.map((h,i)=>Chat02.youBubble(h,m.helps.length+1+i,'',' · <b class="c2-sample">SAMPLE</b>')).join('');
     // 11-28 (owner, conversation redesign): pinned above the conversation: the Now line, the robot's plan and, while it asks,
     // the NEEDS YOU card holding the reply box (so no second box at the bottom).
-    const needsInner=wait?`<div class="c2-hint live c2-needs-form">${agentReplyForm(wait)}</div>`:m.wait?.demo?Chat02.demoComposer(m):'';
-    let top=Chat02.nowLine(m)+Chat02.needsYou(m,needsInner)+Chat02.planList(planFor(snapshot,m));
+    // C2-Final: the reply box is one pill with the pen (open the picture editor) beside the send arrow.
+    const pen=`<button type="button" class="c2-pen" data-hint-open="${esc(m.wait?.execution_id||'')}" data-hint-mode="edit" aria-label="Open the picture editor" title="Draw on the scene"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg></button>`;
+    const needsInner=wait?`<div class="c2-hint live c2-needs-form">${agentReplyForm(wait).replace('<button class="op-reply-send"',pen+'<button class="op-reply-send"')}</div>`:m.wait?.demo?Chat02.demoComposer(m).replace(/<label>[\s\S]*?<\/label>/,'').replace('<button type="button" class="c2-send"',pen+'<button type="button" class="c2-send"'):'';
+    let top=Chat02.nowLine(m,{closed:stored('attention.c2.now')==='closed'})+Chat02.planList(planFor(snapshot,m))+Chat02.needsYou(m,needsInner);
     if(m.wait&&!m.wait.demo)top=top.replace(/<span class="c2-count" data-c2-deadline="([^"]*)"><\/span>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';
@@ -7448,7 +7450,7 @@
   sidebar.addEventListener('click',e=>{if(root.classList.contains('c2-left')&&leftTab==='runs'&&e.target.closest?.('[data-dev-session],[data-view-run]')){leftTab='chat';requestAnimationFrame(applyLeft);}},true);
   // only the strip's buttons: the page root also carries data-lc
   sidebar.addEventListener('click',e=>{const b=e.target.closest?.('.lc-strip button[data-lc]');if(!b)return;e.preventDefault();if(b.dataset.lc==='runs'&&leftTab!=='runs')leftBack=leftTab;leftTab=b.dataset.lc;applyLeft();
-    if(leftTab==='chat'){const feed=view.querySelector('[data-c2-feed]');if(feed)requestAnimationFrame(()=>{feed.scrollTop=feed.scrollHeight;});}});
+    if(leftTab==='chat'){const feed=view.querySelector('[data-c2-feed]');if(feed)requestAnimationFrame(()=>{feed.scrollTop=0;});}});
   new MutationObserver(()=>applyLeft()).observe(view,{childList:true});
   // 11-22 (user): attention numbers live only at the top of Details as "Human cost".
   // Remove any title-row chip left by an earlier render.
@@ -7525,10 +7527,10 @@
     const panel=view.querySelector('[data-c2]');
     // A new question: once, bring it into view at the bottom of the conversation.
     const waitId=panel?.dataset.asking==='true'?panel.dataset.waitId:'';
-    if(waitId&&waitId!==chatShownWait&&panel.dataset.open==='true'){chatShownWait=waitId;const feed=panel.querySelector('[data-c2-feed]');requestAnimationFrame(()=>{feed.scrollTop=feed.scrollHeight;});}
+    if(waitId&&waitId!==chatShownWait&&panel.dataset.open==='true'){chatShownWait=waitId;const feed=panel.querySelector('[data-c2-feed]');requestAnimationFrame(()=>{feed.scrollTop=0;});}
     root.classList.toggle('c2-on',Boolean(panel));
     root.classList.toggle('c2-open',panel?.dataset.open==='true');
-    if(panel){const feed=panel.querySelector('[data-c2-feed]');requestAnimationFrame(()=>{if(chatPinned()&&feed)feed.scrollTop=feed.scrollHeight;});}
+    if(panel){const feed=panel.querySelector('[data-c2-feed]');requestAnimationFrame(()=>{if(chatPinned()&&feed)feed.scrollTop=0;});}
   }
   // 11-18 (user): a try or attempt clicked on the flow also shows its place in the conversation. On a small screen the
   // left column switches to its Conversation tab; on a wide screen the right panel scrolls when it is open.
@@ -7549,7 +7551,8 @@
   }
   // Sample countdown (the real one is ticked by the reply form's own [data-agent-reply-countdown] code).
   // 11-25 (user): the live steps' clock counts up between redraws.
-  setInterval(()=>{view.querySelectorAll('[data-c2-since]').forEach(el=>{el.textContent=typeof Chat02!=='undefined'&&Chat02.liveClock?Chat02.liveClock(Number(el.dataset.c2Since)):'';});},1000);
+  setInterval(()=>{view.querySelectorAll('[data-c2-since]').forEach(el=>{el.textContent=typeof Chat02!=='undefined'&&Chat02.liveClock?Chat02.liveClock(Number(el.dataset.c2Since)):'';});
+    view.querySelectorAll('[data-c2-left]').forEach(el=>{el.textContent=typeof Chat02!=='undefined'&&Chat02.leftText?Chat02.leftText(el.dataset.c2Left):'';});},1000);  // 11-28: the Now bar's short clock
   setInterval(()=>{view.querySelectorAll('[data-c2-deadline]').forEach(el=>{const left=Math.max(0,Math.round(Number(el.dataset.c2Deadline)-Date.now()/1000));const only=currentSnapshot?.agent?.help_mode==='human_only';el.textContent=only?'Waiting for your reply · no AI fallback':left?(only?`${left} s left · no AI fallback`:`${left} s left, then the AI advisor answers`):(only?'No reply · the robot goes on without a hint':'The AI advisor is answering');});},1000);
   // Reverse link: what is at the top of the open conversation lights up on the chart.
   let chatFocusFrame=0;
@@ -7630,7 +7633,7 @@
   // (code-outline/<e>.json, already cached for the page). Read for the newest practice with a recording: a line whose calls
   // all worked is done (✓), the first line with failures is where it is stuck (failed N of M), lines it never reached are grey.
   // The plan's open/closed choice is kept for every run (it is new on the first render, so the page's detail memory would close it).
-  view.addEventListener('toggle',e=>{if(e.target.matches?.('[data-c2-plan]'))stored('attention.c2.plan',e.target.open?null:'closed');},true);
+  view.addEventListener('toggle',e=>{if(e.target.matches?.('[data-c2-plan]'))stored('attention.c2.plan',e.target.open?null:'closed');if(e.target.matches?.('[data-c2-now]'))stored('attention.c2.now',e.target.open?null:'closed');},true);
   function planFor(snapshot,m){
     const snap=snapshot;if(!snap?.agent||!m)return null;
     const tries=[...m.attempts.flatMap(a=>a.practice||[]),...(m.current?.tries||[])].sort((a,b)=>b.number-a.number);
@@ -7777,7 +7780,7 @@
       if(root.classList.contains('c2-left')){leftTab=chatTab;applyLeft();return;}
       panel.querySelectorAll('[data-c2-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.c2Tab===chatTab)));
       if(panel.dataset.open!=='true')chatSetOpen(true);
-      if(chatTab==='chat'&&chatPinned()){const feed=panel.querySelector('[data-c2-feed]');feed.scrollTop=feed.scrollHeight;}
+      if(chatTab==='chat'&&chatPinned()){const feed=panel.querySelector('[data-c2-feed]');feed.scrollTop=0;}
       return;}
     const toggle=t.closest?.('[data-c2-toggle]');
     if(toggle){e.preventDefault();chatSetOpen(view.querySelector('[data-c2]').dataset.open!=='true');return;}
@@ -7814,6 +7817,9 @@
     // 11-28 (DIY hint): the frame card and the pen open the editor; a sent hint's chip (or its timeline mark) jumps the replay
     // there with the marks; its picture reopens the editor read-only.
     // 11-28 (redesign idea 4): a plan line opens that practice's replay at the moment the line ran (the code panel's own seek).
+    // C3-Now: "Answer ↓" goes to the NEEDS YOU card's box; "Watch live ▶" switches the viewer to the live view.
+    if(t.closest?.('[data-now-answer]')){e.preventDefault();e.stopPropagation();const card=view.querySelector('.c2-needs');card?.scrollIntoView({block:'nearest',behavior:'smooth'});card?.querySelector('textarea,input')?.focus({preventScroll:true});return;}
+    if(t.closest?.('[data-now-live]')){e.preventDefault();e.stopPropagation();const back=view.querySelector('[data-history-select="live"]');if(back)back.click();view.querySelector('[data-execution-viewer]')?.scrollIntoView({block:'start',behavior:'smooth'});return;}
     const planRow=t.closest?.('[data-plan-try]');
     if(planRow){e.preventDefault();e.stopPropagation();const n=planRow.dataset.planTry,row=planRow.dataset.planRow;pickTryNumber(n,{toggle:false});chatMarkTry(n);playTry(n);
       const until=Date.now()+5000,seek=()=>{const el=view.querySelector(`[data-execution-viewer] .op-code-row[data-row="${row}"][role="button"]`);if(el){el.click();return;}if(Date.now()<until)setTimeout(seek,250);};setTimeout(seek,400);return;}
@@ -8038,9 +8044,9 @@
       const pageY=window.scrollY;view.style.minHeight=view.offsetHeight+'px';
       requestAnimationFrame(()=>{view.style.minHeight='';if(Math.abs(window.scrollY-pageY)>1)window.scrollTo(0,pageY);});
     }
-    const oldFeed=view.querySelector('[data-c2-feed]'),feedState=oldFeed?{top:oldFeed.scrollTop,bottom:oldFeed.scrollHeight-oldFeed.scrollTop-oldFeed.clientHeight<40}:null;
+    const oldFeed=view.querySelector('[data-c2-feed]'),feedState=oldFeed?{top:oldFeed.scrollTop,atTop:oldFeed.scrollTop<40}:null;  // 11-28: newest first, so "pinned" is the top
     view.innerHTML = html;
-    step('chat position',()=>{const feed=view.querySelector('[data-c2-feed]');if(feed)feed.scrollTop=chatPinned()||!feedState||feedState.bottom?feed.scrollHeight:feedState.top;chatLayout();});
+    step('chat position',()=>{const feed=view.querySelector('[data-c2-feed]');if(feed)feed.scrollTop=chatPinned()||!feedState||feedState.atTop?0:feedState.top;chatLayout();});
     view.querySelector('[data-sound-slot]')?.remove();  // 11-25: the bell is in the top bar
     if(banner)view.insertAdjacentHTML('afterbegin',banner);
     // 11-26 (user): whose run / Read-only sits right of the main title, not in the top bar.

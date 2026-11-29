@@ -215,7 +215,9 @@
       : '';
     const items = live && Array.isArray(live.items) ? live.items.filter(i => i && (i.kind === 'say' ? i.text : i.label)) : [];
     const said = items.filter(i => i.kind === 'say').at(-1);
-    return {now, phase, items, said: said ? said.text : '', since: live && Number.isFinite(live.started_at) ? live.started_at : null, turn: live ? live.turn : null};
+    // 11-28 (C3-Now): how long the running execution has been going (its timeline row's time), for the Now bar's clock.
+    const execRow = exec ? rows.filter(r => r.execution_id === exec && Number.isFinite(r.at)).sort((x, y) => x.at - y.at)[0] : null;
+    return {now, phase, items, said: said ? said.text : '', since: live && Number.isFinite(live.started_at) ? live.started_at : null, turn: live ? live.turn : null, execSince: execRow ? execRow.at : null};
   }
 
   function build(input) {

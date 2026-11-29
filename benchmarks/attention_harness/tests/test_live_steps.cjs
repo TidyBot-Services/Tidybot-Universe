@@ -33,8 +33,9 @@ test('the now line names the simulator queue, a running practice run or submissi
 test('the chat shows the agent\'s words and actions while its turn runs, newest last, with the turn\'s clock',()=>{
   const html=now(view({live:live([{kind:'say',text:'I will read the task first.'},{kind:'act',label:'Looked at files',state:'done',n:3},
     {kind:'act',label:'Started a practice',state:'running',n:1}])}));
-  assert.match(html,/<details class="c2-now" data-persist-detail="c2-now"><summary role="status" aria-live="polite">/);
-  assert.match(html,/<b>Now<\/b><span>The Dev agent is working<\/span><span class="c2-live-time" data-c2-since="[\d.]+">1:1[45]<\/span><span class="c2-now-more">5 steps<\/span>/,"3 file looks + 1 practice started + 1 sentence");
+  // C3-Now (blue): the Dev agent works; its steps are open under the bar and can be folded.
+  assert.match(html,/<details class="c2-now" data-kind="dev" data-c2-now open><summary role="status" aria-live="polite"><i class="c2-now-dot" aria-hidden="true"><\/i><b>Now<\/b><span class="c2-now-text">The Dev agent is working<\/span><span class="c2-live-time" data-c2-since="[\d.]+">1:1[45]<\/span><\/summary>/);
+  assert.match(html,/<div class="c2-now-fold" aria-hidden="true">5 steps · fold<\/div>/,"3 file looks + 1 practice started + 1 sentence");
   assert.doesNotMatch(feed(view({live:live([{kind:'say',text:'x'}],'t000004')})),/c2-live/,'the feed itself no longer carries them');
   assert.match(html,/<li class="c2-live-say">I will read the task first\.<\/li>/);
   assert.match(html,/data-state="done"><i aria-hidden="true"><\/i>Looked at files <small>×3<\/small>/);
@@ -51,7 +52,7 @@ test('when the turn ends the steps fold into one fading line, then only the conv
   now(view({live:live([{kind:'say',text:'Trying a higher grasp.'},{kind:'act',label:'Ran a script',state:'done',n:2}],'t000020')}));
   const after=now(view({phase:'waiting on execution',executing:'e000002'}));
   assert.match(after,/class="c2-live-folded"[^>]*>✓ 3 steps done</);
-  assert.match(after,/<b>Now<\/b><span>Practice 2 is running in the simulator<\/span>/);
+  assert.match(after,/<div class="c2-now" data-kind="sim"[^>]*><i class="c2-now-dot" aria-hidden="true"><\/i><b>Now<\/b><span class="c2-now-text">Practice 2 is running in the simulator<\/span><button type="button" class="c2-now-go" data-now-live>Watch live ▶<\/button>/);
   assert.doesNotMatch(after,/c2-live-say/);
   const realNow=Date.now;
   try{Date.now=()=>realNow()+7000;assert.doesNotMatch(now(view({phase:'waiting on execution',executing:'e000002'})),/c2-live-folded/);}
@@ -60,7 +61,7 @@ test('when the turn ends the steps fold into one fading line, then only the conv
 
 test('an ended run shows no live steps',()=>{
   const html=now({...view({phase:'stopped',live:live([{kind:'say',text:'x'}],'t000030')}),state:'completed',reason:'solved'});
-  assert.doesNotMatch(html,/c2-live-steps|c2-live-say/);assert.match(html,/<b>Ended<\/b>/);
+  assert.doesNotMatch(html,/c2-live-steps|c2-live-say/);assert.match(html,/data-kind="ended"[\s\S]*<span class="c2-now-text">Ended · /);
 });
 
 test('a solved run says which scenes the submission passed, never "its own scene" (11-25 user: fix all places)',()=>{

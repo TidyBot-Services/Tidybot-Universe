@@ -88,7 +88,8 @@ test('journal-only asks recover late Advisor answers around a refused call, in t
   assert.match(html, /Raise the wrist before lifting\./);
   assert.equal((html.match(/the robot&#39;s call timed out at 120 s; the AI advisor answered afterwards/g) || []).length, 2);
   assert.doesNotMatch(html, /no answer arrived|not recorded|you did not reply within/);
-  assert.ok(html.indexOf('Help #1') < html.indexOf('Help #2') && html.indexOf('Help #2') < html.indexOf('Help #3'));
+  // 11-28 (owner, C2-Final): "What happened" lists the newest first.
+  assert.ok(html.indexOf('Help #3') < html.indexOf('Help #2') && html.indexOf('Help #2') < html.indexOf('Help #1'));
 });
 test('refusals use system notes, plain reasons, escaped questions, and no answered-help counts', () => {
   const results = [{status: 'not_eligible'}, {status: 'busy', reason: 'another_help_is_active', provider: 'human'},

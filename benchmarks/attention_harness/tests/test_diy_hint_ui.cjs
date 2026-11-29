@@ -20,12 +20,16 @@ function model(helps,wait){
 }
 const ask={at:1795400000,executionId:'e000006',question:'How do I reach the handle?',content:'Try from the front.',provider:'advisor'};
 
-test('a help request shows the frame where it went wrong, in plain words, with a button to look closer',()=>{
-  const html=Chat02.feed(model([ask]),opts({lookOnly:true}));
-  assert.match(html,/<button type="button" class="c2-frame" data-hint-open="e000006" data-hint-mode="look"/);
-  assert.match(html,/<span class="c2-frame-tag">Practice 6 · at 31 s · safe motion refusal<\/span>/);
-  assert.match(html,/src="\/api\/x\/replays\/e000006\/overview\.mp4#t=31\.2"/,'the card shows the stop moment of that practice');
-  assert.match(html,/Look closer/);
+// 11-28 (owner, C2-Final): a past help request carries a Watch ▶ to the practice before it; the picture of where it went wrong
+// is in the NEEDS YOU card while the robot asks.
+test('a past help request has a Watch ▶ to the practice before it; the NEEDS YOU card shows the frame in plain words',()=>{
+  const html=Chat02.feed(model([ask]),opts({lookOnly:true,tryRecordings:new Map([[6,'a6']])}));
+  assert.match(html,/Help #1 · the robot asks<\/b> · [^<]* <button type="button" class="c2-watch inline" data-c2-try="6"/);
+  const m=model([],{execution_id:'e000006',question:'Again?',deadline_at:1795400100});Chat02.feed(m,opts({lookOnly:false}));
+  const card=Chat02.needsYou(m,'');
+  assert.match(card,/<small>Practice 6 · at 31 s · safe motion refusal<\/small>/);
+  assert.match(card,/src="\/api\/x\/replays\/e000006\/overview\.mp4#t=31\.2"/,'the frame shows the stop moment of that practice');
+  assert.match(card,/data-c2-try="6">Watch ▶<\/button><button type="button" class="c2-link" data-hint-open="e000006" data-hint-mode="edit">Open to mark up →/);
 });
 
 test('while the robot asks, its card opens the editor to mark up',()=>{
@@ -103,6 +107,6 @@ test('every hint video has its own replay key, so the page\'s video keeper never
   const m=model([ask],{execution_id:'e000006',question:'Again?',deadline_at:1795400100});
   const html=Chat02.feed(m,opts({lookOnly:false}))+Chat02.needsYou(m,'')+Chat02.pinChip('e000006');
   const keys=[...html.matchAll(/<video data-replay-key="([^"]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(keys,['hint-card:e000006:ask','hint-card:e000006:needs','hint-pin:e000006']);
+  assert.deepEqual(keys,['hint-card:e000006:needs','hint-pin:e000006']);
   assert.equal((html.match(/<video /g)||[]).length,keys.length,'no video without a key');
 });
