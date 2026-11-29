@@ -5291,7 +5291,7 @@
     input.addEventListener('input',()=>{stored(key,input.value);grow();});
     input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();form.requestSubmit();}});
     // 11-28 (DIY hint): a typed hint in the conversation is pinned to the moment its card shows (no marks, no picture).
-    const pinned=()=>{const chip=/^e\d{6}$/.test(execution)&&view.querySelector?.(`[data-hint-pinned="${execution}"]`),f=chip&&typeof helpFrame==='function'&&helpFrame(execution);return f?{anchor:{practice:f.tryNo,name:f.name,execution_id:execution,start:f.at,end:f.at,mode:'3d'},marks:[]}:null;};
+    const pinned=()=>{const chip=/^e\d{6}$/.test(execution)&&view.querySelector?.(`[data-hint-pinned="${execution}"],[data-feed-wait] [data-hint-open="${execution}"]`),f=chip&&typeof helpFrame==='function'&&helpFrame(execution);return f?{anchor:{practice:f.tryNo,name:f.name,execution_id:execution,start:f.at,end:f.at,mode:'3d'},marks:[]}:null;};
     form.addEventListener('submit',event=>{event.preventDefault();if(form.reportValidity()){const hint=pinned();send({content:input.value,assisted:form.elements.assisted.checked,...(hint?{hint}:{})});}});
     grow();updateAgentClock();
     form.querySelector('[data-hr-skip]').addEventListener('click',()=>send({skip:true}));
@@ -7325,10 +7325,14 @@
       stoppedBy:snapshot.lobby?.managed?.action==='stop'?'manager':null});
     // ?demo=wait: a sample drawn hint is shown here after "Send hint" (nothing is sent).
     if(m.wait?.demo&&demoHints.length)html+=demoHints.map((h,i)=>Chat02.youBubble(h,m.helps.length+1+i,'',' · <b class="c2-sample">SAMPLE</b>')).join('');
-    if(m.wait&&!m.wait.demo)html=html.replace(/<div class="c2-count" data-c2-deadline="([^"]*)"><\/div>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
+    // 11-28 (owner, conversation redesign): pinned above the conversation: the Now line, the robot's plan and, while it asks,
+    // the NEEDS YOU card holding the reply box (so no second box at the bottom).
+    const needsInner=wait?`<div class="c2-hint live c2-needs-form">${agentReplyForm(wait)}</div>`:m.wait?.demo?Chat02.demoComposer(m):'';
+    let top=Chat02.nowLine(m)+Chat02.needsYou(m,needsInner)+Chat02.planList(planFor(snapshot,m));
+    if(m.wait&&!m.wait.demo)top=top.replace(/<span class="c2-count" data-c2-deadline="([^"]*)"><\/span>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';
-    const composer=wait?`<div class="c2-composer live c2-hint"><div class="c2-hint-head"><b>Hint for Submission ${m.attempts.length+1}</b><span class="c2-hint-live">The robot is waiting</span></div>${Chat02.pinChip(wait.execution_id)}${agentReplyForm(wait)}</div>`:m.wait?.demo?Chat02.demoComposer(m).replace('<div class="c2-row-in">',Chat02.pinChip(m.wait.execution_id)+'<div class="c2-row-in">'):(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can answer the robot on this run.</p></div>`:Chat02.idleComposer(m);
+    const composer=wait||m.wait?.demo?'':(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can answer the robot on this run.</p></div>`:Chat02.idleComposer(m);
     // 11-18 (user): a right-side panel, not part of 02. Opens by itself when the robot asks
     // (once per question: closing it during that question is remembered); a manual open/close is kept for this run.
     const runId=snapshot.run.run_id,choice=stored(`attention.c2:${runId}`),asking=Boolean(m.wait);
@@ -7340,7 +7344,7 @@
     if(asking&&m.wait.execution_id!==chatShownWait)chatTab='chat';  // a new question always shows the conversation
     const tab=detailsHtml?chatTab:'chat';
     const tabs=`<div class="c2-tabs" role="tablist"><button type="button" role="tab" data-c2-tab="chat" aria-selected="${tab==='chat'}">Conversation${asking?' <i class="c2-tab-dot" aria-label="the robot is asking"></i>':''}</button>${detailsHtml?`<button type="button" role="tab" data-c2-tab="details" aria-selected="${tab==='details'}">Details</button>`:''}</div>`;
-    return `<aside class="c2 c2-panel" data-c2 data-open="${open}" data-tab="${tab}" data-asking="${asking}" data-wait-id="${esc(m.wait?.execution_id||'')}" aria-label="Conversation and details">${handle}<div class="c2-body"><div class="c2-resizer" data-c2-resize role="separator" aria-orientation="vertical" aria-label="Resize the panel" title="Drag to resize · double-click to reset"></div><div class="c2-head-row">${tabs}<span></span><button type="button" class="c2-close" data-c2-toggle aria-label="Hide the panel" title="Hide">›</button></div><div class="c2-pane" data-pane="chat"><div class="c2-feed" data-c2-feed>${html}</div>${composer}</div>${detailsHtml?`<div class="c2-pane c2-details" data-pane="details"><div class="op-run-details-body">${detailsHtml}</div></div>`:''}</div></aside>`;
+    return `<aside class="c2 c2-panel" data-c2 data-open="${open}" data-tab="${tab}" data-asking="${asking}" data-wait-id="${esc(m.wait?.execution_id||'')}" aria-label="Conversation and details">${handle}<div class="c2-body"><div class="c2-resizer" data-c2-resize role="separator" aria-orientation="vertical" aria-label="Resize the panel" title="Drag to resize · double-click to reset"></div><div class="c2-head-row">${tabs}<span></span><button type="button" class="c2-close" data-c2-toggle aria-label="Hide the panel" title="Hide">›</button></div><div class="c2-pane" data-pane="chat">${top?`<div class="c2-top" data-c2-top>${top}</div>`:''}<div class="c2-feed" data-c2-feed>${html}</div>${composer}</div>${detailsHtml?`<div class="c2-pane c2-details" data-pane="details"><div class="op-run-details-body">${detailsHtml}</div></div>`:''}</div></aside>`;
   }
   function chatSetOpen(open){
     const panel=view.querySelector('[data-c2]');if(!panel)return;
@@ -7536,6 +7540,7 @@
   }
   function chatScrollTo(selector){
     const feed=view.querySelector('[data-c2-feed]'),el=feed?.querySelector(selector);if(!el)return false;
+    for(let d=el.closest('details');d&&feed.contains(d);d=d.parentElement?.closest('details'))d.open=true;  // 11-28: folded rounds open to show it
     if(view.querySelector('[data-c2]')?.dataset.open!=='true')chatSetOpen(true);
     chatUserScroll={run:currentSnapshot?.run?.run_id,moved:true};
     feed.scrollTo({top:feed.scrollTop+el.getBoundingClientRect().top-feed.getBoundingClientRect().top-12,behavior:'smooth'});
@@ -7620,6 +7625,47 @@
     const hit=hintTryOf(eid);if(!hit)return [];
     const list=(hit.stretch.length?hit.stretch:[hit.t]).filter(t=>Number(t.number)<=Number(hit.t.number)).sort((a,b)=>a.number-b.number);
     return list.map(t=>hintPractice(t.number,t.ok?'':t.why)).filter(Boolean);
+  }
+  // 11-28 (owner, redesign idea 4): the robot's plan as a checklist, from the same code outline the replay panel shows
+  // (code-outline/<e>.json, already cached for the page). Read for the newest practice with a recording: a line whose calls
+  // all worked is done (✓), the first line with failures is where it is stuck (failed N of M), lines it never reached are grey.
+  // The plan's open/closed choice is kept for every run (it is new on the first render, so the page's detail memory would close it).
+  view.addEventListener('toggle',e=>{if(e.target.matches?.('[data-c2-plan]'))stored('attention.c2.plan',e.target.open?null:'closed');},true);
+  function planFor(snapshot,m){
+    const snap=snapshot;if(!snap?.agent||!m)return null;
+    const tries=[...m.attempts.flatMap(a=>a.practice||[]),...(m.current?.tries||[])].sort((a,b)=>b.number-a.number);
+    const all=[...(snap.attempts||[]),...(snap.try_attempts||[])];
+    for(const t of tries){
+      const att=all.find(a=>String(a.try_number)===String(t.number));if(!att)continue;
+      const trace=Object.values(snap.traces||{}).find(x=>x.attempt_id===att.attempt_id);if(!trace)continue;
+      const url=codeOutlineUrl(snap,trace);if(!url)continue;
+      const got=codeOutlinesMap().get(url);
+      if(!got){
+        const entry={state:'loading',tries:0};codeOutlinesMap().set(url,entry);
+        fetch(url,{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(v=>{entry.state='ok';entry.rows=v.rows||[];entry.pseudo=v.pseudo||null;entry.pseudoState=v.pseudo_state||'unavailable';entry.tools=v.tools||null;})
+          .catch(()=>{if(entry.state!=='ok')entry.state='none';}).finally(()=>{if(entry.state==='ok'){lastRendered='';render(currentSnapshot);}});
+        return null;
+      }
+      if(got.state!=='ok')return null;
+      const lines=codeLines(got);if(!lines.length)return null;
+      const stats=lines.map(()=>null);
+      (trace.events||[]).forEach(e=>{
+        if(!Number.isInteger(e.policy_line)||['started','running'].includes(e.status))return;
+        const stack=[e.policy_line,...(Array.isArray(e.policy_stack)?e.policy_stack.slice(1):[])].filter(Number.isInteger);
+        const i=codeLineOf(lines,stack);if(i<0)return;const st=stats[i]||(stats[i]={n:0,fail:0});st.n++;if(codeFailed(e))st.fail++;});
+      let stuck=false;const lined=codeLined(trace);
+      // Steps only: the short version's lines that move the robot, or (before it is written) the code lines that call it.
+      const acts=l=>l.pseudo?l.moves!==false:Boolean((got.rows||[])[lines.indexOf(l)]?.calls?.length);
+      const rows=lines.map((l,i)=>({l,i,s:stats[i]})).filter(x=>x.l.kind!=='loop'&&x.l.depth<=1&&acts(x.l)).map(({l,i,s})=>{
+        const state=!lined?'plain':!s?'todo':s.fail&&!stuck?(stuck=true,'stuck'):s.fail?'ran':'ok';
+        return {row:i,text:String(l.text).replace(/[\[\]]/g,'').replace(/:\s*$/,''),state,n:s?.n||0,fail:s?.fail||0};});
+      if(!rows.length)return null;
+      // Keep it short (five lines, three while the robot asks), around where it is stuck.
+      const k=m.wait?3:5,at=Math.max(0,rows.findIndex(r=>r.state==='stuck')),from=Math.max(0,Math.min(at-Math.floor(k/2),rows.length-k));
+      return {tryNo:t.number,source:`Practice ${t.tryNo||t.number}`,rows:rows.slice(from,from+k),more:rows.length-k,
+        note:lined?'':'older run, no ticks',closed:stored('attention.c2.plan')==='closed'};
+    }
+    return null;
   }
   const hintPicture=path=>/^data:image\//.test(String(path||''))?path:currentSnapshot?.dev_session?devFile(currentSnapshot.dev_session,'agent-view/'+path):null;
   function chatHelp(n){const m=chatModel;if(!m)return null;const k=Number(n);return k<=m.helps.length?m.helps[k-1]:demoHints[k-m.helps.length-1]||null;}
@@ -7767,6 +7813,10 @@
     const playTry=n=>{const id=recordingOfTry(n);if(!id){showNoReplay(n);return false;}if(noReplayFor.shown){noReplayFor.shown=null;render(currentSnapshot);}if(!openTryRecording(id))return false;chatPlaySoon();return true;};
     // 11-28 (DIY hint): the frame card and the pen open the editor; a sent hint's chip (or its timeline mark) jumps the replay
     // there with the marks; its picture reopens the editor read-only.
+    // 11-28 (redesign idea 4): a plan line opens that practice's replay at the moment the line ran (the code panel's own seek).
+    const planRow=t.closest?.('[data-plan-try]');
+    if(planRow){e.preventDefault();e.stopPropagation();const n=planRow.dataset.planTry,row=planRow.dataset.planRow;pickTryNumber(n,{toggle:false});chatMarkTry(n);playTry(n);
+      const until=Date.now()+5000,seek=()=>{const el=view.querySelector(`[data-execution-viewer] .op-code-row[data-row="${row}"][role="button"]`);if(el){el.click();return;}if(Date.now()<until)setTimeout(seek,250);};setTimeout(seek,400);return;}
     const hintOpen=t.closest?.('[data-hint-open]');
     if(hintOpen){e.preventDefault();e.stopPropagation();openHintEditor(hintOpen.dataset.hintOpen,hintOpen.dataset.hintMode);return;}
     const hintView=t.closest?.('[data-hint-view]');

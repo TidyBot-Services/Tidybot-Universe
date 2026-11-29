@@ -13,6 +13,9 @@ function view(agent={}) {
     agent:{phase:'turn running',tries:[],timeline:[],limits:{formal_versions:10},...agent},dev_v2_compat:{versions:[]}};
 }
 const feed=v=>Chat02.feed(LiteModel.build({view:v,exp:{selection:{}},now:Date.now()/1000}),{});
+// 11-28 (owner, conversation redesign): the live steps moved from the end of the feed into the pinned "Now" line, which opens
+// to the same list; the "✓ N steps done" fold-away stays.
+const now=v=>Chat02.nowLine(LiteModel.build({view:v,exp:{selection:{}},now:Date.now()/1000}));
 
 test('the now line names the simulator queue, a running practice run or submission, the review and a check',()=>{
   const now=a=>LiteModel.activityOf(view(a)).now;
@@ -28,10 +31,11 @@ test('the now line names the simulator queue, a running practice run or submissi
 });
 
 test('the chat shows the agent\'s words and actions while its turn runs, newest last, with the turn\'s clock',()=>{
-  const html=feed(view({live:live([{kind:'say',text:'I will read the task first.'},{kind:'act',label:'Looked at files',state:'done',n:3},
+  const html=now(view({live:live([{kind:'say',text:'I will read the task first.'},{kind:'act',label:'Looked at files',state:'done',n:3},
     {kind:'act',label:'Started a practice',state:'running',n:1}])}));
-  assert.match(html,/class="c2-live" role="status"/);
-  assert.match(html,/<b>The Dev agent is working<\/b><span class="c2-live-time" data-c2-since="[\d.]+">1:1[45]<\/span>/);
+  assert.match(html,/<details class="c2-now" data-persist-detail="c2-now"><summary role="status" aria-live="polite">/);
+  assert.match(html,/<b>Now<\/b><span>The Dev agent is working<\/span><span class="c2-live-time" data-c2-since="[\d.]+">1:1[45]<\/span><span class="c2-now-more">5 steps<\/span>/,"3 file looks + 1 practice started + 1 sentence");
+  assert.doesNotMatch(feed(view({live:live([{kind:'say',text:'x'}],'t000004')})),/c2-live/,'the feed itself no longer carries them');
   assert.match(html,/<li class="c2-live-say">I will read the task first\.<\/li>/);
   assert.match(html,/data-state="done"><i aria-hidden="true"><\/i>Looked at files <small>×3<\/small>/);
   assert.match(html,/data-state="running"><i aria-hidden="true"><\/i>Started a practice<\/li>/);
@@ -39,24 +43,24 @@ test('the chat shows the agent\'s words and actions while its turn runs, newest 
 });
 
 test('the agent\'s words are escaped',()=>{
-  const html=feed(view({live:live([{kind:'say',text:'<img src=x onerror=alert(1)>'}],'t000010')}));
+  const html=now(view({live:live([{kind:'say',text:'<img src=x onerror=alert(1)>'}],'t000010')}));
   assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;') && !html.includes('<img src=x'));
 });
 
 test('when the turn ends the steps fold into one fading line, then only the conversation stays',()=>{
-  feed(view({live:live([{kind:'say',text:'Trying a higher grasp.'},{kind:'act',label:'Ran a script',state:'done',n:2}],'t000020')}));
-  const after=feed(view({phase:'waiting on execution',executing:'e000002'}));
+  now(view({live:live([{kind:'say',text:'Trying a higher grasp.'},{kind:'act',label:'Ran a script',state:'done',n:2}],'t000020')}));
+  const after=now(view({phase:'waiting on execution',executing:'e000002'}));
   assert.match(after,/class="c2-live-folded"[^>]*>✓ 3 steps done</);
-  assert.match(after,/<b>Practice 2 is running in the simulator<\/b>/);
+  assert.match(after,/<b>Now<\/b><span>Practice 2 is running in the simulator<\/span>/);
   assert.doesNotMatch(after,/c2-live-say/);
   const realNow=Date.now;
-  try{Date.now=()=>realNow()+7000;assert.doesNotMatch(feed(view({phase:'waiting on execution',executing:'e000002'})),/c2-live-folded/);}
+  try{Date.now=()=>realNow()+7000;assert.doesNotMatch(now(view({phase:'waiting on execution',executing:'e000002'})),/c2-live-folded/);}
   finally{Date.now=realNow;}
 });
 
 test('an ended run shows no live steps',()=>{
-  const html=feed({...view({phase:'stopped',live:live([{kind:'say',text:'x'}],'t000030')}),state:'completed',reason:'solved'});
-  assert.doesNotMatch(html,/class="c2-live"/);
+  const html=now({...view({phase:'stopped',live:live([{kind:'say',text:'x'}],'t000030')}),state:'completed',reason:'solved'});
+  assert.doesNotMatch(html,/c2-live-steps|c2-live-say/);assert.match(html,/<b>Ended<\/b>/);
 });
 
 test('a solved run says which scenes the submission passed, never "its own scene" (11-25 user: fix all places)',()=>{

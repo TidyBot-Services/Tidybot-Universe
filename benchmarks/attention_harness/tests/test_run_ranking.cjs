@@ -113,7 +113,7 @@ test('a run costs its Dev session plus its Eval calls at their own split; the Ad
 
 test('a submission card folds in what the AI said while working on it (11-27 user)',()=>{
   const src=require('fs').readFileSync(require('path').join(__dirname,'../ui/chat02.js'),'utf8');
-  assert.match(src,/function devNotes\(a\)/);assert.match(src,/\$\{devNotes\(a\)\}<\/div><\/div>`;/);
+  assert.match(src,/function devNotes\(a\)/);assert.match(src,/\$\{devNotes\(a\)\}`;/);assert.match(src,/<details class="c2-fold-in" data-persist-detail="c2-att:\$\{a\.n\}">/);
   assert.match(src,/What the AI said while working on it/);
   const lm=require('fs').readFileSync(require('path').join(__dirname,'../ui/lite_model.js'),'utf8');
   assert.match(lm,/notes: notesFor\(ver\.version \|\| fa\.n\)/);

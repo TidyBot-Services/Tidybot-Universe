@@ -29,8 +29,9 @@ test('a help request shows the frame where it went wrong, in plain words, with a
 });
 
 test('while the robot asks, its card opens the editor to mark up',()=>{
-  const html=Chat02.feed(model([],{execution_id:'e000002',question:'Where now?',deadline_at:1795400100}),opts({lookOnly:false}));
-  assert.match(html,/data-feed-wait[\s\S]*data-hint-open="e000002" data-hint-mode="edit"[\s\S]*Open to mark up/);
+  const m=model([],{execution_id:'e000002',question:'Where now?',deadline_at:1795400100});Chat02.feed(m,opts({lookOnly:false}));
+  // 11-28 (conversation redesign): the request sits in the pinned NEEDS YOU card, with its picture beside its words.
+  assert.match(Chat02.needsYou(m,'<form></form>'),/<section class="c2-needs" data-feed-wait[\s\S]*NEEDS YOU[\s\S]*data-hint-open="e000002" data-hint-mode="edit"[\s\S]*Open to mark up →[\s\S]*<form><\/form><\/section>/);
 });
 
 test('a help with no recording has no card, and nothing breaks',()=>{
@@ -99,8 +100,9 @@ test('the 3D view stays look only: the hint tools exist only with ?hint=1 and ad
 });
 
 test('every hint video has its own replay key, so the page\'s video keeper never merges them',()=>{
-  const html=Chat02.feed(model([ask],{execution_id:'e000006',question:'Again?',deadline_at:1795400100}),opts({lookOnly:false}))+Chat02.pinChip('e000006');
+  const m=model([ask],{execution_id:'e000006',question:'Again?',deadline_at:1795400100});
+  const html=Chat02.feed(m,opts({lookOnly:false}))+Chat02.needsYou(m,'')+Chat02.pinChip('e000006');
   const keys=[...html.matchAll(/<video data-replay-key="([^"]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(keys,['hint-card:e000006:ask','hint-card:e000006:wait','hint-pin:e000006']);
+  assert.deepEqual(keys,['hint-card:e000006:ask','hint-card:e000006:needs','hint-pin:e000006']);
   assert.equal((html.match(/<video /g)||[]).length,keys.length,'no video without a key');
 });
