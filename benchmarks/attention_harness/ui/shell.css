@@ -1848,3 +1848,6 @@ html body #attentionbench-clear#attentionbench-clear .c2-dock .op-chips{order:2;
 html body #attentionbench-clear#attentionbench-clear .c2-dock form{display:flex;flex-direction:column}
 html body #attentionbench-clear#attentionbench-clear .c2-dock .op-chips [data-hr-skip]{border:0!important;padding:0!important;background:none!important;font:600 12px "DM Sans",system-ui,sans-serif!important;color:var(--sh-acc)!important}
 .c2-needs-reply{margin:8px 0 0;font:600 12px "DM Sans",system-ui,sans-serif;color:var(--sh-acc)}
+.c2-frame-edit{position:relative;cursor:pointer}
+.c2-frame-mark{position:absolute;left:6px;bottom:6px;padding:2px 8px;border-radius:999px;background:#000000b3;color:#fff;font:600 11px "DM Sans",system-ui,sans-serif;font-style:normal}
+.c2-frame-edit:hover .c2-frame-mark{background:var(--sh-acc)}

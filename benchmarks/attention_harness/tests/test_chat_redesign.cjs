@@ -68,7 +68,8 @@ test('while the robot asks, the NEEDS YOU card ends the conversation and the rep
   const html=Chat02.feed(m,{helpFrame:eid=>frames[eid]||null,lookOnly:false,needsInner:''});
   assert.ok(html.trimEnd().endsWith('<p class="c2-needs-reply">Reply in the box at the bottom ↓</p></section>'),'the card is the last thing and points to the bar');
   assert.match(html,/<section class="c2-needs" data-feed-wait aria-label="The robot needs you"><div class="c2-needs-head"><span class="c2-needs-tag">NEEDS YOU<\/span><div class="c2-av dev"[^]*?<\/div><b>Dev asks<\/b><span class="c2-count" data-c2-deadline="1795400100"><\/span><\/div><p>How do I grip the upper drawer handle\?<\/p>/);
-  assert.match(html,/<button type="button" class="c2-link" data-c2-try="6">Watch ▶<\/button><\/span>/);assert.doesNotMatch(html,/Open to mark up/,'the pen is the one way in');
+  assert.match(html,/<button type="button" class="c2-link" data-c2-try="6">Watch ▶<\/button><\/span>/);
+  assert.match(html,/<button type="button" class="c2-frame-pic c2-frame-edit" data-hint-open="e000006" data-hint-mode="edit"[^>]*>[^]*?✎ Mark up/,'the picture opens the editor');assert.doesNotMatch(html,/Open to mark up/,'the pen is the one way in');
   assert.match(live,/const replyDock=wait\?`<div class="c2-composer live c2-hint c2-dock c2-needs-form"><div class="c2-hint-head"><b>Reply to Dev<\/b><\/div>\$\{agentReplyForm\(wait\)\.replace\('<button class="op-reply-send"',pen\+'<button class="op-reply-send"'\)\}<\/div>`/);
   assert.match(live,/const composer=wait\|\|m\.wait\?\.demo\?replyDock:/,'the bar replaces the idle box');
   assert.match(live,/html=html\.replace\(\/<span class="c2-count" data-c2-deadline="\(\[\^"\]\*\)"><\\\/span>\/,`<b class="c2-count" data-agent-reply-countdown/,'the real countdown');
@@ -127,4 +128,19 @@ test('system errors never reach the conversation raw: scenes, practices and the 
   const text=Chat02.feed(m,{all:true}).replace(/<[^>]+>/g,' ');
   assert.match(text,/Scene 2: not checked — a system file changed during the run/);
   assert.doesNotMatch(text,/\b\w+(?:Error|Exception)\b|\[host path\]|source drift|unverified|Eval: unavailable|execution_error/);
+});
+
+// 11-29 (owner: "这里hover的时候 应该也可以显示video … 所有的hover，你都需要确保在它identify的fail的时间点的前后10frame").
+test('hover previews play 10 recorded frames either side of the failure, and scene chips preview too',()=>{
+  const start=live.indexOf('  const PEEK_FRAMES=10;'),end=live.indexOf('  function peekSourceOf(');
+  assert.ok(start>0&&end>start);
+  const {peekWindow,PEEK_FRAMES}=vm.runInNewContext(`(()=>{${live.slice(start,end)};return {peekWindow,PEEK_FRAMES}})()`);
+  assert.equal(PEEK_FRAMES,10);
+  const times=Array.from({length:100},(_,i)=>i*0.25);           // one frame every 0.25 s
+  assert.deepEqual(J(peekWindow(times,12.3,25)),{from:9.75,to:15},'frame 49 ± 10 frames: frames 39–59, until frame 60 starts');
+  assert.deepEqual(J(peekWindow(times,0.1,25)),{from:0,to:2.75},'clamped at the start');
+  assert.deepEqual(J(peekWindow(times,null,25)),{from:19.75,to:25},'no failure moment: the last 20 frames');
+  assert.deepEqual(J(peekWindow(null,10,60)),{from:8,to:12.2},'no frame times: the recorder\'s 5 fps');
+  assert.match(live,/const chip=e\.target\.closest\?\.\('\[data-c2-try\],\[data-c2-scene\]'\);/,'scene chips open the preview on hover');
+  assert.doesNotMatch(live,/src\.fail-3|d-4\)/,'no fixed 3 s / 4 s windows left');
 });

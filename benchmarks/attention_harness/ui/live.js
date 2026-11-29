@@ -7605,9 +7605,35 @@
   // number in the conversation opens a small preview beside it — that try's recording from the wrist camera of the arm
   // it moved (the close-up view), starting 3 s before the moment it stopped (or the last 4 s when it ran through), looped.
   // Pointer devices only; click still opens the try in the main player.
+  // 11-29 (owner: "现在所有的hover，你都需要确保在它identify的fail的时间点的前后10frame，不然太长了"): every hover preview plays only
+  // the 10 recorded frames before and after the moment it failed (the frames' own times from the recording), looped; with no
+  // failure moment, its last 20 frames. Scene chips (scene 1 ✕ …) get the same preview.
+  const PEEK_FRAMES=10;
   function tryPeekSource(n){
     const snap=currentSnapshot;if(!snap)return null;
-    const att=[...(snap.attempts||[]),...(snap.try_attempts||[])].find(a=>String(a.try_number)===String(n));if(!att)return null;
+    const att=[...(snap.attempts||[]),...(snap.try_attempts||[])].find(a=>String(a.try_number)===String(n));
+    return att?peekSourceOf(att):null;
+  }
+  function scenePeekSource(id){
+    const snap=currentSnapshot;if(!snap||!id)return null;
+    const att=[...(snap.attempts||[]),...(snap.try_attempts||[]),...(snap.scene_attempts||[])].find(a=>a.attempt_id===id);
+    return att?peekSourceOf(att):null;
+  }
+  // The video time of each recorded frame, when the recording says so; else none (the preview then assumes the recorder's 5 fps).
+  function peekFrameTimes(trace){const v=trace?.recording?.replay_timing?.frame_video_seconds;return Array.isArray(v)&&v.length>1&&v.every(Number.isFinite)?v:null;}
+  function peekWindow(times,fail,duration){
+    const step=1/5,d=Number.isFinite(duration)&&duration>0?duration:null;
+    if(times){
+      const i=fail!=null?Math.max(0,times.findLastIndex(t=>t<=fail+1e-6)):times.length-1;
+      const a=fail!=null?Math.max(0,i-PEEK_FRAMES):Math.max(0,times.length-1-2*PEEK_FRAMES),b=fail!=null?Math.min(times.length-1,i+PEEK_FRAMES):times.length-1;
+      const end=b+1<times.length?times[b+1]:(d??times[b]+step);
+      return {from:times[a],to:Math.min(end,d??end)};
+    }
+    if(fail!=null)return {from:Math.max(0,fail-PEEK_FRAMES*step),to:Math.min(d??fail+PEEK_FRAMES*step,fail+(PEEK_FRAMES+1)*step)};
+    return {from:Math.max(0,(d??0)-2*PEEK_FRAMES*step),to:d??Infinity};
+  }
+  function peekSourceOf(att){
+    const snap=currentSnapshot;
     const trace=Object.values(snap.traces||{}).find(t=>t.attempt_id===att.attempt_id);if(!trace)return null;
     const videos=(trace.evidence||[]).filter(e=>e.mime_type?.startsWith('video/')&&e.media_url);if(!videos.length)return null;
     const ops=(trace.events||[]).map(e=>String(e.operation||'')),left=ops.filter(o=>/left/.test(o)).length,right=ops.filter(o=>/right/.test(o)).length;
@@ -7617,8 +7643,7 @@
     const video=(arm&&pick(`${arm}_wrist`))||pick('external')||videos[0];
     const view=String(video.kind||'').replace(/^advisor_replay_?/,'')||'external';
     let fail=null;try{fail=operatorFailureTime(trace,true);}catch(_){fail=null;}
-    const stopped=att.status==='failed';
-    return {url:video.media_url,view:{left_wrist:'left wrist',right_wrist:'right wrist',external:'overview',side:'side',top:'top-down'}[view]||view,fail:Number.isFinite(fail)?fail:null,stopped,label:att.try_label||''};
+    return {url:video.media_url,view:{left_wrist:'left wrist',right_wrist:'right wrist',external:'overview',side:'side',top:'top-down'}[view]||view,fail:Number.isFinite(fail)?fail:null,stopped:att.status==='failed',label:att.try_label||'',times:peekFrameTimes(trace)};
   }
   // 11-28 (owner, "DIY hint"): what the conversation and the mark-up editor (hint_editor.js) need from this page: for a practice,
   // its recordings, where it stopped, its 3D bundle and the 3D frame for any replay time; for a help request, the practices
@@ -7759,13 +7784,14 @@
 
   function closeTryPeek(){clearTimeout(peekTimer);peekFor=null;const box=document.querySelector('[data-try-peek]');if(box){box.querySelector('video')?.pause();box.remove();}}
   function openTryPeek(chip){
-    const n=chip.dataset.c2Try,src=tryPeekSource(n);if(!src)return;
+    const scene=chip.dataset.c2Scene,n=chip.dataset.c2Try,src=scene?scenePeekSource(scene):tryPeekSource(n);if(!src)return;
+    const title=scene?(chip.textContent.replace(/[✓✕]/g,'').trim()||'Scene'):tryTitle(n);
     closeTryPeek();peekFor=chip;
     const box=document.createElement('div');box.className='c2-peek';box.dataset.tryPeek='';box.setAttribute('role','tooltip');
     const at=src.fail!=null?`${Math.floor(src.fail/60)}:${String(Math.floor(src.fail%60)).padStart(2,'0')}`:'';
     // A stop after the last saved frame has no time inside the video; the recording's end is then where it stopped.
-    const where=at?` · ${src.stopped?'stopped':'event'} at ${at}`:src.stopped?' · where it stopped (end of recording)':' · its last seconds';
-    box.innerHTML=`<video muted playsinline preload="auto"></video><p><b>${esc(tryTitle(n))}</b> · ${esc(src.view)}${where}</p>`;
+    const where=at?` · ${src.stopped?'stopped':'event'} at ${at}`:src.stopped?' · where it stopped (end of recording)':' · its last moments';
+    box.innerHTML=`<video muted playsinline preload="auto"></video><p><b>${esc(title)}</b> · ${esc(src.view)}${where} · ${src.fail!=null?`${PEEK_FRAMES} frames either side`:`last ${2*PEEK_FRAMES} frames`}</p>`;
     const video=box.querySelector('video');video.src=src.url;
     document.body.append(box);
     const r=chip.getBoundingClientRect(),w=320,h=box.offsetHeight||220;
@@ -7773,9 +7799,8 @@
     box.style.left=`${Math.max(12,left)}px`;box.style.top=`${top}px`;
     let from=0,to=Infinity;
     video.addEventListener('loadedmetadata',()=>{
-      const d=Number.isFinite(video.duration)?video.duration:0;
-      if(src.fail!=null){from=Math.max(0,src.fail-3);to=Math.min(d||src.fail+1,src.fail+1);}else{from=Math.max(0,d-4);to=d;}
-      if(to-from<1)from=Math.max(0,to-2);
+      ({from,to}=peekWindow(src.times,src.fail,video.duration));
+      if(!(to>from))to=from+0.4;
       video.currentTime=from;video.play().catch(()=>{});
     },{once:true});
     video.addEventListener('timeupdate',()=>{if(video.currentTime>=to-0.05||video.ended){video.currentTime=from;video.play().catch(()=>{});}});
@@ -7785,13 +7810,13 @@
   {
     view.addEventListener('pointerover',e=>{
       if(e.pointerType!=='mouse')return;  // touch and pen: no hover, click opens the try as before
-      const chip=e.target.closest?.('[data-c2-try]');
+      const chip=e.target.closest?.('[data-c2-try],[data-c2-scene]');
       if(!chip){if(peekFor&&!e.target.closest?.('[data-try-peek]'))closeTryPeek();return;}
       if(chip===peekFor)return;
       clearTimeout(peekTimer);peekTimer=setTimeout(()=>{if(chip.isConnected&&chip.matches(':hover'))openTryPeek(chip);},180);
     });
     view.addEventListener('mouseleave',closeTryPeek);
-    view.addEventListener('click',e=>{if(e.target.closest?.('[data-c2-try]'))closeTryPeek();},true);
+    view.addEventListener('click',e=>{if(e.target.closest?.('[data-c2-try],[data-c2-scene]'))closeTryPeek();},true);
     globalThis.addEventListener?.('scroll',()=>{if(peekFor)closeTryPeek();},true);
   }
   // 11-20 (user: from the conversation it took two clicks): the mark is remembered, so the redraw that opening the
