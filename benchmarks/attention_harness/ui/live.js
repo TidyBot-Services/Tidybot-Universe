@@ -7346,7 +7346,7 @@
     if(asking&&m.wait.execution_id!==chatShownWait)chatTab='chat';  // a new question always shows the conversation
     const tab=detailsHtml?chatTab:'chat';
     const tabs=`<div class="c2-tabs" role="tablist"><button type="button" role="tab" data-c2-tab="chat" aria-selected="${tab==='chat'}">Conversation${asking?' <i class="c2-tab-dot" aria-label="the robot is asking"></i>':''}</button>${detailsHtml?`<button type="button" role="tab" data-c2-tab="details" aria-selected="${tab==='details'}">Details</button>`:''}</div>`;
-    return `<aside class="c2 c2-panel" data-c2 data-open="${open}" data-tab="${tab}" data-asking="${asking}" data-wait-id="${esc(m.wait?.execution_id||'')}" aria-label="Conversation and details">${handle}<div class="c2-body"><div class="c2-resizer" data-c2-resize role="separator" aria-orientation="vertical" aria-label="Resize the panel" title="Drag to resize · double-click to reset"></div><div class="c2-head-row">${tabs}<span></span><button type="button" class="c2-close" data-c2-toggle aria-label="Hide the panel" title="Hide">›</button></div><div class="c2-pane" data-pane="chat">${top?`<div class="c2-top" data-c2-top>${top}</div>`:''}<div class="c2-feed" data-c2-feed>${html}</div>${composer}</div>${detailsHtml?`<div class="c2-pane c2-details" data-pane="details"><div class="op-run-details-body">${detailsHtml}</div></div>`:''}</div></aside>`;
+    return `<aside class="c2 c2-panel" data-c2 data-open="${open}" data-tab="${tab}" data-asking="${asking}" data-wait-id="${esc(m.wait?.execution_id||'')}" aria-label="Conversation and details">${handle}<div class="c2-body"><div class="c2-resizer" data-c2-resize role="separator" aria-orientation="vertical" aria-label="Resize the panel" title="Drag to resize · double-click to reset"></div><div class="c2-head-row">${tabs}<span></span><button type="button" class="c2-close" data-c2-toggle aria-label="Hide the panel" title="Hide">›</button></div><div class="c2-pane" data-pane="chat"><div class="c2-feed" data-c2-feed>${top?`<div class="c2-top" data-c2-top>${top}</div>`:''}${html}</div>${composer}</div>${detailsHtml?`<div class="c2-pane c2-details" data-pane="details"><div class="op-run-details-body">${detailsHtml}</div></div>`:''}</div></aside>`;
   }
   function chatSetOpen(open){
     const panel=view.querySelector('[data-c2]');if(!panel)return;
@@ -7842,6 +7842,9 @@
     const sceneButton=t.closest?.('[data-c2-scene]');
     if(sceneButton){e.preventDefault();e.stopPropagation();const id=sceneButton.dataset.c2Scene,base=sceneButton.dataset.of;if(attemptIdOf(attemptNo(base)))chatMarkAttempt(base);
       openScene(id,base,sceneButton.textContent.replace(/[✓✕]/g,'').trim());return;}
+    // 11-29 (owner, C4-Clean): the ▶ on a submission row opens that submission's replay (the row itself only opens in place).
+    const attWatch=t.closest?.('[data-c2-attempt]');
+    if(attWatch){e.preventDefault();const row=attWatch.closest('[data-feed-attempt]');chatMarkAttempt(attWatch.dataset.c2Attempt);if(row)openAttempt(row.dataset.feedAttempt);return;}
     const tryButton=t.closest?.('[data-c2-try]');
     // 11-23 (user: chips 1 2 3 did nothing): a chip is the same as the try's dot, so it selects the try and opens its card
     // even when the try has no recording (those tries ended before the robot moved); the replay opens too when there is one.

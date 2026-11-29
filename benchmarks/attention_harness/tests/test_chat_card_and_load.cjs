@@ -19,7 +19,7 @@ test('the Attempt card clamps its long Eval text behind "Show more" and shows no
   assert.equal(clamped,3,'the sentence, the per-scene line and the checker suggestion are each clamped');
   assert.ok(html.length<LONG.length*3+3000,'the full text is in the page once per field, not repeated');
   assert.match(html,/Show more/);
-  assert.match(html,/Watch →|c2-watch/);
+  assert.match(html,/Watch →|c2-watch|c2-hplay/);
 });
 test('the chat panel sits under the top bar and its cards cannot run wider than the column',()=>{
   const z=Number(/\.c2-panel\{position:fixed;z-index:(\d+);/.exec(css)[1]);

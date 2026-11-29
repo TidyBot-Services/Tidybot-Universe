@@ -1824,3 +1824,44 @@ html body #attentionbench-clear#attentionbench-clear .c2-needs .c2-pen{width:30p
 html body #attentionbench-clear#attentionbench-clear .c2-attempt .c2-head{display:flex;flex-wrap:nowrap;align-items:center;gap:8px}
 html body #attentionbench-clear#attentionbench-clear .c2-attempt .c2-head .c2-meta{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html body #attentionbench-clear#attentionbench-clear .c2-frame-pic{width:108px;height:62px}
+
+/* 11-29 (owner, C4-Clean): one scroll for the whole column (the Now bar, plan and NEEDS YOU card scroll with the list),
+   and "What happened" as one quiet list: a dot, a bold short title, one grey line clipped to one line, ▶ on the right. */
+.c2-feed>.c2-top{flex:none;max-height:none;overflow:visible;padding:0 0 4px;border:0;background:none}
+.c2-endnote{align-self:center;max-width:92%;color:var(--sh-mut);font:500 11.5px/1.4 "DM Sans",system-ui,sans-serif;text-align:center}
+.c2-hist{flex:none;display:flex;flex-direction:column;border-radius:12px;background:var(--sh-card);border:1px solid var(--sh-line2);overflow:hidden}
+.c2-hrow{--dot:var(--sh-mut);min-width:0}
+.c2-hrow+.c2-hrow{border-top:1px solid var(--sh-line2)}
+.c2-hrow>summary,.c2-hrow>.c2-hsum{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;list-style:none;cursor:default;color:var(--sh-ink);font:400 13.5px/1.4 "DM Sans",system-ui,sans-serif}
+.c2-hrow>summary{cursor:pointer}
+.c2-hrow>summary::-webkit-details-marker{display:none}
+.c2-hrow>summary:hover{background:var(--sh-sunk)}
+.c2-hrow>summary:focus-visible{outline:2px solid var(--sh-acc);outline-offset:-2px}
+.c2-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dot)}
+.c2-hrow[data-tone="bad"]{--dot:#c0392b}
+.c2-hrow[data-tone="good"]{--dot:#2f9e5b}
+.c2-hrow[data-tone="mid"]{--dot:#d9921a}
+.c2-hrow[data-tone="try"]{--dot:#cfc8bd}
+.c2-hrow[data-tone~="help"]{--dot:#8b7fd4}
+.c2-hrow[data-tone~="off"]{--dot:#b9b2c9}
+.c2-htext{flex:1;min-width:0;display:flex;flex-direction:column}
+.c2-htitle{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c2-htitle b{font-weight:600}
+.c2-hline{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sh-mut);font-size:12px}
+.c2-hnow{color:var(--sh-runink);font-weight:600}
+html body #attentionbench-clear .c2-hplay{flex:none;width:28px!important;height:28px!important;margin:0!important;padding:0!important;border:0!important;border-radius:50%!important;background:transparent!important;color:var(--sh-mut)!important;box-shadow:none!important;font:500 12px/28px system-ui!important;text-align:center;cursor:pointer}
+html body #attentionbench-clear .c2-hplay:hover{background:var(--sh-sunk)!important;color:var(--sh-ink)!important}
+.c2-hmore{flex:none;width:28px;text-align:center;color:var(--sh-mut);transition:transform .15s}
+.c2-hrow[open]>summary .c2-hmore{transform:rotate(90deg)}
+.c2-hrow[open]>summary{background:var(--sh-sunk)}
+.c2-hbody{display:flex;flex-direction:column;gap:8px;padding:4px 14px 12px 30px;min-width:0;font:400 13px/1.5 "DM Sans",system-ui,sans-serif;color:var(--sh-ink)}
+.c2-hbody p{margin:0}
+.c2-hbody .c2-av{display:none}
+.c2-hbody .c2-msg,.c2-hbody .c2-msg.you{max-width:100%;margin:0}
+.c2-hbody .c2-qa{display:flex;flex-direction:column;gap:8px}
+.c2-hbody .c2-card,.c2-hbody .c2-bubble{padding:0;border:0;border-radius:0;background:none;box-shadow:none;font-size:13px}
+.c2-hbody .c2-bubble{padding-left:10px;border-left:2px solid var(--sh-line)}
+.c2-hbody .c2-trylog .c2-rows{margin:4px 0 0}
+.c2-hbody .c2-att-tries{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.c2-hbody .c2-att-tries small{color:var(--sh-mut)}
+.c2-hrow.c2-flash>summary,.c2-hrow.c2-flash>.c2-hsum{animation:c2-flash 1.2s ease-out}

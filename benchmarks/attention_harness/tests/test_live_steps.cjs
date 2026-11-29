@@ -70,5 +70,5 @@ test('a solved run says which scenes the submission passed, never "its own scene
   assert.match(html,/The run counts as solved: a submission passed all 3 scenes\./);
   assert.doesNotMatch(html,/own scene/);
   const old={...view({phase:'stopped'}),state:'failed',reason:'budget_exhausted',first_success:{version:2},best_scene:{passed_of:1,total:3}};
-  assert.match(feed(old),/a submission passed the run's main scene \(best 1\/3 scenes\)/);
+  assert.match(feed(old),/a submission passed the run(?:'|&#39;)s main scene \(best 1\/3 scenes\)/);
 });
