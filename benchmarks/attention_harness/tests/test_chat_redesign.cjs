@@ -68,7 +68,8 @@ test('while the robot asks, the NEEDS YOU card ends the conversation and the rep
   const html=Chat02.feed(m,{helpFrame:eid=>frames[eid]||null,lookOnly:false,needsInner:''});
   assert.ok(html.trimEnd().endsWith('<p class="c2-needs-reply">Reply in the box at the bottom ↓</p></section>'),'the card is the last thing and points to the bar');
   assert.match(html,/<section class="c2-needs" data-feed-wait aria-label="The robot needs you"><div class="c2-needs-head"><span class="c2-needs-tag">NEEDS YOU<\/span><div class="c2-av dev"[^]*?<\/div><b>Dev asks<\/b><span class="c2-count" data-c2-deadline="1795400100"><\/span><\/div><p>How do I grip the upper drawer handle\?<\/p>/);
-  assert.match(html,/<button type="button" class="c2-link" data-c2-try="6">Watch ▶<\/button><\/span>/);assert.doesNotMatch(html,/Open to mark up/,'the pen is the one way in');
+  assert.match(html,/<button type="button" class="c2-link" data-c2-try="6">Watch ▶<\/button><\/span>/);
+  assert.match(html,/<button type="button" class="c2-frame-pic c2-frame-edit" data-hint-open="e000006" data-hint-mode="edit"[^>]*>[^]*?✎ Mark up/,'the picture opens the editor');assert.doesNotMatch(html,/Open to mark up/,'the pen is the one way in');
   assert.match(live,/const replyDock=wait\?`<div class="c2-composer live c2-hint c2-dock c2-needs-form"><div class="c2-hint-head"><b>Reply to Dev<\/b><\/div>\$\{agentReplyForm\(wait\)\.replace\('<button class="op-reply-send"',pen\+'<button class="op-reply-send"'\)\}<\/div>`/);
   assert.match(live,/const composer=wait\|\|m\.wait\?\.demo\?replyDock:/,'the bar replaces the idle box');
   assert.match(live,/html=html\.replace\(\/<span class="c2-count" data-c2-deadline="\(\[\^"\]\*\)"><\\\/span>\/,`<b class="c2-count" data-agent-reply-countdown/,'the real countdown');

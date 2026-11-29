@@ -416,7 +416,10 @@
     if (!f) return '';
     const practice = /^Practice/.test(f.name || 'Practice');
     const pic = `<video data-replay-key="hint-card:${esc(executionId)}:needs" muted playsinline preload="metadata" src="${esc(f.url)}#t=${f.at != null ? f.at : 0}" aria-hidden="true" tabindex="-1"></video><i class="c2-frame-play" aria-hidden="true">▶</i>`;
-    return `<div class="c2-frame-row">${practice ? `<button type="button" class="c2-frame-pic" data-c2-try="${esc(f.tryNo)}" aria-label="Watch ${esc(frameLabel(f))}">${pic}</button>` : `<span class="c2-frame-pic">${pic}</span>`}<span class="c2-frame-text"><small>${esc(frameLabel(f))}</small><span>${practice ? `<button type="button" class="c2-link" data-c2-try="${esc(f.tryNo)}">Watch ▶</button>` : ''}${open ? '' : `<button type="button" class="c2-link" data-hint-open="${esc(executionId)}" data-hint-mode="look">Look closer →</button>`}</span></span></div>`;
+    // 11-29 (owner: "我点这个框进不去界面"): while the robot asks, the picture opens the mark-up editor at this moment (a "Mark up"
+    // tag on it says so); Watch ▶ beside it plays the recording.
+    const editPic = `<button type="button" class="c2-frame-pic c2-frame-edit" data-hint-open="${esc(executionId)}" data-hint-mode="edit" aria-label="Mark up ${esc(frameLabel(f))}">${pic.replace('<i class="c2-frame-play" aria-hidden="true">▶</i>', '<i class="c2-frame-mark" aria-hidden="true">✎ Mark up</i>')}</button>`;
+    return `<div class="c2-frame-row">${open ? editPic : practice ? `<button type="button" class="c2-frame-pic" data-c2-try="${esc(f.tryNo)}" aria-label="Watch ${esc(frameLabel(f))}">${pic}</button>` : `<span class="c2-frame-pic">${pic}</span>`}<span class="c2-frame-text"><small>${esc(frameLabel(f))}</small><span>${practice ? `<button type="button" class="c2-link" data-c2-try="${esc(f.tryNo)}">Watch ▶</button>` : ''}${open ? '' : `<button type="button" class="c2-link" data-hint-open="${esc(executionId)}" data-hint-mode="look">Look closer →</button>`}</span></span></div>`;
   }
 
   global.Chat02 = {scrub, feed, idleComposer, demoComposer, anytimeComposer, steerThread, tryId, SEND_ICON, liveClock, pinChip, momentText, frameLabel, youBubble, planSteps, planList, needsYou};
