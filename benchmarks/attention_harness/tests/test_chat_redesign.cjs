@@ -59,18 +59,23 @@ test('the plan is pinned above the conversation; the conversation itself is the 
   assert.doesNotMatch(Chat02.feed(m,{}),/What happened|c2-hrow|c2-section/);
 });
 
-test('while the robot asks, the NEEDS YOU card ends the conversation and holds the reply box with the pen; no box at the bottom',()=>{
+// 11-29 (owner: "这个tell it框有点生硬，应该是一个常驻栏 放在最底下 more like claude"): the NEEDS YOU card ends the conversation and
+// points down; the reply (pen "Mark up", Send, let the Advisor decide) is the bottom bar of the column, as in every other state.
+test('while the robot asks, the NEEDS YOU card ends the conversation and the reply is the bar at the bottom',()=>{
   const frames={e000006:{url:'/r/e000006.mp4',at:31,why:'safe motion refusal',tryNo:6,name:'Practice 6'}};
   const m={helps:[],attempts:[],current:{tries:[{number:6,ok:false,why:'safe motion refusal'}],start:0},status:{kind:'running'},activity:{items:[]},
     wait:{execution_id:'e000006',question:'How do I grip the upper drawer handle?',deadline_at:1795400100}};
-  const html=Chat02.feed(m,{helpFrame:eid=>frames[eid]||null,lookOnly:false,needsInner:'<div class="c2-hint live c2-needs-form">FORM</div>'});
-  assert.ok(html.trimEnd().endsWith('FORM</div></section>'),'the card is the last thing in the conversation');
+  const html=Chat02.feed(m,{helpFrame:eid=>frames[eid]||null,lookOnly:false,needsInner:''});
+  assert.ok(html.trimEnd().endsWith('<p class="c2-needs-reply">Reply in the box at the bottom ↓</p></section>'),'the card is the last thing and points to the bar');
   assert.match(html,/<section class="c2-needs" data-feed-wait aria-label="The robot needs you"><div class="c2-needs-head"><span class="c2-needs-tag">NEEDS YOU<\/span><div class="c2-av dev"[^]*?<\/div><b>Dev asks<\/b><span class="c2-count" data-c2-deadline="1795400100"><\/span><\/div><p>How do I grip the upper drawer handle\?<\/p>/);
   assert.match(html,/<button type="button" class="c2-link" data-c2-try="6">Watch ▶<\/button><\/span>/);assert.doesNotMatch(html,/Open to mark up/,'the pen is the one way in');
-  assert.match(live,/agentReplyForm\(wait\)\.replace\('<button class="op-reply-send"',pen\+'<button class="op-reply-send"'\)/);
-  assert.match(live,/const composer=wait\|\|m\.wait\?\.demo\?'':/);
+  assert.match(live,/const replyDock=wait\?`<div class="c2-composer live c2-hint c2-dock c2-needs-form"><div class="c2-hint-head"><b>Reply to Dev<\/b><\/div>\$\{agentReplyForm\(wait\)\.replace\('<button class="op-reply-send"',pen\+'<button class="op-reply-send"'\)\}<\/div>`/);
+  assert.match(live,/const composer=wait\|\|m\.wait\?\.demo\?replyDock:/,'the bar replaces the idle box');
   assert.match(live,/html=html\.replace\(\/<span class="c2-count" data-c2-deadline="\(\[\^"\]\*\)"><\\\/span>\/,`<b class="c2-count" data-agent-reply-countdown/,'the real countdown');
-  assert.match(live,/\[data-hint-pinned="\$\{execution\}"\],\[data-feed-wait\] \[data-hint-open="\$\{execution\}"\]/,'a typed reply is pinned to the card\'s moment');
+  assert.match(css,/\.c2-dock :is\(\.c2-hint-box,\.op-reply-compose\)\{flex-wrap:wrap;[^}]*border-radius:18px/,'one rounded box, words on top, tools underneath');
+  assert.match(live,/\.c2-dock \[data-hint-open="\$\{execution\}"\]/,'a typed reply is still pinned to the card\'s moment (the pen in the bar carries it)');
+  const demo=Chat02.demoComposer({attempts:[]});
+  assert.match(demo,/class="c2-composer live c2-hint c2-dock"[^]*<textarea[^>]*data-c2-demo-input><\/textarea><button type="button" class="c2-hint-send c2-send" data-c2-demo-send/);
 });
 
 // 11-29 (owner: "应该有4个icon，Dev，Eval，Advisor，Human，eval也要单独说话 同时四个icon的颜色要所有差别 图标要足够清晰").

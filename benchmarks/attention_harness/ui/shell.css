@@ -1779,3 +1779,16 @@ html body #attentionbench-clear#attentionbench-clear .c2-steer-foot [data-c2-ste
 .c2-steer-state{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font:600 10.5px/1.5 "DM Sans",system-ui,sans-serif;background:var(--sh-warnbg);color:var(--sh-warnink)}
 .c2-steer-state[data-state="delivered"]{background:var(--sh-runbg);color:var(--sh-runink)}
 .c2-steer-state[data-state="acknowledged"]{background:var(--sh-okbg);color:var(--sh-okink)}
+
+/* 11-29 (owner: "常驻栏 放在最底下 more like claude"): one reply bar at the bottom of the column. A rounded box, words on top,
+   tools underneath: the pen "Mark up" on the left, Send on the right; the line under it holds "let the AI decide" and the keys. */
+html body #attentionbench-clear#attentionbench-clear .c2-dock{padding:10px 14px 12px;border-top:1px solid var(--sh-line2);background:var(--sh-panel)}
+html body #attentionbench-clear#attentionbench-clear .c2-dock :is(.c2-hint-box,.op-reply-compose){flex-wrap:wrap;align-items:center;gap:6px;padding:10px 10px 8px 14px!important;border-radius:18px!important;background:var(--sh-card)!important;box-shadow:0 1px 2px #0000000d,0 6px 18px -8px #0000002e}
+html body #attentionbench-clear#attentionbench-clear .c2-dock textarea{flex:1 1 100%;min-height:24px;padding:2px 0 4px!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .c2-pen{margin-right:auto;width:auto;height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 11px;border-radius:999px;font:600 12.5px "DM Sans",system-ui,sans-serif}
+html body #attentionbench-clear#attentionbench-clear .c2-dock :is(.c2-hint-send,.op-reply-send){margin-left:auto!important;border-radius:50%!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .c2-pen+:is(.c2-hint-send,.op-reply-send){margin-left:0!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .op-chips{order:2;margin:8px 0 0!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock form{display:flex;flex-direction:column}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .op-chips [data-hr-skip]{border:0!important;padding:0!important;background:none!important;font:600 12px "DM Sans",system-ui,sans-serif!important;color:var(--sh-acc)!important}
+.c2-needs-reply{margin:8px 0 0;font:600 12px "DM Sans",system-ui,sans-serif;color:var(--sh-acc)}

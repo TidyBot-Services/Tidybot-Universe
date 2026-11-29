@@ -291,7 +291,7 @@
   const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
   function idleComposer(m) {
     if (m.status.ended) return '<div class="c2-composer off"><p class="c2-idle">The run has ended · hints are closed.</p></div>';
-    return `<div class="c2-composer off c2-hint"><div class="c2-hint-head"><b>Hint for Submission ${m.attempts.length + 1}</b><span>Opens when the robot asks</span></div><div class="c2-hint-box"><textarea rows="1" disabled aria-label="Your hint" placeholder="Nothing to answer right now"></textarea><button type="button" class="c2-hint-send" disabled aria-label="Send hint">${SEND_ICON}</button></div></div>`;
+    return `<div class="c2-composer off c2-hint c2-dock"><div class="c2-hint-head"><b>Hint for Submission ${m.attempts.length + 1}</b><span>Opens when the robot asks</span></div><div class="c2-hint-box"><textarea rows="1" disabled aria-label="Your hint" placeholder="Nothing to answer right now"></textarea><button type="button" class="c2-hint-send" disabled aria-label="Send hint">${SEND_ICON}</button></div></div>`;
   }
   // 11-29 (owner, "You or the agent, anytime": "像和coding agent一样 随时能打断 在发送hint"): the box is always open. Send queues
   // the words for the robot's next step (its next tool call, or its next turn); Interrupt now ends the robot's thinking so
@@ -300,7 +300,7 @@
     if (m.status.ended) return '<div class="c2-composer off"><p class="c2-idle">The run has ended · messages are closed.</p></div>';
     const sim = /^(waiting on execution|Eval)$/.test((m.activity || {}).phase || '');
     const note = m.status.kind === 'paused' ? 'The robot reads it when the run resumes' : sim ? 'Arrives when this practice ends' : 'The robot reads it at its next step';
-    return `<div class="c2-composer live c2-hint c2-steer" data-c2-steer><div class="c2-hint-head"><b>Message Dev</b><span data-c2-steer-when>${esc(note)}</span></div><div class="c2-hint-box"><textarea rows="1" maxlength="2000" aria-label="Your message to the robot" placeholder="Tell it what to change, anytime" data-c2-steer-input>${esc(opts.draft || '')}</textarea><button type="button" class="c2-hint-send" data-c2-steer-send aria-label="Send at the robot's next step" title="Send · it reads this at its next step">${SEND_ICON}</button></div><div class="c2-steer-foot"><button type="button" class="c2-link" data-c2-steer-interrupt${sim || m.status.kind === 'paused' ? ' title="A running practice is never stopped; the message arrives when it ends"' : ''}>Interrupt now</button><small>Enter sends · Shift+Enter for a new line</small><small class="c2-err" data-c2-steer-err role="alert"></small></div></div>`;
+    return `<div class="c2-composer live c2-hint c2-steer c2-dock" data-c2-steer><div class="c2-hint-head"><b>Message Dev</b><span data-c2-steer-when>${esc(note)}</span></div><div class="c2-hint-box"><textarea rows="1" maxlength="2000" aria-label="Your message to the robot" placeholder="Tell it what to change, anytime" data-c2-steer-input>${esc(opts.draft || '')}</textarea><button type="button" class="c2-hint-send" data-c2-steer-send aria-label="Send at the robot's next step" title="Send · it reads this at its next step">${SEND_ICON}</button></div><div class="c2-steer-foot"><button type="button" class="c2-link" data-c2-steer-interrupt${sim || m.status.kind === 'paused' ? ' title="A running practice is never stopped; the message arrives when it ends"' : ''}>Interrupt now</button><small>Enter sends · Shift+Enter for a new line</small><small class="c2-err" data-c2-steer-err role="alert"></small></div></div>`;
   }
 
   // The conversation with the robot, oldest first: your messages on the right with where each one is
@@ -320,8 +320,10 @@
     return `<section class="c2-steer-thread" data-c2-thread aria-label="Your conversation with the robot"><div class="c2-section">Talking with Dev · ${t.count} ${t.count === 1 ? 'message' : 'messages'} from you</div>${more > 0 ? `<button type="button" class="c2-link c2-steer-more" data-c2-thread-all>Show ${more} earlier</button>` : ''}${body}</section>`;
   }
 
+  // 11-29 (owner: "这个tell it框有点生硬，应该是一个常驻栏 放在最底下 more like claude"): the reply box is the one bar at the bottom
+  // of the column, in every state; while Dev asks it holds the question's reply (pen "Mark up", Send, let the Advisor decide).
   function demoComposer(m) {
-    return `<div class="c2-composer live"><label>Hint for Submission ${m.attempts.length + 1} · <b class="c2-sample">SAMPLE</b> · the robot keeps running while you decide</label><div class="c2-row-in"><input type="text" placeholder="Tell it what to do differently" data-c2-demo-input><button type="button" class="c2-send" data-c2-demo-send>Send</button><button type="button" class="c2-alt" data-c2-demo-send>Let the AI advisor decide</button></div><small class="c2-err" data-c2-demo-err></small></div>`;
+    return `<div class="c2-composer live c2-hint c2-dock"><div class="c2-hint-head"><b>Reply to Dev · <b class="c2-sample">SAMPLE</b></b></div><div class="c2-hint-box"><textarea rows="1" maxlength="2000" aria-label="Your reply" placeholder="Tell Dev what to do differently…" data-c2-demo-input></textarea><button type="button" class="c2-hint-send c2-send" data-c2-demo-send aria-label="Send">${SEND_ICON}</button></div><div class="c2-steer-foot"><button type="button" class="c2-link" data-c2-demo-send>Let the AI advisor decide</button><small class="c2-err" data-c2-demo-err role="alert"></small></div></div>`;
   }
 
   // The typed hint is pinned to the same moment as the card: a chip above the box (thumbnail and plain words) and a pen that
@@ -407,7 +409,7 @@
   // Watch ▶; 11-29 (owner: the pen and "Open to mark up" overlapped) the pen "Mark up" in the reply box is the one way into the editor). It ends the conversation, at its real moment.
   function needsYou(m, inner) {
     if (!m.wait) return '';
-    return `<section class="c2-needs" data-feed-wait aria-label="The robot needs you"><div class="c2-needs-head"><span class="c2-needs-tag">NEEDS YOU</span>${av('dev')}<b>Dev asks</b>${m.wait.demo ? '<b class="c2-sample">SAMPLE</b>' : ''}<span class="c2-count" data-c2-deadline="${esc(m.wait.deadline_at)}"></span></div>${long(m.wait.question || '', 140)}${frameRow(m.wait.execution_id, !hintOpts.lookOnly)}${inner || ''}</section>`;
+    return `<section class="c2-needs" data-feed-wait aria-label="The robot needs you"><div class="c2-needs-head"><span class="c2-needs-tag">NEEDS YOU</span>${av('dev')}<b>Dev asks</b>${m.wait.demo ? '<b class="c2-sample">SAMPLE</b>' : ''}<span class="c2-count" data-c2-deadline="${esc(m.wait.deadline_at)}"></span></div>${long(m.wait.question || '', 140)}${frameRow(m.wait.execution_id, !hintOpts.lookOnly)}${inner || (hintOpts.lookOnly ? '' : '<p class="c2-needs-reply">Reply in the box at the bottom ↓</p>')}</section>`;
   }
   function frameRow(executionId, open) {
     const f = hintOpts.helpFrame && executionId ? hintOpts.helpFrame(executionId) : null;
