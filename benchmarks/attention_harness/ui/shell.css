@@ -480,9 +480,23 @@ html body #attentionbench-clear .op-try-card .op-try-why{margin:6px 0 0;font:500
 .c2-feed{position:relative;max-height:520px;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;scroll-behavior:auto}
 .c2-msg{display:flex;align-items:flex-start;gap:10px;max-width:860px}
 .c2-msg.you{align-self:flex-end;justify-content:flex-end;max-width:760px}
-.c2-av{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--sh-ink);color:var(--sh-bg);font:700 12px "DM Sans",system-ui,sans-serif}
-.c2-av.adv{background:var(--sh-mut)}
-.c2-av.you{background:var(--sh-fill);color:#fff}
+/* 11-29 (owner): four speakers, four colours and glyphs, the name under the icon. Style C (owner pick): tinted circle, coloured
+   ring, filled glyph. Dev blue, Eval violet, Advisor teal, Human orange; --c2-*-t is each one's tint. */
+#attentionbench-clear{--c2-dev:#2b62c9;--c2-dev-t:#e3ecfb;--c2-eval:#6b43cf;--c2-eval-t:#ece5fb;--c2-adv:#0d8a6b;--c2-adv-t:#dcf3ec;--c2-you:#c94220;--c2-you-t:#fbe5dc}
+html[data-theme="dark"] #attentionbench-clear{--c2-dev:#6aa4ff;--c2-dev-t:#1d2a40;--c2-eval:#b192ff;--c2-eval-t:#2a2342;--c2-adv:#45d6ab;--c2-adv-t:#15332c;--c2-you:#ff8257;--c2-you-t:#3a2219}
+.c2-av{flex:none;position:relative;display:grid;place-items:center;width:32px;height:32px;margin-bottom:12px;border-radius:50%;background:var(--sh-sunk);color:var(--sh-ink);font:700 12px "DM Sans",system-ui,sans-serif}
+.c2-av>svg{display:block}
+.c2-av-name{position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);font:700 9.5px/1 "DM Sans",system-ui,sans-serif;letter-spacing:.02em;white-space:nowrap;color:var(--sh-mut)}
+.c2-av.dev{--c2-cut:var(--c2-dev-t);background:var(--c2-dev-t);color:var(--c2-dev);box-shadow:inset 0 0 0 1.5px var(--c2-dev)}.c2-av.dev .c2-av-name{color:var(--c2-dev)}
+.c2-av.eval{--c2-cut:var(--c2-eval-t);background:var(--c2-eval-t);color:var(--c2-eval);box-shadow:inset 0 0 0 1.5px var(--c2-eval)}.c2-av.eval .c2-av-name{color:var(--c2-eval)}
+.c2-av.adv{--c2-cut:var(--c2-adv-t);background:var(--c2-adv-t);color:var(--c2-adv);box-shadow:inset 0 0 0 1.5px var(--c2-adv)}.c2-av.adv .c2-av-name{color:var(--c2-adv)}
+.c2-av.you{--c2-cut:var(--c2-you-t);background:var(--c2-you-t);color:var(--c2-you);box-shadow:inset 0 0 0 1.5px var(--c2-you)}.c2-av.you .c2-av-name{color:var(--c2-you)}
+.c2-needs-head .c2-av{width:24px;height:24px;margin:0}.c2-needs-head .c2-av>svg{width:14px;height:14px}.c2-needs-head .c2-av-name{display:none}
+.c2-card.c2-verdict{border-left:3px solid var(--c2-eval)}
+.c2-card.c2-submit>.c2-dim{margin:4px 0 0}
+.c2-cross-short{margin:4px 0 0;font-weight:600}
+.c2-cross-more>summary{cursor:pointer;color:var(--sh-mut);font-size:12px;margin-top:4px}
+.c2-cross-more>p{margin:4px 0 0;font-size:12px;color:var(--sh-mut)}
 .c2-card,.c2-bubble{min-width:0;max-width:100%;overflow-wrap:anywhere;padding:10px 14px;border:1px solid var(--sh-line);border-radius:14px;background:var(--sh-card);color:var(--sh-ink);font:400 14px/1.5 "DM Sans",system-ui,sans-serif}
 .c2-card p,.c2-bubble p{margin:4px 0 0}
 .c2-card.ask{background:var(--sh-chip);border-style:dashed}
@@ -1245,7 +1259,7 @@ html body #attentionbench-clear.c2-left .c2-panel :is(.c2-feed,.c2-pane,[data-pa
 .c2-card.slim.c2-trylog{background:transparent;border:1px dashed color-mix(in srgb,var(--sh-line) 60%,var(--sh-mut));box-shadow:none;padding:7px 12px;font-size:12.5px;color:var(--sh-mut)}
 .c2-card.slim.c2-trylog .c2-meta{color:var(--sh-mut)}
 .c2-card.slim.c2-trylog .c2-why{color:color-mix(in srgb,var(--sh-ink) 72%,var(--sh-mut))}
-.c2-msg:has(>.c2-card.c2-trylog) .c2-av{transform:scale(.78);opacity:.55}
+.c2-msg:has(>.c2-card.c2-trylog) .c2-av{transform:scale(.85)}
 .c2-card.c2-attempt .c2-head{flex-wrap:wrap;row-gap:4px}
 .c2-card.c2-attempt .c2-head .c2-meta{flex:1 0 100%;white-space:normal;overflow:visible}
 /* 11-21 (user: too many colours, then all-grey too plain): calm, low-saturation hues by kind — none of them the
@@ -1625,21 +1639,8 @@ html.he-open{overflow:hidden}
 .he-seg svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4}
 .he-x{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:50%;background:var(--sh-sunk);font-weight:700!important}
 .he-x:hover{background:var(--sh-line2)}
-.he-time{padding:10px 16px 2px}
-.he-time-head{display:flex;justify-content:space-between;gap:12px;font:600 11px/1.4 "DM Sans",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--sh-mut)}
-.he-time-head span:last-child{text-transform:none;letter-spacing:0;color:var(--sh-ink)}
-.he-track{position:relative;height:46px;margin-top:4px;touch-action:none;user-select:none}
-.he-seg-p{position:absolute;top:0;height:100%;cursor:pointer}
-.he-bar{position:absolute;left:0;right:0;top:15px;height:10px;border-radius:5px;background:var(--sh-runbg)}
-.he-seg-p.stopped .he-bar{background:var(--sh-badbg)}
-.he-seg-p.on .he-bar{outline:2px solid var(--sh-ink);outline-offset:1px}
-.he-fail{position:absolute;top:-4px;width:2px;height:18px;background:var(--sh-badink);border-radius:1px}
-.he-plabel{position:absolute;left:0;top:29px;white-space:nowrap;font:500 11px/1.3 "IBM Plex Mono",ui-monospace,monospace;color:var(--sh-mut)}
-.he-seg-p.stopped .he-plabel{color:var(--sh-badink)}
-.he-range{position:absolute;top:8px;height:24px;border:2px solid var(--sh-ink);border-radius:4px;background:color-mix(in srgb,var(--sh-ink) 12%,transparent);box-sizing:border-box;pointer-events:none}
-.he-head-line{position:absolute;top:2px;width:2px;height:34px;background:var(--sh-acc);pointer-events:none}
-.he-main{flex:1;min-height:0;display:flex;gap:16px;padding:8px 16px}
-.he-stage{position:relative;flex:1;min-width:0;border-radius:12px;overflow:hidden;background:#1b1d22;display:grid;place-items:center}
+.he-main{flex:1;min-height:0;display:flex;gap:16px;padding:10px 16px 8px}
+.he-stage{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden;background:#1b1d22;display:grid;place-items:center}
 .he-3d{position:absolute;inset:0;width:100%;height:100%;border:0}
 .he-cam{position:relative;max-width:100%;max-height:100%;aspect-ratio:16/9;width:100%}
 .he-cam video{display:block;width:100%;height:100%;object-fit:fill;background:#000}
@@ -1648,7 +1649,7 @@ html.he-open{overflow:hidden}
 .he-badge[style*="#f5b800"]{color:#1d1b18}
 .he-sentpic{max-width:100%;max-height:100%;object-fit:contain}
 .he-empty{max-width:320px;text-align:center;color:#f3f1ea}.he-empty p{margin:6px 0 0;color:#a3a199}
-.he-tips{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.he-tips{position:absolute;z-index:2;left:12px;top:12px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
 .he-tips span{padding:4px 8px;border-radius:6px;background:#00000099;color:#fff;font-size:12px}.he-tips span:empty{display:none}
 .he-tools{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-wrap:nowrap;white-space:nowrap;justify-content:center;gap:6px;align-items:center;max-width:calc(100% - 24px);padding:8px 12px;border-radius:16px;background:#1c1c1eeb}
 .he-tool{padding:7px 11px;border:0;border-radius:9px;background:#3a3a3c;color:#fff!important;font-size:12px!important;font-weight:600!important}
@@ -1678,9 +1679,9 @@ html.he-open{overflow:hidden}
 .he-none{color:var(--sh-mut)}
 .he-note{margin:auto 0 0;font-size:12px;color:var(--sh-mut)}
 .he-foot{display:flex;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid var(--sh-line2)}
+.he-foot.he-dock{display:block;padding:10px 16px 12px;background:var(--sh-panel)}
 .he-foot [data-he-chip]{flex:none;display:flex;max-width:40%;min-width:0}.he-foot .c2-pin{max-width:100%}
-.he-text{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--sh-line);border-radius:10px;background:var(--sh-card);color:var(--sh-ink);font:400 14px/1.3 "DM Sans",system-ui,sans-serif}
-.he-text:focus{outline:0;border-color:var(--sh-acc);box-shadow:0 0 0 3px #d94d2722}
+
 .he-sent-text{margin:0;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis}
 .he-dim{color:var(--sh-mut)}
 .he-btn{padding:10px 14px;border:1px solid var(--sh-line);border-radius:10px;background:var(--sh-card);font-weight:600!important}
@@ -1690,6 +1691,75 @@ html.he-open{overflow:hidden}
 .he-btn:disabled{opacity:.6;cursor:default}
 .he-err{margin:0;padding:0 16px 10px;color:var(--sh-badink);font-size:12px}.he-err:empty{display:none}
 .he-sr{position:absolute;left:-9999px}
+/* 11-29 round 2: the recording switcher, the player's scrubber with the error marks under it, and the bottom bar drawn like the
+   conversation's dock (.c2-dock): one rounded box, the words on top, the moment chip and the round send arrow under them. */
+.he-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.he-recrow{display:flex;align-items:center;gap:10px;min-height:38px}
+.he-rec{position:relative}
+.he-recbtn{display:inline-flex;align-items:center;gap:8px;max-width:420px;padding:7px 12px;border:1px solid var(--sh-line);border-radius:12px;background:var(--sh-card);text-align:left}
+.he-recbtn:not(:disabled):hover{border-color:var(--sh-ink)}.he-recbtn:disabled{cursor:default}
+.he-recbtn b{font-size:13px;white-space:nowrap}.he-recbtn small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sh-mut);font-size:12px}
+.he-recbtn svg{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6}
+.he-recmenu{position:absolute;left:0;top:calc(100% + 6px);z-index:5;min-width:320px;max-height:340px;overflow:auto;margin:0;padding:6px;list-style:none;border:1px solid var(--sh-line);border-radius:14px;background:var(--sh-card);box-shadow:0 12px 32px -8px #00000059}
+.he-recmenu[hidden]{display:none}
+.he-recmenu button{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:baseline;width:100%;padding:8px 10px;border:0;border-radius:9px;background:transparent;text-align:left}
+.he-recmenu button:hover{background:var(--sh-sunk)}.he-recmenu [aria-selected="true"] button{background:var(--sh-sunk);box-shadow:inset 3px 0 0 var(--sh-acc)}
+.he-recmenu b{font-size:13px;white-space:nowrap}.he-recmenu small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sh-mut);font-size:12px}
+.he-recmenu em{grid-column:2;font-style:normal;font-size:11.5px;font-weight:600;color:var(--sh-acc)}
+.he-about{font-size:12.5px;color:var(--sh-mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.he-about b{color:var(--sh-ink)}
+.he-player{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:#1b1d22}
+.he-scrub{flex:none;display:flex;align-items:flex-start;gap:10px;padding:10px 22px 6px 14px;background:#141518;color:#f3f1ea;touch-action:none;user-select:none}
+.he-shade .he-play{flex:none;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:50%;background:#ffffff1f;color:#fff}
+.he-play:hover{background:#ffffff33}.he-play svg{width:13px;height:13px;fill:currentColor}
+.he-play.on svg path{d:path("M4 2.5h3v11H4zM9 2.5h3v11H9z")}
+.he-clock{flex:none;width:86px;padding-top:7px;font:500 12px/1 "IBM Plex Mono",ui-monospace,monospace;color:#d8d6cf}
+.he-rail{position:relative;flex:1;min-width:0;padding-top:9px;cursor:pointer}
+.he-rail-track{position:relative;height:12px;border-radius:6px;background:#ffffff26}
+.he-fillbar{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:#ffffff59;pointer-events:none}
+.he-trouble{position:absolute;top:0;bottom:0;border-radius:6px;background:repeating-linear-gradient(135deg,#e5484dcc 0 4px,#e5484d59 4px 8px);cursor:pointer;z-index:1}
+.he-trouble:hover{outline:1px solid #ff8a8d}
+.he-range{position:absolute;top:-4px;bottom:-4px;border:2px solid #f5b800;border-radius:6px;box-sizing:border-box;pointer-events:none;z-index:2}
+.he-range.dot{width:0!important;border-width:0 0 0 2px;border-radius:0}
+.he-knob{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0008;pointer-events:none;z-index:3}
+.he-errs{position:relative;height:30px}
+.he-shade .he-errmark{position:absolute;top:2px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;padding:0;border:0;background:none;color:#ff8a8d}
+.he-errmark i{width:10px;height:10px;transform:rotate(45deg);border-radius:2px;background:#e5484d;box-shadow:0 0 0 2px #141518}
+.he-errmark.stop i{width:12px;height:12px;background:#ff5d61}
+.he-errlabel{font:600 11px/1.2 "DM Sans",system-ui,sans-serif;white-space:nowrap}
+.he-errtip{position:absolute;bottom:calc(100% + 18px);left:50%;transform:translateX(-50%);display:none;padding:5px 8px;border-radius:7px;background:#000d;color:#fff;font:500 12px/1.3 "DM Sans",system-ui,sans-serif;white-space:nowrap;pointer-events:none}
+.he-errmark:hover .he-errtip,.he-errmark:focus-visible .he-errtip{display:block}
+.he-errmark.end{align-items:flex-end;transform:translateX(calc(-100% + 7px))}.he-errmark.end .he-errtip{left:auto;right:-4px;transform:none}
+.he-errmark.start{align-items:flex-start;transform:translateX(-6px)}.he-errmark.start .he-errtip{left:-4px;transform:none}
+.he-errmark.end i,.he-errmark.start i{margin:0 1px}
+.he-dock-box{display:flex;flex-direction:column;gap:6px;padding:10px 10px 8px 14px;border:1px solid var(--sh-line);border-radius:18px;background:var(--sh-card);box-shadow:0 1px 2px #0000000d,0 6px 18px -8px #0000002e}
+.he-dock-box:focus-within{border-color:var(--sh-acc)}
+.he-dock-box.off{background:var(--sh-sunk);border-style:dashed}
+.he-dock-box .he-text{width:100%;min-height:24px;max-height:120px;box-sizing:border-box;padding:2px 0 4px;border:0;outline:0;resize:none;background:transparent;color:var(--sh-ink);font:400 14px/1.4 "DM Sans",system-ui,sans-serif}
+.he-dock-row{display:flex;align-items:center;gap:8px;min-width:0}
+.he-dock-row [data-he-chip]{flex:0 1 auto;display:flex;min-width:0;max-width:60%}.he-dock-row .c2-pin{max-width:100%}
+.he-shade .he-link{padding:6px 10px;border:0;border-radius:999px;background:transparent;color:var(--sh-mut);font-weight:600;font-size:13px}
+.he-link:hover{background:var(--sh-sunk);color:var(--sh-ink)!important}
+.he-shade .he-send{flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:#d94d27;color:#fff}
+.he-send svg{width:16px;height:16px}.he-send:hover:not(:disabled){background:#c2401d}
+.he-shade .he-send:disabled{background:var(--sh-line);color:var(--sh-card);cursor:default}
+.he-send.busy{opacity:.6}
+/* 11-29: the 1-2-3 strip, tool icons and tips, the shaded "where it went wrong" stretch, the example hint */
+.he-steps{display:flex;gap:8px;margin:0;padding:10px 16px 0;list-style:none}
+.he-steps li{flex:1;min-width:0;display:flex;gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--sh-line2);border-radius:12px;background:var(--sh-sunk)}
+.he-steps i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--sh-ink);color:var(--sh-card);font:700 12px/1 "DM Sans",system-ui,sans-serif;font-style:normal}
+.he-steps li.done i{background:var(--sh-okbg);color:var(--sh-okink)}
+.he-steps span{min-width:0;display:flex;flex-direction:column}
+.he-steps b{font-size:13px}
+.he-steps small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--sh-mut)}
+.he-tool{display:inline-flex;align-items:center;gap:6px}
+.he-tool svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+.he-tips .he-tip{padding:6px 10px;font-size:13px;font-weight:600}
+.he-marks li.he-example{display:block}.he-example p{margin:0 0 8px}
+.he-ex{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px dashed var(--sh-line);border-radius:10px;color:var(--sh-ink)}
+.he-ex>span{display:flex;align-items:center;gap:8px}
+.he-ex q{margin-top:2px;font-style:italic;color:var(--sh-mut)}
+.he-why{font-size:12px;color:var(--sh-mut);white-space:nowrap}.he-why:empty{display:none}
+@media (max-width:760px){.he-steps{flex-direction:column}.he-why{display:none}}
 @media (max-width:760px){.he-shade{padding:0}.he-box{height:100%;border-radius:0}.he-main{flex-direction:column}.he-side{width:auto;max-height:30%}.he-q{display:none}.he-foot{flex-wrap:wrap}.he-foot [data-he-chip]{max-width:100%}.he-tools{flex-wrap:wrap}}
 /* jump: the replay at the hint's moment with the marked-up picture over its corner */
 .he-replay{position:fixed;z-index:25;width:min(300px,40vw);padding:8px;border-radius:12px;background:var(--sh-card);color:var(--sh-ink);border:1px solid var(--sh-line);box-shadow:var(--sh-shadow);font:400 12px/1.4 "DM Sans",system-ui,sans-serif}
@@ -1745,7 +1815,7 @@ html body #attentionbench-clear#attentionbench-clear .c2-link{display:inline;mar
 html body #attentionbench-clear#attentionbench-clear .c2-link:hover{text-decoration:underline}
 .c2-needs-form [data-hint-preset]{display:none!important}
 html body #attentionbench-clear#attentionbench-clear .c2-needs-form .op-reply-compose{border-radius:999px!important;align-items:center}
-html body #attentionbench-clear#attentionbench-clear .c2-needs .c2-pen{width:30px;height:30px;border-radius:50%}
+html body #attentionbench-clear#attentionbench-clear .c2-needs .c2-pen{width:auto;height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:999px;font:600 13px "DM Sans",system-ui,sans-serif}
 .c2-frame-text>span{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
 html body #attentionbench-clear#attentionbench-clear .c2-frame-pic{width:108px;height:62px}
 .c2-plan-row i{color:var(--sh-mut);font-size:11px}
@@ -1765,3 +1835,45 @@ html body #attentionbench-clear#attentionbench-clear .c2-steer-foot [data-c2-ste
 .c2-steer-state{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font:600 10.5px/1.5 "DM Sans",system-ui,sans-serif;background:var(--sh-warnbg);color:var(--sh-warnink)}
 .c2-steer-state[data-state="delivered"]{background:var(--sh-runbg);color:var(--sh-runink)}
 .c2-steer-state[data-state="acknowledged"]{background:var(--sh-okbg);color:var(--sh-okink)}
+
+/* 11-29 (owner: "常驻栏 放在最底下 more like claude"): one reply bar at the bottom of the column. A rounded box, words on top,
+   tools underneath: the pen "Mark up" on the left, Send on the right; the line under it holds "let the AI decide" and the keys. */
+html body #attentionbench-clear#attentionbench-clear .c2-dock{padding:10px 14px 12px;border-top:1px solid var(--sh-line2);background:var(--sh-panel)}
+html body #attentionbench-clear#attentionbench-clear .c2-dock :is(.c2-hint-box,.op-reply-compose){flex-wrap:wrap;align-items:center;gap:6px;padding:10px 10px 8px 14px!important;border-radius:18px!important;background:var(--sh-card)!important;box-shadow:0 1px 2px #0000000d,0 6px 18px -8px #0000002e}
+html body #attentionbench-clear#attentionbench-clear .c2-dock textarea{flex:1 1 100%;min-height:24px;padding:2px 0 4px!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .c2-pen{margin-right:auto;width:auto;height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 11px;border-radius:999px;font:600 12.5px "DM Sans",system-ui,sans-serif}
+html body #attentionbench-clear#attentionbench-clear .c2-dock :is(.c2-hint-send,.op-reply-send){margin-left:auto!important;border-radius:50%!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .c2-pen+:is(.c2-hint-send,.op-reply-send){margin-left:0!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .op-chips{order:2;margin:8px 0 0!important}
+html body #attentionbench-clear#attentionbench-clear .c2-dock form{display:flex;flex-direction:column}
+html body #attentionbench-clear#attentionbench-clear .c2-dock .op-chips [data-hr-skip]{border:0!important;padding:0!important;background:none!important;font:600 12px "DM Sans",system-ui,sans-serif!important;color:var(--sh-acc)!important}
+.c2-needs-reply{margin:8px 0 0;font:600 12px "DM Sans",system-ui,sans-serif;color:var(--sh-acc)}
+.c2-frame-edit{position:relative;cursor:pointer}
+.c2-frame-mark{position:absolute;left:6px;bottom:6px;padding:2px 8px;border-radius:999px;background:#000000b3;color:#fff;font:600 11px "DM Sans",system-ui,sans-serif;font-style:normal}
+.c2-frame-edit:hover .c2-frame-mark{background:var(--sh-acc)}
+/* 11-29 (owner): the plan is one quiet line in the top bar, like the rest of the column; ▾ opens the full list. */
+.c2-plan-pin{padding:6px 14px!important}
+.c2-plan{border:0!important;border-radius:8px!important;background:transparent!important}
+html body #attentionbench-clear#attentionbench-clear .c2-plan>summary{display:flex;align-items:center;justify-content:flex-start!important;gap:8px;padding:5px 4px!important;letter-spacing:0!important;text-transform:none!important;font:500 12.5px/1.3 "DM Sans",system-ui,sans-serif!important;color:var(--sh-ink)}
+.c2-plan-k{flex:none;font:700 12px "DM Sans",system-ui,sans-serif;color:var(--c2-dev,var(--sh-ink))}
+html body #attentionbench-clear#attentionbench-clear .c2-plan>summary .c2-plan-now{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c2-plan-now[data-state="stuck"]{color:var(--sh-badink)}
+.c2-plan>summary small{flex:none;color:var(--sh-mut)}
+.c2-plan-chev{flex:none;font-style:normal;color:var(--sh-mut);transition:transform .15s}
+.c2-plan[open] .c2-plan-chev{transform:rotate(180deg)}
+.c2-plan[open] ol{margin-top:2px;padding:4px 6px 6px;border-radius:8px;background:var(--sh-card)}
+/* 11-29 (owner: "做成白橙配色"): the plan bar is a white card with an orange edge and an orange "Plan", like the page's accent. */
+html body #attentionbench-clear#attentionbench-clear .c2-plan-pin{background:var(--sh-panel)!important;border-bottom:1px solid var(--sh-line2)!important;padding:8px 14px!important}
+html body #attentionbench-clear#attentionbench-clear .c2-plan{border:1px solid var(--sh-line2)!important;border-left:3px solid var(--sh-acc)!important;border-radius:10px!important;background:var(--sh-card)!important;box-shadow:0 1px 2px #0000000d}
+html body #attentionbench-clear#attentionbench-clear .c2-plan>summary{padding:7px 10px!important}
+html body #attentionbench-clear#attentionbench-clear .c2-plan-k{color:var(--sh-acc)}
+html body #attentionbench-clear#attentionbench-clear .c2-plan-chev{color:var(--sh-acc)}
+html body #attentionbench-clear#attentionbench-clear .c2-plan[open] ol{margin:0 8px;padding:4px 0 6px;border-top:1px solid var(--sh-line2);border-radius:0;background:transparent}
+html body #attentionbench-clear#attentionbench-clear .c2-plan:hover{border-color:color-mix(in srgb,var(--sh-acc) 45%,var(--sh-line2))!important}
+/* 11-29 (owner): while a practice runs, the step after the last finished one shows as running (orange ●, softly pulsing). */
+html body #attentionbench-clear#attentionbench-clear .c2-plan li[data-state="running"] .c2-plan-row{color:var(--sh-ink);font-weight:600}
+html body #attentionbench-clear#attentionbench-clear .c2-plan li[data-state="running"] i{color:var(--sh-acc);animation:c2-plan-pulse 1.2s ease-in-out infinite}
+html body #attentionbench-clear#attentionbench-clear .c2-plan-now[data-state="running"]{color:var(--sh-ink)}
+html body #attentionbench-clear#attentionbench-clear .c2-plan[data-live] .c2-plan-k::after{content:" · live";color:var(--sh-acc);font-weight:600}
+@keyframes c2-plan-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){html body #attentionbench-clear#attentionbench-clear .c2-plan li[data-state="running"] i{animation:none}}

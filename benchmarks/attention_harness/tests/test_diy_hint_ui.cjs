@@ -9,6 +9,7 @@ const LiteModel=require('../ui/lite_model.js'),window={LiteModel};
 vm.runInNewContext(fs.readFileSync(path.join(UI,'chat02.js'),'utf8'),{window});
 vm.runInNewContext(fs.readFileSync(path.join(UI,'hint_editor.js'),'utf8'),{window});
 const {Chat02,HintEditor}=window;
+const J=x=>JSON.parse(JSON.stringify(x));
 const live=fs.readFileSync(path.join(UI,'live.js'),'utf8'),fv=fs.readFileSync(path.join(UI,'free_view.html'),'utf8'),index=fs.readFileSync(path.join(UI,'index.html'),'utf8');
 
 const frames={e000006:{url:'/api/x/replays/e000006/overview.mp4',at:31.2,why:'safe motion refusal',tryNo:6,name:'Practice 6',executionId:'e000006'},
@@ -28,14 +29,18 @@ test('a help request shows the frame where it went wrong, in plain words, with a
   assert.match(html,/Look closer/);
 });
 
-test('while the robot asks, its card opens the editor to mark up',()=>{
+// 11-29 (owner: the pen and "Open to mark up" overlapped): while the robot asks, the pen "Mark up" in the reply box is the one way
+// into the editor; the card's picture row keeps Watch only.
+test('while the robot asks, the pen in the reply box is the one way to mark up',()=>{
   const html=Chat02.feed(model([],{execution_id:'e000002',question:'Where now?',deadline_at:1795400100}),opts({lookOnly:false}));
-  assert.match(html,/data-feed-wait[\s\S]*data-hint-open="e000002" data-hint-mode="edit"[\s\S]*Open to mark up/);
+  assert.doesNotMatch(html,/Open to mark up|Look closer/);
+  const live=require('node:fs').readFileSync(require('node:path').join(__dirname,'../ui/live.js'),'utf8');
+  assert.match(live,/class="c2-pen" data-hint-open="\$\{esc\(m\.wait\?\.execution_id\|\|''\)\}" data-hint-mode="edit"[^`]*<span>Mark up<\/span><\/button>`/);
 });
 
 test('a help with no recording has no card, and nothing breaks',()=>{
   const html=Chat02.feed(model([{...ask,executionId:'e000009'}]),opts());
-  assert.doesNotMatch(html,/c2-frame/);assert.match(html,/Help #1 · the robot asks/);
+  assert.doesNotMatch(html,/c2-frame/);assert.match(html,/Help #1 · Dev asks/);
 });
 
 test('the typed hint is pinned to the moment: thumbnail and plain words, never a code like "@ P2 0:41"',()=>{
@@ -103,4 +108,58 @@ test('every hint video has its own replay key, so the page\'s video keeper never
   const keys=[...html.matchAll(/<video data-replay-key="([^"]+)"/g)].map(m=>m[1]);
   assert.deepEqual(keys,['hint-card:e000006:ask','hint-card:e000006:needs','hint-pin:e000006'],'11-29: the waiting question is the NEEDS YOU card');
   assert.equal((html.match(/<video /g)||[]).length,keys.length,'no video without a key');
+});
+
+// 11-29 (owner: "我有点不知所措 不知道能做些什么…3d里面能涂涂画画吗？…3d里面要标注出问题的大概时间范围（时间轴里）").
+const editor=fs.readFileSync(path.join(UI,'hint_editor.js'),'utf8'),css=fs.readFileSync(path.join(UI,'shell.css'),'utf8');
+test('the editor opens with a 1-2-3 strip, tools with icons and tips, an example hint, and says why Send hint waits',()=>{
+  for(const s of ['<b>Pick the moment</b>','<b>Mark the scene</b>','<b>Say what to do</b>'])assert.ok(editor.includes(s),s);
+  assert.match(editor,/\['draw3d', 'Draw', '<path[^']*', 'Drag over the scene to draw · the line sticks to the surfaces under it'\]/);
+  assert.match(editor,/title="\$\{esc\(tip\)\}"><svg viewBox="0 0 18 18" aria-hidden="true">\$\{icon\}<\/svg>\$\{l\}<\/button>/,'each 3D tool: icon, name, tip');
+  assert.match(editor,/class="he-tip" data-he-tip>/);
+  assert.match(editor,/No marks yet\. Marks are optional: a sentence alone is a fine hint\./);
+  assert.match(editor,/send\.disabled = !ready;[^\n]*'Type what to do, or add a mark'/);
+  assert.match(css,/\.he-steps\{/);
+});
+test('a line drawn in 3D is a mark like the others: listed in words, its colour kept, sent as draw3d',()=>{
+  assert.match(HintEditor.markText({kind:'draw3d',from_object:'handle',to_object:'counter'}),/<b>drawn<\/b> in 3D · from handle · to counter/);
+  assert.match(HintEditor.markText({kind:'draw3d',object:'drawer'}),/over drawer/);
+  assert.deepEqual(J(HintEditor.wire({kind:'draw3d',object:'drawer',points:[[1,2,3],[1,2,4]],colour:'#2f6fd6'},2)),{n:2,kind:'draw3d',object:'drawer',points:[[1,2,3],[1,2,4]],colour:'#2f6fd6'});
+  const block=fv.slice(fv.indexOf('const HINT = '),fv.indexOf('/* ---------- timeline marks'));
+  assert.match(block,/function strokeAdd\(cx, cy\)[\s\S]*hit = pickAt\(/,'every stroke point is picked on the scene surface');
+  assert.match(block,/\{capture: true\}/,'the pen takes the left button before the orbit handlers');
+  assert.doesNotMatch(block,/fetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
+});
+// 11-29 round 2 (owner: "Keep-out box这个没用可以删了 / 然后图片栏改成和 前面常驻的底下对话框一样 / … 是不是不需要出现 p？是不是default
+// 出现attempt的replay，而且应该是类似于一个控件去进行切换的…时间轴应该放在视频里，然后再下面标注关键错误的位置").
+test('no keep-out box anywhere: not a tool, not drawn in 3D, not a mark kind',()=>{
+  assert.doesNotMatch(editor,/box3d|Keep-out/);
+  const block=fv.slice(fv.indexOf('const HINT = '),fv.indexOf('/* ---------- timeline marks'));
+  assert.doesNotMatch(block,/'box3d'|kind: 'box3d'/);
+  assert.doesNotMatch(fs.readFileSync(path.join(UI,'../dev_agent_hint.py'),'utf8'),/KINDS = \{[^}]*box3d/);
+});
+test('a recording switcher (newest first, the asked-about one by default) replaces the P1…Pn strip',()=>{
+  assert.doesNotMatch(editor,/he-seg-p|data-he-track|'P' \+ p\.tryNo/);
+  assert.match(editor,/practice: practices\.find\(p => p\.executionId === start\.executionId\)/,'opens on the recording the robot asks about');
+  assert.match(editor,/const list = practices\.slice\(\)\.reverse\(\);/,'newest first');
+  assert.match(editor,/<ul class="he-recmenu" role="listbox" aria-label="Recording" data-he-recmenu hidden>/);
+  assert.match(editor,/the robot asks about this one/);
+});
+test('the time axis is the player\'s scrubber; the key errors are marked under it; a click on a mark or the shade picks that moment',()=>{
+  assert.match(editor,/<div class="he-player"><div class="he-stage" data-he-stage><\/div><div class="he-scrub" data-he-scrub><\/div><\/div>/);
+  assert.match(editor,/class="he-play" data-he-play aria-label="Play"/);
+  assert.match(editor,/<div class="he-errs" aria-label="Where it went wrong">/);
+  assert.match(editor,/\$\{e\.stop \? 'Stopped' : e\.refused \? 'Refused' : 'Failed'\} at \$\{secs\(e\.at\)\}/,'a short label for each mark');
+  assert.match(editor,/const TROUBLE_BEFORE = 5, TROUBLE_AFTER = 1;/);
+  assert.match(editor,/if \(e\.target\.closest\('\[data-he-trouble\]'\)\) \{ stop\(\); const \[a, b\] = trouble\(state\.practice\);/);
+  assert.match(editor,/const err = e\.target\.closest\('\[data-he-errat\]'\);/);
+  assert.match(live,/errors\.push\(\{at,refused:e\.status!=='failed',why:shortWhy\(codeWhy\(e\)\)\}\);if\(errors\.length>=8\)break;/,'each refused or failed call, at its replay time');
+  assert.match(css,/\.he-errmark:hover \.he-errtip/);
+});
+test('the bottom bar is drawn like the conversation\'s dock: one rounded box, words on top, the moment chip and a round send arrow under them',()=>{
+  assert.match(editor,/<div class="he-foot he-dock"><div class="he-dock-box/);
+  assert.match(editor,/<textarea id="he-text" class="he-text" rows="1"/);
+  assert.match(editor,/<div class="he-dock-row"><span class="he-chip" data-he-chip><\/span>/);
+  assert.match(editor,/<button type="button" class="he-send" data-he-send aria-label="Send hint" title="Send hint">\$\{SEND_ICON\}<\/button>/);
+  assert.match(css,/\.he-dock-box\{[^}]*border-radius:18px;/);
 });

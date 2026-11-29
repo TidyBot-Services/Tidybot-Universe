@@ -104,6 +104,8 @@ def live(store, exp_id, key, view=None):
     if not latest.resolve().is_relative_to(ep):
         raise MonitorError('path_escape', 'Live metadata outside episode')
     row['phase'], row['waiting_since'] = _phase(ep, c.get('active_version'))
+    # 11-29 (owner): the robot call that finished last in this practice (runner live_step), so the plan can tick steps live.
+    row['step'] = _live_step(ep)
     if not latest.exists():
         if row['phase'] != 'unknown':
             row.update(state='initializing', monitor_state='initializing')
@@ -186,6 +188,9 @@ def agent_response(cell, *, image=False, query=None):
     age = frame_age(meta.get('wall_time'), now);state = 'live' if age is not None and age <= row['stale_after_s'] else 'stale'
     row.update(state=state, monitor_state=state, age_seconds=age, sequence=meta.get('sequence'), version=meta.get('version'), episode_id=meta.get('episode_id'), frame_sha256=digest)
     row.update({k:meta[k] for k in ('source_width', 'source_height') if k in meta})
+    # 11-29 (owner): the robot call that finished last in the running practice (runner live_step) and which practice it is.
+    steps = sorted((private/'executions'/active).glob('*/live/step.json'), key=lambda p:p.stat().st_mtime)
+    row.update(execution_id=active, step=_live_step(steps[-1].parent.parent) if steps else None)
     if not image or combined and _unchanged(row, query):return row, 'application/json', 200, {}
     for parameter, field in ({} if combined else {'episode': 'episode_id', 'version': 'version', 'seq': 'sequence', 'sha': 'frame_sha256'}).items():
         if parameter in query and str(query[parameter][0]) != str(row[field]):
@@ -238,3 +243,25 @@ def response(store, exp_id, key, *, image=False, query=None):
         LOG.warning('Live monitor %s/%s: %s: %s', exp_id, key, exc.code, exc)
         return dict(state='error', monitor_state='error', code=exc.code, error=str(exc),
                     phase='unknown', age_seconds=None, server_time=time.time()), 'application/json', 200 if combined else exc.status, {}
+
+
+def _live_step(ep):
+    """live/step.json of the running practice, checked and reduced to plain fields; None when absent or malformed."""
+    path = ep / 'live' / 'step.json'
+    try:
+        if not path.is_file() or not path.resolve().is_relative_to(ep):
+            return None
+        raw = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict) or type(raw.get('seq')) is not int:
+        return None
+    out = {'seq': raw['seq'], 'status': str(raw.get('status', ''))[:20], 'operation': str(raw.get('operation', ''))[:40],
+           'source': str(raw.get('source', ''))[:20], 'refused': raw.get('refused') is True}
+    if type(raw.get('policy_line')) is int:
+        out['policy_line'] = raw['policy_line']
+    if isinstance(raw.get('policy_stack'), list):
+        out['policy_stack'] = [v for v in raw['policy_stack'] if type(v) is int][:16]
+    if isinstance(raw.get('t'), (int, float)):
+        out['t'] = float(raw['t'])
+    return out

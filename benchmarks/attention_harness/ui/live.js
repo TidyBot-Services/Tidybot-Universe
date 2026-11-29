@@ -331,6 +331,8 @@
   }
   function readPreviewState(key,meta) {
     if (!meta || typeof meta.state !== 'string') throw new Error('Invalid camera metadata');
+    // 11-29 (owner): the robot call that finished last in the running practice ticks the pinned plan live (throttled redraw of the plan only).
+    if(/^e\d{6}$/.test(String(meta.execution_id||''))){const prev=livePlanStep,st=meta.step&&typeof meta.step==='object'?meta.step:null;livePlanStep={execution_id:meta.execution_id,step:st};if(!prev||prev.execution_id!==meta.execution_id||prev.step?.seq!==st?.seq)scheduleLivePlan();}
     const waitingAt=previewReading?.key===key?previewReading.waitingAt:performance.now();
     previewReading={key,meta,receivedAt:performance.now(),waitingAt};
     // Only a successfully decoded frame clears a decode/download error.
@@ -5298,7 +5300,7 @@
     input.addEventListener('input',()=>{stored(key,input.value);grow();});
     input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();form.requestSubmit();}});
     // 11-28 (DIY hint): a typed hint in the conversation is pinned to the moment its card shows (no marks, no picture).
-    const pinned=()=>{const chip=/^e\d{6}$/.test(execution)&&view.querySelector?.(`[data-hint-pinned="${execution}"],[data-feed-wait] [data-hint-open="${execution}"]`),f=chip&&typeof helpFrame==='function'&&helpFrame(execution);return f?{anchor:{practice:f.tryNo,name:f.name,execution_id:execution,start:f.at,end:f.at,mode:'3d'},marks:[]}:null;};
+    const pinned=()=>{const chip=/^e\d{6}$/.test(execution)&&view.querySelector?.(`[data-hint-pinned="${execution}"],[data-feed-wait] [data-hint-open="${execution}"],.c2-dock [data-hint-open="${execution}"]`),f=chip&&typeof helpFrame==='function'&&helpFrame(execution);return f?{anchor:{practice:f.tryNo,name:f.name,execution_id:execution,start:f.at,end:f.at,mode:'3d'},marks:[]}:null;};
     form.addEventListener('submit',event=>{event.preventDefault();if(form.reportValidity()){const hint=pinned();send({content:input.value,assisted:form.elements.assisted.checked,...(hint?{hint}:{})});}});
     grow();updateAgentClock();
     form.querySelector('[data-hr-skip]').addEventListener('click',()=>send({skip:true}));
@@ -7349,8 +7351,10 @@
     chatModel=m;
     // 11-29 (owner: "need you用这种样式"): while the robot asks, the NEEDS YOU card ends the conversation and holds the reply box
     // (one pill with the pen that opens the picture editor, Send, "Let the AI advisor decide"), so no second box at the bottom.
-    const pen=`<button type="button" class="c2-pen" data-hint-open="${esc(m.wait?.execution_id||'')}" data-hint-mode="edit" aria-label="Open the picture editor" title="Draw on the scene"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg></button>`;
-    const needsInner=wait?`<div class="c2-hint live c2-needs-form">${agentReplyForm(wait).replace('<button class="op-reply-send"',pen+'<button class="op-reply-send"')}</div>`:m.wait?.demo?Chat02.demoComposer(m).replace(/<label>[\s\S]*?<\/label>/,'').replace('<button type="button" class="c2-send"',pen+'<button type="button" class="c2-send"'):'';
+    const pen=`<button type="button" class="c2-pen" data-hint-open="${esc(m.wait?.execution_id||'')}" data-hint-mode="edit" aria-label="Mark up the scene" title="Draw on the scene: pick a thing, draw or trace a path"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg><span>Mark up</span></button>`;
+    // 11-29 (owner: "应该是一个常驻栏 放在最底下 more like claude"): the reply form is the bottom bar, not inside the NEEDS YOU card.
+    const replyDock=wait?`<div class="c2-composer live c2-hint c2-dock c2-needs-form"><div class="c2-hint-head"><b>Reply to Dev</b></div>${agentReplyForm(wait).replace('<button class="op-reply-send"',pen+'<button class="op-reply-send"')}</div>`:m.wait?.demo?Chat02.demoComposer(m).replace('<button type="button" class="c2-hint-send c2-send"',pen+'<button type="button" class="c2-hint-send c2-send"'):'';
+    const needsInner='';
     let html=Chat02.feed(m,{attemptIds,tryRecordings,memory,memoryFailures,sceneIds,crossSeed:snapshot.agent.cross_seed||null,ownSeed:m.runSeed!==undefined?m.runSeed:(snapshot.rawCell?.seed??null),
       helpFrame,hintPicture,lookOnly:!(wait||m.wait?.demo),needsInner,steerAll,
       // 11-22 (user): a run a manager stopped says so in the conversation too.
@@ -7361,7 +7365,7 @@
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';
     // 11-29 (owner, "You or the agent, anytime"): on such a run the owner's box is always open (not only when the robot asks).
-    const composer=wait||m.wait?.demo?'':(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can ${m.anytime?'write to':'answer'} the robot on this run.</p></div>`:m.anytime?Chat02.anytimeComposer(m,{draft:stored(steerKey())||''}):Chat02.idleComposer(m);
+    const composer=wait||m.wait?.demo?replyDock:(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can ${m.anytime?'write to':'answer'} the robot on this run.</p></div>`:m.anytime?Chat02.anytimeComposer(m,{draft:stored(steerKey())||''}):Chat02.idleComposer(m);
     // 11-29 (owner: "robot plan常驻在最上面"): the robot's plan stays at the top of the column; the conversation scrolls under it.
     const plan=Chat02.planList(planFor(snapshot,m));
     // 11-18 (user): a right-side panel, not part of 02. Opens by itself when the robot asks
@@ -7603,9 +7607,35 @@
   // number in the conversation opens a small preview beside it — that try's recording from the wrist camera of the arm
   // it moved (the close-up view), starting 3 s before the moment it stopped (or the last 4 s when it ran through), looped.
   // Pointer devices only; click still opens the try in the main player.
+  // 11-29 (owner: "现在所有的hover，你都需要确保在它identify的fail的时间点的前后10frame，不然太长了"): every hover preview plays only
+  // the 10 recorded frames before and after the moment it failed (the frames' own times from the recording), looped; with no
+  // failure moment, its last 20 frames. Scene chips (scene 1 ✕ …) get the same preview.
+  const PEEK_FRAMES=10;
   function tryPeekSource(n){
     const snap=currentSnapshot;if(!snap)return null;
-    const att=[...(snap.attempts||[]),...(snap.try_attempts||[])].find(a=>String(a.try_number)===String(n));if(!att)return null;
+    const att=[...(snap.attempts||[]),...(snap.try_attempts||[])].find(a=>String(a.try_number)===String(n));
+    return att?peekSourceOf(att):null;
+  }
+  function scenePeekSource(id){
+    const snap=currentSnapshot;if(!snap||!id)return null;
+    const att=[...(snap.attempts||[]),...(snap.try_attempts||[]),...(snap.scene_attempts||[])].find(a=>a.attempt_id===id);
+    return att?peekSourceOf(att):null;
+  }
+  // The video time of each recorded frame, when the recording says so; else none (the preview then assumes the recorder's 5 fps).
+  function peekFrameTimes(trace){const v=trace?.recording?.replay_timing?.frame_video_seconds;return Array.isArray(v)&&v.length>1&&v.every(Number.isFinite)?v:null;}
+  function peekWindow(times,fail,duration){
+    const step=1/5,d=Number.isFinite(duration)&&duration>0?duration:null;
+    if(times){
+      const i=fail!=null?Math.max(0,times.findLastIndex(t=>t<=fail+1e-6)):times.length-1;
+      const a=fail!=null?Math.max(0,i-PEEK_FRAMES):Math.max(0,times.length-1-2*PEEK_FRAMES),b=fail!=null?Math.min(times.length-1,i+PEEK_FRAMES):times.length-1;
+      const end=b+1<times.length?times[b+1]:(d??times[b]+step);
+      return {from:times[a],to:Math.min(end,d??end)};
+    }
+    if(fail!=null)return {from:Math.max(0,fail-PEEK_FRAMES*step),to:Math.min(d??fail+PEEK_FRAMES*step,fail+(PEEK_FRAMES+1)*step)};
+    return {from:Math.max(0,(d??0)-2*PEEK_FRAMES*step),to:d??Infinity};
+  }
+  function peekSourceOf(att){
+    const snap=currentSnapshot;
     const trace=Object.values(snap.traces||{}).find(t=>t.attempt_id===att.attempt_id);if(!trace)return null;
     const videos=(trace.evidence||[]).filter(e=>e.mime_type?.startsWith('video/')&&e.media_url);if(!videos.length)return null;
     const ops=(trace.events||[]).map(e=>String(e.operation||'')),left=ops.filter(o=>/left/.test(o)).length,right=ops.filter(o=>/right/.test(o)).length;
@@ -7615,8 +7645,7 @@
     const video=(arm&&pick(`${arm}_wrist`))||pick('external')||videos[0];
     const view=String(video.kind||'').replace(/^advisor_replay_?/,'')||'external';
     let fail=null;try{fail=operatorFailureTime(trace,true);}catch(_){fail=null;}
-    const stopped=att.status==='failed';
-    return {url:video.media_url,view:{left_wrist:'left wrist',right_wrist:'right wrist',external:'overview',side:'side',top:'top-down'}[view]||view,fail:Number.isFinite(fail)?fail:null,stopped,label:att.try_label||''};
+    return {url:video.media_url,view:{left_wrist:'left wrist',right_wrist:'right wrist',external:'overview',side:'side',top:'top-down'}[view]||view,fail:Number.isFinite(fail)?fail:null,stopped:att.status==='failed',label:att.try_label||'',times:peekFrameTimes(trace)};
   }
   // 11-28 (owner, "DIY hint"): what the conversation and the mark-up editor (hint_editor.js) need from this page: for a practice,
   // its recordings, where it stopped, its 3D bundle and the 3D frame for any replay time; for a help request, the practices
@@ -7641,8 +7670,16 @@
     const mm=video&&/^(.*\/cells\/[a-f0-9]{64})\/agent\/files\/replays\/(e\d+|x(\d{4})-([1-9]))\//.exec(video.media_url);
     const base=mm?`${mm[1]}/agent/files/free-view/${mm[3]?`v${mm[3]}/scene-${Number(mm[4])+1}`:mm[2]}`:null;
     const t=(snap.agent?.tries||[]).find(x=>String(x.number)===String(n));
+    // 11-29 (owner: "时间轴应该放在视频里，然后再下面标注关键错误的位置"): each refused or failed robot call, at its replay time,
+    // for the marks under the editor's scrubber (close ones merged, at most 8).
+    const errors=[];
+    if(trace&&videos.length)for(const e of trace.events||[]){
+      if(!codeFailed(e))continue;let at=null;try{at=replayTarget(e,trace.recording,true).seconds;}catch(_){at=null;}
+      if(!Number.isFinite(at)||errors.some(x=>Math.abs(x.at-at)<0.75))continue;
+      errors.push({at,refused:e.status!=='failed',why:shortWhy(codeWhy(e))});if(errors.length>=8)break;
+    }
     return {tryNo:Number(n),name,executionId:eid,why:shortWhy(why||(att&&!att.try_number&&att.status==='failed'?'not solved':'')),fail:Number.isFinite(fail)?fail:null,duration:Number.isFinite(duration)&&duration>0?duration:null,
-      videos,freeView:base,frameAt:sec=>trace?freeViewFrame(trace,sec):null,noVideo:t?.no_video||''};
+      errors,videos,freeView:base,frameAt:sec=>trace?freeViewFrame(trace,sec):null,noVideo:t?.no_video||''};
   }
   function hintTryOf(eid){const n=/^e(\d{6})$/.exec(String(eid||''))?.[1];if(!n)return null;const num=Number(n);for(const s of hintStretches()){const t=s.find(x=>Number(x.number)===num);if(t)return {t,stretch:s};}return {t:{number:num,ok:false,why:''},stretch:[]};}
   function helpFrame(eid){
@@ -7660,8 +7697,38 @@
   // (code-outline/<e>.json, already cached for the page). Read for the newest practice with a recording: a line whose calls
   // all worked is done (✓), the first line with failures is where it is stuck (failed N of M), lines it never reached are grey.
   // The plan's open/closed choice is kept for every run (it is new on the first render, so the page's detail memory would close it).
-  view.addEventListener('toggle',e=>{if(e.target.matches?.('[data-c2-plan]'))stored('attention.c2.plan',e.target.open?null:'closed');},true);
+  view.addEventListener('toggle',e=>{if(e.target.matches?.('[data-c2-plan]'))stored('attention.c2.plan',e.target.open?'open':null);},true);
+  let livePlanStep=null,livePlanTimer=0;
+  function scheduleLivePlan(){
+    if(livePlanTimer)return;
+    livePlanTimer=setTimeout(()=>{livePlanTimer=0;if(!currentSnapshot||!chatModel)return;
+      const html=Chat02.planList(planFor(currentSnapshot,chatModel)),pin=view.querySelector('[data-c2-plan-pin]');
+      if(pin){const open=pin.querySelector('[data-c2-plan]')?.open;pin.innerHTML=html;const d=pin.querySelector('[data-c2-plan]');if(d&&open)d.open=true;}
+      else if(html){lastRendered='';render(currentSnapshot);}},700);
+  }
+  // The practice running now, when the live stream names it and the cell says it is executing that one.
+  function livePlanFor(snap){
+    const run=livePlanStep,executing=String(snap?.station?.camera_monitor_identity||'').split(':')[1];
+    if(!run||!executing||executing!==run.execution_id||!snap.agent?.files_base)return null;
+    const url=`${snap.agent.files_base}code-outline/${run.execution_id}.json`,got=codeOutlinesMap().get(url);
+    if(!got){const entry={state:'loading',tries:0};codeOutlinesMap().set(url,entry);
+      fetch(url,{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(v=>{entry.state='ok';entry.rows=v.rows||[];entry.pseudo=v.pseudo||null;entry.pseudoState=v.pseudo_state||'unavailable';entry.tools=v.tools||null;})
+        .catch(()=>{if(entry.state!=='ok')entry.state='none';}).finally(()=>{if(entry.state==='ok')scheduleLivePlan();});
+      return null;}
+    if(got.state!=='ok')return null;
+    const lines=codeLines(got);if(!lines.length)return null;
+    const st=run.step,stack=st?[st.policy_line,...(Array.isArray(st.policy_stack)?st.policy_stack.slice(1):[])].filter(Number.isInteger):[];
+    const at=stack.length?codeLineOf(lines,stack):-1,failed=!!st&&(['failed','blocked','rejected'].includes(st.status)||st.refused);
+    // Every line up to the last finished one has run; that one failed if its call was refused or raised.
+    const steps=Chat02.planSteps(lines.map((l,i)=>({row:i,text:l.text,calls:l.pseudo?null:(got.rows||[])[i]?.calls||[],pseudo:!!l.pseudo,moves:l.moves,depth:l.depth,kind:l.kind,
+      n:i<=at?1:0,fail:failed&&i===at?1:0,first:i<=at?i:null})),{lined:true});
+    if(!steps.length)return null;
+    if(!steps.some(x=>x.state==='stuck')){const next=steps.find(x=>x.state==='todo');if(next)next.state='running';}
+    const n=Number(run.execution_id.slice(1));
+    return {tryNo:n,source:`Practice ${n} · now`,rows:steps,live:true,closed:stored('attention.c2.plan')!=='open'};
+  }
   function planFor(snapshot,m){
+    const live=livePlanFor(snapshot);if(live)return live;
     const snap=snapshot;if(!snap?.agent||!m)return null;
     const tries=[...m.attempts.flatMap(a=>a.practice||[]),...(m.current?.tries||[])].sort((a,b)=>b.number-a.number);
     const all=[...(snap.attempts||[]),...(snap.try_attempts||[])];
@@ -7689,7 +7756,7 @@
       const lined=codeLined(trace);
       const steps=Chat02.planSteps(lines.map((l,i)=>({row:i,text:l.text,calls:l.pseudo?null:(got.rows||[])[i]?.calls||[],pseudo:!!l.pseudo,moves:l.moves,depth:l.depth,kind:l.kind,n:stats[i]?.n||0,fail:stats[i]?.fail||0,first:stats[i]?stats[i].first:null})),{lined,max:m.wait?5:7});
       if(!steps.length)return null;
-      return {tryNo:t.number,source:`Practice ${t.tryNo||t.number}`,rows:steps,closed:stored('attention.c2.plan')==='closed'};
+      return {tryNo:t.number,source:`Practice ${t.tryNo||t.number}`,rows:steps,closed:stored('attention.c2.plan')!=='open'};
     }
     return null;
   }
@@ -7749,13 +7816,14 @@
 
   function closeTryPeek(){clearTimeout(peekTimer);peekFor=null;const box=document.querySelector('[data-try-peek]');if(box){box.querySelector('video')?.pause();box.remove();}}
   function openTryPeek(chip){
-    const n=chip.dataset.c2Try,src=tryPeekSource(n);if(!src)return;
+    const scene=chip.dataset.c2Scene,n=chip.dataset.c2Try,src=scene?scenePeekSource(scene):tryPeekSource(n);if(!src)return;
+    const title=scene?(chip.textContent.replace(/[✓✕]/g,'').trim()||'Scene'):tryTitle(n);
     closeTryPeek();peekFor=chip;
     const box=document.createElement('div');box.className='c2-peek';box.dataset.tryPeek='';box.setAttribute('role','tooltip');
     const at=src.fail!=null?`${Math.floor(src.fail/60)}:${String(Math.floor(src.fail%60)).padStart(2,'0')}`:'';
     // A stop after the last saved frame has no time inside the video; the recording's end is then where it stopped.
-    const where=at?` · ${src.stopped?'stopped':'event'} at ${at}`:src.stopped?' · where it stopped (end of recording)':' · its last seconds';
-    box.innerHTML=`<video muted playsinline preload="auto"></video><p><b>${esc(tryTitle(n))}</b> · ${esc(src.view)}${where}</p>`;
+    const where=at?` · ${src.stopped?'stopped':'event'} at ${at}`:src.stopped?' · where it stopped (end of recording)':' · its last moments';
+    box.innerHTML=`<video muted playsinline preload="auto"></video><p><b>${esc(title)}</b> · ${esc(src.view)}${where} · ${src.fail!=null?`${PEEK_FRAMES} frames either side`:`last ${2*PEEK_FRAMES} frames`}</p>`;
     const video=box.querySelector('video');video.src=src.url;
     document.body.append(box);
     const r=chip.getBoundingClientRect(),w=320,h=box.offsetHeight||220;
@@ -7763,9 +7831,8 @@
     box.style.left=`${Math.max(12,left)}px`;box.style.top=`${top}px`;
     let from=0,to=Infinity;
     video.addEventListener('loadedmetadata',()=>{
-      const d=Number.isFinite(video.duration)?video.duration:0;
-      if(src.fail!=null){from=Math.max(0,src.fail-3);to=Math.min(d||src.fail+1,src.fail+1);}else{from=Math.max(0,d-4);to=d;}
-      if(to-from<1)from=Math.max(0,to-2);
+      ({from,to}=peekWindow(src.times,src.fail,video.duration));
+      if(!(to>from))to=from+0.4;
       video.currentTime=from;video.play().catch(()=>{});
     },{once:true});
     video.addEventListener('timeupdate',()=>{if(video.currentTime>=to-0.05||video.ended){video.currentTime=from;video.play().catch(()=>{});}});
@@ -7775,13 +7842,13 @@
   {
     view.addEventListener('pointerover',e=>{
       if(e.pointerType!=='mouse')return;  // touch and pen: no hover, click opens the try as before
-      const chip=e.target.closest?.('[data-c2-try]');
+      const chip=e.target.closest?.('[data-c2-try],[data-c2-scene]');
       if(!chip){if(peekFor&&!e.target.closest?.('[data-try-peek]'))closeTryPeek();return;}
       if(chip===peekFor)return;
       clearTimeout(peekTimer);peekTimer=setTimeout(()=>{if(chip.isConnected&&chip.matches(':hover'))openTryPeek(chip);},180);
     });
     view.addEventListener('mouseleave',closeTryPeek);
-    view.addEventListener('click',e=>{if(e.target.closest?.('[data-c2-try]'))closeTryPeek();},true);
+    view.addEventListener('click',e=>{if(e.target.closest?.('[data-c2-try],[data-c2-scene]'))closeTryPeek();},true);
     globalThis.addEventListener?.('scroll',()=>{if(peekFor)closeTryPeek();},true);
   }
   // 11-20 (user: from the conversation it took two clicks): the mark is remembered, so the redraw that opening the

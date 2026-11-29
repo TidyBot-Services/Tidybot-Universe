@@ -37,7 +37,23 @@
   // Failure reasons in words a person understands; raw class names never reach the page.
   const WHY_TEXT = [[/^RecoverablePlanRejection\b/, 'The motion planner refused the move'], [/^(The try failed|failed)\.?$/i, 'Failed without a recorded reason'],
     [/^[A-Z][A-Za-z]+(Error|Exception|Rejection|Timeout)\b/, 'A software error stopped the practice']];
-  const plainWhy = s => { const t = clean(s); const hit = WHY_TEXT.find(([re]) => re.test(t)); return hit ? hit[1] : t; };
+  // 11-29 (owner: "不允许出现 ValueError: resource source drift: [host path] 这种不明所以的描述 … 加一层翻译成人话"): system
+  // errors inside any text the conversation shows become plain words. The raw text stays in the Details tab and the run files.
+  const ERROR_TEXT = [
+    [/(?:\b[A-Z]\w*(?:Error|Exception):\s*)?resource source drift(?::\s*\[host path\])?[^.;|]*/gi, 'a system file changed during the run, so it could not be checked (a system problem, not the robot\'s)'],
+    [/(?:\b[A-Z]\w*(?:Error|Exception):\s*)?(?:503\s*)?Service Unavailable[^.;|]*/gi, 'the simulator was briefly unavailable (a system problem)'],
+    [/\bRecoverablePlanRejection\b(?::\s*[^.;|]*)?/g, 'the motion planner refused the move'],
+    [/\b(?:and )?the program raised an? [A-Z]\w*(?:Error|Exception)\b/g, 'and the program stopped'],
+    [/\braised an? [A-Z]\w*(?:Error|Exception)\b/g, 'stopped the program'],
+    [/\b(?:Traceback|[A-Z]\w*(?:Error|Exception))\b(?::\s*[^.;|]*)?/g, 'a system error'],
+    [/\s*\[host path\]/g, ''],
+    [/\bexecution_error:\s*/g, ''], [/\binvalid_policy:\s*forbidden method\b/g, 'not allowed'],
+    [/\[artifact withheld by public screening\]/g, '(details hidden on the public site)'],
+    [/\b(?:multi-scene\s+)?unverified\b/gi, 'not checked'],
+    [/\be0*(\d{1,6})\b(?=[^\w]|$)/g, (_, n) => `practice ${Number(n)}`]];
+  const plainErrors = t => ERROR_TEXT.reduce((x, [re, to]) => x.replace(re, to), String(t == null ? '' : t));
+  // A practice's failure reason: the fixed table first, then the same plain-words layer as the rest of the page.
+  const plainWhy = s => { const t = clean(s).replace(/^execution_error:\s*/, ''); const hit = WHY_TEXT.find(([re]) => re.test(t)); if (hit) return hit[1]; const out = plainErrors(t); return out === t ? t : out.charAt(0).toUpperCase() + out.slice(1); };
 
   function taskTitle(id) {
     const m = /^pick_place_(.+)_to_(.+)$/.exec(id || '');
@@ -63,7 +79,7 @@
     if (/frame cleanup/i.test(src)) return {scope: 'minor', text: 'Disk cleanup of saved frames did not run yet.', raw: src + ': ' + raw};
     if (/^quota/.test(src) || /quota_unreadable/.test(raw)) return {scope: 'run', text: 'The model usage limit could not be read.', raw: src + ': ' + raw};
     if (src === 'controller') return {scope: 'run', text: raw.replace(/^broker_invariant:\s*/, 'Internal check failed: '), raw: src + ': ' + raw};
-    if (/^e\d{6}\b/.test(src)) return {scope: 'try', text: 'Practice ' + Number(src.slice(1, 7)) + ': ' + raw.slice(0, 160), raw: src + ': ' + raw};
+    if (/^e\d{6}\b/.test(src)) return {scope: 'try', text: 'Practice ' + Number(src.slice(1, 7)) + ': ' + plainErrors(raw).slice(0, 160), raw: src + ': ' + raw};
     return {scope: 'minor', text: raw.slice(0, 200) || 'An unnamed error was recorded.', raw: src + ': ' + raw};
   }
 
@@ -85,6 +101,31 @@
     return own.native === 'passed' ? true : own.native === 'failed' ? false : null;
   }
 
+  // 11-29 (owner: "这一大段话太多了 … 你得取精华，且能让人一眼就懂"): each failed scene in a few plain words, scenes with the
+  // same cause grouped ("Scenes 1, 2: the arm found no path · Scene 3: the base path was blocked"). The full per-scene text stays
+  // behind Details. A fixed mapping from the recorded reason; anything unknown keeps the first clause of what was recorded.
+  function sceneLine(s, tier = '') {
+    const native = s.native === 'unverified' || !s.native ? 'not checked' : s.native;
+    const evalPart = s.eval && s.eval !== 'unavailable' ? ` · Eval: ${s.eval}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${plainErrors(clean(s.eval_reason))}`:''}` : s.eval_reason ? ` — ${plainErrors(clean(s.eval_reason))}` : '';
+    return `Scene ${s.scene}${tier}: ${native}${s.failed_step?` at step ${s.failed_step}`:''}${s.reason?` · ${plainErrors(clean(s.reason))}`:''}${evalPart}`;
+  }
+  function sceneWhy(s) {
+    const r = `${s.reason || ''} ${s.operation || ''}`, e = String(s.eval_reason || '');
+    if (s.native !== 'failed' && s.native !== 'passed') return /drift|Service Unavailable|Error|Exception/i.test(`${s.reason || ''} ${s.eval_reason || ''}`) ? 'not checked (a system problem)' : 'not checked';
+    if (/motion planner could not find|no (?:valid |successful )?path|planning failed/i.test(r)) return /base|move_delta/i.test(r) ? 'the base found no path' : 'the arm found no path';
+    if (/base move was rejected|path is blocked/i.test(r)) return 'the base path was blocked';
+    if (/safe motion refusal|unsafe/i.test(r)) return 'stopped as unsafe';
+    if (/too close|collision|clearance|touched/i.test(r)) return 'came too close to something';
+    if (/drop|slip/i.test(r + e)) return 'dropped the object';
+    if (/time ?out|timed out|wall/i.test(r)) return 'ran out of time';
+    const first = clean(s.reason || e).split(/(?<=[.;:])\s|\s[·—-]\s/)[0].replace(/[.;:]$/, '');
+    return first ? (first.length > 60 ? first.slice(0, 57).replace(/\s+\S*$/, '') + '…' : first) : 'did not pass';
+  }
+  function sceneSummary(scenes) {
+    const groups = new Map();
+    for (const s of scenes) { const w = sceneWhy(s); groups.set(w, [...(groups.get(w) || []), s.scene]); }
+    return [...groups].map(([why, ns]) => `${ns.length > 1 ? 'Scenes' : 'Scene'} ${ns.join(', ')}: ${why}`).join(' · ');
+  }
   // 11-20: a native success on the run's own scene is only "solved" once the same code also passed 2 other scenes.
   function crossOf(ver, operatorScenes = []) {
     // The run view carries it on the row itself, and the compat copy under row.agent.
@@ -92,8 +133,10 @@
     if (ver && ver.scenes_total === 3) {
       const k = Number(ver.scenes_passed) || 0, here = k === 3;
       const failed = Array.isArray(c?.scenes) ? c.scenes.filter(s=>s.native!=='passed').map(s=>
-        `Scene ${s.scene}: ${s.native}${s.failed_step?` at step ${s.failed_step} (${clean(s.operation)})`:''}${s.reason?` · ${clean(s.reason)}`:''} · Eval: ${s.eval||'unavailable'}${s.eval_reason?` — ${clean(s.eval_reason)}`:''}`).join(' | ') : '';
-      return {here, line: `${k} of 3 scenes passed.${ver.scenes_verdict==='unverified'?' Multi-scene unverified.':''}${failed?' '+failed:''}`, headline: `${k}/3`, partial: k > 0 && k < 3};
+        sceneLine(s)).join(' | ') : '';
+      const bad = Array.isArray(c?.scenes) ? c.scenes.filter(s=>s.native!=='passed') : [];
+      return {here, line: `${k} of 3 scenes passed.${ver.scenes_verdict==='unverified'?' Multi-scene unverified.':''}${failed?' '+failed:''}`, headline: `${k}/3`, partial: k > 0 && k < 3,
+        short: `${k} of 3 scenes passed${bad.length ? ' · ' + sceneSummary(bad) : ''}${ver.scenes_verdict==='unverified'?' · not all scenes were checked':''}`, details: failed};
     }
     const here = !!(ver && ver.native_success === true);
     if (!c) return {here, line: '', headline: '', partial: false};
@@ -105,10 +148,12 @@
     const details = Array.isArray(c.scenes) ? c.scenes.filter(s=>s.scene>1).map(s=> {
       const tier = operatorScenes.find(row=>row.number===s.scene-1)?.tier;
       const tierText = tier==='feasible'?'feasible':tier==='pending'?'pending':tier==='unknown'?'tier unknown':'';
-      return `Scene ${s.scene}${tierText?` (${tierText})`:''}: ${s.native}${s.failed_step?` at step ${s.failed_step} (${clean(s.operation)})`:''}${s.reason?` · ${clean(s.reason)}`:''} · Eval: ${s.eval||'unavailable'}${s.eval_rule==='none'?' (no success condition)':''}${s.eval_reason?` — ${clean(s.eval_reason)}`:''}`;
+      return sceneLine(s, tierText?` (${tierText})`:'');
     }).join(' | ') : '';
     const partial = c.state === 'failed';
-    return {here, line: (details ? `${line} ${details}` : line) + tierNote, headline: partial ? `${k}/${total}` : '', partial};
+    const bad = Array.isArray(c.scenes) ? c.scenes.filter(s=>s.scene>1&&s.native!=='passed') : [];
+    return {here, line: (details ? `${line} ${details}` : line) + tierNote, headline: partial ? `${k}/${total}` : '', partial,
+      short: c.state === 'unverified' ? line : `Other scenes: ${c.passed} of ${c.extra} passed${bad.length ? ' · ' + sceneSummary(bad) : ''}`, details: details + tierNote};
   }
   const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Running'};
   function statusOf(view, exp, agent, wait) {
@@ -270,7 +315,7 @@
       const cross = crossOf(ver, a.scenes?.[ver.version_id] || []), solved = cross.here, story = ver.story || {};
       attempts.push({
         n: fa.n, version: ver.version || fa.n, executionId: sub.execution_id || ver.execution_id || null, start: prevEnd, end,
-        solved, ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
+        solved, ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, crossShort: cross.short || '', crossDetails: cross.details || '', headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
         sentence: clean(solved ? story.sentence || '' : sub.wrong || story.sentence || sub.why || ''),
         wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
         practice: fa.tries.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null, noVideo: t.video ? null : (t.no_video || null), ...triesInfo(t)})),
@@ -474,7 +519,7 @@
     return scored.map((x, i) => ({row: x.r, place: i + 1, ...x.s}));
   }
   function money(v) { return v == null ? '—' : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US') : '$' + v.toFixed(2); }
-  const api = {build, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS, PRICES, STANDARD_WAGES, DEFAULT_WAGE, MAX_WAGE, setWage, atWage, zeroShot, setPrices, priceOf, tokenCost, scenesSolved, runScore, rankRuns, money};
+  const api = {build, plainErrors, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS, PRICES, STANDARD_WAGES, DEFAULT_WAGE, MAX_WAGE, setWage, atWage, zeroShot, setPrices, priceOf, tokenCost, scenesSolved, runScore, rankRuns, money};
   Object.defineProperty(api, 'WAGE', {get: () => wage, enumerable: true});  // the current wage
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.LiteModel = api;
