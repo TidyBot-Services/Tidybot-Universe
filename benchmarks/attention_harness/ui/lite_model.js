@@ -109,6 +109,15 @@
     const partial = c.state === 'failed';
     return {here, line: (details ? `${line} ${details}` : line) + tierNote, headline: partial ? `${k}/${total}` : '', partial};
   }
+  // 11-29 (owner: the scene text was too long to read): each scene as fields, so the page writes one short line per scene.
+  function sceneListOf(ver) {
+    const c = ver && (ver.cross_seed || (ver.agent && ver.agent.cross_seed));
+    const list = Array.isArray(c?.scenes) ? c.scenes.filter(s => s && Number.isFinite(Number(s.scene))).map(s => ({n: Number(s.scene), native: s.native || 'unverified',
+      step: s.failed_step || null, op: clean(s.operation || ''), reason: clean(s.reason || ''), evalState: s.eval || 'unavailable', evalReason: clean(s.eval_reason || '')})) : [];
+    if (!list.length) return [];
+    if (!list.some(s => s.n === 1)) { const own = ownScenePassed(ver); if (own !== null) list.push({n: 1, native: own ? 'passed' : 'failed', step: null, op: '', reason: '', evalState: own ? 'passed' : 'failed', evalReason: ''}); }
+    return list.sort((x, y) => x.n - y.n);
+  }
   const KIND_LABEL = {paused: 'Paused', solved: 'Solved', stopped: 'Stopped by you', unsolved: 'Not solved', running: 'Running'};
   function statusOf(view, exp, agent, wait) {
     const state = exp && exp.state || view.state, reason = exp && exp.reason || view.reason;
@@ -271,7 +280,7 @@
       const cross = crossOf(ver, a.scenes?.[ver.version_id] || []), solved = cross.here, story = ver.story || {};
       attempts.push({
         n: fa.n, version: ver.version || fa.n, executionId: sub.execution_id || ver.execution_id || null, start: prevEnd, end,
-        solved, ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
+        solved, ownSceneOk: ownScenePassed(ver), partial: cross.partial, cross: cross.line, sceneList: sceneListOf(ver), headline: cross.partial ? cross.headline : solved ? 'solved' : clean(story.short || 'not solved'),
         sentence: clean(solved ? story.sentence || '' : sub.wrong || story.sentence || sub.why || ''),
         wrong: clean(sub.wrong), next: clean(sub.next), checkerAgrees: ver.agree !== false,
         practice: fa.tries.map(t => ({number: t.number, ok: t.ok, why: plainWhy(t.why), kind: t.kind, video: t.video ? fileUrl(base, t.video) : null, noVideo: t.video ? null : (t.no_video || null), ...triesInfo(t)})),

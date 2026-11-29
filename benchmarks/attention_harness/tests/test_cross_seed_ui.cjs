@@ -88,8 +88,8 @@ test('journal-only asks recover late Advisor answers around a refused call, in t
   assert.match(html, /Raise the wrist before lifting\./);
   assert.equal((html.match(/the robot&#39;s call timed out at 120 s; the AI advisor answered afterwards/g) || []).length, 2);
   assert.doesNotMatch(html, /no answer arrived|not recorded|you did not reply within/);
-  // 11-28 (owner, C2-Final): "What happened" lists the newest first.
-  assert.ok(html.indexOf('Help #3') < html.indexOf('Help #2') && html.indexOf('Help #2') < html.indexOf('Help #1'));
+  // 11-29 (owner): one conversation in time order again, oldest at the top.
+  assert.ok(html.indexOf('Help #1') < html.indexOf('Help #2') && html.indexOf('Help #2') < html.indexOf('Help #3'));
 });
 test('refusals use system notes, plain reasons, escaped questions, and no answered-help counts', () => {
   const results = [{status: 'not_eligible'}, {status: 'busy', reason: 'another_help_is_active', provider: 'human'},
@@ -192,10 +192,20 @@ test('conversation own-scene chip uses scene 1 native result, including unknown 
       const html = chatWindow.Chat02.feed(m, {ownSeed: 102, sceneIds: new Map([[1, [
         {id: 's2', of: 'a1', seed: 118, ok: false}, {id: 's3', of: 'a1', seed: 124, ok: false}
       ]]])});
-      assert.ok(html.includes(`data-c2-scene="a1" data-of="a1" data-tone="${tone}">seed 102${mark}</button>`),
-        `native=${native}, v3=${v3}, nested=${nested}, submissionBased=${submissionBased}`);
-      assert.match(html, /seed 118 ✕<\/button>/);
-      assert.match(html, /seed 124 ✕<\/button>/);
+      const where = `native=${native}, v3=${v3}, nested=${nested}, submissionBased=${submissionBased}`;
+      if (native === undefined) {
+        // No per-scene record: the scene chips as before.
+        assert.ok(html.includes(`data-c2-scene="a1" data-of="a1" data-tone="${tone}">seed 102${mark}</button>`), where);
+        assert.match(html, /seed 118 ✕<\/button>/);
+        assert.match(html, /seed 124 ✕<\/button>/);
+      } else {
+        // 11-29 (owner): one short line per scene; scene 1 follows its native result, ▶ opens that scene.
+        const line = {fail: '<i aria-hidden="true">✗</i>', ok: '<i aria-hidden="true">✓</i> passed', neutral: '– not checked'}[tone];
+        assert.ok(html.includes(`<li data-tone="${tone === 'neutral' ? 'off' : tone}"><span class="c2-scn-line"><b>Scene 1</b> <small>seed 102</small> ${line}`), where);
+        assert.match(html, /data-c2-scene="a1" aria-label="Watch scene 1"/);
+        assert.match(html, /<b>Scene 2<\/b> <small>seed 118<\/small> <i aria-hidden="true">✗<\/i> didn&#39;t finish the task<\/span><button type="button" class="c2-hplay" data-of="a1" data-label="seed 118" data-c2-scene="s2"/);
+        assert.match(html, /<b>Scene 3<\/b> <small>seed 124<\/small> <i aria-hidden="true">✗<\/i>/);
+      }
     }
   }
 });

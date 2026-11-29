@@ -28,34 +28,52 @@ test('a practice round is one row: grey dot, "Tried 4 times", the main reason, �
   assert.match(one,/<span class="c2-hline">the arm touched something and stopped<\/span>/);
 });
 
-test('a submission is one row: dot by outcome, "Submission 1 · 1 of 3", why in one grey line, ▶ its replay; Changed/Result/chips inside',()=>{
+test('a submission is one row: dot by outcome, "Submission 1 · 1 of 3", why in one grey line, ▶ its replay; inside: Changed, one line per scene, chips',()=>{
   const html=Chat02.feed(model(),{tryRecordings:recs,attemptIds:new Map([[1,'att1']])});
   assert.match(html,/<details class="c2-hrow" data-tone="mid" data-feed-attempt="1" data-outcome="mid" title="[^"]*" data-persist-detail="c2-att-card:1">/);
   assert.match(html,rowHead('mid','<b>Submission 1</b> · 1 of 3','The arm hit the cabinet door on the way in\\.','<button type="button" class="c2-hplay" data-c2-attempt="att1" aria-label="Watch Submission 1"'));
+  // No per-scene record (older runs): Result is one line and the long per-scene text is folded.
   assert.match(html,/<div class="c2-hbody"><p class="c2-sum"><b>Changed:<\/b> Switched to a front approach so the elbow clears the door\.<\/p><p class="c2-sum"><b>Result:<\/b> 1 of 3 scenes · the arm hit the cabinet door on the way in\.<\/p>/);
   assert.match(html,/<div class="c2-att-tries"><small>Practices<\/small><span class="c2-pchips">[\s\S]*data-c2-try="1"/);
-  assert.match(html,/<div class="c2-next"><b>Checker suggests<\/b>/);
+  assert.match(html,/<details class="c2-scn-note c2-next"><summary>checker's advice<\/summary>/);
+  assert.doesNotMatch(html,/Scene 2 failed: the arm hit the door\. Scene 3/,'the long sentence is not repeated in the card');
   assert.doesNotMatch(Chat02.feed(model({helps:[]}),{tryRecordings:recs}),/c2-av|c2-card c2-attempt/,'no avatar and no card with a colour bar');
   const none=Chat02.feed(model({attempts:[{...attempt,notes:[]}]}),{});
   assert.doesNotMatch(none,/Changed:|c2-dim">not recorded/,'an empty field is hidden');
   assert.match(none,/data-feed-attempt="1"[\s\S]*<b>Result:<\/b>/);
 });
 
-test('"What happened" lists the newest first in one list; the end of the run is a small grey line above it',()=>{
-  const a2={...attempt,n:2,version:2,executionId:'e000008',practice:[{number:7,ok:false,why:'x'}],headline:'0/3',partial:false};
-  const html=Chat02.feed(model({attempts:[attempt,a2],helps:[{...help,executionId:'e000001'}]}),{tryRecordings:recs,attemptIds:new Map([[1,'att1'],[2,'att2']])});
-  assert.ok(html.startsWith('<div class="c2-section">What happened</div><div class="c2-endnote" role="note">You stopped this run.</div><div class="c2-hist">'));
-  const i2=html.indexOf('data-feed-attempt="2"'),r2=html.indexOf('c2-round:Before Submission 2'),i1=html.indexOf('data-feed-attempt="1"'),ih=html.indexOf('data-feed-help-row="1"'),r1=html.indexOf('c2-round:Before Submission 1');
-  assert.ok(i2<r2&&r2<i1&&i1<ih&&ih<r1,'Submission 2, its practices, Submission 1, the help asked after practice 1, then the first practices');
-  assert.match(html,/data-tone="bad" data-feed-attempt="2"/);
-  assert.match(html,rowHead('help','<b>Help #1</b> · AI advisor answered','“Back off first and come from the front\\.”','<button type="button" class="c2-hplay" data-c2-try="1"'));
-  assert.equal((html.match(/data-feed-help="1"/g)||[]).length,1,'the help keeps one anchor for the timeline');
+test('11-29 (owner: "这个也太复杂了"): one short plain line per scene; the checker note and a system error sit behind ▸',()=>{
+  const sceneList=[
+    {n:1,native:'failed',step:121,op:'move_to_pose',reason:'The motion planner could not find a successful path.',evalState:'failed',evalReason:'The robot approached the right drawer, but the planner rejected the final move.'},
+    {n:2,native:'unverified',step:null,op:'',reason:'',evalState:'unavailable',evalReason:'ValueError: resource source drift: [host path]'},
+    {n:3,native:'passed',step:null,op:'',reason:'',evalState:'passed',evalReason:''},
+    {n:4,native:'unverified',step:null,op:'',reason:'',evalState:'unavailable',evalReason:'The run was stopped before this scene finished recording.'}];
+  const html=Chat02.feed(model({helps:[],attempts:[{...attempt,sceneList}]}),{attemptIds:new Map([[1,'att1']]),sceneIds:new Map([[1,[{id:'s2',of:'att1',ok:null},{id:'s3',of:'att1',ok:true}]]])});
+  assert.match(html,/<li data-tone="fail"><span class="c2-scn-line"><b>Scene 1<\/b> <i aria-hidden="true">✗<\/i> couldn&#39;t plan the arm move<\/span><button type="button" class="c2-hplay" data-of="att1" data-label="scene 1" data-c2-scene="att1"[^>]*>▶<\/button><details class="c2-scn-note"><summary>checker's full note<\/summary><p>The robot approached/);
+  assert.match(html,/<li data-tone="off"><details class="c2-scn-err"><summary><span class="c2-scn-line"><b>Scene 2<\/b> – not checked \(system error\)<\/span><\/summary><p role="alert">ValueError: resource source drift: \[host path\]<\/p><\/details><\/li>/,'a system error is shown, short, with the raw message behind ▸');
+  assert.match(html,/<b>Scene 3<\/b> <i aria-hidden="true">✓<\/i> passed<\/span><button type="button" class="c2-hplay" data-of="att1" data-label="scene 3" data-c2-scene="s3"/);
+  assert.match(html,/<b>Scene 4<\/b> – not checked \(the run was stopped\)/);
+  assert.doesNotMatch(html,/<b>Result:|step 121|move_to_pose|Eval: /,'no step numbers, operation names or "Eval:" text in the lines');
+  assert.match(live,/openScene\(id,base,sceneButton\.dataset\.label\|\|sceneButton\.textContent/,'the ▶ names the scene it opens');
 });
 
-test('one scroll: the Now bar, plan and NEEDS YOU card sit inside the scrolling column; ▶ on a submission row opens its replay',()=>{
-  assert.match(live,/<div class="c2-feed" data-c2-feed>\$\{top\?`<div class="c2-top" data-c2-top>\$\{top\}<\/div>`:''\}\$\{html\}<\/div>/);
+test('one conversation in time order: practices, the help after them, the submission, then the next round; the end note last',()=>{
+  const a2={...attempt,n:2,version:2,executionId:'e000008',practice:[{number:7,ok:false,why:'x'}],headline:'0/3',partial:false};
+  const html=Chat02.feed(model({attempts:[attempt,a2],helps:[{...help,executionId:'e000001'}]}),{tryRecordings:recs,attemptIds:new Map([[1,'att1'],[2,'att2']])});
+  assert.doesNotMatch(html,/What happened|c2-hist|c2-endnote/,'no separate section');
+  const r1=html.indexOf('c2-round:Before Submission 1'),ih=html.indexOf('data-feed-help="1"'),i1=html.indexOf('data-feed-attempt="1"'),r2=html.indexOf('c2-round:Before Submission 2'),i2=html.indexOf('data-feed-attempt="2"'),iend=html.indexOf('You stopped this run.');
+  assert.ok(r1>=0&&r1<ih&&ih<i1&&i1<r2&&r2<i2&&i2<iend,'oldest at the top, newest at the bottom');
+  assert.match(html,/<section class="c2-qa" data-feed-help="1"/,'a help is the question with its answer, at its moment');
+  assert.match(html,/data-tone="bad" data-feed-attempt="2"/);
+  assert.ok(html.endsWith('<div class="c2-sys">You stopped this run.</div>'));
+});
+
+test('one scroll: the Now line pinned at the top, the plan, the stream, then the NEEDS YOU card at its moment; ▶ on a submission row opens its replay',()=>{
+  assert.match(live,/<div class="c2-feed" data-c2-feed>\$\{top\?`<div class="c2-top" data-c2-top>\$\{top\}<\/div>`:''\}\$\{html\}\$\{needs\}<\/div>/);
   const css=fs.readFileSync(path.join(__dirname,'../ui/shell.css'),'utf8');
-  assert.match(css,/\.c2-feed>\.c2-top\{flex:none;max-height:none;overflow:visible;/);
+  assert.match(css,/\.c2-feed>\.c2-top\{display:contents\}/);
+  assert.match(css,/\.c2-feed>\.c2-top>\.c2-now\{position:sticky;top:-14px;/,'the Now line stays in view');
   assert.match(css,/\.c2-hline\{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;/,'the summary is one line');
   assert.match(live,/const attWatch=t\.closest\?\.\('\[data-c2-attempt\]'\);\s*if\(attWatch\)\{e\.preventDefault\(\);const row=attWatch\.closest\('\[data-feed-attempt\]'\);chatMarkAttempt\(attWatch\.dataset\.c2Attempt\);if\(row\)openAttempt\(row\.dataset\.feedAttempt\);return;\}/);
 });
@@ -91,8 +109,9 @@ test('the plan checklist ticks done steps, marks the stuck one with its failures
 test('the NEEDS YOU card holds the question, the frame (▶ to watch) and one reply box with the pen; no bottom box while asking',()=>{
   assert.match(live,/agentReplyForm\(wait\)\.replace\('<button class="op-reply-send"',pen\+'<button class="op-reply-send"'\)/);
   assert.match(live,/const composer=wait\|\|m\.wait\?\.demo\?'':/);
-  assert.match(live,/let top=Chat02\.nowLine\(m,\{closed:stored\('attention\.c2\.now'\)==='closed'\}\)\+Chat02\.planList\(planFor\(snapshot,m\)\)\+Chat02\.needsYou\(m,needsInner\);/);
+  assert.match(live,/const top=Chat02\.nowLine\(m,\{closed:stored\('attention\.c2\.now'\)==='closed'\}\)\+Chat02\.planList\(planFor\(snapshot,m\)\);\s*let needs=Chat02\.needsYou\(m,needsInner\);/);
   assert.match(live,/for\(let d=el\.closest\('details'\);d&&feed\.contains\(d\);d=d\.parentElement\?\.closest\('details'\)\)d\.open=true;/,'a jump into a folded round opens it');
   assert.match(live,/if\(t\.closest\?\.\('\[data-now-live\]'\)\)/);assert.match(live,/if\(t\.closest\?\.\('\[data-now-answer\]'\)\)/);
-  assert.match(live,/feedState=oldFeed\?\{top:oldFeed\.scrollTop,atTop:oldFeed\.scrollTop<40\}:null;/,'newest first: the feed stays at its top');
+  assert.match(live,/feedState=oldFeed\?\{top:oldFeed\.scrollTop,bottom:oldFeed\.scrollHeight-oldFeed\.scrollTop-oldFeed\.clientHeight<40\}:null;/,'time order: the column stays at the newest, the bottom');
+  assert.match(live,/if\(waitId&&waitId!==chatShownWait&&panel\.dataset\.open==='true'\)\{chatShownWait=waitId;const feed=panel\.querySelector\('\[data-c2-feed\]'\);requestAnimationFrame\(\(\)=>\{feed\.scrollTop=feed\.scrollHeight;\}\);\}/,'a new question scrolls the column to its card');
 });

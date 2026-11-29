@@ -7330,8 +7330,11 @@
     // C2-Final: the reply box is one pill with the pen (open the picture editor) beside the send arrow.
     const pen=`<button type="button" class="c2-pen" data-hint-open="${esc(m.wait?.execution_id||'')}" data-hint-mode="edit" aria-label="Open the picture editor" title="Draw on the scene"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg></button>`;
     const needsInner=wait?`<div class="c2-hint live c2-needs-form">${agentReplyForm(wait).replace('<button class="op-reply-send"',pen+'<button class="op-reply-send"')}</div>`:m.wait?.demo?Chat02.demoComposer(m).replace(/<label>[\s\S]*?<\/label>/,'').replace('<button type="button" class="c2-send"',pen+'<button type="button" class="c2-send"'):'';
-    let top=Chat02.nowLine(m,{closed:stored('attention.c2.now')==='closed'})+Chat02.planList(planFor(snapshot,m))+Chat02.needsYou(m,needsInner);
-    if(m.wait&&!m.wait.demo)top=top.replace(/<span class="c2-count" data-c2-deadline="([^"]*)"><\/span>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
+    // 11-29 (owner): one conversation in time order; the Now line stays pinned at the top of the column, the plan follows it,
+    // and the NEEDS YOU card sits at the end of the stream (its real moment) with the reply box, above the composer.
+    const top=Chat02.nowLine(m,{closed:stored('attention.c2.now')==='closed'})+Chat02.planList(planFor(snapshot,m));
+    let needs=Chat02.needsYou(m,needsInner);
+    if(m.wait&&!m.wait.demo)needs=needs.replace(/<span class="c2-count" data-c2-deadline="([^"]*)"><\/span>/,`<b class="c2-count" data-agent-reply-countdown data-deadline="$1" data-seconds="${esc(m.wait.seconds||'')}"></b>`);
     // 11-18 (user): on someone else's Remote run the reply box is not theirs to use; say who answers instead of "no question"
     const ownerName=snapshot.lobby?window.Lobby.personOf(snapshot.lobby):'the person who started it';
     const composer=wait||m.wait?.demo?'':(!own&&!m.status.ended)?`<div class="c2-composer off"><p class="c2-idle"><i aria-hidden="true"></i>Only ${esc(ownerName)} can answer the robot on this run.</p></div>`:Chat02.idleComposer(m);
@@ -7346,7 +7349,7 @@
     if(asking&&m.wait.execution_id!==chatShownWait)chatTab='chat';  // a new question always shows the conversation
     const tab=detailsHtml?chatTab:'chat';
     const tabs=`<div class="c2-tabs" role="tablist"><button type="button" role="tab" data-c2-tab="chat" aria-selected="${tab==='chat'}">Conversation${asking?' <i class="c2-tab-dot" aria-label="the robot is asking"></i>':''}</button>${detailsHtml?`<button type="button" role="tab" data-c2-tab="details" aria-selected="${tab==='details'}">Details</button>`:''}</div>`;
-    return `<aside class="c2 c2-panel" data-c2 data-open="${open}" data-tab="${tab}" data-asking="${asking}" data-wait-id="${esc(m.wait?.execution_id||'')}" aria-label="Conversation and details">${handle}<div class="c2-body"><div class="c2-resizer" data-c2-resize role="separator" aria-orientation="vertical" aria-label="Resize the panel" title="Drag to resize · double-click to reset"></div><div class="c2-head-row">${tabs}<span></span><button type="button" class="c2-close" data-c2-toggle aria-label="Hide the panel" title="Hide">›</button></div><div class="c2-pane" data-pane="chat"><div class="c2-feed" data-c2-feed>${top?`<div class="c2-top" data-c2-top>${top}</div>`:''}${html}</div>${composer}</div>${detailsHtml?`<div class="c2-pane c2-details" data-pane="details"><div class="op-run-details-body">${detailsHtml}</div></div>`:''}</div></aside>`;
+    return `<aside class="c2 c2-panel" data-c2 data-open="${open}" data-tab="${tab}" data-asking="${asking}" data-wait-id="${esc(m.wait?.execution_id||'')}" aria-label="Conversation and details">${handle}<div class="c2-body"><div class="c2-resizer" data-c2-resize role="separator" aria-orientation="vertical" aria-label="Resize the panel" title="Drag to resize · double-click to reset"></div><div class="c2-head-row">${tabs}<span></span><button type="button" class="c2-close" data-c2-toggle aria-label="Hide the panel" title="Hide">›</button></div><div class="c2-pane" data-pane="chat"><div class="c2-feed" data-c2-feed>${top?`<div class="c2-top" data-c2-top>${top}</div>`:''}${html}${needs}</div>${composer}</div>${detailsHtml?`<div class="c2-pane c2-details" data-pane="details"><div class="op-run-details-body">${detailsHtml}</div></div>`:''}</div></aside>`;
   }
   function chatSetOpen(open){
     const panel=view.querySelector('[data-c2]');if(!panel)return;
@@ -7450,7 +7453,7 @@
   sidebar.addEventListener('click',e=>{if(root.classList.contains('c2-left')&&leftTab==='runs'&&e.target.closest?.('[data-dev-session],[data-view-run]')){leftTab='chat';requestAnimationFrame(applyLeft);}},true);
   // only the strip's buttons: the page root also carries data-lc
   sidebar.addEventListener('click',e=>{const b=e.target.closest?.('.lc-strip button[data-lc]');if(!b)return;e.preventDefault();if(b.dataset.lc==='runs'&&leftTab!=='runs')leftBack=leftTab;leftTab=b.dataset.lc;applyLeft();
-    if(leftTab==='chat'){const feed=view.querySelector('[data-c2-feed]');if(feed)requestAnimationFrame(()=>{feed.scrollTop=0;});}});
+    if(leftTab==='chat'){const feed=view.querySelector('[data-c2-feed]');if(feed)requestAnimationFrame(()=>{feed.scrollTop=feed.scrollHeight;});}});
   new MutationObserver(()=>applyLeft()).observe(view,{childList:true});
   // 11-22 (user): attention numbers live only at the top of Details as "Human cost".
   // Remove any title-row chip left by an earlier render.
@@ -7527,10 +7530,10 @@
     const panel=view.querySelector('[data-c2]');
     // A new question: once, bring it into view at the bottom of the conversation.
     const waitId=panel?.dataset.asking==='true'?panel.dataset.waitId:'';
-    if(waitId&&waitId!==chatShownWait&&panel.dataset.open==='true'){chatShownWait=waitId;const feed=panel.querySelector('[data-c2-feed]');requestAnimationFrame(()=>{feed.scrollTop=0;});}
+    if(waitId&&waitId!==chatShownWait&&panel.dataset.open==='true'){chatShownWait=waitId;const feed=panel.querySelector('[data-c2-feed]');requestAnimationFrame(()=>{feed.scrollTop=feed.scrollHeight;});}
     root.classList.toggle('c2-on',Boolean(panel));
     root.classList.toggle('c2-open',panel?.dataset.open==='true');
-    if(panel){const feed=panel.querySelector('[data-c2-feed]');requestAnimationFrame(()=>{if(chatPinned()&&feed)feed.scrollTop=0;});}
+    if(panel){const feed=panel.querySelector('[data-c2-feed]');requestAnimationFrame(()=>{if(chatPinned()&&feed)feed.scrollTop=feed.scrollHeight;});}
   }
   // 11-18 (user): a try or attempt clicked on the flow also shows its place in the conversation. On a small screen the
   // left column switches to its Conversation tab; on a wide screen the right panel scrolls when it is open.
@@ -7780,7 +7783,7 @@
       if(root.classList.contains('c2-left')){leftTab=chatTab;applyLeft();return;}
       panel.querySelectorAll('[data-c2-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.c2Tab===chatTab)));
       if(panel.dataset.open!=='true')chatSetOpen(true);
-      if(chatTab==='chat'&&chatPinned()){const feed=panel.querySelector('[data-c2-feed]');feed.scrollTop=0;}
+      if(chatTab==='chat'&&chatPinned()){const feed=panel.querySelector('[data-c2-feed]');feed.scrollTop=feed.scrollHeight;}
       return;}
     const toggle=t.closest?.('[data-c2-toggle]');
     if(toggle){e.preventDefault();chatSetOpen(view.querySelector('[data-c2]').dataset.open!=='true');return;}
@@ -7841,7 +7844,7 @@
     if(att&&t.closest('.op-attn-scroll')){const rid=currentSnapshot?.run?.run_id,aid=attemptIdOf(att.dataset.attnAttempt)||`n:${att.dataset.attnAttempt}`;if(rid)chatMarkAttempt(aid);e.preventDefault();e.stopPropagation();openAttempt(att.dataset.attnAttempt);showInConversation(`[data-feed-attempt="${att.dataset.attnAttempt}"]`);return;}
     const sceneButton=t.closest?.('[data-c2-scene]');
     if(sceneButton){e.preventDefault();e.stopPropagation();const id=sceneButton.dataset.c2Scene,base=sceneButton.dataset.of;if(attemptIdOf(attemptNo(base)))chatMarkAttempt(base);
-      openScene(id,base,sceneButton.textContent.replace(/[✓✕]/g,'').trim());return;}
+      openScene(id,base,sceneButton.dataset.label||sceneButton.textContent.replace(/[✓✕]/g,'').trim());return;}
     // 11-29 (owner, C4-Clean): the ▶ on a submission row opens that submission's replay (the row itself only opens in place).
     const attWatch=t.closest?.('[data-c2-attempt]');
     if(attWatch){e.preventDefault();const row=attWatch.closest('[data-feed-attempt]');chatMarkAttempt(attWatch.dataset.c2Attempt);if(row)openAttempt(row.dataset.feedAttempt);return;}
@@ -8047,9 +8050,9 @@
       const pageY=window.scrollY;view.style.minHeight=view.offsetHeight+'px';
       requestAnimationFrame(()=>{view.style.minHeight='';if(Math.abs(window.scrollY-pageY)>1)window.scrollTo(0,pageY);});
     }
-    const oldFeed=view.querySelector('[data-c2-feed]'),feedState=oldFeed?{top:oldFeed.scrollTop,atTop:oldFeed.scrollTop<40}:null;  // 11-28: newest first, so "pinned" is the top
+    const oldFeed=view.querySelector('[data-c2-feed]'),feedState=oldFeed?{top:oldFeed.scrollTop,bottom:oldFeed.scrollHeight-oldFeed.scrollTop-oldFeed.clientHeight<40}:null;  // 11-29: time order again, so "pinned" is the bottom
     view.innerHTML = html;
-    step('chat position',()=>{const feed=view.querySelector('[data-c2-feed]');if(feed)feed.scrollTop=chatPinned()||!feedState||feedState.atTop?0:feedState.top;chatLayout();});
+    step('chat position',()=>{const feed=view.querySelector('[data-c2-feed]');if(feed)feed.scrollTop=chatPinned()||!feedState||feedState.bottom?feed.scrollHeight:feedState.top;chatLayout();});
     view.querySelector('[data-sound-slot]')?.remove();  // 11-25: the bell is in the top bar
     if(banner)view.insertAdjacentHTML('afterbegin',banner);
     // 11-26 (user): whose run / Read-only sits right of the main title, not in the top bar.

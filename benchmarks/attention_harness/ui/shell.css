@@ -1865,3 +1865,28 @@ html body #attentionbench-clear .c2-hplay:hover{background:var(--sh-sunk)!import
 .c2-hbody .c2-att-tries{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .c2-hbody .c2-att-tries small{color:var(--sh-mut)}
 .c2-hrow.c2-flash>summary,.c2-hrow.c2-flash>.c2-hsum{animation:c2-flash 1.2s ease-out}
+
+/* 11-29 (owner: one conversation in time order): practice rounds and submissions are quiet rows inside the stream; the Now
+   line stays pinned at the top of the scrolling column; scene and failure lines are one short line each. */
+.c2-feed>.c2-top{display:contents}
+.c2-feed>.c2-top>.c2-now{position:sticky;top:-14px;z-index:4;flex:none;box-shadow:0 6px 12px -8px #0005}
+.c2-feed>.c2-hrow{flex:none;border:1px solid var(--sh-line2);border-radius:12px;background:var(--sh-card);overflow:hidden}
+.c2-feed>.c2-needs{flex:none;margin-top:4px}
+.c2-scn,.c2-kinds{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.c2-scn>li,.c2-kinds>li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;font-size:13px}
+.c2-scn-line{flex:1;min-width:0}
+.c2-scn-line i{font-style:normal;font-weight:700}
+.c2-scn>li[data-tone="ok"] .c2-scn-line i,.c2-kinds>li[data-tone="ok"] .c2-scn-line i{color:#2f9e5b}
+.c2-scn>li[data-tone="fail"] .c2-scn-line i,.c2-kinds>li[data-tone="fail"] .c2-scn-line i{color:#c0392b}
+.c2-scn>li[data-tone="off"]{color:var(--sh-mut)}
+.c2-kinds small{color:var(--sh-mut)}
+.c2-scn-note,.c2-scn-err{flex-basis:100%;min-width:0}
+.c2-scn-note>summary,.c2-scn-err>summary{cursor:pointer;color:var(--sh-mut);font-size:12px;list-style:none}
+.c2-scn-note>summary::-webkit-details-marker,.c2-scn-err>summary::-webkit-details-marker{display:none}
+.c2-scn-note>summary::before{content:"▸ "}
+.c2-scn-err>summary{font-size:13px}
+.c2-scn-err>summary::after{content:" ▸"}
+.c2-scn-note[open]>summary::before{content:"▾ "}
+.c2-scn-err[open]>summary::after{content:" ▾"}
+.c2-scn-note>p,.c2-scn-note>.c2-more,.c2-scn-err>p{margin:4px 0 0;padding-left:10px;border-left:2px solid var(--sh-line);color:var(--sh-mut);font-size:12px;overflow-wrap:anywhere}
+.c2-hbody .c2-next{padding:0;border:0;background:none}

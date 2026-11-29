@@ -16,7 +16,9 @@ test('the Attempt card clamps its long Eval text behind "Show more" and shows no
   const html=feedWith({sentence:'Stdout confirms the gripper closed on the mug. '+LONG+' See stdout.txt:11–15, trace.json:472–568, and frames/left_wrist-000087-sim-15.900000s.jpg.',cross:LONG,next:LONG});
   assert.doesNotMatch(html,/Stdout confirms|stdout\.txt|trace\.json|frames\/|\.jpg/);
   const clamped=(html.match(/<details class="c2-more">/g)||[]).length;
-  assert.equal(clamped,3,'the sentence, the per-scene line and the checker suggestion are each clamped');
+  // 11-29 (owner: too long to read): the long sentence is no longer repeated in the card (its first sentence is the row's grey line);
+  // the per-scene text and the checker's advice are folded and clamped.
+  assert.equal(clamped,2,'the per-scene line and the checker suggestion are each clamped');
   assert.ok(html.length<LONG.length*3+3000,'the full text is in the page once per field, not repeated');
   assert.match(html,/Show more/);
   assert.match(html,/Watch →|c2-watch|c2-hplay/);

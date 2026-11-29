@@ -206,44 +206,65 @@
       play: last ? play('data-c2-try', last.number, `Watch Practice ${last.tryNo || last.number}, the newest ${lowerFirst(label)}`) : '',
       body: `<div class="c2-meta">${esc(label)}${now ? ' · in progress' : ''}</div>${practice(m, tries, label, recordings, 'inner')}`});
   }
+  // 11-29 (owner: "这个也太复杂了 我感觉根本不会仔细看"): one short line per scene in plain words, "Scene 1 ✗ couldn't plan the
+  // arm move ▶". The failed step's operation becomes a plain phrase; the checker's long note is behind "checker's full note".
+  // A system error stays visible (owner rule: always surface errors) as "not checked (system error)", which opens the raw message.
+  const OPS = [[/base|navigat|drive/i, 'the base move'], [/grasp|grip|close_gripper|pick/i, 'the grip'], [/open_gripper|release|place|drop/i, 'letting go'],
+    [/pull|open_(drawer|door)/i, 'the pull'], [/push|close_(drawer|door)/i, 'the push'], [/lift|raise/i, 'the lift'], [/pose|move|reach|arm|joint|ik/i, 'the arm move']];
+  const doing = op => { const hit = OPS.find(([re]) => re.test(op || '')); return hit ? hit[1] : op ? `the ${String(op).replace(/[_.]+/g, ' ').trim()} step` : ''; };
+  function scenePhrase(s) {
+    const what = doing(s.op), r = `${s.reason} ${s.native === 'failed' && !s.op ? s.evalReason : ''}`;
+    const during = what ? ` during ${what}` : '';
+    if (/plan|path|inverse kinematic|\bik\b|unreachable|no solution/i.test(r)) return `couldn't plan ${what || 'the move'}`;
+    if (/collision|contact|touch|hit\b|bump/i.test(r)) return `hit something${during}`;
+    if (/unsafe|refus|safety|limit exceeded/i.test(r)) return `stopped as unsafe${during}`;
+    if (/time ?out|timed out|time limit/i.test(r)) return `ran out of time${during}`;
+    if (/drop|slip|lost (the )?grip/i.test(r)) return `lost its grip${during}`;
+    if (what) return `failed${during}`;
+    return s.evalState === 'failed' ? "the checker says the task wasn't done" : "didn't finish the task";
+  }
+  function sceneLines(m, a, ids, scenes, ownSeed) {
+    const list = Array.isArray(a.sceneList) ? [...a.sceneList] : [];
+    if (!list.length) return '';
+    // Scenes the page knows only from their replays (no record of their own) still get a line.
+    scenes.forEach((x, i) => { if (!list.some(s => s.n === i + 2)) list.push({n: i + 2, native: x.ok === true ? 'passed' : x.ok === false ? 'failed' : 'unverified', op: '', reason: '', evalState: '', evalReason: ''}); });
+    list.sort((x, y) => x.n - y.n);
+    const seedOf = n => m.franka ? null : n === 1 ? ownSeed : scenes[n - 2] && scenes[n - 2].seed;
+    const name = n => { const seed = seedOf(n); return `<b>Scene ${n}</b>${seed != null ? ` <small>seed ${esc(seed)}</small>` : ''}`; };
+    const sceneId = n => n === 1 ? (scenes[0] && scenes[0].of) : scenes[n - 2] && scenes[n - 2].id;
+    const playFor = s => { const id = sceneId(s.n); if (id) { const seed = seedOf(s.n); return play('data-c2-scene', id, `Watch scene ${s.n}`).replace('class="c2-hplay"', `class="c2-hplay" data-of="${esc(scenes[0].of)}" data-label="${esc(seed != null ? 'seed ' + seed : 'scene ' + s.n)}"`); } return s.n === 1 && !a.notRun && ids.get(a.n) ? play('data-c2-attempt', ids.get(a.n), 'Watch scene 1') : ''; };
+    return `<ul class="c2-scn">${list.map(s => {
+      const note = s.evalReason ? `<details class="c2-scn-note"><summary>checker's full note</summary><p>${esc(s.evalReason)}</p></details>` : '';
+      if (s.native === 'passed') return `<li data-tone="ok"><span class="c2-scn-line">${name(s.n)} <i aria-hidden="true">✓</i> passed</span>${playFor(s)}${s.evalState === 'failed' ? note : ''}</li>`;
+      if (s.native === 'failed') return `<li data-tone="fail"><span class="c2-scn-line">${name(s.n)} <i aria-hidden="true">✗</i> ${esc(scenePhrase(s))}</span>${playFor(s)}${note}</li>`;
+      // Not checked: the run stopped first, or the system failed (an error is always shown, behind ▸).
+      if (/stopped before/i.test(s.evalReason)) return `<li data-tone="off"><span class="c2-scn-line">${name(s.n)} – not checked (the run was stopped)</span></li>`;
+      const raw = s.evalReason || s.reason;
+      return raw ? `<li data-tone="off"><details class="c2-scn-err"><summary><span class="c2-scn-line">${name(s.n)} – not checked (system error)</span></summary><p role="alert">${esc(raw)}</p></details></li>`
+        : `<li data-tone="off"><span class="c2-scn-line">${name(s.n)} – not checked</span>${playFor(s)}</li>`;
+    }).join('')}</ul>`;
+  }
   function attempt(m, a, ids, scenes, ownSeed, recordings = new Map()) {
     const notes = Array.isArray(a.notes) ? a.notes.filter(Boolean) : [];
     const changed = notes.length ? firstSentence(notes[notes.length - 1]) : '';
     const tries = a.practice || [];
     const outcome = a.partial ? 'mid' : a.solved ? 'good' : 'bad', full = resultLine(a), short = full.split(' · ')[0].replace(/ scenes$/, '');
     const why = a.solved ? changed : firstSentence(a.wrong || a.sentence, 110);
-    const sceneRow = scenes.length ? `<p class="c2-scenes">${[[m.franka || ownSeed == null ? 'scene 1' : `seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map((x, i) => [m.franka || x.seed == null ? `scene ${i + 2}` : `seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : '';
-    const sentence = tidy(a.sentence), cross = tidy(a.cross), next = a.next && !a.solved && scrub(a.next);
-    // The full sentence is shown below Result; when it starts with the same words, Result keeps only the scenes (no repeat).
-    const repeats = sentence && why && sentence.toLowerCase().startsWith(why.replace(/…$/, '').toLowerCase());
+    const lines = sceneLines(m, a, ids, scenes, ownSeed);
+    const sceneRow = !lines && scenes.length ? `<p class="c2-scenes">${[[m.franka || ownSeed == null ? 'scene 1' : `seed ${ownSeed}`, a.ownSceneOk === undefined ? true : a.ownSceneOk, scenes[0].of]].concat(scenes.map((x, i) => [m.franka || x.seed == null ? `scene ${i + 2}` : `seed ${x.seed}`, x.ok, x.id])).map(([text, ok, id]) => `<button type="button" class="c2-scene" data-c2-scene="${esc(id)}" data-of="${esc(scenes[0].of)}" data-tone="${ok === true ? 'ok' : ok === false ? 'fail' : 'neutral'}">${esc(text)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</button>`).join('')}</p>` : '';
+    const next = a.next && !a.solved && scrub(a.next);
     const body = [
       changed && `<p class="c2-sum"><b>Changed:</b> ${esc(changed)}</p>`,
-      `<p class="c2-sum"><b>Result:</b> ${esc(repeats ? full.split(' · ')[0] : full)}</p>`,
-      sentence && sentence !== why && long(a.sentence, 240),
-      cross && `<div class="c2-cross">${long(a.cross, 200)}</div>`,
+      // Without per-scene records (older runs) the result is one line, its full text folded.
+      lines || `<p class="c2-sum"><b>Result:</b> ${esc(full)}</p>`,
+      !lines && tidy(a.cross) && `<details class="c2-scn-note"><summary>each scene</summary>${long(a.cross, 400)}</details>`,
       sceneRow,
       tries.length && `<div class="c2-att-tries"><small>Practices</small>${pchips(tries, recordings)}</div>`,
-      next && `<div class="c2-next"><b>Checker suggests</b>${long(a.next, 200)}</div>`,
+      next && `<details class="c2-scn-note c2-next"><summary>checker's advice</summary>${long(a.next, 400)}</details>`,
       devNotes(a)].filter(Boolean).join('');
     return hrow({tone: outcome, attrs: `data-feed-attempt="${a.n}" data-outcome="${outcome}" title="${esc(when(a.end || a.start))}"`, persist: `c2-att-card:${a.n}`,
       title: `<b>Submission ${a.n}</b> · ${esc(short)}`, line: why,
       play: play('data-c2-attempt', a.notRun ? null : ids.get(a.n), `Watch Submission ${a.n}`), body});
-  }
-  const quoteLine = t => { const one = firstSentence(t, 120); return one ? `“${one}”` : ''; };
-  function helpRow(m, h, n) {
-    const eid = /^e(\d{6})$/.exec(String(h.executionId || ''))?.[1], rec = eid && hintOpts.tryRecordings && hintOpts.tryRecordings.has(Number(eid)) ? Number(eid) : null;
-    const marks = h.hint && (h.hint.marks || []).length;
-    let who, line, body;
-    if (h.refused) { who = 'not accepted'; line = h.reasonText || ''; }
-    else if (h.failed) { who = 'no answer'; line = /timed out/.test(h.failText || '') ? 'nobody replied in time; the robot carried on' : 'the request could not be completed'; }
-    else {
-      who = h.human ? 'you answered' : 'AI advisor answered';
-      line = quoteLine(h.human && h.hint ? h.typed : h.content) || (marks ? `a drawn hint · ${marks} ${marks === 1 ? 'mark' : 'marks'}` : h.human && h.hint ? 'a hint pinned to a moment' : '');
-    }
-    body = exchange(m, h, n);
-    return hrow({tone: h.failed || h.refused ? 'help off' : 'help', attrs: `data-feed-help-row="${n}"`, persist: `c2-help:${n}`,
-      title: `<b>Help #${n}</b> · ${esc(who)}`, line, play: rec ? play('data-c2-try', rec, `Watch the practice before Help #${n}`) : '',
-      body});
   }
 
   // Memory: what the system handed the robot and what the robot itself said about it.
@@ -285,16 +306,6 @@
   attempt = guard('attempt', attempt);
   memoryMsg = guard('memory note', memoryMsg);
   round = guard('tries', round);
-  helpRow = guard('help', helpRow);
-  function memoryRow(entry, n) {
-    const notes = (entry.notes || []).filter(x => x.delivered !== false), errors = entry.errors || [];
-    const inner = memoryMsg(entry, n);
-    if (!notes.length && !errors.length) return '';
-    const first = notes[0] ? cleanWords(String(notes[0].title || '').replace(/^[^:]{0,80}:\s*/, '')) : '';
-    return hrow({tone: errors.length && !notes.length ? 'bad' : 'try', persist: `c2-mem:${n}`,
-      title: notes.length ? `Memory gave ${notes.length === 1 ? 'a note' : notes.length + ' notes'}` : 'Memory analysis error', line: notes.length ? `before Submission ${n}${first ? ' · ' + first : ''}` : `before Submission ${n}`, body: inner});
-  }
-  memoryRow = guard('memory note', memoryRow);
 
   /* opts: {attemptIds: Map(n -> attempt_id), tryRecordings: Map(tryNumber -> attempt_id), memory: [{version, notes, errors}], memoryFailures: [text]} */
   const FOLD_MS = 6000;
@@ -328,34 +339,34 @@
     return `${p.fold}<div class="c2-live" role="status" aria-live="polite"><div class="c2-live-head"><span class="c2-spin" aria-hidden="true"></span><b>${esc(p.line)}</b>${p.since}</div>${p.rows ? `<ol class="c2-live-steps">${p.rows}</ol>` : ''}</div>`;
   }
 
-  // 11-29 (owner, C4-Clean): "What happened" lists the newest first, one row per submission, practice round, help and memory
-  // note (each help after the practice it followed); how the run ended is one small centred grey line above the list.
+  // 11-29 (owner: "就按照时间顺序 顺序穿插在对话中就行"): one conversation in time order, oldest at the top, newest at the bottom
+  // next to the reply box: practice rounds and submissions as quiet rows (dot, short title, one grey line, ▶, open in place),
+  // each help question with its answer, memory notes and system lines, each at its moment.
   function feed(m, opts) {
     hintOpts = opts || {};
     const ids = opts.attemptIds || new Map(), recs = opts.tryRecordings || new Map();
-    const claimed = new Set(), helpNo = new Map(m.helps.map((h, i) => [h, i + 1])), rows = [];
-    const helpsFor = eids => m.helps.filter(h => !claimed.has(h) && eids.has(h.executionId)).forEach(h => { claimed.add(h); rows.push(helpRow(m, h, helpNo.get(h))); });
+    const claimed = new Set(), helpNo = new Map(m.helps.map((h, i) => [h, i + 1])), blocks = [];
+    const helpsFor = eids => m.helps.filter(h => !claimed.has(h) && eids.has(h.executionId)).forEach(h => { claimed.add(h); blocks.push(exchange(m, h, helpNo.get(h))); });
     const memory = new Map((opts.memory || []).map(e => [e.version, e]));
     const st = m.status, current = !(st.kind === 'solved' && m.solvedAttempt) && m.current.tries.length;
     m.attempts.forEach(a => {
       const tries = a.practice || [];
-      // Helps follow the practice they were asked after, so the round and its helps come in time order.
-      rows.push(round(m, tries, `Before Submission ${a.n}`, recs, false));
+      // A help follows the practice it was asked after.
+      blocks.push(round(m, tries, `Before Submission ${a.n}`, recs, false));
       helpsFor(new Set(tries.map(t => tryId(t.number))));
-      if (memory.has(a.version)) rows.push(memoryRow(memory.get(a.version), a.n));
-      rows.push(attempt(m, a, ids, (opts.sceneIds && opts.sceneIds.get(a.version)) || [], opts.ownSeed, recs));
+      if (memory.has(a.version)) blocks.push(memoryMsg(memory.get(a.version), a.n));
+      blocks.push(attempt(m, a, ids, (opts.sceneIds && opts.sceneIds.get(a.version)) || [], opts.ownSeed, recs));
       helpsFor(new Set([a.executionId]));
     });
     if (current) {
-      rows.push(round(m, m.current.tries, `Before Submission ${m.attempts.length + 1}`, recs, !st.ended));
+      blocks.push(round(m, m.current.tries, `Before Submission ${m.attempts.length + 1}`, recs, !st.ended));
       helpsFor(new Set(m.current.tries.map(t => tryId(t.number))));
     }
-    m.helps.filter(h => !claimed.has(h)).forEach(h => { claimed.add(h); rows.push(helpRow(m, h, helpNo.get(h))); });
-    (opts.memoryFailures || []).forEach(text => { rows.push(hrow({tone: 'bad', title: 'Memory analysis error', line: text})); });
-    const end = !st.ended ? '' : st.kind === 'solved' ? `Solved on Submission ${m.solvedAttempt ? m.solvedAttempt.n : ''}.` : st.kind === 'stopped' ? (opts.stoppedBy === 'manager' ? 'A manager stopped this run.' : 'You stopped this run.') : /^Solved/.test(st.label||'') ? (st.allScenes ? 'The run counts as solved: a submission passed all 3 scenes.' : `The run counts as solved: a submission passed the run's main scene (${st.label.replace('Solved · ','')}).`) + ` ${m.used} of ${m.limit} submissions used.` : `The run ended without solving the task (${m.used} of ${m.limit} submissions used).`;
-    const list = rows.filter(Boolean);
-    if (!list.length && !end) return '<div class="c2-sys">Nothing has happened yet.</div>';
-    return `<div class="c2-section">What happened</div>${end ? `<div class="c2-endnote" role="note">${esc(end)}</div>` : ''}${list.length ? `<div class="c2-hist">${list.reverse().join('')}</div>` : ''}`;
+    m.helps.filter(h => !claimed.has(h)).forEach(h => { claimed.add(h); blocks.push(exchange(m, h, helpNo.get(h))); });
+    (opts.memoryFailures || []).forEach(text => { blocks.push(`<div class="c2-sys bad" role="alert">Memory analysis error: ${esc(text)}</div>`); });
+    if (st.ended) blocks.push(`<div class="c2-sys">${st.kind === 'solved' ? `Solved on Submission ${m.solvedAttempt ? m.solvedAttempt.n : ''}.` : st.kind === 'stopped' ? (opts.stoppedBy === 'manager' ? 'A manager stopped this run.' : 'You stopped this run.') : /^Solved/.test(st.label||'') ? (st.allScenes ? 'The run counts as solved: a submission passed all 3 scenes.' : `The run counts as solved: a submission passed the run's main scene (${st.label.replace('Solved · ','')}).`) + ` It ended with ${m.used} of ${m.limit} submissions used.` : `The run ended without solving the task (${m.used} of ${m.limit} submissions used).`}</div>`);
+    const list = blocks.filter(Boolean);
+    return list.length ? list.join('') : '<div class="c2-sys">Nothing has happened yet.</div>';
   }
 
   // Composer shown when the robot is not asking: says why it is off.
