@@ -15,8 +15,9 @@ MAX_MARKS = 12
 MAX_POINTS = 64
 MAX_IMAGE = 900_000          # bytes of the decoded picture (a 960-wide JPEG is about 100-200 KB)
 MAX_NAME = 80
-KINDS = {'pick', 'path3d', 'box3d', 'draw3d', 'marker', 'arrow', 'circle', 'cross'}
-SPACE = {'pick': '3d', 'path3d': '3d', 'box3d': '3d', 'draw3d': '3d', 'marker': 'image', 'arrow': 'image', 'circle': 'image', 'cross': 'image'}
+KINDS = {'pick', 'path3d', 'draw3d', 'marker', 'arrow', 'circle', 'cross'}
+# 11-29: no keep-out box any more (owner: "Keep-out box这个没用可以删了"); the page no longer offers it.
+SPACE = {'pick': '3d', 'path3d': '3d', 'draw3d': '3d', 'marker': 'image', 'arrow': 'image', 'circle': 'image', 'cross': 'image'}
 SIDES = {'top': 'its top', 'bottom': 'its underside', 'front': 'the side facing the robot', 'back': 'the side away from the robot',
          'left': 'its left side (as the robot faces it)', 'right': 'its right side (as the robot faces it)'}
 DIRECTIONS = ('up', 'down', 'forward', 'back', 'left', 'right', 'toward the robot', 'away from the robot')
@@ -160,8 +161,6 @@ def sentence(mark):
         if mark.get('to_object'):line += f' to {mark["to_object"]}'
         if what and not (mark.get('from_object') or mark.get('to_object')):line += f', over {named}'
         line += '; the line lies on the surfaces it crosses'
-    elif kind == 'box3d':
-        line = 'Keep the arm and what it holds out of this box' + (f' around {named}' if named else '')
     elif kind == 'arrow':
         line = 'Arrow on the picture'
         if mark.get('from_object'):line += f' from {mark["from_object"]}'

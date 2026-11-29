@@ -18,7 +18,7 @@ def jpeg():
 PICK = dict(n=1, kind='pick', object='bowl_main', label='red bowl', side='front', points=[[1.23456, -0.98765, 0.91234]])
 PATH = dict(n=2, kind='path3d', from_object='red bowl', over_object='toaster oven', to_object='cabinet shelf', direction=['up', 'toward the robot'],
             points=[[1.23456, -0.98765, 1.1], [1.5, -0.5, 1.3], [1.77777, -0.3333, 1.2]])
-BOX = dict(n=3, kind='box3d', object='cabinet door', points=[[1.9, -0.2, 0.8], [2.1, 0.1, 1.4]])
+DRAW = dict(n=3, kind='draw3d', object='cabinet door', points=[[1.9, -0.2, 0.8], [2.1, 0.1, 1.4]])
 ARROW = dict(n=4, kind='arrow', view='side', points=[[0.2, 0.8], [0.7, 0.3]])
 CROSS = dict(n=5, kind='cross', label='door edge', view='side', points=[[0.55, 0.12]])
 ANCHOR = dict(practice=2, execution_id='e000002', start=38, end=44, mode='3d')
@@ -29,7 +29,7 @@ def hint(*marks, image=True):
 
 
 def test_dev_reads_names_sides_and_directions_never_the_coordinates():
-    record, raw, ext = H.parse(hint(PICK, PATH, BOX, ARROW, CROSS))
+    record, raw, ext = H.parse(hint(PICK, PATH, DRAW, ARROW, CROSS))
     words = H.describe(record, 'Lift it by the near rim.', 'executions/e000002/human-hint.jpg')
     assert words.startswith('Lift it by the near rim.')
     assert 'Practice 2 (execution e000002), at 38–44 s into its replay' in words and 'executions/e000002/human-hint.jpg' in words
@@ -37,7 +37,7 @@ def test_dev_reads_names_sides_and_directions_never_the_coordinates():
     assert lines == [
         '1. Object: red bowl (bowl_main), at the side facing the robot (picked on the 3D scene).',
         '2. A path through the scene from red bowl over toaster oven to cabinet shelf, going up and toward the robot; the dashed line under it on the picture is its shadow, the gap shows its height.',
-        '3. Keep the arm and what it holds out of this box around cabinet door.',
+        '3. Drawn by hand on the 3D scene, over cabinet door; the line lies on the surfaces it crosses.',
         '4. Arrow on the picture, pointing up and to the right in the picture, side camera.',
         '5. Keep clear (crossed out on the picture): door edge, side camera.']
     # Not one digit of any stored point reaches Dev.
@@ -60,6 +60,7 @@ def test_a_line_drawn_on_the_3d_scene_reads_as_words():
 
 @pytest.mark.parametrize('bad,why', [
     (dict(n=1, kind='laser', points=[[0, 0, 0]]), 'Unknown mark kind'),
+    (dict(n=1, kind='box3d', points=[[0, 0, 0], [1, 1, 1]]), 'Unknown mark kind'),  # 11-29: the keep-out box is gone
     (dict(n=2, kind='pick', points=[[0, 0, 0]]), 'numbered'),
     (dict(n=1, kind='pick', points=[[0, 0]]), '3 numbers'),
     (dict(n=1, kind='arrow', points=[[0.2, 1.4]]), 'finite number'),

@@ -7349,7 +7349,7 @@
     chatModel=m;
     // 11-29 (owner: "need you用这种样式"): while the robot asks, the NEEDS YOU card ends the conversation and holds the reply box
     // (one pill with the pen that opens the picture editor, Send, "Let the AI advisor decide"), so no second box at the bottom.
-    const pen=`<button type="button" class="c2-pen" data-hint-open="${esc(m.wait?.execution_id||'')}" data-hint-mode="edit" aria-label="Mark up the scene" title="Draw on the scene: point, path or keep-out box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg><span>Mark up</span></button>`;
+    const pen=`<button type="button" class="c2-pen" data-hint-open="${esc(m.wait?.execution_id||'')}" data-hint-mode="edit" aria-label="Mark up the scene" title="Draw on the scene: pick a thing, draw or trace a path"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l2-6 8-6 2 2-6 8z"/></svg><span>Mark up</span></button>`;
     // 11-29 (owner: "应该是一个常驻栏 放在最底下 more like claude"): the reply form is the bottom bar, not inside the NEEDS YOU card.
     const replyDock=wait?`<div class="c2-composer live c2-hint c2-dock c2-needs-form"><div class="c2-hint-head"><b>Reply to Dev</b></div>${agentReplyForm(wait).replace('<button class="op-reply-send"',pen+'<button class="op-reply-send"')}</div>`:m.wait?.demo?Chat02.demoComposer(m).replace('<button type="button" class="c2-hint-send c2-send"',pen+'<button type="button" class="c2-hint-send c2-send"'):'';
     const needsInner='';
@@ -7643,8 +7643,16 @@
     const mm=video&&/^(.*\/cells\/[a-f0-9]{64})\/agent\/files\/replays\/(e\d+|x(\d{4})-([1-9]))\//.exec(video.media_url);
     const base=mm?`${mm[1]}/agent/files/free-view/${mm[3]?`v${mm[3]}/scene-${Number(mm[4])+1}`:mm[2]}`:null;
     const t=(snap.agent?.tries||[]).find(x=>String(x.number)===String(n));
+    // 11-29 (owner: "时间轴应该放在视频里，然后再下面标注关键错误的位置"): each refused or failed robot call, at its replay time,
+    // for the marks under the editor's scrubber (close ones merged, at most 8).
+    const errors=[];
+    if(trace&&videos.length)for(const e of trace.events||[]){
+      if(!codeFailed(e))continue;let at=null;try{at=replayTarget(e,trace.recording,true).seconds;}catch(_){at=null;}
+      if(!Number.isFinite(at)||errors.some(x=>Math.abs(x.at-at)<0.75))continue;
+      errors.push({at,refused:e.status!=='failed',why:shortWhy(codeWhy(e))});if(errors.length>=8)break;
+    }
     return {tryNo:Number(n),name,executionId:eid,why:shortWhy(why||(att&&!att.try_number&&att.status==='failed'?'not solved':'')),fail:Number.isFinite(fail)?fail:null,duration:Number.isFinite(duration)&&duration>0?duration:null,
-      videos,freeView:base,frameAt:sec=>trace?freeViewFrame(trace,sec):null,noVideo:t?.no_video||''};
+      errors,videos,freeView:base,frameAt:sec=>trace?freeViewFrame(trace,sec):null,noVideo:t?.no_video||''};
   }
   function hintTryOf(eid){const n=/^e(\d{6})$/.exec(String(eid||''))?.[1];if(!n)return null;const num=Number(n);for(const s of hintStretches()){const t=s.find(x=>Number(x.number)===num);if(t)return {t,stretch:s};}return {t:{number:num,ok:false,why:''},stretch:[]};}
   function helpFrame(eid){

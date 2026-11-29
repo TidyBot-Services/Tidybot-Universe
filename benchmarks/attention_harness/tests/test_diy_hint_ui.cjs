@@ -130,9 +130,36 @@ test('a line drawn in 3D is a mark like the others: listed in words, its colour 
   assert.match(block,/\{capture: true\}/,'the pen takes the left button before the orbit handlers');
   assert.doesNotMatch(block,/fetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
 });
-test('the timeline shades where it went wrong; a click on the shade takes that stretch',()=>{
+// 11-29 round 2 (owner: "Keep-out box这个没用可以删了 / 然后图片栏改成和 前面常驻的底下对话框一样 / … 是不是不需要出现 p？是不是default
+// 出现attempt的replay，而且应该是类似于一个控件去进行切换的…时间轴应该放在视频里，然后再下面标注关键错误的位置").
+test('no keep-out box anywhere: not a tool, not drawn in 3D, not a mark kind',()=>{
+  assert.doesNotMatch(editor,/box3d|Keep-out/);
+  const block=fv.slice(fv.indexOf('const HINT = '),fv.indexOf('/* ---------- timeline marks'));
+  assert.doesNotMatch(block,/'box3d'|kind: 'box3d'/);
+  assert.doesNotMatch(fs.readFileSync(path.join(UI,'../dev_agent_hint.py'),'utf8'),/KINDS = \{[^}]*box3d/);
+});
+test('a recording switcher (newest first, the asked-about one by default) replaces the P1…Pn strip',()=>{
+  assert.doesNotMatch(editor,/he-seg-p|data-he-track|'P' \+ p\.tryNo/);
+  assert.match(editor,/practice: practices\.find\(p => p\.executionId === start\.executionId\)/,'opens on the recording the robot asks about');
+  assert.match(editor,/const list = practices\.slice\(\)\.reverse\(\);/,'newest first');
+  assert.match(editor,/<ul class="he-recmenu" role="listbox" aria-label="Recording" data-he-recmenu hidden>/);
+  assert.match(editor,/the robot asks about this one/);
+});
+test('the time axis is the player\'s scrubber; the key errors are marked under it; a click on a mark or the shade picks that moment',()=>{
+  assert.match(editor,/<div class="he-player"><div class="he-stage" data-he-stage><\/div><div class="he-scrub" data-he-scrub><\/div><\/div>/);
+  assert.match(editor,/class="he-play" data-he-play aria-label="Play"/);
+  assert.match(editor,/<div class="he-errs" aria-label="Where it went wrong">/);
+  assert.match(editor,/\$\{e\.stop \? 'Stopped' : e\.refused \? 'Refused' : 'Failed'\} at \$\{secs\(e\.at\)\}/,'a short label for each mark');
   assert.match(editor,/const TROUBLE_BEFORE = 5, TROUBLE_AFTER = 1;/);
-  assert.match(editor,/<i class="he-trouble" data-he-trouble style="left:\$\{tr\[0\] \/ d \* 100\}%;width:/);
-  assert.match(editor,/if \(e\.target\.closest\('\[data-he-trouble\]'\)\) \{ const \[a, b\] = trouble\(p\); state\.a = a; state\.b = b;/);
-  assert.match(editor,/<em class="he-key"><i><\/i>where it went wrong<\/em>/);
+  assert.match(editor,/if \(e\.target\.closest\('\[data-he-trouble\]'\)\) \{ stop\(\); const \[a, b\] = trouble\(state\.practice\);/);
+  assert.match(editor,/const err = e\.target\.closest\('\[data-he-errat\]'\);/);
+  assert.match(live,/errors\.push\(\{at,refused:e\.status!=='failed',why:shortWhy\(codeWhy\(e\)\)\}\);if\(errors\.length>=8\)break;/,'each refused or failed call, at its replay time');
+  assert.match(css,/\.he-errmark:hover \.he-errtip/);
+});
+test('the bottom bar is drawn like the conversation\'s dock: one rounded box, words on top, the moment chip and a round send arrow under them',()=>{
+  assert.match(editor,/<div class="he-foot he-dock"><div class="he-dock-box/);
+  assert.match(editor,/<textarea id="he-text" class="he-text" rows="1"/);
+  assert.match(editor,/<div class="he-dock-row"><span class="he-chip" data-he-chip><\/span>/);
+  assert.match(editor,/<button type="button" class="he-send" data-he-send aria-label="Send hint" title="Send hint">\$\{SEND_ICON\}<\/button>/);
+  assert.match(css,/\.he-dock-box\{[^}]*border-radius:18px;/);
 });
