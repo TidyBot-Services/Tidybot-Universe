@@ -1690,6 +1690,27 @@ html.he-open{overflow:hidden}
 .he-btn:disabled{opacity:.6;cursor:default}
 .he-err{margin:0;padding:0 16px 10px;color:var(--sh-badink);font-size:12px}.he-err:empty{display:none}
 .he-sr{position:absolute;left:-9999px}
+/* 11-29: the 1-2-3 strip, tool icons and tips, the shaded "where it went wrong" stretch, the example hint */
+.he-steps{display:flex;gap:8px;margin:0;padding:10px 16px 0;list-style:none}
+.he-steps li{flex:1;min-width:0;display:flex;gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--sh-line2);border-radius:12px;background:var(--sh-sunk)}
+.he-steps i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--sh-ink);color:var(--sh-card);font:700 12px/1 "DM Sans",system-ui,sans-serif;font-style:normal}
+.he-steps li.done i{background:var(--sh-okbg);color:var(--sh-okink)}
+.he-steps span{min-width:0;display:flex;flex-direction:column}
+.he-steps b{font-size:13px}
+.he-steps small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--sh-mut)}
+.he-tool{display:inline-flex;align-items:center;gap:6px}
+.he-tool svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+.he-tips .he-tip{padding:6px 10px;font-size:13px;font-weight:600}
+.he-trouble{position:absolute;top:-3px;bottom:-3px;border-radius:4px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--sh-badink) 34%,transparent) 0 4px,color-mix(in srgb,var(--sh-badink) 14%,transparent) 4px 8px);cursor:pointer}
+.he-trouble:hover{outline:1px solid var(--sh-badink)}
+.he-key{display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-style:normal;text-transform:none;letter-spacing:0;font-weight:500;color:var(--sh-mut)}
+.he-key i{width:18px;height:10px;border-radius:3px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--sh-badink) 34%,transparent) 0 4px,color-mix(in srgb,var(--sh-badink) 14%,transparent) 4px 8px)}
+.he-marks li.he-example{display:block}.he-example p{margin:0 0 8px}
+.he-ex{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px dashed var(--sh-line);border-radius:10px;color:var(--sh-ink)}
+.he-ex>span{display:flex;align-items:center;gap:8px}
+.he-ex q{margin-top:2px;font-style:italic;color:var(--sh-mut)}
+.he-why{font-size:12px;color:var(--sh-mut);white-space:nowrap}.he-why:empty{display:none}
+@media (max-width:760px){.he-steps{flex-direction:column}.he-why{display:none}}
 @media (max-width:760px){.he-shade{padding:0}.he-box{height:100%;border-radius:0}.he-main{flex-direction:column}.he-side{width:auto;max-height:30%}.he-q{display:none}.he-foot{flex-wrap:wrap}.he-foot [data-he-chip]{max-width:100%}.he-tools{flex-wrap:wrap}}
 /* jump: the replay at the hint's moment with the marked-up picture over its corner */
 .he-replay{position:fixed;z-index:25;width:min(300px,40vw);padding:8px;border-radius:12px;background:var(--sh-card);color:var(--sh-ink);border:1px solid var(--sh-line);box-shadow:var(--sh-shadow);font:400 12px/1.4 "DM Sans",system-ui,sans-serif}

@@ -15,8 +15,8 @@ MAX_MARKS = 12
 MAX_POINTS = 64
 MAX_IMAGE = 900_000          # bytes of the decoded picture (a 960-wide JPEG is about 100-200 KB)
 MAX_NAME = 80
-KINDS = {'pick', 'path3d', 'box3d', 'marker', 'arrow', 'circle', 'cross'}
-SPACE = {'pick': '3d', 'path3d': '3d', 'box3d': '3d', 'marker': 'image', 'arrow': 'image', 'circle': 'image', 'cross': 'image'}
+KINDS = {'pick', 'path3d', 'box3d', 'draw3d', 'marker', 'arrow', 'circle', 'cross'}
+SPACE = {'pick': '3d', 'path3d': '3d', 'box3d': '3d', 'draw3d': '3d', 'marker': 'image', 'arrow': 'image', 'circle': 'image', 'cross': 'image'}
 SIDES = {'top': 'its top', 'bottom': 'its underside', 'front': 'the side facing the robot', 'back': 'the side away from the robot',
          'left': 'its left side (as the robot faces it)', 'right': 'its right side (as the robot faces it)'}
 DIRECTIONS = ('up', 'down', 'forward', 'back', 'left', 'right', 'toward the robot', 'away from the robot')
@@ -153,6 +153,13 @@ def sentence(mark):
         if mark.get('to_object'):line += f' to {mark["to_object"]}'
         if mark.get('direction'):line += ', going ' + ' and '.join(mark['direction'])
         line += '; the dashed line under it on the picture is its shadow, the gap shows its height'
+    elif kind == 'draw3d':
+        # 11-29: a freehand stroke on the 3D view; its points lie on the scene surfaces it was drawn over.
+        line = 'Drawn by hand on the 3D scene'
+        if mark.get('from_object'):line += f' from {mark["from_object"]}'
+        if mark.get('to_object'):line += f' to {mark["to_object"]}'
+        if what and not (mark.get('from_object') or mark.get('to_object')):line += f', over {named}'
+        line += '; the line lies on the surfaces it crosses'
     elif kind == 'box3d':
         line = 'Keep the arm and what it holds out of this box' + (f' around {named}' if named else '')
     elif kind == 'arrow':

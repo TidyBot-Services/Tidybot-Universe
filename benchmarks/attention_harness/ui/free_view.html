@@ -614,7 +614,7 @@ window.addEventListener('keydown', e => {
    marks drawn in. Still look only: nothing here can reach the simulation. */
 const HINT = QS.get('hint') === '1';
 const hintState = {tool: 'orbit', marks: [], path: null, lift: 0.15, readOnly: false, vp: null, snapshot: null, parts: [], verts: null, index: null, error: ''};
-const HINT_COLOURS = {pick: '#f5b800', path3d: '#2f6fd6', box3d: '#d33'};
+const HINT_COLOURS = {pick: '#f5b800', path3d: '#2f6fd6', box3d: '#d33', draw3d: '#f5b800'};
 function hintKeep(geom, sc) {
   if (!HINT) return;
   hintState.verts = new Float32Array(geom, 0, sc.vertex_bytes / 4);
@@ -752,8 +752,43 @@ function hintClick(cx, cy) {
   }
   hintSend();
 }
+// 11-29 (owner: "3d里面能涂涂画画吗？就像picture一样"): a freehand stroke drawn on the 3D view. Every point is picked on the
+// scene surface under the pointer (the same pick as a click), so the stroke is real scene points, never a guessed depth.
+// Pointer moves that miss the scene are skipped; the parts it crosses give its names.
+function strokeAdd(cx, cy) {
+  const s = hintState.stroke; if (!s) return;
+  const last = s.screen[s.screen.length - 1]; if (last && Math.hypot(cx - last[0], cy - last[1]) < 5) return;
+  const rect = canvas.getBoundingClientRect(), dpr = canvas.width / rect.width;
+  let hit;
+  try { hit = pickAt(Math.round((cx - rect.left) * dpr), Math.round((rect.bottom - cy) * dpr)); }
+  catch (e) { hintState.error = e.message; hintState.stroke = null; hintSend(); return; }
+  s.screen.push([cx, cy]);
+  if (!hit) return;
+  s.points.push(hit.point); s.names.push(hintWords(hit.part.name));
+}
+function strokeEnd() {
+  const s = hintState.stroke; hintState.stroke = null;
+  if (!s || s.points.length < 2) { hintSend(); return; }
+  let pts = s.points;
+  if (pts.length > 64) { const step = (pts.length - 1) / 63; pts = Array.from({length: 64}, (_, k) => pts[Math.round(k * step)]); }
+  const named = s.names.filter(Boolean), count = new Map(); named.forEach(n => count.set(n, (count.get(n) || 0) + 1));
+  const mark = {kind: 'draw3d', points: pts.map(round3), colour: s.colour};
+  const first = named[0], last = named[named.length - 1];
+  if (first && last && first !== last) { mark.from_object = first; mark.to_object = last; }
+  else if (named.length) mark.object = [...count].sort((a, b) => b[1] - a[1])[0][0];
+  hintState.marks.push(mark); hintSend();
+}
 if (HINT) {
   document.body.classList.add('hinting');
+  // The pen takes the left button before the orbit handlers see it (capture runs first on the canvas); right-drag still pans.
+  canvas.addEventListener('pointerdown', e => {
+    if (hintState.tool !== 'draw3d' || hintState.readOnly || e.button !== 0 || !scene) return;
+    e.stopImmediatePropagation(); canvas.setPointerCapture(e.pointerId);
+    hintState.stroke = {points: [], names: [], screen: [], colour: hintState.colour || '#f5b800', id: e.pointerId}; strokeAdd(e.clientX, e.clientY);
+  }, {capture: true});
+  canvas.addEventListener('pointermove', e => { if (hintState.stroke && e.pointerId === hintState.stroke.id) { e.stopImmediatePropagation(); strokeAdd(e.clientX, e.clientY); } }, {capture: true});
+  const penUp = e => { if (hintState.stroke && e.pointerId === hintState.stroke.id) { e.stopImmediatePropagation(); strokeEnd(); } };
+  canvas.addEventListener('pointerup', penUp, {capture: true}); canvas.addEventListener('pointercancel', penUp, {capture: true});
   const over = document.createElement('canvas'); over.id = 'hintover'; over.setAttribute('aria-hidden', 'true'); document.body.insertBefore(over, $('head'));
   hintState.over = over;
   let down = null;
@@ -763,8 +798,9 @@ if (HINT) {
   window.addEventListener('message', e => {
     if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.source !== 'attentionbench-run-page') return;
     const d = e.data;
-    if (d.type === 'hint-tool') { if (hintState.path && d.tool !== 'path3d') finishPath(); hintState.tool = d.tool; canvas.style.cursor = d.tool === 'orbit' ? '' : 'crosshair'; }
+    if (d.type === 'hint-tool') { if (hintState.path && d.tool !== 'path3d') finishPath(); hintState.tool = d.tool; if (hintState.stroke) strokeEnd(); canvas.style.cursor = d.tool === 'orbit' ? '' : 'crosshair'; }
     else if (d.type === 'hint-finish') finishPath();
+    else if (d.type === 'hint-colour') hintState.colour = /^#[0-9a-f]{3,6}$/i.test(d.value || '') ? d.value : '#f5b800';
     else if (d.type === 'hint-lift') hintState.lift = Math.max(0.02, Math.min(0.6, +d.value || 0.15));
     else if (d.type === 'hint-undo') { if (hintState.path && hintState.path.points.length) { hintState.path.points.pop(); hintState.path.ground.pop(); hintState.path.names.pop(); if (!hintState.path.points.length) hintState.path = null; } else hintState.marks.pop(); hintSend(); }
     else if (d.type === 'hint-remove') { hintState.marks.splice(d.index, 1); hintSend(); }
@@ -787,8 +823,18 @@ function drawHintMarks(ctx, k) {
     for (const f of faces) { const q = f.map(project); if (q.some(x => !x)) continue; ctx.beginPath(); q.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.strokeStyle = colour; ctx.lineWidth = 2 * k; ctx.stroke(); }
   };
   const all = hintState.marks.slice(); if (hintState.path) all.push({kind: 'path3d', points: hintState.path.points, ground: hintState.path.ground, open: true});
+  if (hintState.stroke && hintState.stroke.points.length) all.push({kind: 'draw3d', points: hintState.stroke.points, colour: hintState.stroke.colour, open: true});
   all.forEach((m, i) => {
-    const colour = HINT_COLOURS[m.kind] || '#f5b800';
+    const colour = (m.kind === 'draw3d' && m.colour) || HINT_COLOURS[m.kind] || '#f5b800';
+    if (m.kind === 'draw3d') {
+      // Drawn point to point; a stretch with a point behind the camera is left out rather than drawn wrong.
+      const q = m.points.map(project); ctx.beginPath(); let on = false;
+      q.forEach(p => { if (!p) { on = false; return; } if (on) ctx.lineTo(p[0], p[1]); else { ctx.moveTo(p[0], p[1]); on = true; } });
+      ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 9 * k; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.strokeStyle = colour; ctx.lineWidth = 6 * k; ctx.stroke();
+      if (!m.open) badge(q.find(Boolean), i + 1, colour);
+      return;
+    }
     if (m.kind === 'pick') {
       if (m.box) boxEdges(m.box[0], m.box[1], colour, 'rgba(245,184,0,.16)');
       const p = project(m.points[0]); if (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 6 * k, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3 * k; ctx.strokeStyle = '#1d1b18'; ctx.stroke(); }

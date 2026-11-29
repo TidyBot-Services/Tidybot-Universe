@@ -9,6 +9,7 @@ const LiteModel=require('../ui/lite_model.js'),window={LiteModel};
 vm.runInNewContext(fs.readFileSync(path.join(UI,'chat02.js'),'utf8'),{window});
 vm.runInNewContext(fs.readFileSync(path.join(UI,'hint_editor.js'),'utf8'),{window});
 const {Chat02,HintEditor}=window;
+const J=x=>JSON.parse(JSON.stringify(x));
 const live=fs.readFileSync(path.join(UI,'live.js'),'utf8'),fv=fs.readFileSync(path.join(UI,'free_view.html'),'utf8'),index=fs.readFileSync(path.join(UI,'index.html'),'utf8');
 
 const frames={e000006:{url:'/api/x/replays/e000006/overview.mp4',at:31.2,why:'safe motion refusal',tryNo:6,name:'Practice 6',executionId:'e000006'},
@@ -103,4 +104,31 @@ test('every hint video has its own replay key, so the page\'s video keeper never
   const keys=[...html.matchAll(/<video data-replay-key="([^"]+)"/g)].map(m=>m[1]);
   assert.deepEqual(keys,['hint-card:e000006:ask','hint-card:e000006:needs','hint-pin:e000006'],'11-29: the waiting question is the NEEDS YOU card');
   assert.equal((html.match(/<video /g)||[]).length,keys.length,'no video without a key');
+});
+
+// 11-29 (owner: "我有点不知所措 不知道能做些什么…3d里面能涂涂画画吗？…3d里面要标注出问题的大概时间范围（时间轴里）").
+const editor=fs.readFileSync(path.join(UI,'hint_editor.js'),'utf8'),css=fs.readFileSync(path.join(UI,'shell.css'),'utf8');
+test('the editor opens with a 1-2-3 strip, tools with icons and tips, an example hint, and says why Send hint waits',()=>{
+  for(const s of ['<b>Pick the moment</b>','<b>Mark the scene</b>','<b>Say what to do</b>'])assert.ok(editor.includes(s),s);
+  assert.match(editor,/\['draw3d', 'Draw', '<path[^']*', 'Drag over the scene to draw · the line sticks to the surfaces under it'\]/);
+  assert.match(editor,/title="\$\{esc\(tip\)\}"><svg viewBox="0 0 18 18" aria-hidden="true">\$\{icon\}<\/svg>\$\{l\}<\/button>/,'each 3D tool: icon, name, tip');
+  assert.match(editor,/class="he-tip" data-he-tip>/);
+  assert.match(editor,/No marks yet\. Marks are optional: a sentence alone is a fine hint\./);
+  assert.match(editor,/send\.disabled = !ready;[^\n]*'Type what to do, or add a mark'/);
+  assert.match(css,/\.he-steps\{/);
+});
+test('a line drawn in 3D is a mark like the others: listed in words, its colour kept, sent as draw3d',()=>{
+  assert.match(HintEditor.markText({kind:'draw3d',from_object:'handle',to_object:'counter'}),/<b>drawn<\/b> in 3D · from handle · to counter/);
+  assert.match(HintEditor.markText({kind:'draw3d',object:'drawer'}),/over drawer/);
+  assert.deepEqual(J(HintEditor.wire({kind:'draw3d',object:'drawer',points:[[1,2,3],[1,2,4]],colour:'#2f6fd6'},2)),{n:2,kind:'draw3d',object:'drawer',points:[[1,2,3],[1,2,4]],colour:'#2f6fd6'});
+  const block=fv.slice(fv.indexOf('const HINT = '),fv.indexOf('/* ---------- timeline marks'));
+  assert.match(block,/function strokeAdd\(cx, cy\)[\s\S]*hit = pickAt\(/,'every stroke point is picked on the scene surface');
+  assert.match(block,/\{capture: true\}/,'the pen takes the left button before the orbit handlers');
+  assert.doesNotMatch(block,/fetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
+});
+test('the timeline shades where it went wrong; a click on the shade takes that stretch',()=>{
+  assert.match(editor,/const TROUBLE_BEFORE = 5, TROUBLE_AFTER = 1;/);
+  assert.match(editor,/<i class="he-trouble" data-he-trouble style="left:\$\{tr\[0\] \/ d \* 100\}%;width:/);
+  assert.match(editor,/if \(e\.target\.closest\('\[data-he-trouble\]'\)\) \{ const \[a, b\] = trouble\(p\); state\.a = a; state\.b = b;/);
+  assert.match(editor,/<em class="he-key"><i><\/i>where it went wrong<\/em>/);
 });

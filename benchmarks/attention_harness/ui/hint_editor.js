@@ -13,10 +13,25 @@
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const COLOURS = [['#f5b800', 'Yellow'], ['#2f6fd6', 'Blue'], ['#d33', 'Red']];
-  const KIND_COLOUR = {pick: '#f5b800', path3d: '#2f6fd6', box3d: '#d33', arrow: '#2f6fd6', cross: '#d33', circle: '#f5b800', marker: '#f5b800'};
+  const KIND_COLOUR = {pick: '#f5b800', path3d: '#2f6fd6', box3d: '#d33', draw3d: '#f5b800', arrow: '#2f6fd6', cross: '#d33', circle: '#f5b800', marker: '#f5b800'};
   const CAM_TOOLS = [['marker', 'Marker', '<path d="M3 15l2-6 7-7 3 3-7 7z"/>'], ['arrow', 'Arrow', '<path d="M3 15L15 3M15 3h-7M15 3v7"/>'],
     ['circle', 'Circle', '<circle cx="9" cy="9" r="6"/>'], ['cross', 'Keep clear cross', '<path d="M4 4l10 10M14 4L4 14"/>'], ['eraser', 'Eraser', '<rect x="3" y="7" width="12" height="7" rx="2"/>']];
-  const TOOLS_3D = [['orbit', 'Look around'], ['pick', 'Pick object'], ['path3d', '3D path'], ['box3d', 'Keep-out box']];
+  // 11-29 (owner: "我有点不知所措 不知道能做些什么"): each tool has an icon and a one-line tip, shown on the picture while it is on.
+  const TOOLS_3D = [
+    ['orbit', 'Look around', '<path d="M9 3a6 6 0 1 0 6 6"/><path d="M15 4v5h-5"/>', 'Drag to turn the view · scroll to zoom · right-drag to pan'],
+    ['pick', 'Pick object', '<path d="M4 3l10 5-4 1.5L8.5 14z"/>', 'Click a thing in the scene: it gets a number and its name'],
+    ['draw3d', 'Draw', '<path d="M3 15l2-6 7-7 3 3-7 7z"/>', 'Drag over the scene to draw · the line sticks to the surfaces under it'],
+    ['path3d', '3D path', '<path d="M3 14c3-8 9 0 12-9"/><circle cx="3" cy="14" r="1.4"/><circle cx="15" cy="5" r="1.4"/>', 'Click points along the way the arm should go · double-click to finish'],
+    ['box3d', 'Keep-out box', '<path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><path d="M9 9l6-3.5M9 9v7M9 9L3 5.5"/>', 'Click a thing the arm must stay away from']];
+  const CAM_TIP = {marker: 'Drag on the picture to draw', arrow: 'Drag from where to where', circle: 'Drag a box around a thing to circle it', cross: 'Click a spot the arm must keep clear of', eraser: 'Click a mark to remove it'};
+  // A stretch before the stop, shaded on the timeline as "where it went wrong" (the stop itself is the red tick). A practice
+  // that stopped with no stop time recorded ended at its stop, so its last seconds are shaded.
+  const TROUBLE_BEFORE = 5, TROUBLE_AFTER = 1;
+  const trouble = p => {
+    if (!p) return null;
+    const d = Math.max(1, p.duration || 10), at = p.fail != null ? p.fail : p.why && p.duration ? d : null;
+    return at == null ? null : [Math.max(0, at - TROUBLE_BEFORE), Math.min(d, at + TROUBLE_AFTER)];
+  };
   const LIFTS = [['0.06', 'Low'], ['0.15', 'Mid'], ['0.3', 'High']];
   const VIEW_LABEL = {external: 'Overview', overview: 'Overview', side: 'Side', top: 'Top', left_wrist: 'Wrist', right_wrist: 'Right wrist'};
   const secs = s => `${Math.round(s)} s`;
@@ -27,6 +42,7 @@
     const name = m.label || m.object;
     if (m.kind === 'pick') return `<b>${esc(name || 'unnamed part')}</b> · picked in 3D${m.side ? ` · ${esc(SIDE[m.side])}` : ''}`;
     if (m.kind === 'path3d') return `<b>path</b>${m.from_object ? ` · from ${esc(m.from_object)}` : ''}${m.over_object ? ` · over ${esc(m.over_object)}` : ''}${m.to_object ? ` · to ${esc(m.to_object)}` : ''}${m.direction && m.direction.length ? ` · ${esc(m.direction.join(', '))}` : ''}`;
+    if (m.kind === 'draw3d') return `<b>drawn</b> in 3D${m.from_object ? ` · from ${esc(m.from_object)}` : ''}${m.to_object ? ` · to ${esc(m.to_object)}` : ''}${name && !m.from_object && !m.to_object ? ` · over ${esc(name)}` : ''}`;
     if (m.kind === 'box3d') return `<b>keep-out box</b>${name ? ` · around ${esc(name)}` : ''}`;
     if (m.kind === 'cross') return `<b>keep clear</b>${name ? `: ${esc(name)}` : ''}`;
     if (m.kind === 'arrow') return `<b>arrow</b>${name ? `: ${esc(name)}` : ''}`;
@@ -53,7 +69,7 @@
       mode: ctx.readOnly ? 'sent' : (ctx.mode || (practices.some(p => p.freeView) ? '3d' : 'camera')),
       practice: practices.find(p => p.executionId === start.executionId) || practices[practices.length - 1] || null,
       a: start.start ?? 0, b: start.end ?? 0, t: start.at ?? start.end ?? 0,
-      view: null, tool: 'marker', tool3d: 'orbit', colour: COLOURS[0][0], lift: '0.15',
+      view: null, tool: 'marker', tool3d: 'orbit', colour: COLOURS[0][0], colour3d: COLOURS[0][0], lift: '0.15', picked: false,
       marks3d: [], marksCam: [], pathOpen: 0, busy: false, error: '', ready3d: false,
     };
     if (state.practice && !state.view) state.view = (state.practice.videos[0] || {}).view || null;
@@ -64,16 +80,20 @@
     const $ = sel => el.querySelector(sel);
 
     // ---------- layout ----------
+    const steps = ctx.readOnly ? '' : `<ol class="he-steps" data-he-steps aria-label="How to give a hint">
+        <li data-he-step="1"><i>1</i><span><b>Pick the moment</b><small data-he-step-1>Click the timeline · shaded = where it went wrong</small></span></li>
+        <li data-he-step="2"><i>2</i><span><b>Mark the scene</b><small data-he-step-2>Optional · pick a tool under the picture</small></span></li>
+        <li data-he-step="3"><i>3</i><span><b>Say what to do</b><small data-he-step-3>${ctx.lookOnly ? 'You can send a hint while the robot is asking' : 'Type below, then Send hint'}</small></span></li></ol>`;
     const modeSwitch = ctx.readOnly ? '' : `<div class="he-seg" role="group" aria-label="Picture"><button type="button" data-he-mode="camera">Camera picture</button><button type="button" data-he-mode="3d"${practices.some(p => p.freeView) ? '' : ' disabled title="No 3D view for these practices"'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l6 3.5v7L8 15l-6-3.5v-7z M8 8l6-3.5 M8 8v7 M8 8L2 4.5"/></svg>3D</button></div>`;
     el.innerHTML = `<div class="he-box">
       <div class="he-head"><b class="he-title">${esc(ctx.title || 'Mark up')}</b>${ctx.question ? `<span class="he-q" title="${esc(ctx.question)}">“${esc(ctx.question)}”</span>` : ''}<span class="he-grow"></span>
         ${ctx.deadline ? '<span class="he-left" data-he-left></span>' : ''}<span class="he-views" data-he-views></span>${modeSwitch}
         <button type="button" class="he-x" data-he-close aria-label="${ctx.readOnly ? 'Close' : 'Close without sending'}">✕</button></div>
-      <div class="he-time"><div class="he-time-head"><span>${ctx.readOnly ? 'Timeline · the moment this hint is about' : 'Timeline · click to pick the moment, drag for a stretch'}</span><span data-he-about></span></div><div class="he-track" data-he-track></div></div>
+      ${steps}<div class="he-time"><div class="he-time-head"><span>${ctx.readOnly ? 'Timeline · the moment this hint is about' : 'Timeline · click to pick the moment, drag for a stretch'}${practices.some(trouble) ? '<em class="he-key"><i></i>where it went wrong</em>' : ''}</span><span data-he-about></span></div><div class="he-track" data-he-track></div></div>
       <div class="he-main"><div class="he-stage" data-he-stage></div><aside class="he-side"><b>${'Marks'}</b><ol class="he-marks" data-he-marks></ol><p class="he-note" data-he-note></p></aside></div>
       <div class="he-foot"><span class="he-chip" data-he-chip></span>
         ${ctx.lookOnly && !ctx.readOnly ? `<p class="he-sent-text he-dim">Look only: a hint can be sent while the robot is asking.</p><span class="he-grow"></span><button type="button" class="he-btn primary" data-he-close>Close</button>` : ctx.readOnly ? `<p class="he-sent-text">${esc((ctx.sent && ctx.sent.text) || '')}</p><span class="he-grow"></span>${ctx.onJump ? '<button type="button" class="he-btn" data-he-jump>Show in the replay</button>' : ''}<button type="button" class="he-btn primary" data-he-close>Close</button>`
-          : `<label class="he-sr" for="he-text">Hint text</label><input id="he-text" class="he-text" maxlength="2000" placeholder="Say what to do · refer to marks by their number" value="${esc(ctx.text || '')}"><button type="button" class="he-btn" data-he-close>Cancel</button><button type="button" class="he-btn primary" data-he-send>Send hint</button>`}
+          : `<label class="he-sr" for="he-text">Hint text</label><input id="he-text" class="he-text" maxlength="2000" placeholder="Say what to do · refer to marks by their number" value="${esc(ctx.text || '')}"><span class="he-why" data-he-why></span><button type="button" class="he-btn" data-he-close>Cancel</button><button type="button" class="he-btn primary" data-he-send>Send hint</button>`}
       </div><p class="he-err" role="alert" data-he-err></p></div>`;
 
     // ---------- timeline ----------
@@ -84,7 +104,8 @@
       let x = 0;
       track.innerHTML = practices.map(p => {
         const w = Math.max(1, p.duration || 10) / sum * 100, left = x; x += w;
-        const failAt = p.fail != null ? `<i class="he-fail" style="left:${p.fail / Math.max(1, p.duration || 10) * 100}%" title="stopped here"></i>` : '';
+        const d = Math.max(1, p.duration || 10), tr = trouble(p);
+        const failAt = (tr ? `<i class="he-trouble" data-he-trouble style="left:${tr[0] / d * 100}%;width:${(tr[1] - tr[0]) / d * 100}%" title="Went wrong around ${Math.round(tr[0])}–${secs(tr[1])} · click to use this stretch"></i>` : '') + (p.fail != null ? `<i class="he-fail" style="left:${p.fail / d * 100}%" title="stopped here"></i>` : '');
         const px = (track.clientWidth || 1000) * w / 100, short = /^Submission/.test(p.name || '') ? p.name.replace('Submission ', 'S') : 'P' + p.tryNo;
         const text = px < 34 ? '' : px > 150 && p.why && p.fail != null ? `${short} · stopped at ${secs(p.fail)}` : short;
         return `<div class="he-seg-p${p.why ? ' stopped' : ''}${p === state.practice ? ' on' : ''}" data-he-p="${esc(p.executionId)}" style="left:${left}%;width:calc(${w}% - 6px)" title="${esc((p.name || 'Practice ' + p.tryNo) + (p.why ? ' · ' + p.why : ''))}"><span class="he-bar">${failAt}</span><span class="he-plabel">${esc(text)}</span></div>`;
@@ -102,14 +123,30 @@
       $('[data-he-about]').textContent = `Your hint is about: ${moment(p.name || p.tryNo, Math.min(state.a, state.b), Math.max(state.a, state.b))} into its replay`;
       $('[data-he-chip]').innerHTML = `<span class="c2-pin static"><b>About: ${esc(moment(p.name || p.tryNo, Math.min(state.a, state.b), Math.max(state.a, state.b)))}</b>${p.why ? `<em>${esc(p.why)}</em>` : ''}</span>`;
       track.querySelectorAll('[data-he-p]').forEach(s => s.classList.toggle('on', s.dataset.heP === p.executionId));
+      drawSteps();
+    }
+    // The 1-2-3 strip: each step says what is set so far, and Send hint says why it cannot send yet.
+    function drawSteps() {
+      if (ctx.readOnly) return;
+      const p = state.practice, marks = state.marks3d.length + state.marksCam.length, text = (($('#he-text') || {}).value || '').trim();
+      const set = (n, done, line) => { const li = el.querySelector(`[data-he-step="${n}"]`); if (!li) return; li.classList.toggle('done', !!done); li.querySelector('i').textContent = done ? '✓' : n; if (line) li.querySelector('small').textContent = line; };
+      if (p) set(1, true, `${moment(p.name || p.tryNo, Math.min(state.a, state.b), Math.max(state.a, state.b))} · click the timeline to change`);
+      else set(1, false);
+      set(2, marks, marks ? `${marks} mark${marks > 1 ? 's' : ''} · refer to them by number` : 'Optional · pick a tool under the picture');
+      set(3, text, ctx.lookOnly ? 'You can send a hint while the robot is asking' : text ? 'Ready · press Send hint' : 'Type below, then Send hint');
+      const send = $('[data-he-send]'), why = $('[data-he-why]');
+      if (send && !state.busy) { const ready = Boolean(p && (text || marks)); send.disabled = !ready; send.title = ready ? '' : 'Type what to do, or add a mark first'; if (why) why.textContent = ready ? '' : 'Type what to do, or add a mark'; }
     }
     const timeAt = (seg, clientX) => { const p = practices.find(q => q.executionId === seg.dataset.heP), r = seg.getBoundingClientRect(); return [p, Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * Math.max(1, p.duration || 10)]; };
     if (!ctx.readOnly) {
       let drag = null;
       track.addEventListener('pointerdown', e => {
         const seg = e.target.closest('[data-he-p]'); if (!seg) return;
-        const [p, t] = timeAt(seg, e.clientX); drag = {seg, from: t}; track.setPointerCapture(e.pointerId);
-        const changed = p !== state.practice; state.practice = p; state.a = state.b = state.t = t;
+        const [p, t] = timeAt(seg, e.clientX), changed = p !== state.practice; state.practice = p; state.picked = true;
+        // A click on the shaded stretch takes the whole stretch; anywhere else picks the moment (drag for a stretch).
+        if (e.target.closest('[data-he-trouble]')) { const [a, b] = trouble(p); state.a = a; state.b = b; state.t = p.fail != null ? p.fail : b; if (changed) switchPractice(); else seek(); placeRange(); return; }
+        drag = {seg, from: t}; track.setPointerCapture(e.pointerId);
+        state.a = state.b = state.t = t;
         if (changed) switchPractice(); else seek(); placeRange();
       });
       track.addEventListener('pointermove', e => { if (!drag) return; const [, t] = timeAt(drag.seg, e.clientX); state.a = Math.min(drag.from, t); state.b = Math.max(drag.from, t); state.t = t; placeRange(); seek(); });
@@ -149,21 +186,23 @@
       if (built3d && frame) { if (built3d !== p.freeView) { built3d = p.freeView; state.ready3d = false; send3d({type: 'load', data: p.freeView, attempt: p.name || `Practice ${p.tryNo}`}); } seek(); return; }
       built3d = p.freeView;
       host.innerHTML = `<iframe class="he-3d" title="3D view of Practice ${esc(p.tryNo)}" src="/ui/free_view.html?embed=1&inline=1&hint=1&paused=1&data=${encodeURIComponent(p.freeView)}&attempt=${encodeURIComponent('Practice ' + p.tryNo)}"></iframe>
-        <div class="he-tips"><span>Drag to orbit · scroll to zoom · right-drag to pan</span><span data-he-at></span></div>
-        ${toolbar(TOOLS_3D.map(([k, l]) => `<button type="button" class="he-tool${state.tool3d === k ? ' on' : ''}" data-he-tool3d="${k}" aria-pressed="${state.tool3d === k}">${l}</button>`).join('')
+        <div class="he-tips"><span class="he-tip" data-he-tip>${esc(tip3d())}</span><span data-he-at></span></div>
+        ${toolbar(TOOLS_3D.map(([k, l, icon, tip]) => `<button type="button" class="he-tool${state.tool3d === k ? ' on' : ''}" data-he-tool3d="${k}" aria-pressed="${state.tool3d === k}" title="${esc(tip)}"><svg viewBox="0 0 18 18" aria-hidden="true">${icon}</svg>${l}</button>`).join('')
+          + `<span class="he-lift" data-he-colourrow${state.tool3d === 'draw3d' ? '' : ' hidden'}><span class="he-sep"></span>${COLOURS.map(([c, l]) => `<button type="button" class="he-dot${state.colour3d === c ? ' on' : ''}" data-he-colour3d="${c}" style="--c:${c}" aria-label="${l}" aria-pressed="${state.colour3d === c}"></button>`).join('')}</span>`
           + `<span class="he-lift" data-he-liftrow${state.tool3d === 'path3d' ? '' : ' hidden'}><span class="he-sep"></span>Height ${LIFTS.map(([v, l]) => `<button type="button" class="he-tool small${state.lift === v ? ' on' : ''}" data-he-lift="${v}">${l}</button>`).join('')}<button type="button" class="he-tool small" data-he-finish hidden>Finish path</button></span>`
           + `<span class="he-sep"></span>${['top', 'front', 'side'].map(v => `<button type="button" class="he-tool small" data-he-cam="${v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}<button type="button" class="he-tool small" data-he-undo3d>Undo</button>`)}`;
       frame = host.querySelector('iframe');
       seek();
     }
+    function tip3d() { return (TOOLS_3D.find(t => t[0] === state.tool3d) || TOOLS_3D[0])[3]; }
     function send3d(msg) { if (frame && frame.contentWindow) frame.contentWindow.postMessage({source: 'attentionbench-run-page', ...msg}, location.origin); }
     function showCamera() {
       const p = state.practice, host = layer('cam');
       const v = p && p.videos.find(x => x.view === state.view);
       if (!v) { host.innerHTML = `<div class="he-empty"><b>No camera recording for this practice</b><p>${esc((p && p.noVideo) || 'This practice has no saved replay.')}</p></div>`; video = null; svg = null; return; }
       if (video && video.dataset.src === v.url) { seek(); return; }
-      host.innerHTML = `<div class="he-cam" data-he-cam><video muted playsinline preload="auto" src="${esc(v.url)}" aria-label="Practice ${esc(p.tryNo)} · ${esc(v.label || v.view)} camera"></video><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" data-he-svg aria-label="Your marks"></svg></div>
-        ${toolbar(CAM_TOOLS.map(([k, l, icon]) => `<button type="button" class="he-icon${state.tool === k ? ' on' : ''}" data-he-tool="${k}" aria-label="${l}" aria-pressed="${state.tool === k}" title="${l}"><svg viewBox="0 0 18 18" aria-hidden="true">${icon}</svg></button>`).join('')
+      host.innerHTML = `<div class="he-tips"><span class="he-tip" data-he-camtip>${esc(CAM_TIP[state.tool])}</span></div><div class="he-cam" data-he-cam><video muted playsinline preload="auto" src="${esc(v.url)}" aria-label="Practice ${esc(p.tryNo)} · ${esc(v.label || v.view)} camera"></video><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" data-he-svg aria-label="Your marks"></svg></div>
+        ${toolbar(CAM_TOOLS.map(([k, l, icon]) => `<button type="button" class="he-icon${state.tool === k ? ' on' : ''}" data-he-tool="${k}" aria-label="${l}" aria-pressed="${state.tool === k}" title="${l} · ${CAM_TIP[k]}"><svg viewBox="0 0 18 18" aria-hidden="true">${icon}</svg></button>`).join('')
           + '<span class="he-sep"></span>' + COLOURS.map(([c, l]) => `<button type="button" class="he-dot${state.colour === c ? ' on' : ''}" data-he-colour="${c}" style="--c:${c}" aria-label="${l}" aria-pressed="${state.colour === c}"></button>`).join('')
           + '<span class="he-sep"></span><button type="button" class="he-tool" data-he-undo>Undo</button>')}`;
       video = host.querySelector('video'); svg = host.querySelector('svg'); video.dataset.src = v.url;
@@ -246,15 +285,18 @@
       const list = $('[data-he-marks]');
       const sent = ctx.readOnly ? ((ctx.sent && ctx.sent.marks) || []) : null;
       const rows = sent ? sent.map((m, i) => ({m, n: i + 1, colour: m.colour || KIND_COLOUR[m.kind] || '#f5b800', src: 'sent'}))
-        : [...state.marks3d.map((m, i) => ({m, n: i + 1, colour: KIND_COLOUR[m.kind], src: '3d', i})), ...state.marksCam.map((m, i) => ({m, n: camNo(i), colour: m.colour, src: 'cam', i}))];
+        : [...state.marks3d.map((m, i) => ({m, n: i + 1, colour: (m.kind === 'draw3d' && m.colour) || KIND_COLOUR[m.kind], src: '3d', i})), ...state.marksCam.map((m, i) => ({m, n: camNo(i), colour: m.colour, src: 'cam', i}))];
       list.innerHTML = rows.length ? rows.map(r => `<li><span class="he-num" style="--c:${r.colour}">${r.n}</span><span class="he-what"><span>${markText(r.m)}</span>${r.src === 'sent' ? '' : `<input class="he-name" data-he-name="${r.src}:${r.i}" value="${esc(r.m.label || '')}" placeholder="${esc(r.m.object ? 'Rename ' + r.m.object : 'Name it (optional)')}" aria-label="Name for mark ${r.n}" maxlength="80">`}</span>${r.src === 'sent' ? '' : `<button type="button" class="he-del" data-he-del="${r.src}:${r.i}" aria-label="Delete mark ${r.n}">✕</button>`}</li>`).join('')
-        : `<li class="he-none">${ctx.readOnly ? 'No marks · words only.' : 'No marks yet. Pick a tool below the picture, or just type a hint.'}</li>`;
-      $('[data-he-note]').textContent = ctx.readOnly ? '' : state.mode === '3d' ? 'Names come from the scene. A click lands on a real object and a real point, so there is no guessing depth. Type a name to rename a mark.' : 'Marks on the camera picture are numbered after the 3D marks. Type a name to say what a mark points at.';
+        : ctx.readOnly ? '<li class="he-none">No marks · words only.</li>'
+          : `<li class="he-none he-example"><p>No marks yet. Marks are optional: a sentence alone is a fine hint. A good hint often is one or two marks and a sentence that uses their numbers, for example:</p>
+            <div class="he-ex"><span><span class="he-num" style="--c:#f5b800">1</span><span><b>handle</b> · picked in 3D</span></span><span><span class="he-num" style="--c:#2f6fd6">2</span><span><b>drawn</b> in 3D · over the drawer</span></span><q>Grip ① from the front, then pull the drawer out along ②.</q></div></li>`;
+      drawSteps();
+      $('[data-he-note]').textContent = ctx.readOnly ? '' : state.mode === '3d' ? 'Names come from the scene. Clicks and drawn lines land on real surfaces, so there is no guessing depth. Type a name to rename a mark.' : 'Marks on the camera picture are numbered after the 3D marks. Type a name to say what a mark points at.';
     }
     el.addEventListener('input', e => {
       const name = e.target.closest('[data-he-name]');
       if (name) { const [src, i] = name.dataset.heName.split(':'); const m = (src === '3d' ? state.marks3d : state.marksCam)[Number(i)]; if (m) m.label = name.value.slice(0, 80); if (src === '3d') send3d({type: 'hint-set', marks: state.marks3d}); return; }
-      if (e.target.id === 'he-text' && ctx.onText) ctx.onText(e.target.value);
+      if (e.target.id === 'he-text') { drawSteps(); if (ctx.onText) ctx.onText(e.target.value); }
     });
 
     // ---------- clicks ----------
@@ -263,10 +305,11 @@
       if (t.closest('[data-he-close]') || t === el) { close(); return; }
       const mode = t.closest('[data-he-mode]'); if (mode && !mode.disabled) { state.mode = mode.dataset.heMode; render(); return; }
       const view = t.closest('[data-he-view]'); if (view) { state.view = view.dataset.heView; showCamera(); viewsRow(); return; }
-      const tool = t.closest('[data-he-tool]'); if (tool) { state.tool = tool.dataset.heTool; el.querySelectorAll('[data-he-tool]').forEach(b => { b.classList.toggle('on', b === tool); b.setAttribute('aria-pressed', String(b === tool)); }); return; }
+      const tool = t.closest('[data-he-tool]'); if (tool) { state.tool = tool.dataset.heTool; const ct = $('[data-he-camtip]'); if (ct) ct.textContent = CAM_TIP[state.tool]; el.querySelectorAll('[data-he-tool]').forEach(b => { b.classList.toggle('on', b === tool); b.setAttribute('aria-pressed', String(b === tool)); }); return; }
       const colour = t.closest('[data-he-colour]'); if (colour) { state.colour = colour.dataset.heColour; el.querySelectorAll('[data-he-colour]').forEach(b => { b.classList.toggle('on', b === colour); b.setAttribute('aria-pressed', String(b === colour)); }); return; }
       if (t.closest('[data-he-undo]')) { state.marksCam.pop(); drawCam(); drawList(); return; }
-      const t3 = t.closest('[data-he-tool3d]'); if (t3) { state.tool3d = t3.dataset.heTool3d; send3d({type: 'hint-tool', tool: state.tool3d}); el.querySelectorAll('[data-he-tool3d]').forEach(b => { b.classList.toggle('on', b === t3); b.setAttribute('aria-pressed', String(b === t3)); }); const row = $('[data-he-liftrow]'); if (row) row.hidden = state.tool3d !== 'path3d'; return; }
+      const t3 = t.closest('[data-he-tool3d]'); if (t3) { state.tool3d = t3.dataset.heTool3d; send3d({type: 'hint-tool', tool: state.tool3d}); el.querySelectorAll('[data-he-tool3d]').forEach(b => { b.classList.toggle('on', b === t3); b.setAttribute('aria-pressed', String(b === t3)); }); const row = $('[data-he-liftrow]'); if (row) row.hidden = state.tool3d !== 'path3d'; const crow = $('[data-he-colourrow]'); if (crow) crow.hidden = state.tool3d !== 'draw3d'; const tip = $('[data-he-tip]'); if (tip) tip.textContent = tip3d(); return; }
+      const c3 = t.closest('[data-he-colour3d]'); if (c3) { state.colour3d = c3.dataset.heColour3d; send3d({type: 'hint-colour', value: state.colour3d}); el.querySelectorAll('[data-he-colour3d]').forEach(b => { b.classList.toggle('on', b === c3); b.setAttribute('aria-pressed', String(b === c3)); }); return; }
       const lift = t.closest('[data-he-lift]'); if (lift) { state.lift = lift.dataset.heLift; send3d({type: 'hint-lift', value: Number(state.lift)}); el.querySelectorAll('[data-he-lift]').forEach(b => b.classList.toggle('on', b === lift)); return; }
       if (t.closest('[data-he-finish]')) { send3d({type: 'hint-finish'}); return; }
       const cam = t.closest('[data-he-cam]'); if (cam && cam.tagName === 'BUTTON') { send3d({type: 'hint-view', view: cam.dataset.heCam}); return; }
@@ -285,7 +328,7 @@
     const onMessage = e => {
       if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow || !e.data || e.data.source !== 'attentionbench-free-view') return;
       const d = e.data;
-      if (d.type === 'hint-ready') { state.ready3d = true; send3d({type: 'hint-tool', tool: state.tool3d}); send3d({type: 'hint-lift', value: Number(state.lift)}); send3d({type: 'hint-set', marks: state.marks3d}); seek(); }
+      if (d.type === 'hint-ready') { state.ready3d = true; send3d({type: 'hint-tool', tool: state.tool3d}); send3d({type: 'hint-colour', value: state.colour3d}); send3d({type: 'hint-lift', value: Number(state.lift)}); send3d({type: 'hint-set', marks: state.marks3d}); seek(); }
       else if (d.type === 'hint-marks') {
         // Names typed in the list are kept for marks that are still there.
         state.marks3d = (d.marks || []).map((m, i) => ({...m, label: (state.marks3d[i] && state.marks3d[i].kind === m.kind && state.marks3d[i].label) || m.label}));
@@ -341,7 +384,7 @@
       const text = ($('#he-text') || {}).value || '', p = state.practice;
       const marks = [...state.marks3d, ...state.marksCam];
       if (!p) { fail('There is no practice to point at.'); return; }
-      if (!text.trim() && !marks.length) { fail('Type a hint or draw at least one mark.'); return; }
+      if (!text.trim() && !marks.length) { fail('Type what the robot should do, or add at least one mark.'); return; }
       state.busy = true; el.querySelectorAll('[data-he-send]').forEach(b => { b.disabled = true; b.textContent = 'Sending…'; });
       try {
         // Camera marks are sent in picture fractions, 3D marks in scene points; both only for the record (Dev reads names).
@@ -352,7 +395,7 @@
         close();
       } catch (error) {
         fail(`Hint not sent: ${error && error.message || error}`);
-        state.busy = false; el.querySelectorAll('[data-he-send]').forEach(b => { b.disabled = false; b.textContent = 'Send hint'; });
+        state.busy = false; el.querySelectorAll('[data-he-send]').forEach(b => { b.disabled = false; b.textContent = 'Send hint'; }); drawSteps();
       }
     }
 

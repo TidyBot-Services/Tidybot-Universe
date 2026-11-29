@@ -45,6 +45,19 @@ def test_dev_reads_names_sides_and_directions_never_the_coordinates():
     assert record['marks'][1]['points'][0] == [1.23456, -0.98765, 1.1] and ext == 'jpg' and raw.startswith(b'\xff\xd8')
 
 
+def test_a_line_drawn_on_the_3d_scene_reads_as_words():
+    # 11-29 (owner: "3d里面能涂涂画画吗"): a freehand stroke on the 3D view; its points are picked on the scene surfaces.
+    over = dict(n=1, kind='draw3d', object='drawer', colour='#2f6fd6', points=[[1.11111, 0.2, 0.9], [1.2, 0.25, 0.91], [1.3, 0.3, 0.92]])
+    across = dict(n=2, kind='draw3d', from_object='handle', to_object='counter', points=[[1.0, 0.0, 1.0], [1.4, 0.2, 0.9]])
+    record, _, _ = H.parse(hint(over, across))
+    assert record['marks'][0]['space'] == '3d' and record['marks'][0]['colour'] == '#2f6fd6'
+    lines = H.describe(record, '', 'p.jpg').split('Marks:\n', 1)[1].splitlines()
+    assert lines == ['1. Drawn by hand on the 3D scene, over drawer; the line lies on the surfaces it crosses.',
+                     '2. Drawn by hand on the 3D scene from handle to counter; the line lies on the surfaces it crosses.']
+    assert '1.111' not in H.describe(record, '', 'p.jpg')
+    with pytest.raises(ValueError, match='3 numbers'):H.parse(hint(dict(n=1, kind='draw3d', points=[[0.2, 0.3]])))
+
+
 @pytest.mark.parametrize('bad,why', [
     (dict(n=1, kind='laser', points=[[0, 0, 0]]), 'Unknown mark kind'),
     (dict(n=2, kind='pick', points=[[0, 0, 0]]), 'numbered'),
