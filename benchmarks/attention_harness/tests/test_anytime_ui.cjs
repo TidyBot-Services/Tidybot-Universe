@@ -29,7 +29,7 @@ test('picking Anytime leaves "AI only"; picking AI only moves an Anytime run bac
 
 test('the message box is always open, says when the robot reads it, and offers Interrupt now',()=>{
   const html=Chat02.anytimeComposer(model());
-  assert.match(html,/data-c2-steer/);assert.match(html,/<b>Message the robot<\/b>/);
+  assert.match(html,/data-c2-steer/);assert.match(html,/<b>Message Dev<\/b>/);
   assert.match(html,/The robot reads it at its next step/);
   assert.match(html,/<textarea[^>]*data-c2-steer-input/);assert.doesNotMatch(html,/disabled aria-label/);
   assert.match(html,/data-c2-steer-send/);assert.match(html,/data-c2-steer-interrupt[^>]*>Interrupt now</);
@@ -41,13 +41,13 @@ test('the message box is always open, says when the robot reads it, and offers I
 
 test('the thread shows each message with its state and the robot replies, newest last',()=>{
   const html=Chat02.steerThread(model());
-  assert.match(html,/Talking with the robot · 3 messages from you/);
+  assert.match(html,/Talking with Dev · 3 messages from you/);
   const order=['The bowl is behind','Turning left first','Stop, wrong object','Lift &lt;higher&gt;'].map(t=>html.indexOf(t));
   assert.ok(order.every((x,i)=>x>0&&(i===0||x>order[i-1])),order.join(','));
   assert.match(html,/data-state="acknowledged"[^>]*>Acknowledged · at its next step</);
   assert.match(html,/data-state="delivered"[^>]*>Delivered · you interrupted</);
   assert.match(html,/data-state="queued"[^>]*>Queued</);
-  assert.match(html,/The robot asks you back/);
+  assert.match(html,/Dev asks you back/);
   assert.equal(Chat02.steerThread(model({anytime:false})),'');
   assert.equal(Chat02.steerThread(model({steer:{rows:[],count:0}})),'');
   const many={...steer,rows:Array.from({length:9},(_,i)=>({kind:'person',id:'m'+i,text:'note '+i,at:i,state:'queued'}))};

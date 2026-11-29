@@ -35,7 +35,7 @@ test('while the robot asks, its card opens the editor to mark up',()=>{
 
 test('a help with no recording has no card, and nothing breaks',()=>{
   const html=Chat02.feed(model([{...ask,executionId:'e000009'}]),opts());
-  assert.doesNotMatch(html,/c2-frame/);assert.match(html,/Help #1 · the robot asks/);
+  assert.doesNotMatch(html,/c2-frame/);assert.match(html,/Help #1 · Dev asks/);
 });
 
 test('the typed hint is pinned to the moment: thumbnail and plain words, never a code like "@ P2 0:41"',()=>{

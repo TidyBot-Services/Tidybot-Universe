@@ -65,10 +65,29 @@ test('while the robot asks, the NEEDS YOU card ends the conversation and holds t
     wait:{execution_id:'e000006',question:'How do I grip the upper drawer handle?',deadline_at:1795400100}};
   const html=Chat02.feed(m,{helpFrame:eid=>frames[eid]||null,lookOnly:false,needsInner:'<div class="c2-hint live c2-needs-form">FORM</div>'});
   assert.ok(html.trimEnd().endsWith('FORM</div></section>'),'the card is the last thing in the conversation');
-  assert.match(html,/<section class="c2-needs" data-feed-wait aria-label="The robot needs you"><div class="c2-needs-head"><span class="c2-needs-tag">NEEDS YOU<\/span><b>The robot asks<\/b><span class="c2-count" data-c2-deadline="1795400100"><\/span><\/div><p>How do I grip the upper drawer handle\?<\/p>/);
+  assert.match(html,/<section class="c2-needs" data-feed-wait aria-label="The robot needs you"><div class="c2-needs-head"><span class="c2-needs-tag">NEEDS YOU<\/span><div class="c2-av dev"[^]*?<\/div><b>Dev asks<\/b><span class="c2-count" data-c2-deadline="1795400100"><\/span><\/div><p>How do I grip the upper drawer handle\?<\/p>/);
   assert.match(html,/<button type="button" class="c2-link" data-c2-try="6">Watch ▶<\/button><button type="button" class="c2-link" data-hint-open="e000006" data-hint-mode="edit">Open to mark up →<\/button>/);
   assert.match(live,/agentReplyForm\(wait\)\.replace\('<button class="op-reply-send"',pen\+'<button class="op-reply-send"'\)/);
   assert.match(live,/const composer=wait\|\|m\.wait\?\.demo\?'':/);
   assert.match(live,/html=html\.replace\(\/<span class="c2-count" data-c2-deadline="\(\[\^"\]\*\)"><\\\/span>\/,`<b class="c2-count" data-agent-reply-countdown/,'the real countdown');
   assert.match(live,/\[data-hint-pinned="\$\{execution\}"\],\[data-feed-wait\] \[data-hint-open="\$\{execution\}"\]/,'a typed reply is pinned to the card\'s moment');
+});
+
+// 11-29 (owner: "应该有4个icon，Dev，Eval，Advisor，Human，eval也要单独说话 同时四个icon的颜色要所有差别 图标要足够清晰").
+test('four speakers, each with its own icon, name and colour; Eval speaks in its own message after each submission',()=>{
+  const v={version:1,version_id:'v0001',execution_id:'e000001',native_success:false,agree:true};
+  const m=LiteModel.build({view:{experiment_id:'x',key:'k',state:'running',dev_v2_compat:{versions:[v],help_intervals:[
+      {execution_id:'e000001',question:'Where is the handle?',result:{status:'completed',delivered:true,provider:'advisor',content:'Below the counter.'}}]},
+    agent:{tries:[{number:1,execution_id:'e000001',submitted:true}],timeline:[]}},exp:{selection:{human_reply_seconds:120}},now:1e9});
+  const html=Chat02.feed(m,{});
+  const dev=html.indexOf('<div class="c2-msg" data-feed-attempt="1"><div class="c2-av dev"'),ev=html.indexOf('<div class="c2-msg c2-evalmsg" data-feed-eval="1"><div class="c2-av eval"');
+  assert.ok(dev>=0,'Dev sends the submission');assert.ok(ev>dev,'Eval answers it in its own message, right after');
+  assert.match(html.slice(ev),/<b>Eval · Submission 1<\/b>/);
+  assert.doesNotMatch(html.slice(dev,ev),/c2-tag/,'the verdict is Eval\'s, not on Dev\'s card');
+  for(const [kind,name] of [['dev','Dev'],['eval','Eval']]) assert.match(html,new RegExp(`class="c2-av ${kind}"[^>]*><svg[^]*?</svg><span class="c2-av-name">${name}</span>`));
+  assert.match(Chat02.youBubble({hintNo:1,at:1,hint:false},1,'<p>Go left.</p>'),/class="c2-av you"[^>]*><svg[^]*?<span class="c2-av-name">Human<\/span>/);
+  assert.doesNotMatch(html,/class="c2-av[^"]*">(R|Y|AI)</,'no bare letters');
+  const colours=['dev','eval','adv','you'].map(k=>css.match(new RegExp(`#attentionbench-clear\\{[^}]*--c2-${k}:(#[0-9a-f]{6})`))?.[1]);
+  assert.equal(new Set(colours).size,4,'four different colours: '+colours);
+  for(const k of ['dev','eval','adv','you']) assert.match(css,new RegExp(`html\\[data-theme="dark"\\] #attentionbench-clear\\{[^}]*--c2-${k}:#`),`dark value for ${k}`);
 });
