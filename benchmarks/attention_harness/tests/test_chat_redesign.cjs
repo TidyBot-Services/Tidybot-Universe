@@ -128,3 +128,18 @@ test('system errors never reach the conversation raw: scenes, practices and the 
   assert.match(text,/Scene 2: not checked — a system file changed during the run/);
   assert.doesNotMatch(text,/\b\w+(?:Error|Exception)\b|\[host path\]|source drift|unverified|Eval: unavailable|execution_error/);
 });
+
+// 11-29 (owner: "这里hover的时候 应该也可以显示video … 所有的hover，你都需要确保在它identify的fail的时间点的前后10frame").
+test('hover previews play 10 recorded frames either side of the failure, and scene chips preview too',()=>{
+  const start=live.indexOf('  const PEEK_FRAMES=10;'),end=live.indexOf('  function peekSourceOf(');
+  assert.ok(start>0&&end>start);
+  const {peekWindow,PEEK_FRAMES}=vm.runInNewContext(`(()=>{${live.slice(start,end)};return {peekWindow,PEEK_FRAMES}})()`);
+  assert.equal(PEEK_FRAMES,10);
+  const times=Array.from({length:100},(_,i)=>i*0.25);           // one frame every 0.25 s
+  assert.deepEqual(J(peekWindow(times,12.3,25)),{from:9.75,to:15},'frame 49 ± 10 frames: frames 39–59, until frame 60 starts');
+  assert.deepEqual(J(peekWindow(times,0.1,25)),{from:0,to:2.75},'clamped at the start');
+  assert.deepEqual(J(peekWindow(times,null,25)),{from:19.75,to:25},'no failure moment: the last 20 frames');
+  assert.deepEqual(J(peekWindow(null,10,60)),{from:8,to:12.2},'no frame times: the recorder\'s 5 fps');
+  assert.match(live,/const chip=e\.target\.closest\?\.\('\[data-c2-try\],\[data-c2-scene\]'\);/,'scene chips open the preview on hover');
+  assert.doesNotMatch(live,/src\.fail-3|d-4\)/,'no fixed 3 s / 4 s windows left');
+});
