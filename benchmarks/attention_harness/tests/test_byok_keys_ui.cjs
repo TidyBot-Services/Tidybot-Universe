@@ -121,8 +121,9 @@ test('template defaults to Lab and collapsed roles, retaining named lab models a
   for (const role of ['dev', 'eval', 'advisor']) {
     assert.equal((html.match(new RegExp(`name="${role}_model"`, 'g')) || []).length, 1);
     const options = html.match(new RegExp(`<select name="${role}_model"[^>]*>(.*?)</select>`))[1];
-    assert.match(options, /<option selected>gpt-6\.1-sol<\/option><option>gpt-6-astra<\/option>/);
-    assert.equal(options.includes('gpt-6-sol'), role !== 'advisor');
+    // 11-29 (owner): every model Codex lists, for every role, default first.
+    assert.match(options, /^<option selected>gpt-6\.1-sol<\/option><option>gpt-6\.2-sol<\/option>/);
+    for (const model of ['gpt-6-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.6-luna']) assert.ok(options.includes(`<option>${model}</option>`), `${role} ${model}`);
   }
   assert.match(html, /data-key-value type="password" autocomplete="off"/);
   assert.equal((html.match(/data-key-value/g) || []).length, 1);
