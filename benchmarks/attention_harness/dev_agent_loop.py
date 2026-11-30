@@ -852,10 +852,14 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
             client=advisor,demo=manifest['demos'][cell['task_id']],quota=quota if providers['advisor'] is None else None,memory=memory,agent_policy_version=agent_policy_version)
         # Standard eval-vs-native-success v2 (owner 11-29): Eval sees no more than Dev. No per-seed simulator criteria
         # (native_criteria) and no success condition Dev cannot read; the public one is the same file Dev reads.
+        from .dev_capability_switches import enabled as capability_on
+        from .franka365.success_rules import EVAL_RULE as PUBLIC_RULE, rule as public_rule
+        # 11-30 (owner): a run with a public success rule gives Eval that rule (task.json success_rule) to judge by.
+        public_rule_text=PUBLIC_RULE if capability_on(config,'public_success_rule') and public_rule(cell['task_id']) else ''
         evaluator=Evaluator(workspace,model=manifest['eval_model'],quota=quota if providers['eval'] is None else None,success_condition=dev_condition,
             **({'provider':providers['eval']} if providers['eval'] else {}),
             redact=dev_condition is None,
-            prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if dev_condition else '')+UNCONFIRMED_RULE
+            prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if dev_condition else '')+UNCONFIRMED_RULE+public_rule_text
                 +(SCENE_SCOPE_RULE if manifest.get('cross_seed') and not validation else ''))  # scene 1 is the own scene
         execution_options={}
         if validation:
@@ -885,7 +889,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
                     if manifest.get('success_condition_dev_visible') else None)
                 scene_eval=Evaluator(workspace,model=manifest['eval_model'],quota=quota if providers['eval'] is None else None,
                     success_condition=scene_condition,provider=providers['eval'],redact=True,
-                    prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if scene_condition else '')+UNCONFIRMED_RULE+SCENE_SCOPE_RULE)
+                    prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if scene_condition else '')+UNCONFIRMED_RULE+public_rule_text+SCENE_SCOPE_RULE)
                 return scene_eval,'container' if scene_condition else 'none'
         scene_prober_factory=(lambda seed:Prober(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
             private_dir=workspace.private/'scenes'/str(seed),vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners,planner_state_dir=workspace.private)) if cross_seed and cross_seed.v3 else None
