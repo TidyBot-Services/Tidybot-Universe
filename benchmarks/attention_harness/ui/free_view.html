@@ -128,10 +128,20 @@
   #hintover{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;background:none}
   body.hinting #tools,body.hinting #bar,body.hinting #head,body.hinting .shade,body.hinting #close{display:none!important}
   body[data-followed] #bar{display:none}  /* 11-25: the run page's player drives this box */
+  /* 11-29 (owner: a try switch sat on the old try for seconds): while another try loads, the old picture stops and dims and
+     says what is coming, so it never looks stuck on the old try (and still no black flash). */
+  #gl{transition:filter .18s ease}
+  body[data-switching] #gl{filter:brightness(.5) saturate(.5)}
+  #switching{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;display:none;align-items:center;gap:9px;padding:8px 14px;border-radius:999px;background:#000b;color:#fff;font:600 13px/1.2 "DM Sans",system-ui,sans-serif;pointer-events:none}
+  body[data-switching] #switching{display:flex}
+  #switching i{width:12px;height:12px;border-radius:50%;border:2px solid #fff6;border-top-color:#fff;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){#switching i{animation:none}}
 </style>
 </head>
 <body data-state="loading">
 <canvas id="gl"></canvas>
+<div id="switching" role="status" aria-live="polite"><i aria-hidden="true"></i><span id="switchingText">Loading</span></div>
 <div class="shade t"></div><div class="shade b"></div>
 
 <div id="head" class="ui">
@@ -938,27 +948,61 @@ async function liveTick(base, g = gen) {
 
 /* ---------- load (three GETs, then the page is on its own) ---------- */
 let gen = 0, meshBufs = [];
-async function load(swap = false) {
-  const g = ++gen;
-  // Only this site's own attempt route is ever read; anything else in ?data= is refused.
-  const base = new URLSearchParams(location.search).get('data') || '';
-  if (!/^\/api\/dev-v2\/experiments\/devexp-[a-f0-9]{24}\/cells\/[a-f0-9]{64}\/agent\/files\/free-view\/(e\d+|live|v[0-9]{4}\/scene-(?:[2-9]|[1-9][0-9]+))$/.test(base)) throw new Error('this link does not name a submission');
-  live = base.endsWith('/live');
-  if (live) $('ltext').textContent = 'Starting the live 3D view';
-  const get = async (name, kind) => {
+// Only this site's own attempt route is ever read; anything else in ?data= is refused.
+const BASE_RE = /^\/api\/dev-v2\/experiments\/devexp-[a-f0-9]{24}\/cells\/[a-f0-9]{64}\/agent\/files\/free-view\/(e\d+|live|v[0-9]{4}\/scene-(?:[2-9]|[1-9][0-9]+))$/;
+// 11-29 (owner: switching tries lagged): the geometry on the GPU and its fingerprint (geom.sha256). Tries of one scene
+// usually share it, so a switch then fetches only scene.json and the poses. Small files of nearby tries are fetched ahead.
+let geomHash = '', smallCache = new Map();
+async function getFile(base, name, kind) {
     const r = await fetch(base + '/' + name, {credentials: 'same-origin'});
     if (!r.ok) { let why = ''; try { const e = (await r.json()).error; why = typeof e === 'string' ? e : (e && e.message) || ''; } catch (e) {} throw new Error(why || name + ': HTTP ' + r.status); }
     if (kind === 'json') return r.json();
+    if (kind === 'text') return (await r.text()).trim();
     // The two big files travel gzip-packed (about 6 MB instead of 15) and are unpacked here.
     if (typeof DecompressionStream !== 'function') throw new Error('this browser is too old to unpack the scene (it needs DecompressionStream)');
     return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  };
-  const [sc, geom, pose] = live
-    ? await Promise.all([get('scene.json', 'json'), get('geom.bin.gz', 'arrayBuffer'), new ArrayBuffer(0)])
-    : await Promise.all([get('scene.json', 'json'), get('geom.bin.gz', 'arrayBuffer'), get('poses.bin.gz', 'arrayBuffer')]);
+}
+// scene.json, poses and the geometry fingerprint of one finished try (a few hundred KB); kept for a later switch.
+function smallFiles(base) {
+  if (!smallCache.has(base)) {
+    const p = Promise.all([getFile(base, 'scene.json', 'json'), getFile(base, 'poses.bin.gz', 'arrayBuffer'), getFile(base, 'geom.sha256', 'text').catch(() => '')]);
+    p.catch(() => smallCache.delete(base));
+    smallCache.set(base, p);
+    while (smallCache.size > 8) smallCache.delete(smallCache.keys().next().value);
+  }
+  return smallCache.get(base);
+}
+// Fetch nearby tries ahead, one at a time once this one is shown (it also has the host build their 3D, the slow first step).
+let prefetchQueue = [];
+function prefetch(bases) {
+  prefetchQueue = bases.filter(b => BASE_RE.test(b) && !b.endsWith('/live') && !smallCache.has(b));
+  const next = () => { const b = prefetchQueue.shift(); if (!b) return; smallFiles(b).catch(() => {}).finally(() => setTimeout(next, 300)); };
+  setTimeout(next, 800);
+}
+// Without a list from the run page: the tries just before and after this one (eNNNNNN numbers run on within a cell).
+function nearbyBases(base) {
+  const m = /^(.*\/free-view\/)e(\d+)$/.exec(base); if (!m) return [];
+  const n = Number(m[2]), w = m[2].length;
+  return [n + 1, n - 1].filter(k => k > 0).map(k => m[1] + 'e' + String(k).padStart(w, '0'));
+}
+async function load(swap = false) {
+  const g = ++gen;
+  const base = new URLSearchParams(location.search).get('data') || '';
+  if (!BASE_RE.test(base)) throw new Error('this link does not name a submission');
+  live = base.endsWith('/live');
+  if (live) $('ltext').textContent = 'Starting the live 3D view';
+  const get = (name, kind) => getFile(base, name, kind);
+  let sc, geom = null, pose, hash = '';
+  if (live) [sc, geom, pose] = await Promise.all([get('scene.json', 'json'), get('geom.bin.gz', 'arrayBuffer'), new ArrayBuffer(0)]);
+  else {
+    [sc, pose, hash] = await smallFiles(base);
+    if (g !== gen) return;
+    if (!(swap && hash && hash === geomHash && meshVao)) geom = await get('geom.bin.gz', 'arrayBuffer');
+  }
   if (g !== gen) return;
   // 11-24 (user: no black flash between tries): a swap keeps the old picture up (nothing is drawn while scene is null) and
-  // then replaces the buffers; the old scene's GPU memory is given back.
+  // then replaces the buffers; the old scene's GPU memory is given back. Same geometry (same fingerprint): the buffers stay.
+  if (geom) {
   if (swap) { scene = null; if (meshVao) gl.deleteVertexArray(meshVao); meshBufs.forEach(b => gl.deleteBuffer(b)); meshBufs = []; }
   const vao = gl.createVertexArray(); meshVao = vao; gl.bindVertexArray(vao);
   const vbo = gl.createBuffer(), ibo = gl.createBuffer(); meshBufs = [vbo, ibo];
@@ -970,6 +1014,8 @@ async function load(swap = false) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(geom, sc.vertex_bytes), gl.STATIC_DRAW);
   hintKeep(geom, sc);
+  geomHash = live ? '' : hash;
+  } else scene = null;
   nMoving = sc.moving_bodies.length; dt = sc.motion.seconds_per_frame; holds = sc.motion.holds || [];
   if (live) {
     // Live: poses arrive while the attempt runs (see liveTick); start with the frames written so far.
@@ -1016,6 +1062,8 @@ async function load(swap = false) {
     $('golive').onclick = () => { const q = new URLSearchParams(location.search); q.set('data', fromLiveParam()); q.delete('from'); q.delete('retry'); location.replace(location.pathname + '?' + q.toString()); };
   }
   scene = sc; last = performance.now(); clearTimeout(slow);
+  delete document.body.dataset.switching;
+  if (!live) prefetch(nearbyBases(base));
   if (HINT) tellParent('hint-ready');
   document.body.dataset.state = 'ready'; setTimeout(() => { if (document.body.dataset.state === 'ready') $('loading').hidden = true; }, 700);
 }
@@ -1053,8 +1101,11 @@ window.addEventListener('message', e => {
   history.replaceState(null, '', url);
   time = 0; liveFollow = true; liveEnded = false; lastMoveAt = 0;
   $('live').hidden = true; $('golive').hidden = true; $('golive').onclick = () => setLiveFollow(true); $('livemsg').hidden = true;
+  const coming = String(e.data.attempt || '').replace(/[^\w ·]+/g, ' ').replace(/\s+/g, ' ').trim();
+  $('switchingText').textContent = 'Loading ' + (coming || 'the next try') + '…';
+  document.body.dataset.switching = '1'; playing = false;
   load(true).then(() => { if (!new URLSearchParams(location.search).has('paused')) setPlaying(true); })
-    .catch(err => { $('loading').hidden = false; fail((live ? '' : 'Could not load the scene: ') + err.message); if (live) { $('word').textContent = 'WAITING'; retryLive(); } });
+    .catch(err => { delete document.body.dataset.switching; $('loading').hidden = false; fail((live ? '' : 'Could not load the scene: ') + err.message); if (live) { $('word').textContent = 'WAITING'; retryLive(); } });
 });
 </script>
 </body>
