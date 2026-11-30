@@ -4019,7 +4019,7 @@
         const codex=select.querySelector('option[value="codex"]');
         if(labCodex)codex.textContent=labCodex.label;else codex.remove();
       }
-      if(labCodex)form.model_source.value=noParcc?'codex':'parcc'; // Run tab: offered, never preselected (a person picks Lab Codex on purpose).
+      if(labCodex)form.model_source.value='codex'; // 11-29 (owner): PARCC is not usable now, so Lab Codex is preselected.
       if(labCodex&&Number.isFinite(labCodex.quota_stop_percent))form.quota_stop_percent.value=String(labCodex.quota_stop_percent);
       form.addEventListener('ab-keys-change',updateSummary);
       window.Lobby.shapeNewRun(form);
