@@ -44,6 +44,17 @@ def _moved(start, end):
     return moved
 
 
+STOPPED = ('stopped', 'dropped')
+
+
+def call_failed(result):
+    """A call that ran but did not do what was asked (Franka: ok false, or stopped/dropped).
+
+    Such calls are completed at the trace level, so only their result says they failed.
+    """
+    return isinstance(result, dict) and (result.get('ok') is False or result.get('status') in STOPPED)
+
+
 def _call(index, row):
     out = dict(i=index, call=f"{row.get('source')}.{row.get('operation')}", status=row.get('status'))
     arguments = row.get('arguments')
@@ -55,6 +66,8 @@ def _call(index, row):
     result = row.get('result')
     if isinstance(result, dict) and result.get('rejected'):
         out['rejected'] = _short({k: result[k] for k in ('reason',) if k in result}, 300)
+    elif call_failed(result):
+        out['failed'] = _short({k: result[k] for k in ('status', 'reason') if k in result}, 300)
     return out
 
 
@@ -63,7 +76,8 @@ def build(execution_id, *, outcome, trace, stdout, stderr, initial_observation, 
     calls = [_call(i, row) for i, row in enumerate(trace if isinstance(trace, list) else []) if isinstance(row, dict)]
     failed = [row for row in (trace if isinstance(trace, list) else []) if isinstance(row, dict)
               and (row.get('status') == 'failed' or full_failure and row.get('status') == 'rejected' or row.get('error')
-                   or (isinstance(row.get('result'), dict) and row['result'].get('rejected')))]
+                   or (isinstance(row.get('result'), dict) and row['result'].get('rejected'))
+                   or call_failed(row.get('result')))]
     shown = calls if len(calls) <= CALL_ROWS else calls[:10] + [dict(omitted=len(calls) - CALL_ROWS)] + calls[-(CALL_ROWS - 10):]
     start, end = _objects(initial_observation), _objects(final_observation)
     return dict(
