@@ -707,6 +707,7 @@ details.ab-tr-task[open]>summary .ab-tr-chev{transform:rotate(90deg)}
 .ab-tr-flag{font:600 11px "DM Sans",system-ui,sans-serif;padding:2px 7px;border-radius:999px;white-space:nowrap}
 .ab-tr-flag[data-o="live"]{background:var(--sh-runbg);color:var(--sh-runink)}
 .ab-tr-flag[data-o="wait"]{background:var(--sh-warnbg);color:var(--sh-warnink)}
+.ab-tr-flag[data-o="queued"]{background:var(--sh-soft,#f1ede4);color:var(--sh-ink2,#6b6457)}
 .ab-tr-pols{display:flex;flex-wrap:wrap;gap:4px;margin:0 10px 6px 28px}
 html body #attentionbench-clear .ab-tr-pols button{height:auto!important;margin:0!important;padding:2px 8px!important;border:1px solid var(--sh-line)!important;border-radius:999px!important;background:transparent!important;color:var(--sh-mut)!important;font:500 11.5px "DM Sans",system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important;box-shadow:none!important;cursor:pointer}
 html body #attentionbench-clear .ab-tr-pols button i{font-style:normal;opacity:.8}
@@ -1454,6 +1455,10 @@ html body #attentionbench-clear#attentionbench-clear[data-operator-view="true"] 
 #attentionbench-clear .ab-tr-entry{border-radius:10px;margin:2px 0}
 #attentionbench-clear .ab-tr-entry>summary{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:10px;cursor:pointer;list-style:none}
 #attentionbench-clear .ab-tr-entry>summary::-webkit-details-marker{display:none}
+/* 11-30 (owner): a group with a running run stands out: tinted row and a running accent on the left. */
+#attentionbench-clear .ab-tr-entry[data-live="true"]>summary{background:var(--sh-runbg);box-shadow:inset 3px 0 0 var(--sh-runink)}
+#attentionbench-clear .ab-tr-entry>summary .ab-tr-flag{flex:none}
+#attentionbench-clear .ab-tr-entry[data-live="true"]>summary .ab-tr-flag[data-o="live"]{background:var(--sh-runink);color:var(--sh-runbg)}
 #attentionbench-clear .ab-tr-entry>summary:hover,#attentionbench-clear .ab-tr-entry[open]>summary{background:var(--sh-soft,#f1ede4)}
 #attentionbench-clear .ab-tr-elabel{flex:1;min-width:0;font:500 12.5px "DM Sans",system-ui,sans-serif;overflow-wrap:anywhere}
 #attentionbench-clear .ab-tr-escore{white-space:nowrap;font:500 12px "DM Sans",system-ui,sans-serif;color:var(--sh-mut);font-variant-numeric:tabular-nums}

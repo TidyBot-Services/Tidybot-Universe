@@ -830,7 +830,9 @@
       const best=[...e.best.values()],priced=best.filter(x=>x.priced);
       const money=priced.reduce((a,x)=>a+(x.total||0),0),solved=priced.reduce((a,x)=>a+(x.solved||0),0);
       return Object.assign(e,{scenes:best.reduce((a,x)=>a+(x.scenes||0),0),tasks:best.length,priced:priced.length,unpriced:best.length-priced.length,
-        money,solved,j:solved?money/solved:null,mine:e.all.some(r=>window.Lobby?.isMine?.(r)),live:e.all.some(recordIsActive)});
+        money,solved,j:solved?money/solved:null,mine:e.all.some(r=>window.Lobby?.isMine?.(r)),live:e.all.some(recordIsActive),
+        // 11-30 (owner: "不知道哪个在跑"): how many of this group's runs run now / wait in line.
+        running:e.all.filter(recordIsActive).length,queued:e.all.filter(r=>r.lobby?.state==='queued').length});
     });
     // 11-29 (owner, paper eq. 1): by J(w) = the entry's total over its solved tasks (the best run of each task), lowest
     // first; entries with no solve after, by more scenes solved, more tasks tried, then less money (no priced run last).
@@ -853,7 +855,7 @@
       const more=e.all.filter(r=>r.task_id===t).length-1;
       return treeRow(x.row,x,{name,more});
     }).join('');
-    return `<details class="ab-tr-entry" data-tree-node="${esc(key)}" data-live="${e.live}" ${open?'open':''}><summary title="${esc(why)}"><span class="ab-tr-rank" title="Place ${e.place} in the ${esc(bundle.name.toLowerCase())}">${e.place}</span>${window.Lobby?.avatar?window.Lobby.avatar(e.person,'sm'):''}<span class="ab-tr-elabel">${esc(label)}</span><span class="ab-tr-escore"><b>${bundleTasksSolved(e.scenes)}/${bundle.tasks.length}</b> ${esc(money)}</span></summary><div class="ab-tr-ebody">${tasks}</div></details>`;
+    return `<details class="ab-tr-entry" data-tree-node="${esc(key)}" data-live="${e.live}" ${open?'open':''}><summary title="${esc(why)}"><span class="ab-tr-rank" title="Place ${e.place} in the ${esc(bundle.name.toLowerCase())}">${e.place}</span>${window.Lobby?.avatar?window.Lobby.avatar(e.person,'sm'):''}<span class="ab-tr-elabel">${esc(label)}</span>${e.running?`<span class="ab-tr-flag" data-o="live" title="${e.running} of this group's runs are running now">${e.running} running</span>`:''}${e.queued?`<span class="ab-tr-flag" data-o="queued" title="${e.queued} of this group's runs wait for a free slot">${e.queued} queued</span>`:''}<span class="ab-tr-escore"><b>${bundleTasksSolved(e.scenes)}/${bundle.tasks.length}</b> ${esc(money)}</span></summary><div class="ab-tr-ebody">${tasks}</div></details>`;
   }
   function bundlesHtml(rows){
     if(!frankaMode)return '';
@@ -864,10 +866,11 @@
     const html=TASK_BUNDLES.map(b=>{
       const entries=bundleEntries(b,rows),key=`bundle:${b.id}`,open=sidebarQuery?true:treeOpen.has(key)?treeOpen.get(key):b.id==='easy';
       const shown=entries.filter(e=>!mineOnly||e.mine),mine=mineOnly?entries.find(e=>e.mine):null;
-      const live=entries.filter(e=>e.live).length;
+      // 11-30: count runs, not groups (3 groups could hold 6 running runs).
+      const live=entries.reduce((a,e)=>a+e.running,0),queued=entries.reduce((a,e)=>a+e.queued,0);
       const place=mine?`<p class="ab-tr-place" data-tree-place>Your place: <b>#${mine.place}</b> of ${entries.length}</p>`:'';
       const body=shown.length?shown.map(e=>bundleEntryHtml(b,e,ranksByTask)).join(''):`<p class="ab-sidebar-empty">${mineOnly?'You have no runs on these tasks yet.':'No runs on these tasks yet.'}</p>`;
-      return `<details class="ab-tr-task ab-tr-bundle" data-tree-node="${esc(key)}" data-bundle="${esc(b.id)}" ${open?'open':''}><summary><span class="ab-tr-chev" aria-hidden="true">›</span><b>${esc(b.name)}</b>${live?`<span class="ab-tr-flag" data-o="live">${live} running</span>`:''}<small>${entries.length}</small></summary><div class="ab-tr-body">${place}${body}</div></details>`;
+      return `<details class="ab-tr-task ab-tr-bundle" data-tree-node="${esc(key)}" data-bundle="${esc(b.id)}" ${open?'open':''}><summary><span class="ab-tr-chev" aria-hidden="true">›</span><b>${esc(b.name)}</b>${live?`<span class="ab-tr-flag" data-o="live" title="Runs running now in this bundle">${live} running</span>`:''}${queued?`<span class="ab-tr-flag" data-o="queued" title="Runs waiting for a free slot">${queued} queued</span>`:''}<small>${entries.length}</small></summary><div class="ab-tr-body">${place}${body}</div></details>`;
     }).join('');
     return `<p class="ab-tr-section">Bundles · 5 tasks each</p>${html}<p class="ab-tr-section">Single tasks</p>`;
   }
