@@ -28,14 +28,17 @@ def test_new_agent_models_keep_the_default(model):
 
 
 def test_unknown_agent_advisor_model_refused():
-    with pytest.raises(ValueError):normalize(dict(SELECTION, advisor_model='gpt-6-sol'))
+    # 11-29 (owner): every model Codex lists may advise; only a model nobody offers is refused.
+    with pytest.raises(ValueError):normalize(dict(SELECTION, advisor_model='gpt-unknown'))
+    assert normalize(dict(SELECTION, advisor_model='gpt-6-luna'))['advisor_model'] == 'gpt-6-luna'
 
 
 def test_one_call_client_still_refuses_other_models():
     with pytest.raises(ParccError, match='model'):
         CodexClient().chat(model='gpt-6.1-sol', messages=[], max_tokens=1)
     client = advisor_client(None, {'model_source': 'codex'})
-    assert client.models == {'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.2-astra', 'gpt-6.2-sol'} and client.timeout_seconds == 90
+    from benchmarks.attention_harness.dev_agent_config import MODELS
+    assert client.models == set(MODELS) and {'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.6-luna'} <= client.models and client.timeout_seconds == 90
     assert codex_client.MODEL == 'gpt-6-astra'
 
 
@@ -44,7 +47,7 @@ def test_advisor_normalize_accepts_agent_model_only_for_agent_configs():
     sol = dict(default_config(True, 'codex'), model='gpt-6.1-sol')
     assert normalize_advisor(sol, 'codex', agent=True)['model'] == 'gpt-6.1-sol'
     with pytest.raises(ValueError):normalize_advisor(sol, 'codex')
-    with pytest.raises(ValueError):normalize_advisor(dict(sol, model='gpt-6-sol'), 'codex', agent=True)
+    with pytest.raises(ValueError):normalize_advisor(dict(sol, model='gpt-unknown'), 'codex', agent=True)
     with pytest.raises(ValueError):normalize_advisor(dict(sol, prompt_version='other'), 'codex', agent=True)
 
 
