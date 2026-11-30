@@ -16,13 +16,13 @@
   "google_email_suffixes": ["upenn.edu"],
   "lab_codex": {
     "model": "gpt-6.1-sol",
-    "models": ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra"],
+    "models": ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
     "effort": "high",
     "runs_per_day": 1000,
     "stop_percent": 100
   },
   "limits": {
-    "versions": 5,
+    "versions": 20,
     "runs_per_day": 1000,
     "help_requests": 5,
     "wall_seconds": 21600,

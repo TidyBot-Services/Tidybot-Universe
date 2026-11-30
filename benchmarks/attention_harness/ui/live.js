@@ -3471,7 +3471,9 @@
   const KEY_ROLES=[['dev','Dev agent','Writes the robot program and practices it in the simulator, then makes a submission'],['eval','Eval agent','After each submission runs on its seeds, looks at the scene and gives a verdict, evidence and suggestions'],['advisor','Advisor','Answers help requests that the AI answers']];
   // What each lab source offers per role. PARCC runs Dev on GLM only; Eval may use Qwen, which reads images (11-11, user);
   // the Advisor may also use gpt-oss-120b, which reads text only and cannot call tools on PARCC.
-  const LAB_MODELS={codex:{dev:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol','gpt-6.2-sol','gpt-6.2-astra'],eval:['gpt-6.1-sol','gpt-6-astra','gpt-6-sol','gpt-6.2-sol','gpt-6.2-astra'],advisor:['gpt-6.1-sol','gpt-6-astra','gpt-6.2-sol','gpt-6.2-astra']},
+  // 11-29 (owner): every model Codex lists, for every role (all take effort high and read images).
+  const CODEX_ALL=['gpt-6.1-sol','gpt-6.2-sol','gpt-6.2-astra','gpt-6.1-terra','gpt-6-astra','gpt-6-sol','gpt-6-luna','gpt-5.6-sol','gpt-5.6-terra','gpt-5.6-luna'];
+  const LAB_MODELS={codex:{dev:[...CODEX_ALL],eval:[...CODEX_ALL],advisor:[...CODEX_ALL]},
     parcc:{dev:['parcc/GLM'],eval:['parcc/GLM','parcc/Qwen'],advisor:['parcc/GLM','parcc/Qwen','openai/gpt-oss-120b']}};
   const KEY_CHECKS=[['auth','Key accepted'],['chat','Chat works'],['streaming','Streaming'],['tools','Tool calls'],['vision','Images']];
   // Eval and Advisor may use a model that cannot read images; the run then says so, and is sent none.

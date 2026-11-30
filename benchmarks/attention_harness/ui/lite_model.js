@@ -457,6 +457,14 @@
     'gpt-6.1-sol': {label: 'gpt-6.1-sol', p: [2, 0.10, 10]},
     'gpt-6.2-sol': {label: 'gpt-6.2-sol', p: [2, 0.10, 10]},  // 11-25: OpenRouter openai/gpt-6.2-sol list price, read 2026-11-25
     'gpt-6.2-astra': {label: 'gpt-6.2-astra', p: [8, 0.40, 40]},  // 11-25: OpenRouter openai/gpt-6.2-astra list price, read 2026-11-25
+    // 11-29: OpenRouter openai/<model> list prices, read 2026-11-29 (same as harness dev_agent_token_caps.PRICES).
+    'gpt-6.1-terra': {label: 'gpt-6.1-terra', p: [1, 0.05, 5]},
+    'gpt-6-astra': {label: 'gpt-6-astra', p: [10, 1.0, 50]},
+    'gpt-6-sol': {label: 'gpt-6-sol', p: [2, 0.2, 10]},
+    'gpt-6-luna': {label: 'gpt-6-luna', p: [0.1, 0.01, 0.5]},
+    'gpt-5.6-sol': {label: 'gpt-5.6-sol', p: [4, 0.4, 20]},
+    'gpt-5.6-terra': {label: 'gpt-5.6-terra', p: [2, 0.2, 12]},
+    'gpt-5.6-luna': {label: 'gpt-5.6-luna', p: [0.2, 0.02, 1.2]},
     'parcc/GLM': {label: 'GLM-5.3', p: [0.07, 0.0689, 1.40]},
     'parcc/Qwen': {label: 'Qwen3.6-35B-A3B', p: [0.05, 0.025, 0.70]},
     'openai/gpt-oss-120b': {label: 'gpt-oss-120b', p: [0.05, 0.05, 0.25]}
