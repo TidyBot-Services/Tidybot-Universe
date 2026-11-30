@@ -24,8 +24,9 @@ CAPABILITIES = {
     'python_full': (('franka',), 'ordinary Python in policies (owner 11-27): common builtins (isinstance, map, filter, '
                     'set, ...) and import math / numpy / json; still no files, network, eval/exec/getattr, _names or '
                     'classes, and the bubblewrap process sandbox is unchanged (item 15)'),
-    'contact_details': (('franka',), 'default OFF for now: an arm move stopped by contact returns which robot part touched which scene '
-                        'body, the contact force and where the hand stopped (11-28)'),
+    'contact_details': (('franka',), 'an arm move stopped by contact returns which robot part touched which scene '
+                        'body, the contact force and where the hand stopped, and says when that contact is at the '
+                        "move's own target (11-28; default ON for new runs since 11-30)"),
     'contact_force_stop': (('franka',), 'default OFF: a new arm contact stops a move only above 10 N; lighter touches '
                            'are logged and the move continues (11-28)'),
     # 11-30 (owner): after EASY15-terra, Dev and Eval could not see why a run failed or passed.
@@ -46,9 +47,9 @@ def applicable(embodiment):
 # Capabilities a new run gets OFF unless its selection switches them on. no_curobo was here for the 11-25 A/B
 # experiment; the owner made it the default on 11-26 (switch it off per run to get the cuRobo motion layer back).
 # 11-28: contact_force_stop loosens the owner's contact-stop safety rule (04-rules: owner in person), so it stays OFF
-# until the owner decides. contact_details starts OFF so the queued EASY15c batch keeps HARD15's switches; flip it
-# to the default (remove it here) once that batch is submitted.
-DEFAULT_OFF = frozenset({'contact_force_stop', 'contact_details'})
+# until the owner decides. contact_details started OFF so EASY15c kept HARD15's switches; 11-30 (EASY15-terra
+# review: 293 bare arm_contact stops) it is ON for new runs.
+DEFAULT_OFF = frozenset({'contact_force_stop'})
 
 
 def default(embodiment):

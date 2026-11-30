@@ -48,8 +48,7 @@ def test_the_program_receives_contact_from_every_arm_route():
 
 def test_defaults_and_docs():
     block = caps.default('franka')
-    assert block['contact_details'] is False and block['contact_force_stop'] is False  # both OFF until decided
-    block = dict(block, contact_details=True)
+    assert block['contact_details'] is True and block['contact_force_stop'] is False  # 11-30: details ON for new runs
     on = dict(embodiment='franka', dev_capabilities=block)
     assert sdk.CONTACT_DETAILS_TEXT in sdk.capability_text(on) and sdk.CONTACT_FORCE_STOP_TEXT not in sdk.capability_text(on)
     old = dict(on, dev_capabilities={k: v for k, v in block.items() if k not in ('contact_details', 'contact_force_stop')})
@@ -86,3 +85,43 @@ def test_real_kitchen_contact_stop_names_the_part_and_the_body(tmp_path):
     assert c['robot_part'] and c['touched'] and c['force_n'] > 0 and len(c['hand_stopped_at']) == 3
     logged = [json.loads(l) for l in (tmp_path / 'native-actions.jsonl').read_text().splitlines()]
     assert any(v.get('event') == 'arm_contact' and v['stopped'] == c for v in logged)
+
+
+def test_a_stop_at_the_move_target_carries_the_contact_true_hint(monkeypatch):
+    from benchmarks.attention_harness.franka365 import executor
+    e, q, contacts = joint_mover(monkeypatch)
+    contacts[0] = {(1, 2)};e.contact_details = True
+    near = []
+    monkeypatch.setattr(tools, 'contact_near', lambda env, pair, point, radius: near.append((pair, list(point), radius)) or point[0] > 0)
+    r = e.joint_move(GOAL, .5, request_id='a', primitive='move_to', target_position=np.array([.5, .1, .9]))
+    assert r['contact']['hint'] == executor.TARGET_TOUCH_HINT and 'contact=True' in r['contact']['hint']
+    assert near == [((1, 2), [.5, .1, .9], tools.TARGET_TOUCH_RADIUS_M)]
+    q[:] = 0;e.goals = np.zeros(7);e.sequence = 0
+    r = e.joint_move(GOAL, .5, request_id='b', primitive='move_to', target_position=np.array([-.5, .1, .9]))
+    assert r['reason'] == 'arm_contact' and 'hint' not in r['contact']  # touched something away from the target
+    q[:] = 0;e.goals = np.zeros(7);e.sequence = 0;e.contact_details = False
+    r = e.joint_move(GOAL, .5, request_id='c', primitive='move_to', target_position=np.array([.5, .1, .9]))
+    assert 'contact' not in r  # switched off (every run created before 11-30): result unchanged
+
+
+def test_move_to_passes_its_goal_for_the_hint(monkeypatch):
+    from benchmarks.attention_harness.franka365 import executor
+    seen = {}
+    e = executor.FrankaExecutor.__new__(executor.FrankaExecutor)
+    e.env = type('Env', (), dict(sim=type('Sim', (), dict(forward=lambda self: None))()))()
+    e.check_live = lambda: None
+    monkeypatch.setattr(tools, 'rotation_of', lambda q: np.eye(3))
+    monkeypatch.setattr(tools, 'simple_ik', lambda env, ex, target, rot: dict(reachable=True, qpos=[0.] * 7,
+                        minimum_joint_margin_rad=.1, joint_margin_limit_rad=.05, reason=None))
+    e.joint_move = lambda goal, speed, **k: seen.update(k) or {}
+    e.move_to([.4, .2, 1.], [0, 0, 0, 1], .5, request_id='r')
+    assert list(seen['target_position']) == [.4, .2, 1.]
+
+
+def test_contact_near_reads_the_pair_contact_points():
+    C = lambda g1, g2, pos: type('C', (), dict(geom1=g1, geom2=g2, pos=np.array(pos)))()
+    data = type('D', (), dict(contact=[C(3, 4, [0, 0, 0]), C(2, 1, [1., 0, 1.03])], ncon=2))()
+    env = type('Env', (), dict(sim=type('S', (), dict(data=data))()))()
+    assert tools.contact_near(env, (1, 2), [1., 0, 1.], .05)
+    assert not tools.contact_near(env, (1, 2), [1., 0, 1.1], .05)
+    assert not tools.contact_near(env, (1, 5), [1., 0, 1.], .05)
