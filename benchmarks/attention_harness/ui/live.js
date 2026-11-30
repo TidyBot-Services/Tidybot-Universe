@@ -7730,8 +7730,18 @@
     const n=Number(run.execution_id.slice(1));
     return {tryNo:n,source:`Practice ${n} · now`,rows:steps,live:true,closed:stored('attention.c2.plan')!=='open'};
   }
+  // 11-29 (owner: between practices the plan showed an older practice): the plan of the practice that just ran is kept from its last
+  // live state until a finished practice at least as new has its full result; a step still marked running then reads as not reached.
+  let lastLivePlan=null;
   function planFor(snapshot,m){
-    const live=livePlanFor(snapshot);if(live)return live;
+    const live=livePlanFor(snapshot);
+    if(live){lastLivePlan={key:snapshot?.run?.run_id||'',plan:live};return live;}
+    const done=planFromFinished(snapshot,m),kept=lastLivePlan&&lastLivePlan.key===(snapshot?.run?.run_id||'')?lastLivePlan.plan:null;
+    if(kept&&(!done||Number(done.tryNo)<Number(kept.tryNo)))
+      return {...kept,live:false,source:`Practice ${kept.tryNo}`,rows:kept.rows.map(r=>r.state==='running'?{...r,state:'todo'}:r),closed:stored('attention.c2.plan')!=='open'};
+    return done;
+  }
+  function planFromFinished(snapshot,m){
     const snap=snapshot;if(!snap?.agent||!m)return null;
     const tries=[...m.attempts.flatMap(a=>a.practice||[]),...(m.current?.tries||[])].sort((a,b)=>b.number-a.number);
     const all=[...(snap.attempts||[]),...(snap.try_attempts||[])];

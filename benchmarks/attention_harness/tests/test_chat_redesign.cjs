@@ -168,6 +168,26 @@ test('a running practice ticks finished steps and shows the next one as running'
   assert.match(h,/<li data-state="todo"><button[^>]*title="Not reached yet" disabled><i aria-hidden="true">4<\/i><span>pull the drawer/);
   assert.match(runPlan(-1,false),/step 1 of 4: look at the scene/,'nothing finished yet: the first step is running');
   const f=runPlan(2,true);assert.match(f,/data-state="stuck">stuck at step 3: reach the handle/);assert.doesNotMatch(f,/data-state="running"/,'a refusal stops the plan there');
-  assert.match(live,/function livePlanFor\(snap\)/);assert.match(live,/const live=livePlanFor\(snapshot\);if\(live\)return live;/);
+  assert.match(live,/function livePlanFor\(snap\)/);assert.match(live,/const live=livePlanFor\(snapshot\);\n    if\(live\)\{lastLivePlan=/);
   assert.match(live,/if\(\/\^e\\d\{6\}\$\/\.test\(String\(meta\.execution_id\|\|''\)\)\)/,'the frame stream feeds it');
+});
+
+// 11-29 (owner: "Yes, fix it" — between practices the plan showed an older practice, e.g. Practice 2 after Practice 7 ran).
+test('between practices the plan keeps the practice that just ran until a newer finished one has its full result',()=>{
+  const start=live.indexOf('  let lastLivePlan=null;'),end=live.indexOf('  function planFromFinished(');
+  assert.ok(start>0&&end>start);
+  const ctx={liveNow:null,finished:null,stored:()=>null};
+  const planFor=vm.runInNewContext(`(()=>{const livePlanFor=()=>liveNow,planFromFinished=()=>finished;${live.slice(start,end)};return planFor})()`,ctx);
+  const snap={run:{run_id:'r1'}};
+  const running={tryNo:7,source:'Practice 7 · now',live:true,rows:[{text:'a',state:'ok'},{text:'b',state:'running'},{text:'c',state:'todo'}]};
+  ctx.liveNow=running;ctx.finished={tryNo:2,source:'Practice 2',rows:[]};
+  assert.equal(planFor(snap,{}),running,'while it runs: the live plan');
+  ctx.liveNow=null;
+  const kept=planFor(snap,{});
+  assert.equal(kept.tryNo,7);assert.equal(kept.source,'Practice 7');assert.equal(kept.live,false);
+  assert.deepEqual(J(kept.rows.map(r=>r.state)),['ok','todo','todo'],'a step still running when it ended reads as not reached');
+  ctx.finished={tryNo:7,source:'Practice 7',rows:[{text:'a',state:'ok'}]};
+  assert.equal(planFor(snap,{}),ctx.finished,'the full result takes over once it is in');
+  ctx.finished={tryNo:2,source:'Practice 2',rows:[]};
+  assert.equal(planFor({run:{run_id:'other'}},{}),ctx.finished,'another run never shows this run\'s practice');
 });
