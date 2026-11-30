@@ -7728,7 +7728,8 @@
     if(!steps.length)return null;
     if(!steps.some(x=>x.state==='stuck')){const next=steps.find(x=>x.state==='todo');if(next)next.state='running';}
     const n=Number(run.execution_id.slice(1));
-    return {tryNo:n,source:`Practice ${n} · now`,rows:steps,live:true,closed:stored('attention.c2.plan')!=='open'};
+    // No number while it runs: the conversation numbers a practice only once its scenes are known.
+    return {tryNo:n,source:'running now',rows:steps,live:true,closed:stored('attention.c2.plan')!=='open'};
   }
   // 11-29 (owner: between practices the plan showed an older practice): the plan of the practice that just ran is kept from its last
   // live state until a finished practice at least as new has its full result; a step still marked running then reads as not reached.
@@ -7738,7 +7739,7 @@
     if(live){lastLivePlan={key:snapshot?.run?.run_id||'',plan:live};return live;}
     const done=planFromFinished(snapshot,m),kept=lastLivePlan&&lastLivePlan.key===(snapshot?.run?.run_id||'')?lastLivePlan.plan:null;
     if(kept&&(!done||Number(done.tryNo)<Number(kept.tryNo)))
-      return {...kept,live:false,source:`Practice ${kept.tryNo}`,rows:kept.rows.map(r=>r.state==='running'?{...r,state:'todo'}:r),closed:stored('attention.c2.plan')!=='open'};
+      return {...kept,live:false,source:'just ran',rows:kept.rows.map(r=>r.state==='running'?{...r,state:'todo'}:r),closed:stored('attention.c2.plan')!=='open'};
     return done;
   }
   function planFromFinished(snapshot,m){
@@ -7769,7 +7770,8 @@
       const lined=codeLined(trace);
       const steps=Chat02.planSteps(lines.map((l,i)=>({row:i,text:l.text,calls:l.pseudo?null:(got.rows||[])[i]?.calls||[],pseudo:!!l.pseudo,moves:l.moves,depth:l.depth,kind:l.kind,n:stats[i]?.n||0,fail:stats[i]?.fail||0,first:stats[i]?stats[i].first:null})),{lined,max:m.wait?5:7});
       if(!steps.length)return null;
-      return {tryNo:t.number,source:`Practice ${t.tryNo||t.number}`,rows:steps,closed:stored('attention.c2.plan')!=='open'};
+      // Named as the conversation names it: the practice's own number there, and its scene when it ran on several.
+      return {tryNo:t.number,source:`Practice ${t.tryNo||t.number}${t.of>1?` · scene ${t.scene}`:''}`,rows:steps,closed:stored('attention.c2.plan')!=='open'};
     }
     return null;
   }
