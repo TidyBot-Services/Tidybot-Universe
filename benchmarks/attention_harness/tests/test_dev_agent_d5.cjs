@@ -12,12 +12,14 @@ const api=vm.runInNewContext(functions+render+'\n({agentLaunchSelection,agentOpt
 const base={request_key:'unchanged-123',tasks:['open_cabinet'],seeds:[102],policies:['reactive_help'],mode:'experiment',help_budget:5,goal_key:'old-goal-123'};
 const agent={channel:'dev_v2',tier:'dev'};
 
-test('agent request is modern single cell and independently freezes model choices',()=>{
+// 11-29 (owner, paper III): Eval is Dev's model in its own context, so the request's Eval model is always Dev's.
+test('agent request is modern single cell and Eval takes the Dev model',()=>{
   const result=api.agentLaunchSelection(base,{...agent,devModel:'gpt-6-sol'});
-  assert.equal(result.dev_mode,'agent');assert.equal(result.dev_model,'gpt-6-sol');assert.equal(result.eval_model,'gpt-6.1-sol');
+  assert.equal(result.dev_mode,'agent');assert.equal(result.dev_model,'gpt-6-sol');assert.equal(result.eval_model,'gpt-6-sol');
   assert.equal(result.model_source,'codex');assert.equal(result.quota_stop_percent,90);assert.equal(result.goal_key,'old-goal-123');
   assert.ok(!('configuration' in result));assert.ok(!('eval_agent' in result));
-  assert.equal(api.agentLaunchSelection(base,{...agent,evalModel:'gpt-6-sol',devModel:'gpt-6-astra'}).eval_model,'gpt-6-sol');
+  assert.equal(api.agentLaunchSelection(base,{...agent,evalModel:'gpt-6-sol',devModel:'gpt-6-astra'}).eval_model,'gpt-6-astra');
+  assert.equal(api.agentLaunchSelection(base,agent).eval_model,'gpt-6.1-sol','no choice: the default for both');
 });
 test('a server that cannot run Agent says so and refuses the launch',()=>{
   for(const changed of [{channel:'formal'},{tier:'formal'},{tier:'legacy'}]){

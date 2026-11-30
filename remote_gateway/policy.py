@@ -221,11 +221,16 @@ def uses_lab_codex(selection):
     return any(lab_codex_role(role) for role in selection['agent_provider']['roles'].values())
 
 
-def _roles(value, credentials, *, lab_codex=None):
-    """Each role on PARCC, an explicitly offered lab Codex model, or a key this person saved."""
+def _roles(value, credentials, *, lab_codex=None, eval_follows_dev=True):
+    """Each role on PARCC, an explicitly offered lab Codex model, or a key this person saved.
+
+    11-29 (owner, paper III): Eval is the same vision model as Dev in a separate context, so a new run's Eval takes
+    Dev's source and model (credential, provider, model) whatever was sent for it; it is never refused for differing.
+    The Advisor is still chosen on its own. A run that continues an attempt (fork) is left as requested."""
     roles = value.get('roles') if isinstance(value, dict) else None
     if not isinstance(roles, dict) or set(roles) != {'dev', 'eval', 'advisor'}:
         raise Refused('roles_required', 'Choose a source for Dev, Eval and Advisor.', 400)
+    if eval_follows_dev:roles = dict(roles, eval=roles['dev'])
     known = {row['credential_id']: row for row in credentials}
     result = {}
     for role, desc in roles.items():
@@ -284,7 +289,7 @@ def rebuild(body, *, user, options, limits, credentials, lab_codex=None, manager
     client_key = selection.get('request_key')
     if not isinstance(client_key, str) or not 8 <= len(client_key) <= 100:raise Refused('invalid_body', 'A request key is required.', 400)
     settings = dict(lab_codex=lab_codex) if lab_codex is not None else {}
-    roles = _roles(selection.get('agent_provider'), credentials, **settings)
+    roles = _roles(selection.get('agent_provider'), credentials, eval_follows_dev='fork' not in selection, **settings)
     tag = hashlib.sha256(f'{user}\n{client_key}'.encode()).hexdigest()[:32]
     result = dict(request_key=f'gw-{user}-{tag}', goal_key=f'gw-{user}-{tag}', tasks=[tasks[0]], seeds=[seeds[0] if franka else _integer(seeds[0], 1, 99999, 'seed')], policies=[policies[0]],
                   # 11-24 (user): no help cap on Remote; whatever the page sends, the run gets the harness's unlimited budget.

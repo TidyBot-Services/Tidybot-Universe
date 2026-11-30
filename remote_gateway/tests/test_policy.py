@@ -92,7 +92,7 @@ def test_old_gateway_config_caps_are_ignored(tmp_path):
 @pytest.mark.parametrize('roles,code', [
     (dict(dev=PARCC(), eval=PARCC()), 'roles_required'),                                                       # A missing role would fall back to lab Codex.
     (dict(dev=PARCC(), eval=PARCC(), advisor=dict(credential='lab', provider='openai', model='gpt-6.1-sol')), 'lab_source_not_offered'),
-    (dict(dev=PARCC(), eval=dict(credential='theirs', provider='deepseek', model='x'), advisor=PARCC()), 'key_not_found'),
+    (dict(dev=PARCC(), eval=PARCC(), advisor=dict(credential='theirs', provider='deepseek', model='x')), 'key_not_found'),
     (dict(dev=dict(credential='mine', provider='openai', model='x'), eval=PARCC(), advisor=PARCC()), 'key_not_found'),
     (dict(dev=PARCC(), eval=PARCC(), advisor=dict(credential='lab', provider='parcc', model=' ')), 'invalid_role')])
 def test_no_role_can_reach_codex_or_someone_elses_key(roles, code):
@@ -107,8 +107,21 @@ def test_a_saved_key_is_routed_with_its_own_provider():
 
 def test_a_saved_key_that_reads_text_only_stays_declared():
     mine = lambda **more: dict(credential='mine', provider='deepseek', model='m', **more)
-    roles = rebuilt(body(agent_provider=dict(roles=dict(dev=PARCC(), eval=mine(vision=False), advisor=mine(vision=True)))))['agent_provider']['roles']
-    assert roles['eval'] == mine(vision=False) and roles['advisor'] == mine()
+    roles = rebuilt(body(agent_provider=dict(roles=dict(dev=PARCC(), eval=PARCC(), advisor=mine(vision=False)))))['agent_provider']['roles']
+    assert roles['advisor'] == mine(vision=False)
+    roles = rebuilt(body(agent_provider=dict(roles=dict(dev=PARCC(), eval=PARCC(), advisor=mine(vision=True)))))['agent_provider']['roles']
+    assert roles['advisor'] == mine()
+
+
+def test_eval_always_takes_devs_source_and_model_the_advisor_is_its_own():
+    """11-29 (owner, paper III): Eval is Dev's vision model in a separate context. A different Eval choice is not refused,
+    it is replaced by Dev's (credential, provider, model); even someone else's key sent for Eval reaches nothing."""
+    mine = dict(credential='mine', provider='deepseek', model='m')
+    for sent in (PARCC(), dict(credential='theirs', provider='deepseek', model='x'), dict(credential='lab', provider='openai', model='gpt-6.1-sol')):
+        roles = rebuilt(body(agent_provider=dict(roles=dict(dev=mine, eval=sent, advisor=PARCC()))))['agent_provider']['roles']
+        assert roles['eval'] == roles['dev'] == mine and roles['advisor'] == PARCC()
+    roles = rebuilt(body(agent_provider=dict(roles=dict(dev=PARCC(), eval=mine, advisor=mine))))['agent_provider']['roles']
+    assert roles['eval'] == PARCC() and roles['advisor'] == mine
 
 
 @pytest.mark.parametrize('change,code', [(dict(tasks=['hidden']), 'task_not_offered'), (dict(tasks=['nope']), 'task_not_offered'), (dict(tasks=['a', 'b']), 'single_run_required'),
@@ -564,3 +577,11 @@ def test_every_file_the_run_page_loads_is_servable():
     assert 'hint_editor.js' in names and 'live.js' in names
     missing = sorted(n for n in names if policy.ui_asset(n) is None)
     assert not missing, missing
+
+
+def test_a_run_that_continues_an_attempt_keeps_its_requested_eval():
+    """11-29 (owner): only new runs are aligned; a fork keeps what it asked for (no history is rewritten)."""
+    fork = dict(experiment_id='devexp-'+'a'*24, cell='b'*64, version=2, carry='feedback')
+    mine = dict(credential='mine', provider='deepseek', model='m')
+    roles = franka_rebuilt(mode='interactive', fork=fork, agent_provider=dict(roles=dict(dev=PARCC(), eval=mine, advisor=PARCC())))['agent_provider']['roles']
+    assert roles['eval'] == mine and roles['dev'] == PARCC()

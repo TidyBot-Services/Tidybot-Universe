@@ -282,7 +282,8 @@ def serve(store,artifact_root,port,budget_file=None,*,allow_custom=None,allow_pr
                 if path=='/api/dev/preview':self.obj(budget_preview(body));return
                 if path=='/api/dev/experiments':
                     if 'agent_provider' in body:
-                        from .dev_agent_config import normalize
+                        from .dev_agent_config import normalize,eval_follows_dev
+                        body=eval_follows_dev(body)  # 11-29 (owner, paper III): a new run's Eval is Dev's model
                         body={**body,**normalize(body)}
                         known={r['credential_id']:r for r in vault.list(owner_of(self))}
                         for desc in body['agent_provider']['roles'].values():

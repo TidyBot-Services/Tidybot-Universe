@@ -133,6 +133,21 @@ def context_profile(config, manifest=None):
     return profile
 
 
+def eval_follows_dev(selection):
+    """11-29 (owner, paper III: Eval is the same vision model as Dev, in its own context): a NEW run's Eval uses Dev's
+    source and model, whatever was sent for Eval (credential, provider, model; never refused for differing). Called only
+    where a run is created, so stored selections of older runs are never rewritten. A run that continues an attempt
+    (fork) keeps what was requested. The Advisor is untouched."""
+    if not isinstance(selection,dict) or selection.get('dev_mode')!='agent' or 'fork' in selection:return selection
+    result=dict(selection)
+    provider=result.get('agent_provider')
+    roles=provider.get('roles') if isinstance(provider,dict) else None
+    if isinstance(roles,dict) and isinstance(roles.get('dev'),dict):
+        result['agent_provider']=dict(provider,roles=dict(roles,eval=dict(roles['dev'])))
+    if 'eval_model' in result or 'dev_model' in result:result['eval_model']=result.get('dev_model',DEFAULT_MODEL)
+    return result
+
+
 def normalize(selection, *, validation_origin=None):
     reject_secret_fields(selection)
     if selection.get('dev_mode')!='agent':raise ValueError('agent_mode_required')

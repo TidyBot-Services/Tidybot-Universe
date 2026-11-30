@@ -3039,7 +3039,8 @@
     const reason=agentOptionGate({channel:values.channel,tier:values.tier});
     if(reason)throw new Error(reason);
     return {...selection,dev_mode:'agent',model_source:'codex',budget_tier:'dev',
-      dev_model:values.devModel||'gpt-6.1-sol',eval_model:values.evalModel||'gpt-6.1-sol',advisor_model:values.advisorModel||'gpt-6.1-sol',quota_stop_percent:90,
+      // 11-29 (owner, paper III): Eval is Dev's model in its own context (the harness enforces it too).
+      dev_model:values.devModel||'gpt-6.1-sol',eval_model:values.devModel||'gpt-6.1-sol',advisor_model:values.advisorModel||'gpt-6.1-sol',quota_stop_percent:90,
       wall_limit:21600,...(values.limits?{agent_limits:{versions:values.limits.versions,wall_seconds:values.limits.wall_seconds}}:{})};
   }
   function runConfigDefaultsFromSelection(selection) {

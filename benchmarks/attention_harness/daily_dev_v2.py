@@ -313,7 +313,8 @@ class DailyDevV2:
         selection=selection if franka else prepare_selection(selection)
         fixture=selection.get('rules_profile')==PROFILE
         if selection.get('dev_mode')=='agent':
-            from .dev_agent_config import normalize
+            from .dev_agent_config import normalize,eval_follows_dev
+            selection=eval_follows_dev(selection)  # 11-29 (owner, paper III): a new run's Eval is Dev's model
             # Refuse legacy/formal/matrices before any conversion or writes. A new run with no version is v2 in
             # experiments.create; check it as that, or New run's default help ('You first, then AI') is refused as v1 (11-22).
             normalize(dict(selection,agent_policy_version=selection.get('agent_policy_version','agent-policy-v2')))
