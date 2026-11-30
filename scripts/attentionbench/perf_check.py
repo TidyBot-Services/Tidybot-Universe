@@ -461,6 +461,8 @@ def main():
             args.catalog=args.catalog or registry.get('ui.run_catalog')
         else:
             args.runs_root=str(LOCAL);args.store=args.store or str(LOCAL_STORE);args.catalog=args.catalog or str(LOCAL_CATALOG)
+    # A long URL list (cache preparation: every finished cell) comes as @file; it would not fit in argv.
+    if args.batch and args.batch.startswith('@'):args.batch=Path(args.batch[1:]).read_text()
     if args.request or args.batch:return worker(args)
     root=Path(args.runs_root).resolve()
     if root==LOCAL and 'ATTENTIONBENCH_WORKSPACE' not in os.environ:
@@ -560,9 +562,17 @@ def main():
         # ~140 cells and ~140 file groups had its own process, and every process first copied all ~155 run ledgers
         # (~2 s each), which was most of a 12-minute gate. Same requests, same refusal rules.
         cells=[(eid,cell) for _,eid,cell in reversed(prime) if cell.get('dev_mode')=='agent' and not any(s['run']==eid for s in skipped)]
-        def prime_worker(urls):
+        def prime_worker(urls,parts=4):
+            # Four workers, each with its own ledger snapshot (~2 s) and a quarter of the URLs, results in input order.
             if not urls:return []
-            done=subprocess.run(base+['--prime','--discover','--batch',json.dumps(urls)],capture_output=True,text=True)
+            if parts>1 and len(urls)>parts:
+                size=-(-len(urls)//parts)
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(parts) as pool:
+                    return [row for chunk in pool.map(lambda c:prime_worker(c,1),[urls[i:i+size] for i in range(0,len(urls),size)]) for row in chunk]
+            with tempfile.NamedTemporaryFile('w',prefix='ab-perf-prime-',suffix='.json',delete=False) as handle:json.dump(urls,handle)
+            try:done=subprocess.run(base+['--prime','--discover','--batch','@'+handle.name],capture_output=True,text=True)
+            finally:Path(handle.name).unlink(missing_ok=True)
             if done.returncode:raise RuntimeError(f'cache preparation worker failed\n{done.stderr[-4000:]}')
             return json.loads(done.stdout)
         views=prime_worker([f'/api/dev-v2/experiments/{eid}/cells/{cell["key"]}/view' for eid,cell in cells])
