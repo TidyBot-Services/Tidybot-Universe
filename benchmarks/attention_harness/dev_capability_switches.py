@@ -34,6 +34,12 @@ CAPABILITIES = {
                             'plain words with its thresholds (e.g. the hand must end >25 cm from the placed food)'),
     'fixture_state': (('franka',), 'observe() and final_observation.json carry fixture_state: the task fixtures\' '
                       'on/off and open/closed state (kettle on, burner on, faucet water on, door/drawer/rack open 0-1)'),
+    # 11-30 (owner, paper alignment): "按论文给 Eval 看" and "论文里没提到的就不要了".
+    'eval_simulator_result': (('franka',), "each scene's Eval gets the simulator's own pass/fail for that scene "
+                              '(simulator_result.json) and writes the diagnostic report around it (paper Sec. III-A)'),
+    'paper_stops': (('franka',), 'a run ends only as the paper says: success (3/3), the $35 Dev+Eval token cap, or the '
+                    'submission limit; no token caps, no Eval/simulator disagreement, no-progress, idle-turn, '
+                    'repeated-rejection or help-policy stops (crashes, quota protection and the person\'s stop remain)'),
     # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
     'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
                                   'seeded with the brief, notes.md and a harness summary of that version (item 10)'),
@@ -83,6 +89,8 @@ ADDED_LATER = frozenset({
     'contact_force_stop',
     'public_success_rule',
     'fixture_state',
+    'eval_simulator_result',
+    'paper_stops',
 })
 
 
