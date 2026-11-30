@@ -22,6 +22,17 @@ Dev's code. You do not see the simulator's own checks or its result. For each re
 and where. If the frames and public logs cannot settle a requirement, write "这一项无法确认" for it and set `passed` to
 false. Never count a requirement as met because the picture looks right.
 '''
+# 11-30 (owner): a task checked on several scenes gets one Eval per scene, and each sees only its own scene. Judging the
+# whole task there failed ~113 of 267 EASY15-terra scene Evals with "run all scenes". The harness combines the scenes; the
+# simulator still decides success. Nothing is loosened: a requirement this scene's records cannot settle still fails.
+SCENE_SCOPE_RULE = '''
+
+## This Eval covers one scene
+The task is checked on several scenes, and each scene gets its own Eval. You are judging only the scene whose execution
+you were given. Judge whether this execution meets the task's requirements in this scene. Do not fail it, and do not
+write "这一项无法确认", because other scenes are not shown to you or have not run: the harness combines the scenes'
+results. Every other rule above still applies to this scene.
+'''
 from .dev_agent_replay import freeze_origin
 from .dev_agent_session import CodexAgentSession
 from .dev_agent_workspace import Workspace, atomic_write, encode
@@ -844,7 +855,8 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         evaluator=Evaluator(workspace,model=manifest['eval_model'],quota=quota if providers['eval'] is None else None,success_condition=dev_condition,
             **({'provider':providers['eval']} if providers['eval'] else {}),
             redact=dev_condition is None,
-            prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if dev_condition else '')+UNCONFIRMED_RULE)
+            prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if dev_condition else '')+UNCONFIRMED_RULE
+                +(SCENE_SCOPE_RULE if manifest.get('cross_seed') and not validation else ''))  # scene 1 is the own scene
         execution_options={}
         if validation:
             execution_options=dict(validation_arm=validation['arm_record'],agent_configuration=dict(
@@ -873,7 +885,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
                     if manifest.get('success_condition_dev_visible') else None)
                 scene_eval=Evaluator(workspace,model=manifest['eval_model'],quota=quota if providers['eval'] is None else None,
                     success_condition=scene_condition,provider=providers['eval'],redact=True,
-                    prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if scene_condition else '')+UNCONFIRMED_RULE)
+                    prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if scene_condition else '')+UNCONFIRMED_RULE+SCENE_SCOPE_RULE)
                 return scene_eval,'container' if scene_condition else 'none'
         scene_prober_factory=(lambda seed:Prober(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
             private_dir=workspace.private/'scenes'/str(seed),vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners,planner_state_dir=workspace.private)) if cross_seed and cross_seed.v3 else None
