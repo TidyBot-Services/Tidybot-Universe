@@ -142,6 +142,11 @@
       const d = dur(), pc = x => `${Math.max(0, Math.min(1, x / d)) * 100}%`, lo = Math.min(state.a, state.b), hi = Math.max(state.a, state.b);
       const range = $('[data-he-range]'); range.style.left = pc(lo); range.style.width = hi - lo < 0.5 ? '0' : `${(hi - lo) / d * 100}%`; range.classList.toggle('dot', hi - lo < 0.5);
       if (hi - lo < 0.5) range.style.left = pc(lo);
+      // 11-29 (owner): say what the yellow box is. On the stretch where it went wrong it is where Dev asks for help.
+      const tr = trouble(p), onTrouble = tr && Math.abs(lo - tr[0]) < 0.5 && (Math.abs(hi - tr[1]) < 0.5 || (p.fail != null && Math.abs(hi - p.fail) < 0.5));
+      range.dataset.tag = onTrouble ? (ctx.readOnly ? 'Dev asked for help here' : 'Dev asks for your help here') : (ctx.readOnly ? 'The hint was about this' : 'Your hint is about this');
+      range.classList.toggle('ask', !!onTrouble);
+      range.classList.toggle('tag-end', (lo + hi) / 2 / d > 0.75);
       $('[data-he-playhead]').style.left = pc(state.t); $('[data-he-fill]').style.width = pc(state.t);
       $('[data-he-clock]').textContent = `${clock(state.t)} / ${clock(d)}`;
       $('[data-he-about]').innerHTML = `Your hint is about <b>${esc(moment(nameOf(p), lo, hi))}</b>`;
@@ -234,7 +239,7 @@
       if (built3d && frame) { if (built3d !== p.freeView) { built3d = p.freeView; state.ready3d = false; send3d({type: 'load', data: p.freeView, attempt: p.name || `Practice ${p.tryNo}`}); } seek(); return; }
       built3d = p.freeView;
       host.innerHTML = `<iframe class="he-3d" title="3D view of Practice ${esc(p.tryNo)}" src="/ui/free_view.html?embed=1&inline=1&hint=1&paused=1&data=${encodeURIComponent(p.freeView)}&attempt=${encodeURIComponent('Practice ' + p.tryNo)}"></iframe>
-        <div class="he-tips"><span class="he-tip" data-he-tip>${esc(tip3d())}</span><span data-he-at></span></div>
+        <div class="he-tips"><span class="he-tip" data-he-tip>${esc(tip3d())}</span></div>
         ${toolbar(TOOLS_3D.map(([k, l, icon, tip]) => `<button type="button" class="he-tool${state.tool3d === k ? ' on' : ''}" data-he-tool3d="${k}" aria-pressed="${state.tool3d === k}" title="${esc(tip)}"><svg viewBox="0 0 18 18" aria-hidden="true">${icon}</svg>${l}</button>`).join('')
           + `<span class="he-lift" data-he-colourrow${state.tool3d === 'draw3d' ? '' : ' hidden'}><span class="he-sep"></span>${COLOURS.map(([c, l]) => `<button type="button" class="he-dot${state.colour3d === c ? ' on' : ''}" data-he-colour3d="${c}" style="--c:${c}" aria-label="${l}" aria-pressed="${state.colour3d === c}"></button>`).join('')}</span>`
           + `<span class="he-lift" data-he-liftrow${state.tool3d === 'path3d' ? '' : ' hidden'}><span class="he-sep"></span>Height ${LIFTS.map(([v, l]) => `<button type="button" class="he-tool small${state.lift === v ? ' on' : ''}" data-he-lift="${v}">${l}</button>`).join('')}<button type="button" class="he-tool small" data-he-finish hidden>Finish path</button></span>`

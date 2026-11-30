@@ -81,5 +81,5 @@ test('footer summary reflects every visible choice',()=>{
 
 test('the Codex source says what it costs',()=>{
   assert.match(source,/name="model_source" aria-label="Model source"/);
-  assert.match(source,/Codex results are not comparable with PARCC results and use the Codex subscription quota/);
+  assert.match(source,/Uses the lab\\'s Codex subscription quota\. Dev and Eval share one model; the Advisor has its own\./);
 });

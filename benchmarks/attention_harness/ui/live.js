@@ -3015,7 +3015,7 @@
     if(mode==='all')return 'Billed to your own key; the lab quota does not apply. Limits are set in 05. Native success ends the run.';
     if(mode==='different')return 'Each agent is billed to the source chosen in Agent models below. Limits are set in 05. Native success ends the run.';
     const v=Math.min(10,Math.max(1,Number(versions)||10)),seconds=Math.min(21600,Math.max(AGENT_MIN_WALL,Number(wall)||21600));
-    return `${v} formal versions · executions and read-only probes: no limit · ${hoursText(seconds)}${source==='codex'?` · stops at ${Number(stop)||90}% quota`:''}. Eval picks its own model; native success ends the run.`;
+    return `${v} formal versions · executions and read-only probes: no limit · ${hoursText(seconds)}${source==='codex'?` · stops at ${Number(stop)||90}% quota`:''}. Eval uses Dev's model; native success ends the run.`;
   }
   function agentBudgetCheck(versions,wallSeconds,limits=AGENT_LIMITS) {
     const v=Number(versions),w=Number(wallSeconds),errors={};
@@ -3466,10 +3466,12 @@
   const TEXT_ONLY_NOTE='<span class="ab-keys-warn">This model reads text only, so this agent will not see images.</span>';
   const readsTextOnly=result=>Boolean(result?.role&&result.role!=='dev'&&result.checks?.vision==='fail'&&Object.entries(result.checks).every(([key,value])=>key==='vision'||value!=='fail'));
   // Public routing only: neither helper accepts or retains an API key.
+  // 11-29 (owner): Dev and Eval always run on the same source and model; the page offers one choice for both and Eval copies Dev.
   function keyRoleAssignments(state,allRoles=BYOK_ALL_ROLES) {
     return Object.fromEntries(KEY_ROLES.map(([role])=>[role,
       state.mode==='lab'?{choice:state.labSource||'codex',model:''}:
       !allRoles&&role!=='dev'?{choice:'codex',model:''}:
+      role==='eval'&&state.mode==='different'?{choice:state.choice.dev,model:state.model.dev}:
       state.mode==='all'?{choice:`key:${state.shared.credential}`,model:state.shared.model}:
       {choice:state.choice[role],model:state.model[role]}]));
   }
@@ -3498,7 +3500,7 @@
   function keysSectionHtml() {
     return `<section class="ab-launch-section ab-keys" data-keys data-run-config-section="models"><div class="ab-run-section-head"><h4><span class="op-number">03</span>Models &amp; keys</h4><small>Choose who runs the agents and who pays.<input name="quota_stop_percent" value="90" readonly aria-label="Quota stop %" hidden></small></div><div data-agent-controls><p class="ab-run-hint" data-agent-reason role="status"></p></div>
       <div class="ab-source-row" data-model-source-field>
-        <label class="ab-launch-field ab-model-source">Model source<select data-keys-source aria-label="Model source and billing"><option value="codex">Lab models · Codex subscription</option><option value="parcc">Lab models · PARCC (GLM + Qwen)</option><option value="all">My key for all agents</option><option value="different">Different per agent</option></select><small data-source-help></small></label>
+        <label class="ab-launch-field ab-model-source">Model source<select data-keys-source aria-label="Model source and billing"><option value="codex">Lab models · Codex subscription</option><option value="all">My key for all agents</option><option value="different">Different per agent</option></select><small data-source-help></small></label>
         <div class="ab-bill-field"><span class="ab-bill-k">Billed to</span><div class="ab-bill" data-bill role="status"><strong data-bill-name></strong><div class="ab-meter" data-bill-meter hidden aria-hidden="true"><i></i><b></b></div><small data-codex-quota hidden role="status"></small><small data-bill-note></small></div></div>
       </div>
       <select name="model_source" aria-label="Model source" hidden tabindex="-1"><option value="parcc">PARCC (GLM + Qwen)</option><option value="codex" selected>Codex subscription (gpt-6-astra, high effort)</option></select>
@@ -3507,17 +3509,17 @@
         <label class="ab-keys-mode"><input type="radio" name="keys_mode" value="all" data-keys-mode disabled><span><b>My key for all agents</b><small>One provider, model and key</small></span></label>
         <label class="ab-keys-mode"><input type="radio" name="keys_mode" value="different" data-keys-mode disabled><span><b>Different per agent</b><small>Choose each role separately</small></span></label>
       </fieldset>
-      <div class="ab-launch-grid ab-keys-models" data-keys-models>${KEY_ROLES.map(([role,title])=>`<div class="ab-keys-role-model" data-role-model-wrap="${role}">
-        <label class="ab-launch-field" data-key-lab-model="${role}">${role==='dev'?'Dev':role==='eval'?'Eval':'Advisor'} model<select name="${role}_model" aria-label="${role==='dev'?'Dev':role==='eval'?'Eval':'Advisor'} model">${LAB_MODELS.codex[role].map((model,index)=>`<option${index?'':' selected'}>${model}</option>`).join('')}</select></label>
-        <label class="ab-launch-field" data-key-own-model="${role}" hidden>${role==='dev'?'Dev':role==='eval'?'Eval':'Advisor'} model<span class="ab-keys-combo"><input data-role-model="${role}" aria-label="${title} key model" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Model name">${modelComboHtml(role)}</span></label>
+      <div class="ab-launch-grid ab-keys-models" data-keys-models>${KEY_ROLES.map(([role,title])=>`<div class="ab-keys-role-model" data-role-model-wrap="${role}"${role==='eval'?' hidden':''}>
+        <label class="ab-launch-field" data-key-lab-model="${role}">${role==='dev'?'Dev + Eval':role==='eval'?'Eval':'Advisor'} model<select name="${role}_model" aria-label="${role==='dev'?'Dev':role==='eval'?'Eval':'Advisor'} model">${LAB_MODELS.codex[role].map((model,index)=>`<option${index?'':' selected'}>${model}</option>`).join('')}</select></label>
+        <label class="ab-launch-field" data-key-own-model="${role}" hidden>${role==='dev'?'Dev + Eval':role==='eval'?'Eval':'Advisor'} model<span class="ab-keys-combo"><input data-role-model="${role}" aria-label="${title} key model" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Model name">${modelComboHtml(role)}</span></label>
       </div>`).join('')}</div>
       <div class="ab-keys-shared" data-keys-shared hidden><div data-keys-shared-form></div>
         <p class="ab-run-hint" data-keys-phase2 ${BYOK_ALL_ROLES?'hidden':''}>Eval and Advisor use the lab's models until phase 2</p>
         <div class="ab-keys-status" data-keys-status hidden><span class="ab-keys-saved" data-keys-shared-saved></span><span class="ab-keys-test" data-keys-shared-test role="status" aria-live="polite"></span><span class="ab-keys-status-actions"><button type="button" class="ab-button-quiet" data-key-shared-test>Test again</button><button type="button" class="ab-button-quiet" data-keys-shared-remove data-key-remove="">Remove</button></span></div>
       </div>
       <details class="ab-keys-details" data-keys-details><summary>Agent models <small>Dev / Eval / Advisor</small></summary>
-        <div class="ab-keys-roles" data-keys-roles>${KEY_ROLES.map(([role,title,about])=>`<div class="ab-keys-role" data-key-role="${role}">
-          <div class="ab-keys-role-name"><b>${title}</b><small>${about}</small></div>
+        <div class="ab-keys-roles" data-keys-roles>${KEY_ROLES.map(([role,title,about])=>`<div class="ab-keys-role" data-key-role="${role}"${role==='eval'?' hidden':''}>
+          <div class="ab-keys-role-name"><b>${role==='dev'?'Dev + Eval agents':title}</b><small>${role==='dev'?'Dev writes the robot program and practises it; Eval checks each submission and gives a verdict. Both use the same model.':about}</small></div>
           <label class="ab-launch-field ab-keys-role-pick"><span>Source</span><select data-role-choice="${role}" aria-label="${title} source"><option value="codex">Lab models</option></select></label>
           <div class="ab-keys-role-act" data-role-act="${role}" hidden><button type="button" class="ab-button-quiet" data-role-test="${role}" title="Check this key and model" hidden>Test</button></div>
           <div class="ab-keys-test" data-key-test="${role}" role="status" aria-live="polite" hidden></div>
@@ -3573,7 +3575,7 @@
       const later=!BYOK_ALL_ROLES&&role!=='dev';
       const mine=state.creds.map(c=>`<option value="key:${esc(c.credential_id)}" ${later?'disabled':''}>My key · ${esc(c.credential_id)} (${esc(preset(c.provider)?.label||c.provider)}${preset(c.provider)?.thinking?` · thinking ${esc(preset(c.provider).thinking)}`:''})${later?' · coming in phase 2':''}</option>`).join('');
       const missing=choice.startsWith('key:')&&!cred(choice.slice(4));
-      return `${lab==='parcc'&&!labCodex?'':`<option value="codex">${labCodex?esc(labCodex.label):'Lab models · Codex'}</option>`}<option value="parcc">Lab models · PARCC</option>${mine}${later&&!state.creds.length?'<option disabled>My key · coming in phase 2</option>':''}${missing?`<option value="${esc(choice)}" disabled>Save a key · missing or expired</option>`:''}`;
+      return `${lab==='parcc'&&!labCodex?'':`<option value="codex">${labCodex?esc(labCodex.label):'Lab models · Codex'}</option>`}${lab==='parcc'&&!labCodex?'<option value="parcc">Lab models · PARCC</option>':''}${mine}${later&&!state.creds.length?'<option disabled>My key · coming in phase 2</option>':''}${missing?`<option value="${esc(choice)}" disabled>Save a key · missing or expired</option>`:''}`;
     }
     function checksHtml(result) {
       if(!result)return '';
@@ -3650,6 +3652,14 @@
       select.value=labModels[source][role].includes(labPicks[source][role])?labPicks[source][role]:labModels[source][role][0];
       select.dataset.labSource=source;
     }
+    // Eval's lab model select stays mounted (launch and repeat runs read it) but always holds Dev's pick.
+    function syncEvalModel() {
+      const dev=form.dev_model,ev=form.eval_model;
+      if(!dev||!ev)return;
+      if(ev.options&&![...ev.options].some(o=>o.value===dev.value))ev.insertAdjacentHTML?.('beforeend',`<option>${esc(dev.value)}</option>`);
+      ev.value=dev.value;
+    }
+    form.addEventListener('change',event=>{if(event.target===form.dev_model)syncEvalModel();});
     function drawRoles() {
       const assignments=keyRoleAssignments(state);
       KEY_ROLES.forEach(([role])=>{
@@ -3689,6 +3699,7 @@
       box.querySelector('[data-keys-status]').hidden=!saved;
       box.querySelector('[data-keys-shared-remove]').dataset.keyRemove=saved?saved.credential_id:'';
       box.querySelector('[data-key-shared-test]').disabled=!!sharedResult?.busy;
+      syncEvalModel();
       tokens.textContent=assignments.dev.choice.startsWith('key:')?'Billed to your own key':labTokens;if(typeof updateLimitsNote==='function')updateLimitsNote(form);
       drawAddCombo();
       form.dispatchEvent(new CustomEvent('ab-keys-change'));
@@ -3930,7 +3941,7 @@
       // 11-24: Sign in with OpenRouter saves a key on the server; the list then shows it.
       refresh() { return refreshList(); },
       // The public part of the choice, or null when everything runs on the lab's defaults.
-      selection() { return keysSelection({...state,labModel:Object.fromEntries(KEY_ROLES.map(([role])=>[role,form[`${role}_model`]?.value]))}); },
+      selection() { return keysSelection({...state,labModel:Object.fromEntries(KEY_ROLES.map(([role])=>[role,form[`${role==='eval'?'dev':role}_model`]?.value]))}); },
       // Which lab source the Model source row chose; a repeated run names the models it used.
       labSource(source,picks) {
         if(picks)Object.assign(labPicks[source],picks);
@@ -3999,12 +4010,14 @@
       // without lab_codex Codex is not listed.
       const hostedCodex=options?.hosted?.lab_codex,codexModels=hosted&&typeof hostedCodex?.model==='string'?(Array.isArray(hostedCodex.models)&&hostedCodex.models.length?hostedCodex.models:[hostedCodex.model]):null;
       const labCodex=codexModels?{...hostedCodex,models:codexModels,label:codexModels.length>1?'Lab Codex':`Lab Codex · ${hostedCodex.model}`}:null;
-      const keys = bindKeys(form,hosted?'parcc':'codex',labCodex);
+      // 11-29 (owner): PARCC is not usable now; a host that offers Lab Codex starts on it and lists no PARCC.
+      const keys = bindKeys(form,hosted&&!labCodex?'parcc':'codex',labCodex);
       if(hosted)for(const select of [form.model_source,form.querySelector('[data-keys-source]')]){
         const codex=select.querySelector('option[value="codex"]');
         if(labCodex)codex.textContent=labCodex.label;else codex.remove();
       }
-      if(labCodex)form.model_source.value='parcc'; // Offered, never preselected: a person picks Lab Codex on purpose.
+      if(labCodex)form.model_source.value='codex';
+      if(hosted&&!labCodex){const source=form.querySelector('[data-keys-source]');if(source&&!source.querySelector('option[value="parcc"]'))source.insertAdjacentHTML('afterbegin','<option value="parcc">Lab models · PARCC (GLM + Qwen)</option>');}
       if(labCodex&&Number.isFinite(labCodex.quota_stop_percent))form.quota_stop_percent.value=String(labCodex.quota_stop_percent);
       form.addEventListener('ab-keys-change',updateSummary);
       window.Lobby.shapeNewRun(form);
@@ -4056,10 +4069,10 @@
         meter.hidden=!(select.value==='codex'&&usable);
         if(!meter.hidden){meter.querySelector('i').style.width=`${used}%`;meter.querySelector('b').style.left=`${stop}%`;}
         if(select.value==='codex'&&labCodex){
-          help.textContent=`${labCodex.models.length>1?`Dev, Eval and Advisor each run on the model picked below (${labCodex.models.join(', ')})`:`Dev, Eval and Advisor run on ${labCodex.model}`}, reasoning ${labCodex.reasoning_effort||'high'}. Results are not comparable with PARCC results.`;
+          help.textContent=`${labCodex.models.length>1?`Dev and Eval share one model and the Advisor has its own, picked below (${labCodex.models.join(', ')})`:`Dev, Eval and Advisor run on ${labCodex.model}`}, reasoning ${labCodex.reasoning_effort||'high'}.`;
           name.textContent=labCodex.label;note.innerHTML=`Uses the lab's Codex quota. The run stops at <span data-quota-stop-label>${stop}</span>% of the weekly quota${labCodex.run_token_caps?`; every run also stops after ${labCodex.run_token_caps.before_first_version_m}M tokens before its first version, ${labCodex.run_token_caps.without_version_m}M tokens without a new version after that, or ${labCodex.run_token_caps.total_m}M tokens in total`:''}.`;
         }else if(select.value==='codex'){
-          help.textContent='Codex results are not comparable with PARCC results and use the Codex subscription quota.';
+          help.textContent='Uses the lab\'s Codex subscription quota. Dev and Eval share one model; the Advisor has its own.';
           name.textContent='Codex subscription';note.innerHTML=`The run stops at <span data-quota-stop-label>${stop}</span>% of the quota.`;
         }else if(select.value==='parcc'){
           help.textContent='Free lab models. Dev runs on GLM. GLM and gpt-oss-120b read text only; choose Qwen for Eval or the Advisor to include camera frames. Results are not comparable with Codex results.';
