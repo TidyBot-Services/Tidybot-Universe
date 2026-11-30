@@ -622,7 +622,9 @@ def forced_fallback(pending_ask: PendingAsk | None, reason: TerminationReason) -
     reason = TerminationReason(reason)
     if pending_ask is None:
         return FallbackDecision(False)
-    if reason in {TerminationReason.RUN_END, TerminationReason.SESSION_FAILURE, TerminationReason.NEXT_SUBMIT}:
+    # 11-30 (owner, EASY15-terra): the run's normal end comes after its final version, so no later version can use
+    # a reply; asking then only adds human time nobody acts on. Only the next submit (and a session failure) still asks.
+    if reason in {TerminationReason.SESSION_FAILURE, TerminationReason.NEXT_SUBMIT}:
         return FallbackDecision(True)
     return FallbackDecision(False, reason.value)
 
