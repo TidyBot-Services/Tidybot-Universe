@@ -51,7 +51,9 @@ def test_27c_documents_the_velocity_stop_and_27b_keeps_its_text():
 
 
 def test_27d_documents_the_owner_limits_and_27c_keeps_its_text():
-    assert 'contact=True' not in sdk.prompt(config('2026-11-27c'))
+    # A 27c run has no contact_details (ON by default only since 11-30; its text names contact=True in the hint).
+    old = dict(config('2026-11-27c'), dev_capabilities=dict(caps.default('franka'), contact_details=False))
+    assert 'contact=True' not in sdk.prompt(old)
     long = sdk.prompt(config('2026-11-27d'))
     assert sdk.limits_text_20261127d(config('2026-11-27d')) in long
     assert 'contact=True' in long and '12 mrad' in long and '25 mm / 0.25 rad' in long and 'endpoint_not_reached' in long

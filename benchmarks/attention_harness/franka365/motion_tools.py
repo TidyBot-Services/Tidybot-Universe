@@ -459,6 +459,19 @@ def describe_contact(env, pair, force):
     return dict(robot_part=robot_part_name(body(robot)), touched=body(other), force_n=round(float(force), 2))
 
 
+TARGET_TOUCH_RADIUS_M = .05  # 11-30: a contact this close to a move's TCP goal is "at the target"
+
+
+def contact_near(env, pair, point, radius):
+    """True when a contact of `pair` (robot geom, scene geom) lies within `radius` of WORLD `point`."""
+    data = env.sim.data
+    point = np.asarray(point, float)
+    for contact in data.contact[:data.ncon]:
+        if {int(contact.geom1), int(contact.geom2)} == set(pair) and np.linalg.norm(np.asarray(contact.pos) - point) <= radius:
+            return True
+    return False
+
+
 def movable_bodies(env):
     from .world import movable_object_roots
     model = env.sim.model
