@@ -65,10 +65,21 @@
   global.addEventListener('offline', () => add('online', false));
 
   // Hands: mouse position (sampled while moving), what the pointer is over, presses, clicks, scrolling, keys.
-  let lastMove = 0, pendingMove = null, moveTimer = null, lastOver = '';
+  // 11-29 (owner, paper III-B): what the hands are doing, so the gateway can split active time: 'draw' (marking up a
+  // picture in the hint editor), 'type' (keys in a text field) or 'watch' (anything else on the page). Sent as
+  // ['act', class] just before the input that changes it.
+  const DRAW = '.he-stage,.he-tools,[data-he-svg],.he-cam';
+  let act = '';
+  function actOf(e) {
+    const el = e.target && e.target.closest ? e.target : null;
+    if (e.type === 'keydown' && el && (el.isContentEditable || /^(textarea)$/i.test(el.tagName) || (/^input$/i.test(el.tagName) && !/^(checkbox|radio|button|submit|range|color|file)$/i.test(el.type || '')))) return 'type';
+    return el && el.closest(DRAW) ? 'draw' : 'watch';
+  }
+  function setAct(e) {const a = actOf(e);if (a !== act) {act = a;add('act', a);}}
+  let lastMove = 0, pendingMove = null, moveTimer = null, lastOver = '', lastWheel = 0;
   function emitMove() {moveTimer = null;if (pendingMove) {add('m', ...pendingMove);lastMove = now();pendingMove = null;}}
   doc.addEventListener('pointermove', e => {
-    lastInput = now();
+    lastInput = now();setAct(e);
     pendingMove = [Math.round(e.clientX), Math.round(e.clientY), e.pointerType === 'mouse' ? undefined : e.pointerType].filter(v => v !== undefined);
     if (now() - lastMove >= MOVE_MS) emitMove(); else if (!moveTimer) moveTimer = setTimeout(emitMove, MOVE_MS - (now() - lastMove));
   }, {capture: true, passive: true});
@@ -76,7 +87,7 @@
     const region = e.target && e.target.closest && e.target.closest(REGION), name = region ? describeRegion(region) : '';
     if (name !== lastOver) {lastOver = name;add('over', name);}
   }, {capture: true, passive: true});
-  doc.addEventListener('pointerdown', e => {lastInput = now();add('down', Math.round(e.clientX), Math.round(e.clientY), e.button, e.pointerType, target(e));}, {capture: true, passive: true});
+  doc.addEventListener('pointerdown', e => {lastInput = now();setAct(e);add('down', Math.round(e.clientX), Math.round(e.clientY), e.button, e.pointerType, target(e));}, {capture: true, passive: true});
   doc.addEventListener('click', e => add('click', Math.round(e.clientX), Math.round(e.clientY), target(e)), {capture: true, passive: true});
   doc.addEventListener('dblclick', e => add('dblclick', target(e)), {capture: true, passive: true});
   doc.addEventListener('contextmenu', e => add('contextmenu', target(e)), {capture: true, passive: true});
@@ -87,7 +98,8 @@
     const at = scrolled.get(key) || 0;if (now() - at < SCROLL_MS) return;scrolled.set(key, now());
     add('scroll', el === doc.scrollingElement ? 'page' : describe(el), Math.round(el ? el.scrollTop : global.scrollY), Math.round(el ? el.scrollHeight : 0), Math.round(el ? el.clientHeight : 0));
   }, {capture: true, passive: true});
-  global.addEventListener('wheel', () => {lastInput = now();}, {capture: true, passive: true});
+  // A wheel turn that scrolls nothing (zooming the 3D view) is input too; at most four a second are sent.
+  global.addEventListener('wheel', e => {lastInput = now();if (now() - lastWheel >= SCROLL_MS) {lastWheel = now();setAct(e);add('wheel');}}, {capture: true, passive: true});
   function keyKind(e) {
     if (e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Tab' || e.key === 'Escape' || e.key === ' ') return e.key === ' ' ? 'space' : e.key.toLowerCase();
     if (e.key && e.key.startsWith('Arrow')) return 'arrow';
@@ -95,7 +107,7 @@
     if (e.key && e.key.length === 1) return 'char';
     return 'other';
   }
-  doc.addEventListener('keydown', e => {lastInput = now();add('key', keyKind(e), e.repeat, target(e));}, {capture: true, passive: true});
+  doc.addEventListener('keydown', e => {lastInput = now();setAct(e);add('key', keyKind(e), e.repeat, target(e));}, {capture: true, passive: true});
   doc.addEventListener('focusin', e => add('focusin', target(e)), {capture: true, passive: true});
   doc.addEventListener('focusout', e => add('focusout', target(e)), {capture: true, passive: true});
   for (const kind of ['copy', 'paste', 'cut']) doc.addEventListener(kind, e => add(kind, target(e)), {capture: true, passive: true});
@@ -133,10 +145,11 @@
   function checkUrl() {const u = url();if (u !== lastUrl) {lastUrl = u;add('url', u);}}
   checkUrl();
 
-  // 11-25 (user): the run header's "Your time" clock asks the same question the gateway asks of each beat
-  // (remote_gateway/attention_log.py ActiveClock: shown, focused, hand input in the last 60 s), so it never shows a
-  // different rule from what is counted.
-  global.HailActive = {active: () => doc.visibilityState === 'visible' && doc.hasFocus() && now() - lastInput < 60000};
+  // 11-25 (user): the run header's "Your time" clock asks the same question the gateway asks
+  // (remote_gateway/attention_log.py ActiveClock: shown, focused, hand input in the last 10 s; 11-29 owner, paper III-B),
+  // so it never shows a different rule from what is counted.
+  const IDLE_MS = 10000;
+  global.HailActive = {idleMs: IDLE_MS, active: () => doc.visibilityState === 'visible' && doc.hasFocus() && now() - lastInput < IDLE_MS};
   // Heartbeat: shown, focused, and ms since the last hand input, so long still periods are visible even with no events.
   setInterval(() => {checkUrl();add('beat', doc.visibilityState, doc.hasFocus(), now() - lastInput);}, BEAT_MS);
   setInterval(checkUrl, 1000);

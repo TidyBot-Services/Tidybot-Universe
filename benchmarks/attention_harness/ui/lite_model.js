@@ -446,10 +446,12 @@
     return d < 90 ? d + ' s ago' : d < 5400 ? Math.round(d / 60) + ' min ago' : d < 172800 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' days ago';
   }
 
-  // 11-25 (user): a run's money score, shared by the run list and the Analysis page. A run costs its tokens at public list
-  // prices plus the owner's time on their own run's page (owner_active_seconds, counted by the gateway) at WAGE dollars an
-  // hour, so lower is better. 11-28 (user: "the benchmark is supposed to measure the total that is dev + eval"): the
-  // run's total, no longer divided by the scenes it solved, so a bundle's total is the sum of its rows.
+  // 11-25 (user): a run's money score, shared by the run list and the Analysis page. 11-29 (owner, paper eq. 1): the score
+  // is the cost per solve J(w) = E[C_DE + w·T_adv] / E[S]: C_DE = Dev + Eval tokens at public list prices, T_adv = the
+  // owner's active time (owner_active_seconds, counted by the gateway: shown, focused, input in the last 10 s), w = the
+  // wage, S = 1 when the task is solved (all 3 scenes), else 0. For one run J is its total over its solves (no solve: no J);
+  // for a group (a bundle, a tier) it is the group's total over its solves, so failed runs are paid for too. The Advisor's
+  // tokens (C_adv) are priced apart (advisorCost) and are not part of J or the run's $35 limit.
   // $ per 1M tokens: [new input, cached input, output]. OpenRouter list prices read 2026-11-23.
   const PRICES = {
     'gpt-6.1-sol': {label: 'gpt-6.1-sol', p: [2, 0.10, 10]},
@@ -461,8 +463,9 @@
   };
   // 11-25 (user: "they should set their wage ... adjustable just on top of the run page and the leaderboard should change
   // accordingly"): the wage is the viewer's own (run page top bar, kept in their browser); it changes only what they see.
-  // 11-25 (user: "at some standard price public leaderboard, at $15 $50 or $100"): three standard wages; $50 to start.
-  const STANDARD_WAGES = [15, 50, 100], DEFAULT_WAGE = 50, MAX_WAGE = 1000;
+  // 11-25 (user: "at some standard price public leaderboard, at $15 $50 or $100"): standard wages. 11-29 (owner, paper
+  // III-C): the default is $24.51, the US median hourly wage, here and on the Analysis page.
+  const STANDARD_WAGES = [15, 24.51, 50, 100], DEFAULT_WAGE = 24.51, MAX_WAGE = 1000;
   let wage = DEFAULT_WAGE;
   function setWage(v) { const n = Number(v); if (Number.isFinite(n) && n >= 0) wage = Math.min(MAX_WAGE, Math.round(n * 100) / 100); return wage; }
   // 11-25 (user: "no matter where the price are coming from they should use openrouter price"): the server reads OpenRouter's
@@ -486,6 +489,27 @@
     const calls = u.eval && typeof u.eval === 'object' ? part(u.eval, ev.p) : num0(u.calls) * ev.p[0];
     return (part(d, dev.p) + num0(d.unsplit) * dev.p[0] + calls) / 1e6;
   }
+  // 11-29 (owner, paper III-B): the Advisor's tokens in dollars, apart from Dev + Eval. {cost, status}: status 'ok';
+  // 'none' (no Advisor answer used tokens, cost 0); 'unsplit' (the run has no Advisor token split: an older run or an
+  // answer whose record has only a total; cost null, never guessed); 'unpriced' (its model has no list price).
+  function advisorCost(s) {
+    const a = s && s.token_usage && s.token_usage.advisor;
+    if (!a || typeof a !== 'object' || num0(a.unsplit) > 0) return {cost: null, status: 'unsplit'};
+    if (!num0(a.answers)) return {cost: 0, status: 'none'};
+    let cost = 0;
+    for (const [model, t] of Object.entries(a.models || {})) {
+      const p = priceOf(model) || priceOf(roleModel(s, 'advisor'));
+      if (!p) return {cost: null, status: 'unpriced'};
+      cost += Math.max(0, num0(t.input) - num0(t.cached_input)) * p.p[0] + num0(t.cached_input) * p.p[1] + num0(t.output) * p.p[2];
+    }
+    return {cost: cost / 1e6, status: 'ok'};
+  }
+  // The owner's active time by class (gateway, 11-29): watch, draw, type, peer, and legacy = seconds counted before 11-29
+  // by the old rule, which have no class.
+  function activeSplit(s) {
+    const a = s && s.owner_active_split;
+    return a && typeof a === 'object' ? {watch: num0(a.watch), draw: num0(a.draw), type: num0(a.type), peer: num0(a.peer), legacy: num0(a.legacy)} : null;
+  }
   function scenesSolved(s) {
     const b = s && s.best_scene;
     if (b && Number.isFinite(Number(b.passed_of))) return Number(b.passed_of);
@@ -500,26 +524,73 @@
     return list.map(x => typeof x === 'string' ? x : x && x.policy_id).filter(Boolean);
   }
   function zeroShot(s) { const ids = policiesOf(s); return ids.length > 0 && ids.every(id => id === 'autonomous'); }
+  // Solved: all scenes of the run passed (3 of 3); a run from before the 3-scene rule: the task's own check passed.
+  function solvedOf(s) {
+    const b = s && s.best_scene;
+    if (b && Number.isFinite(Number(b.passed_of)) && Number.isFinite(Number(b.total)) && Number(b.total) > 0) return Number(b.passed_of) >= Number(b.total) ? 1 : 0;
+    return s && (s.first_success || s.reason === 'native_success') ? 1 : 0;
+  }
   function runScore(s) {
-    return atWage({tokens: tokenCost(s), helpSeconds: zeroShot(s) ? 0 : num0(s && s.owner_active_seconds), scenes: scenesSolved(s)});
+    const adv = advisorCost(s);
+    return atWage({tokens: tokenCost(s), helpSeconds: zeroShot(s) ? 0 : num0(s && s.owner_active_seconds), scenes: scenesSolved(s), solved: solvedOf(s),
+      advisor: adv.cost, advisorStatus: adv.status, split: zeroShot(s) ? null : activeSplit(s)});
   }
-  // The score from its wage-free parts at the current wage. A run list record keeps its parts (record.cost), so a new wage
-  // re-ranks without re-reading the runs.
-  function atWage(c) {
-    const help = num0(c.helpSeconds) / 3600 * wage;
+  // J(w) from a run's (or a group's) wage-free parts at wage w (the current wage when not given). A run list record
+  // keeps its parts (record.cost), so a new wage re-ranks without re-reading the runs.
+  // {score: J (null when nothing is solved or the tokens are unknown), total: C_DE + w·T_adv, tokens: C_DE, help: w·T_adv, ...}
+  function atWage(c, w = wage) {
+    const help = num0(c.helpSeconds) / 3600 * w, solved = c.solved == null ? 0 : num0(c.solved);
     // A run that has used no tokens has not worked yet (cancelled before it began, or still starting): no score, not first place.
-    return {score: c.tokens == null || c.tokens === 0 ? null : c.tokens + help, tokens: c.tokens, help, helpSeconds: num0(c.helpSeconds), scenes: c.scenes};
+    const priced = !(c.tokens == null || c.tokens === 0), total = priced ? c.tokens + help : null;
+    return {score: priced && solved > 0 ? total / solved : null, total, tokens: c.tokens, help, helpSeconds: num0(c.helpSeconds), scenes: c.scenes,
+      solved, advisor: c.advisor ?? null, advisorStatus: c.advisorStatus || 'unsplit', split: c.split || null, priced};
   }
-  // 11-25 (user: "solved def ranked first. so first rank by how many solved, then by price"): more scenes solved first;
-  // among the same number, priced runs by score (lower first, then earlier), then unpriced runs, newest first.
+  // 11-29 (owner, paper eq. 1): ranked by J(w), the cost per solve, lowest first (earlier run first on a tie). A run with
+  // no solve has no J: after the solved ones, by more scenes passed, then lower total; then runs whose tokens are unknown,
+  // newest first. (11-25 "solved def ranked first" still holds: any solve comes before no solve.)
   function rankRuns(rows) {
     const scored = rows.map(r => ({r, s: r.cost ? atWage(r.cost) : runScore(r)}));  // a run list record carries its cost parts
-    scored.sort((a, b) => b.s.scenes - a.s.scenes || (a.s.score == null) - (b.s.score == null) || (a.s.score == null ? 0 : a.s.score - b.s.score)
-      || (a.s.score == null ? num0(b.r.created_at) - num0(a.r.created_at) : num0(a.r.created_at) - num0(b.r.created_at)));
+    const group = s => s.score != null ? 0 : s.priced ? 1 : 2;
+    scored.sort((a, b) => group(a.s) - group(b.s)
+      || (group(a.s) === 0 ? a.s.score - b.s.score : group(a.s) === 1 ? b.s.scenes - a.s.scenes || a.s.total - b.s.total : 0)
+      || (group(a.s) === 2 ? num0(b.r.created_at) - num0(a.r.created_at) : num0(a.r.created_at) - num0(b.r.created_at)));
     return scored.map((x, i) => ({row: x.r, place: i + 1, ...x.s}));
   }
+  // J(w) of a group of runs: (Σ C_DE + w·Σ T_adv) / Σ S over the runs whose tokens are priced. extra(run) adds a per-run
+  // cost to the numerator (the Advisor's tokens, for the AI-help side of the break-even wage).
+  function groupParts(rows, extra = null) {
+    let tokens = 0, seconds = 0, solved = 0, n = 0, more = 0;
+    for (const r of rows) {
+      const c = r.cost || runScore(r);
+      if (c.tokens == null || c.tokens === 0) continue;
+      const add = extra ? extra(r, c) : 0;
+      if (add == null) continue;
+      n++;tokens += c.tokens;seconds += num0(c.helpSeconds);solved += num0(c.solved);more += add;
+    }
+    return {n, tokens: tokens + more, seconds, solved};
+  }
+  const groupJ = (g, w = wage) => g.solved > 0 ? (g.tokens + g.seconds / 3600 * w) / g.solved : null;
+  // 11-29 (owner, paper): the break-even wage w* where human help and AI help cost the same per solve,
+  // J_human(w*) = J_AI. {wage, why}: wage null with why 'no_human_solve' (no human-helped run solved), 'human_dearer'
+  // (human help costs more even at w = 0), 'no_ai_solve' (AI help solved nothing: human help is cheaper at any wage
+  // with a solve), 'always_cheaper' (human help costs less at every wage: it uses less human time per solve too).
+  function breakEven(human, ai) {
+    if (!human.solved) return {wage: null, why: 'no_human_solve'};
+    const a = human.tokens / human.solved, b = human.seconds / 3600 / human.solved;
+    if (!ai.solved) return {wage: null, why: 'no_ai_solve'};
+    const ja = ai.tokens / ai.solved, bAi = ai.seconds / 3600 / ai.solved;
+    if (a >= ja) return {wage: null, why: 'human_dearer'};
+    if (b <= bAi) return {wage: null, why: 'always_cheaper'};
+    return {wage: (ja - a) / (b - bAi), why: 'ok'};
+  }
   function money(v) { return v == null ? '—' : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US') : '$' + v.toFixed(2); }
-  const api = {build, plainErrors, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS, PRICES, STANDARD_WAGES, DEFAULT_WAGE, MAX_WAGE, setWage, atWage, zeroShot, setPrices, priceOf, tokenCost, scenesSolved, runScore, rankRuns, money};
+  // 11-29: the three tiers of the 15 tasks (notes plans/task-bundle-15.md; paper Table I), shared by the run list's
+  // bundles and the Analysis page.
+  const TASK_BUNDLES = [
+    {id: 'easy', name: 'Easy bundle', tier: 'Easy', tasks: ['pick_place_counter_to_stove', 'turn_on_electric_kettle', 'turn_off_stove', 'slide_dishwasher_rack', 'stack_bowls_cabinet']},
+    {id: 'medium', name: 'Medium bundle', tier: 'Medium', tasks: ['open_drawer', 'open_cabinet', 'open_stand_mixer_head', 'coffee_setup_mug', 'searing_meat']},
+    {id: 'hard', name: 'Hard bundle', tier: 'Hard', tasks: ['turn_on_sink_faucet', 'close_toaster_oven_door', 'scrub_cutting_board', 'load_dishwasher', 'separate_freezer_rack']}];
+  const api = {build, plainErrors, activityOf, agentFlow, ownScenePassed, kindOf, railKind, railGroup, railLabel, taskTitle, fileUrl, plainProblem, clock, mmss, span, ago, POLICY_TEXT, REASONS, PRICES, STANDARD_WAGES, DEFAULT_WAGE, MAX_WAGE, setWage, atWage, zeroShot, setPrices, priceOf, tokenCost, scenesSolved, solvedOf, advisorCost, activeSplit, runScore, rankRuns, groupParts, groupJ, breakEven, TASK_BUNDLES, money};
   Object.defineProperty(api, 'WAGE', {get: () => wage, enumerable: true});  // the current wage
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.LiteModel = api;

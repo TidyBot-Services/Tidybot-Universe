@@ -346,4 +346,26 @@ def attention_summary(jobs):
                     for j in helps if (j.get('receipt') or {}).get('provider') == 'human'),
                 help_by_provider={provider: sum(j['state'] == 'settled' and
                     (j.get('receipt') or {}).get('provider') == provider for j in helps)
-                    for provider in ('advisor', 'human', 'human_assisted')})
+                    for provider in ('advisor', 'human', 'human_assisted')},
+                helps=[help_event(j) for j in helps])
+
+
+def reply_type(row):
+    """'text', 'sketch' or 'both' for a person's reply (paper V-d); 'ai' for the Advisor; None when no help was given.
+    A drawn hint with marks is a sketch; typed words beside it make it both. Old rows are read the same way."""
+    if row.get('provider') == 'advisor':return 'ai'
+    if row.get('provider') not in ('human', 'human_assisted') or not row.get('delivered'):return None
+    hint = row.get('hint') if isinstance(row.get('hint'), dict) else None
+    if not hint or not hint.get('marks'):return 'text'
+    typed = row.get('typed')
+    return 'both' if isinstance(typed, str) and typed.strip() else 'sketch'
+
+
+def help_event(job):
+    """One help request as the paper logs it (V-d, 11-29 owner): when it was asked and answered (ledger clock, epoch s),
+    who answered, the reply latency (actual_human_seconds: request to a person's reply) and the reply type. The person's
+    active time in the four classes during [requested_at, answered_at] is added by the Remote gateway, which keeps it."""
+    receipt = job.get('receipt') or {}
+    return dict(id=job.get('id'), requested_at=job.get('reserved_at'), answered_at=job.get('settled_at'), provider=receipt.get('provider'),
+                delivered=bool(receipt.get('delivered')), reply_seconds=receipt.get('actual_human_seconds') if receipt.get('provider') == 'human' else None,
+                reply_type=receipt.get('reply_type') or reply_type(receipt))

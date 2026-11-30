@@ -92,38 +92,71 @@ from remote_gateway.attention_log import ActiveClock  # noqa: E402
 from remote_gateway.tests.test_gateway import OTHER, OWN, owned  # noqa: E402
 
 T0 = 1.7e12
+NOW = 1795400000.0
 
 
-def beats(seq, url, *values, page=PAGE, start=0):
-    events = [[T0 + start, 'url', url]] + [[T0 + start + 15000 * (k + 1), 'beat', *v] for k, v in enumerate(values)]
-    return dict(v=1, page=page, seq=seq, sent_at=T0, url=url, events=events)
+def page(seq, url, events, *, page=PAGE, start=0):
+    """A batch: the run page's URL, then events at T0 + start + ms ([ms, kind, ...values])."""
+    return dict(v=1, page=page, seq=seq, sent_at=T0 + start + max([0] + [e[0] for e in events]), url=url,
+                events=[[T0 + start, 'url', url]] + [[T0 + start + e[0], *e[1:]] for e in events])
 
 
-ACTIVE = ('visible', True, 2000)
+def moving(*ms):
+    return [[t, 'm', 10, 20] for t in ms]
 
 
-def test_only_a_visible_focused_recently_used_page_of_your_own_run_counts(tmp_path):
-    clock = ActiveClock(tmp_path / 'active-time.json', clock=lambda: 1795400000.0)
-    owners = {OWN: 'u1', OTHER: 'u2'}.get
+def args(user='u1', owners=None, ended=None, going=None):
+    owners = owners or {OWN: 'u1', OTHER: 'u2'}
     resolve = lambda named: named[1] if named[0] == 'exp' else {'v2-own': OWN}.get(named[1])
-    added = clock.observe(beats(0, '/ui/franka?dev=v2-own', ACTIVE, ('hidden', False, 2000), ('visible', False, 2000), ('visible', True, 61000), ACTIVE),
-                          user='u1', resolve=resolve, owner_of=owners)
-    assert added == 30 and clock.seconds() == {OWN: 30}
-    # someone else's run (an administrator watching it) and a page that is not a run do not count
-    assert clock.observe(beats(0, f'/ui/#exp={OTHER}', ACTIVE, page='c' * 24), user='u1', resolve=resolve, owner_of=owners) == 0
-    assert clock.observe(beats(0, '/ui/analysis.html', ACTIVE, page='d' * 24), user='u1', resolve=resolve, owner_of=owners) == 0
-    assert clock.observe(beats(0, f'/ui/#exp={OWN}', ACTIVE, page='e' * 24), user=None, resolve=resolve, owner_of=owners) == 0
+    return dict(user=user, resolve=resolve, owner_of=owners.get, ended=lambda e: bool((ended or {}).get(e)), going_of=lambda u: (going or {}).get(u, []))
+
+
+def test_time_counts_only_while_shown_focused_and_used_with_a_10_s_idle_pause(tmp_path):
+    """11-29 (owner, paper III-B): each input keeps the page active for 10 s; hidden, unfocused or idle stops it."""
+    clock = ActiveClock(tmp_path / 'active-time.json', clock=lambda: NOW)
+    # moves every 5 s for 20 s, then nothing for a minute: 20 s + the 10 s after the last move
+    assert clock.observe(page(0, '/ui/franka?dev=v2-own', moving(0, 5000, 10000, 15000, 20000) + [[80000, 'beat', 'visible', True, 60000]]), **args()) == 30
+    assert clock.seconds() == {OWN: 30} and clock.detail(OWN) == dict(watch=30, draw=0, type=0, peer=0, legacy=0)
+    # a hidden tab and an unfocused window count nothing, and stop the stretch at once
+    clock2 = ActiveClock(tmp_path / 'b.json', clock=lambda: NOW)
+    events = moving(0, 4000) + [[6000, 'vis', 'hidden']] + moving(7000) + [[8000, 'vis', 'visible'], [9000, 'focus', False]] + moving(9500) + [[12000, 'focus', True]] + moving(13000) + [[15000, 'pagehide', False]]
+    assert clock2.observe(page(0, f'/ui/#exp={OWN}', events), **args()) == 8  # 0-6 s, then 13-15 s
+    # a page that is not a run, and a signed-out visitor, count nothing
+    assert clock.observe(page(0, '/ui/analysis.html', moving(0, 1000), page='d' * 24), **args()) == 0
+    assert clock.observe(page(0, f'/ui/#exp={OWN}', moving(0, 1000), page='e' * 24), **args(user=None)) == 0
+    assert attention_log.IDLE_MS == 10_000
+
+
+def test_drawing_and_typing_are_split_from_watching(tmp_path):
+    clock = ActiveClock(tmp_path / 'active-time.json', clock=lambda: NOW)
+    events = (moving(0, 5000) + [[9000, 'act', 'draw']] + moving(9000, 14000) + [[18000, 'act', 'type'], [18000, 'key', 'char', False, 'textarea#he-text.he-text "Hint text" @help']]
+              + [[22000, 'key', 'char', False, 'textarea#he-text.he-text']] + [[25000, 'act', 'watch']] + moving(25000) + [[40000, 'pagehide', False]])
+    assert clock.observe(page(0, f'/ui/#exp={OWN}', events), **args()) == 9 + 9 + 7 + 10
+    assert clock.detail(OWN) == dict(watch=19, draw=9, type=7, peer=0, legacy=0)
+    # an older page sends no 'act': a key in a text field is still typing, everything else watching
+    old = ActiveClock(tmp_path / 'old.json', clock=lambda: NOW)
+    assert old.observe(page(0, f'/ui/#exp={OWN}', moving(0) + [[3000, 'key', 'char', False, 'input.he-name "Name for mark 1"'], [5000, 'key', 'arrow', False, 'video'], [20000, 'pagehide', False]]), **args()) == 15
+    assert old.detail(OWN) == dict(watch=13, draw=0, type=2, peer=0, legacy=0)
+
+
+def test_time_on_someone_elses_run_is_the_viewers_peer_time_never_the_watched_runs(tmp_path):
+    """11-29 (owner): peer time goes to the viewer, shared over the viewer's own runs that are going; never to the run watched."""
+    clock = ActiveClock(tmp_path / 'active-time.json', clock=lambda: NOW)
+    mine = 'devexp-' + '3' * 24
+    assert clock.observe(page(0, f'/ui/#exp={OTHER}', moving(0, 5000) + [[20000, 'pagehide', False]]), **args(owners={OWN: 'u1', OTHER: 'u2', mine: 'u1'}, going={'u1': [OWN, mine]})) == 15
+    assert clock.detail(OTHER)['peer'] == 0 and OTHER not in clock.seconds(), 'the watched run gets nothing'
+    assert clock.detail(OWN)['peer'] == 7.5 and clock.detail(mine)['peer'] == 7.5 and clock.person('u1')['peer'] == 15
+    # with none of their own runs going it stays the person's only; an ended run of theirs gets none
+    assert clock.observe(page(0, f'/ui/#exp={OTHER}', moving(0) + [[20000, 'pagehide', False]], page='f' * 24), **args(going={'u1': [OWN]}, ended={OWN: True})) == 10
+    assert clock.detail(OWN)['peer'] == 7.5 and clock.person('u1')['peer'] == 25
 
 
 def test_no_time_counts_on_an_ended_run(tmp_path):
     """11-25 (user): "it should not tick the time for failed or stopped runs" (nor a solved one)."""
     clock = ActiveClock(tmp_path / 'active-time.json')
-    args = dict(user='u1', resolve=lambda n: n[1], owner_of={OWN: 'u1'}.get)
-    ended = {OWN: False}
-    assert clock.observe(beats(0, f'/ui/#exp={OWN}', ACTIVE, ACTIVE), **args, ended=ended.get) == 30
-    ended[OWN] = True
-    assert clock.observe(beats(1, f'/ui/#exp={OWN}', ACTIVE, ACTIVE, start=30000), **args, ended=ended.get) == 0
-    assert clock.seconds() == {OWN: 30}
+    assert clock.observe(page(0, f'/ui/#exp={OWN}', moving(0, 5000) + [[20000, 'pagehide', False]]), **args()) == 15
+    assert clock.observe(page(1, f'/ui/#exp={OWN}', moving(0, 5000) + [[20000, 'pagehide', False]], start=60000), **args(ended={OWN: True})) == 0
+    assert clock.seconds() == {OWN: 15}
 
 
 def test_the_gateway_calls_a_run_ended_once_every_row_is_in_an_ended_state():
@@ -151,21 +184,43 @@ def test_a_zero_shot_run_counts_no_owner_time():
     listing['dev_sessions'][0] = {'experiment_id': OWN, 'state': 'failed', 'policy_id': 'reactive_help'};assert uncounted(OWN) is True
 
 
-def test_a_batch_sent_twice_counts_once_and_totals_survive_a_restart(tmp_path):
+def test_a_batch_sent_twice_counts_once_old_totals_stay_and_everything_survives_a_restart(tmp_path):
     path = tmp_path / 'active-time.json'
-    clock = ActiveClock(path)
-    args = dict(user='u1', resolve=lambda n: n[1], owner_of={OWN: 'u1'}.get)
-    one = beats(3, f'/ui/#exp={OWN}', ACTIVE, ACTIVE)
-    assert clock.observe(one, **args) == 30 and clock.observe(one, **args) == 0
-    # a later batch on the same page: the gap since the last beat counts, at most 15 s, and a reload's beats too
-    later = dict(v=1, page=PAGE, seq=4, sent_at=T0, url=f'/ui/#exp={OWN}', events=[[T0 + 30000 + 9000, 'beat', *ACTIVE], [T0 + 30000 + 9000 + 120000, 'beat', *ACTIVE]])
-    assert clock.observe(later, **args) == 24
-    assert ActiveClock(path).seconds() == {OWN: 54} and oct(path.stat().st_mode & 0o777) == '0o600'
+    # a file from before 11-29: its totals (the old 60 s rule) are kept as they are, never recounted, and stay unsplit
+    path.write_text(json.dumps(dict(runs={OWN: 54.0}, pages={})))
+    clock = ActiveClock(path, clock=lambda: NOW)
+    one = page(3, f'/ui/#exp={OWN}', moving(0, 5000))
+    assert clock.observe(one, **args()) == 5 and clock.observe(one, **args()) == 0
+    # the next batch of the same page carries on the open stretch (5 s to 15 s), then its own
+    later = page(4, f'/ui/#exp={OWN}', moving(8000) + [[30000, 'beat', 'visible', True, 22000]])
+    later['events'] = later['events'][1:]  # same URL, no new 'url' event
+    assert clock.observe(later, **args()) == 13
+    assert ActiveClock(path).seconds() == {OWN: 54 + 18}
+    assert ActiveClock(path).detail(OWN) == dict(watch=18, draw=0, type=0, peer=0, legacy=54)
+    assert oct(path.stat().st_mode & 0o777) == '0o600'
 
 
-def test_the_run_list_carries_the_owners_time_on_their_run(world):
+def test_each_help_request_gets_the_time_in_each_class_while_it_was_open(tmp_path):
+    """11-29 (owner, paper V-d): the stretches are kept with gateway times, so a help window can be read per class."""
+    clock = ActiveClock(tmp_path / 'active-time.json', clock=lambda: NOW)
+    events = moving(0, 5000) + [[10000, 'act', 'draw']] + moving(10000) + [[30000, 'pagehide', False]]
+    assert clock.observe(page(0, f'/ui/#exp={OWN}', events), **args()) == 20  # 0-10 s watching, 10-20 s drawing
+    start = NOW - 30  # the batch was sent at browser T0 + 30 s = gateway NOW
+    assert clock.help_split(OWN, start, start + 30) == dict(watch=10.0, draw=10.0, type=0.0, peer=0.0)
+    assert clock.help_split(OWN, start + 8, start + 12) == dict(watch=2.0, draw=2.0, type=0.0, peer=0.0)
+    assert clock.help_split(OTHER, start, start + 30) is None and clock.help_split(OWN, None, start) is None
+    assert oct((tmp_path / 'active-time' / f'{OWN}.jsonl').stat().st_mode & 0o777) == '0o600'
+
+
+def test_the_run_list_carries_the_owners_time_by_class_and_per_help_request(world):
     person = world.person();owned(world, person)
-    world.harness.rows = [dict(experiment_id=OWN, state='running', session_id='v2-own'), dict(experiment_id=OTHER, state='completed')]
-    assert person.send('POST', '/api/attention-log', beats(0, '/ui/franka?dev=v2-own', ACTIVE, ACTIVE))[0] == 200
+    asked = 1.7e9
+    world.harness.rows = [dict(experiment_id=OWN, state='running', session_id='v2-own',
+                               agent_resources=dict(attention=dict(help_count=1, helps=[dict(id='help:1', requested_at=asked, answered_at=asked + 600, provider='human', reply_type='both', reply_seconds=600)]))),
+                          dict(experiment_id=OTHER, state='completed')]
+    assert person.send('POST', '/api/attention-log', page(0, '/ui/franka?dev=v2-own', moving(0, 5000) + [[20000, 'pagehide', False]]))[0] == 200
     rows = {row['experiment_id']: row for row in person.json('GET', '/api/runs')[1]['dev_sessions'] if row['experiment_id'] in (OWN, OTHER)}
-    assert rows[OWN]['owner_active_seconds'] == 30 and rows.get(OTHER, {}).get('owner_active_seconds', 0) == 0
+    assert rows[OWN]['owner_active_seconds'] == 15 and rows[OWN]['owner_active_split'] == dict(watch=15, draw=0, type=0, peer=0, legacy=0)
+    assert rows.get(OTHER, {}).get('owner_active_seconds', 0) == 0
+    help_row = rows[OWN]['agent_resources']['attention']['helps'][0]
+    assert help_row['reply_type'] == 'both' and help_row['reply_seconds'] == 600 and set(help_row['active']) == {'watch', 'draw', 'type', 'peer'}

@@ -23,6 +23,8 @@ body{margin:0;background:var(--sh-bg);color:var(--sh-ink);font:15px/1.55 "DM San
 .an-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--sh-mut)}
 .an-field span.in{display:flex;align-items:center;gap:6px;background:var(--sh-card);border:1px solid var(--sh-line);border-radius:10px;padding:0 12px;height:40px;color:var(--sh-ink);font-weight:500}
 .an-field span.in:focus-within{border-color:var(--sh-acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--sh-acc) 22%,transparent)}
+.an-field span.in{align-self:flex-start}
+.an-field .an-wage-note{font-size:12px;font-weight:500;color:var(--sh-mut)}
 .an-field input{width:84px;border:0;background:none;color:var(--sh-ink);font:600 16px "DM Sans",system-ui,sans-serif;outline:none}
 .an-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 18px}
 .an-kpi{background:var(--sh-panel);border:1px solid var(--sh-line);border-radius:14px;padding:14px 16px}
@@ -37,6 +39,8 @@ body{margin:0;background:var(--sh-bg);color:var(--sh-ink);font:15px/1.55 "DM San
 .an-table th:first-child,.an-table td:first-child{text-align:left}
 .an-table tr:last-child td{border-bottom:0}
 .an-table td.na{color:var(--sh-mut)}
+.an-table tr.an-total td{font-weight:600}
+.an-table td.an-star{font-weight:700;color:var(--sh-ink)}
 .an-bars{display:flex;flex-direction:column;gap:10px}
 .an-bar{display:grid;grid-template-columns:150px 1fr 64px;gap:12px;align-items:center;font-size:14px}
 .an-bar .track{display:block;height:12px;border-radius:999px;background:var(--sh-sunk);overflow:hidden}

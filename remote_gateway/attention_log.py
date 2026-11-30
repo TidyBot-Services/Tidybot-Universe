@@ -75,16 +75,32 @@ class AttentionLog:
         return dict(ok=True, seq=batch['seq'])
 
 
-# 11-25 (user): "a clock recording how long the user is spending helping their own runs ... if they are spending time on
-# their own run's page, the counter for that run should advance ... if you leave the page alone, it should not advance".
-# Each page sends a 'beat' every 15 s: [ms, 'beat', visibility, has_focus, ms_since_last_input]. A beat counts the time
-# since that page's previous beat (at most 15 s) for the run the page is on, when the tab is visible and focused, there
-# was input in the last minute, and the signed-in person owns that run. Per page the last batch number and beat time are
-# kept, so a batch sent twice counts once. Totals live in <state_dir>/active-time.json (written atomically).
+# 11-25 (user): "a clock recording how long the user is spending helping their own runs". 11-29 (owner, paper III-B):
+# time counts only while the tab is shown and focused AND the person is using it: mouse, keys, drawing, scrolling or the
+# video controls. Each such input keeps the page active for IDLE_MS (10 s) after it; a hidden or unfocused tab, a closed
+# page or 10 s without input stops it. The counting is done here from the raw events (attention_log.js), in the
+# browser's own clock, so the 15 s 'beat' only refreshes the shown/focused state. Active time is split in four classes:
+#   watch  the person's own run page (failure replays, chat, progress): anything that is not drawing or typing
+#   draw   marking up a picture in the hint editor (the page says so with an 'act' event)
+#   type   keys pressed in a text field (the hint, a message, a mark's name)
+#   peer   someone else's run page. It is the viewer's time, never the watched run's: it is kept per person, and goes to
+#          the viewer's own runs that are going at that moment (shared equally); with none going, only to the person.
+# A run's T_adv = its owner's watch + draw + type + peer. Totals live in <state_dir>/active-time.json (written
+# atomically): 'split' per run, 'people' per person. 'runs' holds the totals counted before 11-29 by the old rule (a beat
+# with input in the last 60 s); they are kept as they were and never recounted. Each counted stretch is also appended
+# to <state_dir>/active-time/<experiment>.jsonl as [start epoch s, seconds, class], so the time in each class during one
+# help request (requested_at to answered_at) can be read later (help_split). A batch sent twice counts once.
 ACTIVE_BEAT_S = 15
-ACTIVE_IDLE_MS = 60_000
+IDLE_MS = 10_000
+ACTIVE_IDLE_MS = IDLE_MS
+CLASSES = ('watch', 'draw', 'type', 'peer')
+# Video controls count through the presses and keys on them; video.play/pause themselves are not input, since the page
+# also starts and stops videos on its own.
+INPUT = {'m', 'down', 'click', 'dblclick', 'key', 'scroll', 'wheel', 'contextmenu', 'paste', 'cut', 'copy', 'select'}
+GONE = {'pagehide', 'freeze'}
 PAGE_KEEP_S = 2 * 86400
 RUN_IN_URL = (re.compile(r'[#&]exp=(devexp-[a-f0-9]{8,64})'), re.compile(r'[?&]dev=([A-Za-z0-9_.:-]{1,200})'))
+TYPED_TARGET = re.compile(r'^(input|textarea)\b|\[contenteditable')
 
 
 def run_in_url(url):
@@ -95,49 +111,158 @@ def run_in_url(url):
     return None
 
 
+def input_class(event, current, acts):
+    """The class of one input event. A page that says what the person is doing ('act' events: watch, draw, type) is
+    taken at its word; an older page that sends none still gets 'type' for a key pressed in a text field (the key event
+    names its target) and 'watch' for everything else."""
+    if acts:return current if current in ('watch', 'draw', 'type') else 'watch'
+    typed = event[1] == 'key' and len(event) > 4 and type(event[4]) is str and TYPED_TARGET.search(event[4])
+    return 'type' if typed else 'watch'
+
+
 class ActiveClock:
     def __init__(self, path, clock=time.time):
         self.path, self.clock, self.lock = Path(path), clock, threading.Lock()
+        self.segments = self.path.parent / 'active-time'
         try:data = json.loads(self.path.read_text(encoding='utf-8'))
         except (OSError, ValueError):data = {}
-        runs, pages = data.get('runs'), data.get('pages')
+        runs, pages, split, people = (data.get(k) for k in ('runs', 'pages', 'split', 'people'))
         self.runs = {k: float(v) for k, v in runs.items() if type(v) in (int, float)} if isinstance(runs, dict) else {}
         self.pages = {k: v for k, v in pages.items() if isinstance(v, dict)} if isinstance(pages, dict) else {}
+        clean = lambda d:{c: float(d.get(c) or 0) for c in CLASSES if type(d.get(c)) in (int, float)}
+        self.split = {k: clean(v) for k, v in split.items() if isinstance(v, dict)} if isinstance(split, dict) else {}
+        self.people = {k: clean(v) for k, v in people.items() if isinstance(v, dict)} if isinstance(people, dict) else {}
+        self._help_cache = {}
 
     def seconds(self):
-        with self.lock:return dict(self.runs)
-
-    def observe(self, batch, *, user, resolve, owner_of, ended=lambda experiment: False):
-        """Count one accepted batch. resolve(('exp'|'dev', id)) -> experiment id or None; owner_of(experiment id) -> user id;
-        ended(experiment id) -> True once the run has ended (11-25, user: no time counts on a failed or stopped run)."""
-        if not user:return 0.0
-        now = self.clock();added = 0.0
+        """{experiment: T_adv seconds}: the old rule's total (before 11-29) plus the four classes since."""
         with self.lock:
-            page = self.pages.get(batch['page']) or dict(seq=-1, beat=None, url=None)
+            return {k: round(self.runs.get(k, 0.0) + sum(self.split.get(k, {}).values()), 3) for k in set(self.runs) | set(self.split)}
+
+    def detail(self, experiment):
+        """{watch, draw, type, peer, legacy}: the four classes, and the seconds counted before 11-29 without a split."""
+        with self.lock:
+            part = self.split.get(experiment, {})
+            return dict({c: round(part.get(c, 0.0), 3) for c in CLASSES}, legacy=round(self.runs.get(experiment, 0.0), 3))
+
+    def person(self, user):
+        with self.lock:return {c: round(self.people.get(user, {}).get(c, 0.0), 3) for c in CLASSES}
+
+    def observe(self, batch, *, user, resolve, owner_of, ended=lambda experiment: False, going_of=lambda user: ()):
+        """Count one accepted batch. resolve(('exp'|'dev', id)) -> experiment id or None; owner_of(experiment id) -> user id;
+        ended(experiment id) -> True once the run counts no more time (ended, or Zero shot; 11-25 user); going_of(user) ->
+        that person's runs that are going (for peer time). Returns the seconds added."""
+        if not user:return 0.0
+        now = self.clock();added = 0.0;stretches = []
+        with self.lock:
+            page = self.pages.get(batch['page']) or dict(seq=-1)
             if batch['seq'] <= page.get('seq', -1):return 0.0
-            url = page.get('url')
-            for event in batch['events']:
-                kind = event[1]
-                if kind == 'url' and len(event) > 2 and type(event[2]) is str:url = event[2];continue
-                if kind != 'beat':continue
-                at = event[0];last = page.get('beat')
-                if type(last) in (int, float) and at <= last:continue
-                gap = ACTIVE_BEAT_S if type(last) not in (int, float) else min(ACTIVE_BEAT_S, (at - last) / 1000)
-                page['beat'] = at
-                values = event[2:]
-                if not (len(values) >= 3 and values[0] == 'visible' and values[1] is True and type(values[2]) in (int, float) and values[2] < ACTIVE_IDLE_MS):continue
-                named = run_in_url(url if url is not None else batch['url'])
+            offset = now - batch['sent_at'] / 1000  # browser ms -> gateway epoch s
+            st = dict(url=page.get('url'), vis=page.get('vis', True), focus=page.get('focus', True), last=page.get('last'),
+                      mark=page.get('mark'), cls=page.get('cls'), t=page.get('t'), acts=page.get('acts', False))
+            if st['url'] is None:st['url'] = batch['url']
+
+            def credit(upto):
+                nonlocal added
+                if st['last'] is None or st['mark'] is None:return
+                end = min(upto, st['last'] + IDLE_MS)
+                if end <= st['mark']:return
+                seconds = (end - st['mark']) / 1000;start = st['mark'];st['mark'] = end
+                named = run_in_url(st['url'])
                 experiment = resolve(named) if named else None
-                if experiment and owner_of(experiment) == user and gap > 0 and not ended(experiment):
-                    self.runs[experiment] = round(self.runs.get(experiment, 0.0) + gap, 3);added += gap
-            page.update(seq=batch['seq'], url=url, at=now)
+                if not experiment:return
+                owner = owner_of(experiment)
+                if owner == user:
+                    if ended(experiment):return
+                    cls = st['cls'] if st['cls'] in ('draw', 'type') else 'watch'
+                    targets = [experiment]
+                elif owner:
+                    cls = 'peer'
+                    targets = [e for e in going_of(user) if not ended(e)]
+                    person = self.people.setdefault(user, {});person['peer'] = round(person.get('peer', 0.0) + seconds, 3)
+                else:return
+                if cls != 'peer':
+                    person = self.people.setdefault(user, {});person[cls] = round(person.get(cls, 0.0) + seconds, 3)
+                for target in targets:
+                    share = seconds / len(targets)
+                    part = self.split.setdefault(target, {});part[cls] = round(part.get(cls, 0.0) + share, 3)
+                    stretches.append((target, round(start / 1000 + offset, 3), round(share, 3), cls))
+                added += seconds
+
+            def stop(at):
+                credit(at);st['last'] = st['mark'] = None
+
+            for event in sorted(batch['events'], key=lambda e:e[0]):
+                at, kind, values = event[0], event[1], event[2:]
+                if type(st['t']) in (int, float) and at < st['t']:continue  # already seen
+                st['t'] = at
+                if kind == 'url' and values and type(values[0]) is str:
+                    credit(at);st['url'] = values[0];continue
+                if kind == 'start' and len(values) >= 6:
+                    stop(at);st.update(vis=values[4] == 'visible', focus=values[5] is True);continue
+                if kind == 'vis' and values:
+                    if values[0] != 'visible':stop(at)
+                    st['vis'] = values[0] == 'visible';continue
+                if kind == 'focus' and values:
+                    if values[0] is not True:stop(at)
+                    st['focus'] = values[0] is True;continue
+                if kind == 'beat' and len(values) >= 2:
+                    if values[0] != 'visible' or values[1] is not True:stop(at)
+                    else:credit(at)
+                    st.update(vis=values[0] == 'visible', focus=values[1] is True);continue
+                if kind in GONE:stop(at);continue
+                if kind == 'act' and values and values[0] in ('watch', 'draw', 'type'):
+                    credit(at);st.update(cls=values[0], acts=True);continue
+                if kind not in INPUT:continue
+                if not (st['vis'] and st['focus']):continue
+                credit(at)
+                st['cls'] = input_class(event, st['cls'], st['acts'])
+                if st['last'] is None or at - st['last'] > IDLE_MS:st['mark'] = at
+                st['last'] = at
+            page.update(seq=batch['seq'], at=now, **st)
             self.pages[batch['page']] = page
             self.pages = {k: v for k, v in self.pages.items() if now - float(v.get('at') or 0) < PAGE_KEEP_S}
             self._save()
-        return added
+            self._append(stretches)
+        return round(added, 3)
+
+    def _append(self, stretches):
+        if not stretches:return
+        self.segments.mkdir(mode=0o700, parents=True, exist_ok=True)
+        by = {}
+        for target, start, seconds, cls in stretches:by.setdefault(target, []).append([start, seconds, cls])
+        for target, rows in by.items():
+            if not re.fullmatch(r'devexp-[a-f0-9]{8,64}', target):continue
+            path = self.segments / f'{target}.jsonl'
+            with path.open('a', encoding='utf-8') as stream:
+                stream.write(''.join(json.dumps(r, separators=(',', ':')) + '\n' for r in rows))
+            path.chmod(0o600)
+
+    def help_split(self, experiment, start, end):
+        """{watch, draw, type, peer} seconds the run's owner was active during [start, end] (epoch s), from the stretches
+        counted since 11-29; None for a run with none recorded (older help, or a run never opened by its owner)."""
+        if type(start) not in (int, float) or type(end) not in (int, float) or end < start:return None
+        path = self.segments / f'{experiment}.jsonl'
+        try:stat = path.stat()
+        except OSError:return None
+        key = (stat.st_size, stat.st_mtime_ns)
+        cached = self._help_cache.get(experiment)
+        if not cached or cached[0] != key:
+            rows = []
+            for line in path.read_text(encoding='utf-8').splitlines():
+                try:row = json.loads(line)
+                except ValueError:continue
+                if isinstance(row, list) and len(row) == 3:rows.append(row)
+            cached = self._help_cache[experiment] = (key, rows)
+        total = {c: 0.0 for c in CLASSES}
+        for begin, seconds, cls in cached[1]:
+            if cls not in total or seconds <= 0:continue
+            overlap = min(end, begin + seconds) - max(start, begin)
+            if overlap > 0:total[cls] += overlap
+        return {c: round(v, 1) for c, v in total.items()}
 
     def _save(self):
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         tmp = self.path.with_suffix('.tmp')
-        tmp.write_text(json.dumps(dict(runs=self.runs, pages=self.pages), separators=(',', ':')), encoding='utf-8')
+        tmp.write_text(json.dumps(dict(runs=self.runs, split=self.split, people=self.people, pages=self.pages), separators=(',', ':')), encoding='utf-8')
         tmp.chmod(0o600);tmp.replace(self.path)

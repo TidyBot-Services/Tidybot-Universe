@@ -39,12 +39,16 @@ test('only the run\'s owner sees it, on the signed-in site; the header holds no 
   assert.match(live,/\$\{devNote\}\$\{status\}\$\{clock\}\$\{newRun\}/);
   const html=clock({records:()=>[]}).ctx.html();
   assert.doesNotMatch(html.replace(/title="[^"]*"/,''),/\d/);
-  assert.match(html,/adds \$30\/h to this run's score/);
+  assert.match(html,/adds \$30\/h to this run's cost per solve/);
+  assert.match(html,/used the mouse or keys in the last 10 seconds/);
 });
-test('the page asks the same question the gateway counts by (shown, focused, input in the last 60 s)',()=>{
-  assert.match(logjs,/global\.HailActive = \{active: \(\) => doc\.visibilityState === 'visible' && doc\.hasFocus\(\) && now\(\) - lastInput < 60000\};/);
-  assert.match(server,/ACTIVE_IDLE_MS = 60_000/);
-  assert.match(server,/values\[0\] == 'visible' and values\[1\] is True and type\(values\[2\]\) in \(int, float\) and values\[2\] < ACTIVE_IDLE_MS/);
+test('the page asks the same question the gateway counts by (shown, focused, input in the last 10 s; 11-29 paper III-B)',()=>{
+  assert.match(logjs,/const IDLE_MS = 10000;/);
+  assert.match(logjs,/global\.HailActive = \{idleMs: IDLE_MS, active: \(\) => doc\.visibilityState === 'visible' && doc\.hasFocus\(\) && now\(\) - lastInput < IDLE_MS\};/);
+  assert.match(server,/^IDLE_MS = 10_000$/m);
+  // what the hands do is sent as 'act' events so the gateway can split drawing and typing from watching
+  assert.match(logjs,/function setAct\(e\) \{const a = actOf\(e\);if \(a !== act\) \{act = a;add\('act', a\);\}\}/);
+  assert.match(logjs,/const DRAW = '\.he-stage,\.he-tools,\[data-he-svg\],\.he-cam';/);
 });
 test('an ended run (failed, stopped, solved...) does not tick and says so',()=>{
   const c=clock({records:()=>[rec(300)]});
