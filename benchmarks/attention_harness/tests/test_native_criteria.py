@@ -34,21 +34,30 @@ def resource(tmp_path, monkeypatch):
     nc._cache.clear()
 
 
-def test_eval_workspace_gets_this_seeds_criteria_and_dev_never_does(ws, resource):
+def test_eval_workspace_never_gets_the_simulator_criteria(ws, resource):
+    """Standard eval-vs-native-success v2 (owner 11-29): Eval sees no more than Dev, so the per-seed criteria extracted
+    from the simulator's success code are refused for Eval's workspace, and neither workspace contains them."""
     execution = seed_record(ws)
     criteria = nc.eval_view(nc.load('pick_place_counter_to_sink', 102))
-    verdict = dict(passed=False, reason='第 2 条（物体已离开夹爪）这一项从画面无法确认。', evidence=[], advice='松手后把手抬远。')
-    ev = Evaluator(ws, command_factory=eval_factory(ws, json.dumps(verdict, ensure_ascii=False)), native_criteria=criteria,
-                   prompt='base'+nc.EVAL_RULE)
+    ev = Evaluator(ws, command_factory=eval_factory(ws), native_criteria=criteria, prompt='base')
     result = ev.evaluate(execution, deadline=time.monotonic()+30)
-    root = ws.private/'eval/v0001/ws'
-    assert (root/nc.FILE_MD).read_text() == criteria['text']
-    assert json.loads((root/nc.FILE_JSON).read_bytes())['seed'] == 102 and 'initial' not in json.loads((root/nc.FILE_JSON).read_bytes())
-    assert result['status'] == 'completed' and result['passed'] is False and '无法确认' in result['reason']
-    for path in ws.ws.rglob('*'):                       # Dev's workspace: no file, no text
+    assert result.get('passed') is not True
+    for path in [*ws.ws.rglob('*'), *(ws.private/'eval').rglob('*')]:
         if path.is_file():
             assert path.name not in (nc.FILE_MD, nc.FILE_JSON)
-            assert '成功条件说明' not in path.read_bytes().decode(errors='ignore')
+    from benchmarks.attention_harness.dev_agent_eval import build_workspace
+    with pytest.raises(ValueError, match='eval_native_criteria_forbidden'):
+        build_workspace(ws, execution, native_criteria=criteria, eval_root='direct')
+
+
+def test_loop_gives_eval_only_what_dev_reads_and_the_unconfirmed_rule():
+    from pathlib import Path
+    from benchmarks.attention_harness import dev_agent_loop as loop
+    source = Path(loop.__file__).read_text()
+    assert 'native_criteria=criteria' not in source and 'native_criteria=scene_criteria' not in source
+    assert 'eval_native_criteria_rule' not in source
+    assert "success_condition=dev_condition" in source and "if manifest.get('success_condition_dev_visible') else None" in source
+    assert '这一项无法确认' in loop.UNCONFIRMED_RULE and 'passed' in loop.UNCONFIRMED_RULE
 
 
 def test_without_criteria_eval_workspace_is_unchanged(ws):
@@ -162,11 +171,8 @@ def test_hidden_checks_are_tagged():
 
 
 @needs_resource
-def test_real_extra_seed_criteria_reach_the_eval_workspace(ws):
-    """A cross-seed candidate (sink 104) gets its own seed's document, e.g. the object instance of that scene."""
+def test_extra_seed_criteria_never_reach_the_eval_workspace(ws):
+    """v2: a cross-seed candidate's simulator criteria are refused for Eval just like the own seed's."""
     criteria = nc.eval_view(nc.load('pick_place_counter_to_sink', 104))
-    ev = Evaluator(ws, command_factory=eval_factory(ws), native_criteria=criteria, prompt='base'+nc.EVAL_RULE)
-    ev.evaluate(seed_record(ws), deadline=time.monotonic()+30)
-    text = (ws.private/'eval/v0001/ws'/nc.FILE_MD).read_text()
-    obj = next(o for o in criteria['objects'] if o['key'] == 'obj')
-    assert 'seed 104' in text and obj['category'] in text and '成功方式 2' in text and '[画面看不出来' in text
+    Evaluator(ws, command_factory=eval_factory(ws), native_criteria=criteria, prompt='base').evaluate(seed_record(ws), deadline=time.monotonic()+30)
+    assert not any(p.name in (nc.FILE_MD, nc.FILE_JSON) for p in (ws.private/'eval').rglob('*'))

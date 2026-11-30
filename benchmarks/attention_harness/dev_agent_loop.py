@@ -11,6 +11,17 @@ from .dev_agent_ledger import AgentLedger, LedgerBudget
 from .dev_agent_quota import QuotaMonitor, probe_weekly_quota, quota_stop_reason
 from .dev_agent_token_caps import TokenCaps, accepted_versions
 from .dev_capability_switches import enabled as capability_enabled
+
+# Standard eval-vs-native-success v2 (owner 11-29): Eval sees what Dev sees and no simulator ground truth, so a requirement
+# the frames and public logs cannot settle must be named and failed, never assumed.
+UNCONFIRMED_RULE = '''
+
+## Requirements you cannot confirm
+You see only what Dev sees: the task, the public success rule (if any), this execution's public records and frames, and
+Dev's code. You do not see the simulator's own checks or its result. For each requirement of the task, say what you saw
+and where. If the frames and public logs cannot settle a requirement, write "这一项无法确认" for it and set `passed` to
+false. Never count a requirement as met because the picture looks right.
+'''
 from .dev_agent_replay import freeze_origin
 from .dev_agent_session import CodexAgentSession
 from .dev_agent_workspace import Workspace, atomic_write, encode
@@ -828,13 +839,12 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         helper=None if validation else Helper(workspace,ledger,policy=cell['policy_id'],parameters=manifest['policies'][cell['policy_id']],
             config=helper_config(config,manifest,cell,agent_policy_version),
             client=advisor,demo=manifest['demos'][cell['task_id']],quota=quota if providers['advisor'] is None else None,memory=memory,agent_policy_version=agent_policy_version)
-        from .dev_native_criteria import for_seed
-        criteria=for_seed(manifest,cell['task_id'],cell['seed'])
-        evaluator=Evaluator(workspace,model=manifest['eval_model'],quota=quota if providers['eval'] is None else None,success_condition=condition,
+        # Standard eval-vs-native-success v2 (owner 11-29): Eval sees no more than Dev. No per-seed simulator criteria
+        # (native_criteria) and no success condition Dev cannot read; the public one is the same file Dev reads.
+        evaluator=Evaluator(workspace,model=manifest['eval_model'],quota=quota if providers['eval'] is None else None,success_condition=dev_condition,
             **({'provider':providers['eval']} if providers['eval'] else {}),
-            redact=dev_condition is None,native_criteria=criteria,
-            prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if condition else '')
-                +(manifest.get('eval_native_criteria_rule','') if criteria else ''))
+            redact=dev_condition is None,
+            prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if dev_condition else '')+UNCONFIRMED_RULE)
         execution_options={}
         if validation:
             execution_options=dict(validation_arm=validation['arm_record'],agent_configuration=dict(
@@ -857,15 +867,13 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
                 make_run_one(sim_python=SIM_PYTHON,runner_factory=runner_factory,sim_token=sim_token,cancelled=lambda:control()=='cancel',
                              ledger=ledger if manifest['cross_seed'].get('visibility')=='scenes-v3' else None),ledger=ledger)
             def scene_evaluator_factory(seed):
-                scene_condition=manifest.get('success_conditions',{}).get(f"{cell['task_id']}:{seed}")
-                # Standard eval-vs-native-success v1: the extra scene's Eval also reads that scene's own simulator criteria.
-                scene_criteria=(for_seed(manifest,cell['task_id'],config['base_seed'],scene_index=seed)
-                    if config.get('embodiment')=='franka' else for_seed(manifest,cell['task_id'],seed))
-                # A missing rule still gets an Eval, without the container instruction.
+                # Standard v2: the scene's public success condition only when Dev can read success conditions too; never
+                # the simulator's per-seed criteria. A missing rule still gets an Eval, without the container instruction.
+                scene_condition=(manifest.get('success_conditions',{}).get(f"{cell['task_id']}:{seed}")
+                    if manifest.get('success_condition_dev_visible') else None)
                 scene_eval=Evaluator(workspace,model=manifest['eval_model'],quota=quota if providers['eval'] is None else None,
-                    success_condition=scene_condition,provider=providers['eval'],redact=True,native_criteria=scene_criteria,
-                    prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if scene_condition else '')
-                        +(manifest.get('eval_native_criteria_rule','') if scene_criteria else ''))
+                    success_condition=scene_condition,provider=providers['eval'],redact=True,
+                    prompt=manifest['eval_agent_prompt']+(manifest['eval_success_rule'] if scene_condition else '')+UNCONFIRMED_RULE)
                 return scene_eval,'container' if scene_condition else 'none'
         scene_prober_factory=(lambda seed:Prober(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
             private_dir=workspace.private/'scenes'/str(seed),vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners,planner_state_dir=workspace.private)) if cross_seed and cross_seed.v3 else None
