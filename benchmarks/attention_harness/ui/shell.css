@@ -1231,6 +1231,10 @@ html body #attentionbench-clear[data-operator-view="true"] .view .op-scenes .op-
 html body .c2-scenes .c2-scene{appearance:none!important;display:inline-flex!important;align-items:center;gap:4px;height:22px!important;min-height:0!important;min-width:0!important;margin:0!important;padding:0 9px!important;border:1px solid transparent!important;border-radius:999px!important;box-shadow:none!important;text-transform:none!important;letter-spacing:0!important;font:600 11px/1 "DM Sans",system-ui,sans-serif!important;cursor:pointer;transform:none!important}
 html body .c2-scenes .c2-scene[data-tone="ok"]{background:var(--sh-okbg)!important;color:var(--sh-okink)!important}
 html body .c2-scenes .c2-scene[data-tone="fail"]{background:var(--sh-badbg)!important;color:var(--sh-badink)!important}
+/* 11-30 (owner): Franka scene results read like the practice capsules, "S1 ✕". */
+.c2-scenes.c2-scenes-s{display:flex;flex-wrap:wrap;gap:4px}
+html body #attentionbench-clear .c2 .c2-scenes-s .c2-try.ok{background:var(--sh-okbg)!important;color:var(--sh-okink)!important;border-color:transparent!important}
+html body #attentionbench-clear .c2 .c2-scenes-s .c2-try.no[data-tone="fail"]{background:var(--sh-badbg)!important;color:var(--sh-badink)!important;border-color:transparent!important}
 html body .c2-scenes .c2-scene:hover,html body .c2-scenes .c2-scene:focus-visible{border-color:currentColor!important;outline:none}
 .c2-sys.c2-rule{display:flex;gap:10px;align-items:flex-start;text-align:left;background:var(--sh-ink);color:var(--sh-card);border-radius:12px;padding:10px 14px;margin:0 0 10px;font-size:13px;line-height:1.4;box-shadow:0 4px 14px -6px #0006}
 .c2-sys.c2-rule b{color:#ffb257}
