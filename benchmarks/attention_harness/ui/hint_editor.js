@@ -22,6 +22,10 @@
     ['pick', 'Pick object', '<path d="M4 3l10 5-4 1.5L8.5 14z"/>', 'Click a thing in the scene: it gets a number and its name'],
     ['draw3d', 'Draw', '<path d="M3 15l2-6 7-7 3 3-7 7z"/>', 'Drag over the scene to draw · the line sticks to the surfaces under it'],
     ['path3d', '3D path', '<path d="M3 14c3-8 9 0 12-9"/><circle cx="3" cy="14" r="1.4"/><circle cx="15" cy="5" r="1.4"/>', 'Click points along the way the arm should go · double-click to finish']];
+  // 11-29 (owner): the picture's own buttons, top right: hide or show the toolbar, full screen.
+  const TOOLS_ICON = '<rect x="2" y="3" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2 11h14M7 13.4l2-1.4 2 1.4" fill="none" stroke="currentColor" stroke-width="1.6"/>';
+  const FULL_ICON = '<path d="M2.5 6.5v-4h4M15.5 6.5v-4h-4M2.5 11.5v4h4M15.5 11.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.7"/>';
+  const UNFULL_ICON = '<path d="M6.5 2.5v4h-4M11.5 2.5v4h4M6.5 15.5v-4h-4M11.5 15.5v-4h4" fill="none" stroke="currentColor" stroke-width="1.7"/>';
   const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
   const CAM_TIP = {marker: 'Drag on the picture to draw', arrow: 'Drag from where to where', circle: 'Drag a box around a thing to circle it', cross: 'Click a spot the arm must keep clear of', eraser: 'Click a mark to remove it'};
   // A stretch before the stop, shaded on the timeline as "where it went wrong" (the stop itself is the red tick). A practice
@@ -83,9 +87,9 @@
     // 视频里，然后再下面标注关键错误的位置"): a recording switcher (newest first, the one the robot asks about by default) instead of
     // the P1…Pn strip; the time axis is the player's scrubber under the picture, with the key errors marked under it.
     const steps = ctx.readOnly ? '' : `<ol class="he-steps" data-he-steps aria-label="How to give a hint">
-        <li data-he-step="1"><i>1</i><span><b>Pick the moment</b><small data-he-step-1>Scrub the bar under the picture · red marks = where it went wrong</small></span></li>
-        <li data-he-step="2"><i>2</i><span><b>Mark the scene</b><small data-he-step-2>Optional · pick a tool on the picture</small></span></li>
-        <li data-he-step="3"><i>3</i><span><b>Say what to do</b><small data-he-step-3>${ctx.lookOnly ? 'You can send a hint while the robot is asking' : 'Type below, then send'}</small></span></li></ol>`;
+        <li data-he-step="1"><i>1</i><span><b>Moment</b><small data-he-step-1>Scrub the bar under the picture · red marks = where it went wrong</small></span></li>
+        <li data-he-step="2"><i>2</i><span><b>Mark</b><small data-he-step-2>Optional · pick a tool on the picture</small></span></li>
+        <li data-he-step="3"><i>3</i><span><b>Say</b><small data-he-step-3>${ctx.lookOnly ? 'You can send a hint while the robot is asking' : 'Type below, then send'}</small></span></li></ol>`;
     const modeSwitch = ctx.readOnly ? '' : `<div class="he-seg" role="group" aria-label="Picture"><button type="button" data-he-mode="camera">Camera picture</button><button type="button" data-he-mode="3d"${practices.some(p => p.freeView) ? '' : ' disabled title="No 3D view for these recordings"'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l6 3.5v7L8 15l-6-3.5v-7z M8 8l6-3.5 M8 8v7 M8 8L2 4.5"/></svg>3D</button></div>`;
     const foot = ctx.readOnly
       ? `<div class="he-foot"><span class="he-chip" data-he-chip></span><p class="he-sent-text">${esc((ctx.sent && ctx.sent.text) || '')}</p><span class="he-grow"></span>${ctx.onJump ? '<button type="button" class="he-btn" data-he-jump>Show in the replay</button>' : ''}<button type="button" class="he-btn primary" data-he-close>Close</button></div>`
@@ -93,14 +97,17 @@
           <label class="he-sr" for="he-text">Hint text</label><textarea id="he-text" class="he-text" rows="1" maxlength="2000"${ctx.lookOnly ? ' disabled' : ''} placeholder="${ctx.lookOnly ? 'You can send a hint while the robot is asking' : 'Say what the robot should do · refer to marks by their number'}">${esc(ctx.text || '')}</textarea>
           <div class="he-dock-row"><span class="he-chip" data-he-chip></span><span class="he-why" data-he-why></span><span class="he-grow"></span>
             <button type="button" class="he-link" data-he-close>${ctx.lookOnly ? 'Close' : 'Cancel'}</button>${ctx.lookOnly ? '' : `<button type="button" class="he-send" data-he-send aria-label="Send hint" title="Send hint">${SEND_ICON}</button>`}</div></div></div>`;
+    // 11-29 (owner, layout A + B's right column): the three steps are one compact line in the head (each step's detail is
+    // its tooltip), the practice picker and the picture buttons sit on the video, the marks keep the right column.
     el.innerHTML = `<div class="he-box">
       <div class="he-head"><b class="he-title">${esc(ctx.title || 'Mark up')}</b>${ctx.question ? `<span class="he-q" title="${esc(ctx.question)}">“${esc(ctx.question)}”</span>` : ''}<span class="he-grow"></span>
-        ${ctx.deadline ? '<span class="he-left" data-he-left></span>' : ''}${modeSwitch}
+        ${steps}${ctx.deadline ? '<span class="he-left" data-he-left></span>' : ''}${modeSwitch}
         <button type="button" class="he-x" data-he-close aria-label="${ctx.readOnly ? 'Close' : 'Close without sending'}">✕</button></div>
-      ${steps}
       <div class="he-main"><div class="he-col">
-        <div class="he-recrow"><span class="he-rec" data-he-recwrap></span><span class="he-views" data-he-views></span><span class="he-grow"></span><span class="he-about" data-he-about hidden></span></div>
-        <div class="he-player"><div class="he-stage" data-he-stage></div><div class="he-scrub" data-he-scrub></div></div></div>
+        <div class="he-player" data-he-player>
+          <div class="he-recrow"><span class="he-rec" data-he-recwrap></span><span class="he-views" data-he-views></span><span class="he-about" data-he-about hidden></span></div>
+          <div class="he-pbtns">${ctx.readOnly ? '' : `<button type="button" class="he-pbtn" data-he-hidetools aria-pressed="false" aria-label="Hide toolbar" title="Hide toolbar"><svg viewBox="0 0 18 18" aria-hidden="true">${TOOLS_ICON}</svg></button>`}<button type="button" class="he-pbtn" data-he-full aria-label="Full screen" title="Full screen"><svg viewBox="0 0 18 18" aria-hidden="true">${FULL_ICON}</svg></button></div>
+          <div class="he-stage" data-he-stage></div><div class="he-scrub" data-he-scrub></div></div></div>
         <aside class="he-side"><b>Marks</b><ol class="he-marks" data-he-marks></ol><p class="he-note" data-he-note></p></aside></div>
       ${foot}<p class="he-err" role="alert" data-he-err></p></div>`;
 
@@ -157,7 +164,7 @@
     function drawSteps() {
       if (ctx.readOnly) return;
       const p = state.practice, marks = state.marks3d.length + state.marksCam.length, text = (($('#he-text') || {}).value || '').trim();
-      const set = (n, done, line) => { const li = el.querySelector(`[data-he-step="${n}"]`); if (!li) return; li.classList.toggle('done', !!done); li.querySelector('i').textContent = done ? '✓' : n; if (line) li.querySelector('small').textContent = line; };
+      const set = (n, done, line) => { const li = el.querySelector(`[data-he-step="${n}"]`); if (!li) return; li.classList.toggle('done', !!done); li.querySelector('i').textContent = done ? '✓' : n; if (line) li.querySelector('small').textContent = line; li.title = li.querySelector('small').textContent; };
       if (p) set(1, true, `${moment(nameOf(p), Math.min(state.a, state.b), Math.max(state.a, state.b))} · scrub the bar to change`);
       else set(1, false);
       set(2, marks, marks ? `${marks} mark${marks > 1 ? 's' : ''} · refer to them by number` : 'Optional · pick a tool on the picture');
@@ -353,9 +360,25 @@
     });
 
     // ---------- clicks ----------
+    // Full screen: the player alone (picture, its buttons, the bar). A browser that refuses gets the same in the window.
+    const player = $('[data-he-player]');
+    const isFull = () => document.fullscreenElement === player || el.classList.contains('he-big');
+    const drawFull = () => { const b = $('[data-he-full]'); if (!b) return; const on = isFull(); b.title = b.ariaLabel = on ? 'Exit full screen' : 'Full screen'; b.setAttribute('aria-label', b.title); b.querySelector('svg').innerHTML = on ? UNFULL_ICON : FULL_ICON; };
+    const onFull = () => drawFull();
+    document.addEventListener('fullscreenchange', onFull); box.cleanup.push(() => { document.removeEventListener('fullscreenchange', onFull); if (document.fullscreenElement === player) document.exitFullscreen().catch(() => {}); });
     el.addEventListener('click', e => {
       const t = e.target;
       if (t.closest('[data-he-close]') || t === el) { close(); return; }
+      if (t.closest('[data-he-hidetools]')) {
+        const off = el.classList.toggle('he-notools'), b = t.closest('[data-he-hidetools]');
+        b.setAttribute('aria-pressed', String(off)); b.title = off ? 'Show toolbar' : 'Hide toolbar'; b.setAttribute('aria-label', b.title); return;
+      }
+      if (t.closest('[data-he-full]')) {
+        if (el.classList.contains('he-big')) { el.classList.remove('he-big'); drawFull(); return; }
+        if (document.fullscreenElement === player) { document.exitFullscreen().catch(() => {}); return; }
+        const go = player.requestFullscreen ? player.requestFullscreen() : Promise.reject();
+        go.catch(() => { el.classList.add('he-big'); drawFull(); }); return;
+      }
       const menu = $('[data-he-recmenu]');
       if (t.closest('[data-he-rec]')) { const open = menu.hidden; menu.hidden = !open; t.closest('[data-he-rec]').setAttribute('aria-expanded', String(open)); return; }
       const pick = t.closest('[data-he-pick]'); if (pick) { setPractice(practices.find(q => q.executionId === pick.dataset.hePick)); return; }

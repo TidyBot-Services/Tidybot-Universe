@@ -113,7 +113,10 @@ test('every hint video has its own replay key, so the page\'s video keeper never
 // 11-29 (owner: "我有点不知所措 不知道能做些什么…3d里面能涂涂画画吗？…3d里面要标注出问题的大概时间范围（时间轴里）").
 const editor=fs.readFileSync(path.join(UI,'hint_editor.js'),'utf8'),css=fs.readFileSync(path.join(UI,'shell.css'),'utf8');
 test('the editor opens with a 1-2-3 strip, tools with icons and tips, an example hint, and says why Send hint waits',()=>{
-  for(const s of ['<b>Pick the moment</b>','<b>Mark the scene</b>','<b>Say what to do</b>'])assert.ok(editor.includes(s),s);
+  // 11-29 (owner, layout A): one compact step line in the head; each step's detail line is its tooltip.
+  for(const s of ['<b>Moment</b>','<b>Mark</b>','<b>Say</b>'])assert.ok(editor.includes(s),s);
+  assert.match(editor,/\$\{steps\}\$\{ctx\.deadline/);
+  assert.match(editor,/li\.title = li\.querySelector\('small'\)\.textContent/);
   assert.match(editor,/\['draw3d', 'Draw', '<path[^']*', 'Drag over the scene to draw · the line sticks to the surfaces under it'\]/);
   assert.match(editor,/title="\$\{esc\(tip\)\}"><svg viewBox="0 0 18 18" aria-hidden="true">\$\{icon\}<\/svg>\$\{l\}<\/button>/,'each 3D tool: icon, name, tip');
   assert.match(editor,/class="he-tip" data-he-tip>/);
@@ -146,7 +149,12 @@ test('a recording switcher (newest first, the asked-about one by default) replac
   assert.match(editor,/the robot asks about this one/);
 });
 test('the time axis is the player\'s scrubber; the key errors are marked under it; a click on a mark or the shade picks that moment',()=>{
-  assert.match(editor,/<div class="he-player"><div class="he-stage" data-he-stage><\/div><div class="he-scrub" data-he-scrub><\/div><\/div>/);
+  assert.match(editor,/<div class="he-player" data-he-player>[\s\S]*?<div class="he-stage" data-he-stage><\/div><div class="he-scrub" data-he-scrub><\/div><\/div>/);
+  // 11-29: the picture's own buttons (hide toolbar, full screen) and the practice picker sit on the player.
+  assert.match(editor,/data-he-hidetools aria-pressed="false" aria-label="Hide toolbar"/);
+  assert.match(editor,/data-he-full aria-label="Full screen"/);
+  assert.match(editor,/player\.requestFullscreen \? player\.requestFullscreen\(\) : Promise\.reject\(\)/);
+  assert.match(css,/\.he-notools \.he-tools,\.he-notools \.he-tips\{display:none\}/);
   assert.match(editor,/class="he-play" data-he-play aria-label="Play"/);
   assert.match(editor,/<div class="he-errs" aria-label="Where it went wrong">/);
   assert.match(editor,/\$\{e\.stop \? 'Stopped' : e\.refused \? 'Refused' : 'Failed'\} at \$\{secs\(e\.at\)\}/,'a short label for each mark');

@@ -1893,3 +1893,31 @@ html body #attentionbench-clear .c2-card.c2-submit .c2-head>:not(.c2-meta){flex:
 .he-range.ask{animation:he-ask 1.6s ease-in-out infinite}
 @keyframes he-ask{0%,100%{box-shadow:0 0 0 0 #f5b80066}50%{box-shadow:0 0 0 5px #f5b80000}}
 @media (prefers-reduced-motion:reduce){.he-range.ask{animation:none}}
+/* 11-29 (owner, mark-up editor layout "A + B's right column"): the steps are one compact line in the head; the practice
+   picker and camera views sit on the picture's top left, its own buttons (hide toolbar, full screen) top right; marks keep
+   the right column. */
+html body .he-head .he-steps{flex:none;gap:2px;margin:0;padding:3px;border-radius:999px;background:var(--sh-sunk)}
+html body .he-head .he-steps li{flex:none;gap:6px;padding:5px 11px;border:0;border-radius:999px;background:none;cursor:default}
+html body .he-head .he-steps li:first-child:not(.done),html body .he-head .he-steps li.done+li:not(.done){background:var(--sh-card);box-shadow:0 1px 3px #0002}
+html body .he-head .he-steps i{width:18px;height:18px;font-size:11px}
+html body .he-head .he-steps b{font-size:13px;white-space:nowrap}
+html body .he-head .he-steps small{display:none}
+.he-player{position:relative}
+.he-player .he-recrow{position:absolute;z-index:3;left:12px;top:12px;right:110px;min-height:0;flex-wrap:wrap;pointer-events:none}
+.he-player .he-recrow>*{pointer-events:auto}
+html body .he-player .he-recbtn{border:0;background:#000000c4;color:#fff;box-shadow:none}
+html body .he-player .he-recbtn small{color:#d8d6cf}
+html body .he-player .he-views .he-pill{border-color:transparent;background:#000000a6;color:#fff!important}
+html body .he-player .he-views .he-pill.on{background:#fff;border-color:#fff;color:#141518!important}
+.he-player .he-tips{top:62px}
+.he-pbtns{position:absolute;z-index:3;right:12px;top:12px;display:flex;gap:8px}
+html body .he-pbtn{display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:10px;background:#000000c4;color:#fff;cursor:pointer;box-shadow:none}
+html body .he-pbtn:hover{background:#000000e6}
+html body .he-pbtn[aria-pressed="true"]{background:#f5b800;color:#141518}
+.he-pbtn svg{width:18px;height:18px}
+.he-notools .he-tools,.he-notools .he-tips{display:none}
+.he-player:fullscreen{border-radius:0}
+.he-big .he-player{position:fixed;inset:0;z-index:10000;border-radius:0}
+@media (max-width:760px){html body .he-head .he-steps{order:5;width:100%;justify-content:center}}
+@media (min-width:761px){html body .he-head{flex-wrap:nowrap}html body .he-head .he-q{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}html body .he-head .he-title{flex:none;white-space:nowrap}}
+html body .he-head .he-seg{flex:none}html body .he-head .he-seg button{white-space:nowrap}
