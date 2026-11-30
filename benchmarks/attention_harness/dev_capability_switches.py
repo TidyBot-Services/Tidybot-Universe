@@ -28,6 +28,11 @@ CAPABILITIES = {
                         'body, the contact force and where the hand stopped (11-28)'),
     'contact_force_stop': (('franka',), 'default OFF: a new arm contact stops a move only above 10 N; lighter touches '
                            'are logged and the move continues (11-28)'),
+    # 11-30 (owner): after EASY15-terra, Dev and Eval could not see why a run failed or passed.
+    'public_success_rule': (('franka',), "task.json success_rule: the simulator's own success check for the task, in "
+                            'plain words with its thresholds (e.g. the hand must end >25 cm from the placed food)'),
+    'fixture_state': (('franka',), 'observe() and final_observation.json carry fixture_state: the task fixtures\' '
+                      'on/off and open/closed state (kettle on, burner on, faucet water on, door/drawer/rack open 0-1)'),
     # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
     'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
                                   'seeded with the brief, notes.md and a harness summary of that version (item 10)'),
@@ -75,6 +80,8 @@ ADDED_LATER = frozenset({
     'python_full',
     'contact_details',
     'contact_force_stop',
+    'public_success_rule',
+    'fixture_state',
 })
 
 

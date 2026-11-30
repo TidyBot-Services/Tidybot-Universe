@@ -176,3 +176,13 @@ def test_extra_seed_criteria_never_reach_the_eval_workspace(ws):
     criteria = nc.eval_view(nc.load('pick_place_counter_to_sink', 104))
     Evaluator(ws, command_factory=eval_factory(ws), native_criteria=criteria, prompt='base').evaluate(seed_record(ws), deadline=time.monotonic()+30)
     assert not any(p.name in (nc.FILE_MD, nc.FILE_JSON) for p in (ws.private/'eval').rglob('*'))
+
+
+def test_each_scene_eval_judges_only_its_own_scene():
+    # 11-30: a several-scene task gets one Eval per scene (scene 1 = the own scene); none may fail for unseen scenes.
+    from pathlib import Path
+    from benchmarks.attention_harness import dev_agent_loop as loop
+    source = Path(loop.__file__).read_text()
+    assert 'only the scene' in loop.SCENE_SCOPE_RULE and '这一项无法确认' in loop.SCENE_SCOPE_RULE
+    assert "+public_rule_text+SCENE_SCOPE_RULE)" in source
+    assert "+(SCENE_SCOPE_RULE if manifest.get('cross_seed') and not validation else '')" in source

@@ -327,6 +327,16 @@ class Workspace:
             from .franka365.sdk import probes as franka_probes, BASE_PROBES
             if franka_probes(config)!=BASE_PROBES:task_json['probes']=list(franka_probes(config))
         task_json['perception_note'] = PERCEPTION_NOTE
+        if franka:
+            # 11-30 (owner): the simulator's own success check in plain words, and the fixture state it judges.
+            from .dev_capability_switches import enabled as capability_on
+            if capability_on(config, 'public_success_rule'):
+                from .franka365.success_rules import rule, DEV_NOTE
+                text = rule(task.get('task_id'))
+                if text:task_json.update(success_rule=text, success_rule_note=DEV_NOTE)
+            if capability_on(config, 'fixture_state'):
+                from .franka365.fixture_state import NOTE as FIXTURE_NOTE
+                task_json['fixture_state_note'] = FIXTURE_NOTE
         # 11-29: only "You or the agent, anytime" runs offer devtool.py reply (docs/devtool.py reads this flag).
         if config.get('agent_policy_version')=='agent-policy-v2' and config.get('agent_policy_id')=='shared_help':task_json['policy_id']='shared_help'
         self.publish('task.json', task_json)

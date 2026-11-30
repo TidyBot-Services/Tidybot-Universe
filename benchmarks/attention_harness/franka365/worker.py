@@ -106,6 +106,10 @@ def observe(env, executor, episode, instruction=None):
     if getattr(executor, 'perception', None) is not None:
         from .perception_boundary import vision_record
         value['perception'] = vision_record(executor.perception._provider.snapshot())
+    if getattr(executor, 'fixture_state_public', False):
+        # 11-30 (owner, dev_capabilities.fixture_state): the task fixtures' state, so Dev and Eval get feedback.
+        from .fixture_state import fixture_state
+        value['fixture_state'] = fixture_state(env)
     if instruction is not None:
         value.update(instruction=instruction, instruction_source='scene')
     return value
@@ -315,6 +319,7 @@ def main(argv=None):
                                   contact_stop_force_n=CONTACT_STOP_FORCE_N
                                   if capability_enabled_early(config, 'contact_force_stop') else None)
         from ..dev_capability_switches import enabled as capability_enabled
+        executor.fixture_state_public = capability_enabled(config, 'fixture_state')
         if capability_enabled(config, 'uncapped_moves'):
             # 11-25 (owner, item 13): no per-call delta size cap; every physical check still applies.
             from openarm365_dev.base_motion import uncap
