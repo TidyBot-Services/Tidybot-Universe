@@ -535,6 +535,12 @@ def release_checks(cfg, tree):
         say(f'checks already passed for this code against the same live release {time.time()-at:.0f} s ago; not running them again')
         return None
     problem = test_tree(cfg, tree) or perf_tree(cfg, tree) or old_run_tree(cfg, tree)
+    # 11-30: each check reads the live release when it starts, so a deploy during the checks (≈ 5 min) leaves a pass that
+    # compared against two live releases. Remember it only when live did not move; else say so (the deploy checks again).
+    if problem is None and key and passed_key(cfg, tree) != key:
+        say(f'live moved from {key.split(":")[1][:12]} to {(live_commit(cfg) or "?")[:12]} during the checks; '
+            'not remembering this pass (the deploy will check again against the new live release)')
+        key = None
     if problem is None and key:
         passes = {k: v for k, v in read_passes(cfg).items() if isinstance(v, (int, float)) and time.time() - v < PASS_FOR_SECONDS}
         passes[key] = time.time();cfg['state'].mkdir(parents=True, exist_ok=True)

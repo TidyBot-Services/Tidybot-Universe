@@ -267,10 +267,10 @@ def test_through_the_real_gateway_three_runs_open_and_the_fourth_waits_for_a_slo
     for n, r in enumerate(runs):gateway.store.record_run(r, f'u-{n}', 'local');gateway.store.enqueue(r, f'u-{n}')
     for _ in range(4):gateway.dispatch()
     assert [world.runs[r].state for r in runs] == ['running'] * 3 + ['planned'] and [q['experiment_id'] for q in gateway.store.queue()] == [runs[3]]
-    assert wait_for(lambda:any((c['robot'] or {}).get('state') == 'waiting' for c in gateway.board('u-0')['robot']['open']), 5)
+    assert wait_for(lambda:any((c['robot'] or {}).get('state') == 'waiting' for c in gateway.board('u-0')['robot']['open']), 30)  # 11-30: 5 s failed once on a busy host (suite 270 s vs 174 s)
     board = gateway.board('u-0')
     assert len(board['robot']['open']) == 3 and board['robot']['running'] is not None and board['robot']['slots'] == 3
-    assert wait_for(lambda:world.runs[runs[0]].state == 'failed', 10)
+    assert wait_for(lambda:world.runs[runs[0]].state == 'failed', 30)
     gateway.starting.clear()  # Past the 30 s start allowance, without waiting for it.
     assert gateway.dispatch()[:2] == (runs[3], 200) and world.summary()['violations'] == []
 
