@@ -286,6 +286,14 @@ def worker(args):
                 bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest(),status=status,
                 **(dict(counts) if not args.url else {k:None for k in counts}))
             if args.discover:rows[index]['value']=json.loads(raw)
+        if args.prime:
+            # 11-29 (deploy speed): cache preparation only. One process snapshots the ledgers once and requests every
+            # URL in order (cold, then warm), instead of one fresh process (and one copy of every ledger) per URL.
+            # Not a measurement: these rows feed no budget.
+            for index,url in enumerate(urls):
+                parts=url.split('/');rows[index]['run']=parts[4] if len(parts)>4 and parts[1:4]==['api','dev-v2','experiments'] else '-'
+                request(index,'cold');request(index,'warm')
+            print(json.dumps(rows));return 0
         for label in ('cold','warm'):
             start=time.perf_counter();cpu=time.process_time()
             if not args.batch:request(0,label)
@@ -358,15 +366,25 @@ def worker(args):
         print(json.dumps(dict(rows=rows,elapsed=elapsed,cpu_seconds=cpu_elapsed,client_graph=dict(parallel_experiment=parallel_experiment,blocks_orchestrator=blocks_orchestrator,formal_lanes=6)) if args.batch else rows[0]))
 
 
-def largest(root,n,finished_only=False,exclude=()):
-    rows=[]
-    for ledger in sorted(root.glob('devexp-*/ledger.sqlite3')):
-        if not (ledger.parent/'authorization.json').is_file() or ledger.parent.name in exclude:continue
+_INVENTORY={}
+def inventory(ledger):
+    """(size, cells) of one run, read once per check: largest() is called up to three times per gate and each call
+    used to copy every ledger and walk every run directory again (~10 s for 200 GB, 11-29)."""
+    if ledger not in _INVENTORY:
         with tempfile.TemporaryDirectory(prefix='ab-perf-inventory-') as directory:
             copy=Path(directory)/'ledger.sqlite3';backup(ledger,copy)
             with sqlite3.connect(copy) as db:
                 cells=[json.loads(p) for p, in db.execute('SELECT payload FROM v2_cells')]
         size=sum(p.stat().st_size for p in ledger.parent.rglob('*') if p.is_file() and not p.is_symlink())
+        _INVENTORY[ledger]=(size,cells)
+    return _INVENTORY[ledger]
+
+
+def largest(root,n,finished_only=False,exclude=()):
+    rows=[]
+    for ledger in sorted(root.glob('devexp-*/ledger.sqlite3')):
+        if not (ledger.parent/'authorization.json').is_file() or ledger.parent.name in exclude:continue
+        size,cells=inventory(ledger)
         for cell in cells:
             rows.append((size,ledger.parent.name,cell))
     terminal={'completed','failed','cancelled','needs_review','stopped','condition_invalid','budget_exhausted','not_started'}
@@ -428,6 +446,7 @@ def main():
     p.add_argument('--prepare-cache',action='store_true',help='materialize terminal projections before restart measurement; report fill separately')
     p.add_argument('--request',help=argparse.SUPPRESS);p.add_argument('--run-id',help=argparse.SUPPRESS)
     p.add_argument('--discover',action='store_true',help=argparse.SUPPRESS)
+    p.add_argument('--prime',action='store_true',help=argparse.SUPPRESS)
     args=p.parse_args()
     ws=Path(os.environ.get('ATTENTIONBENCH_WORKSPACE',Path.home()/'ab-remote-20261107')).expanduser().resolve()
     registry=registry_paths(ws)
@@ -537,25 +556,32 @@ def main():
         # Prepare every accessible finished cell, so a deploy does not move the
         # cold miss to the fourth-largest run. Measurement is a NEW process.
         prime=largest(root,10**9,True);warm=[]
-        for _,eid,cell in reversed(prime):
-            if cell.get('dev_mode')!='agent':continue
-            if any(s['run']==eid for s in skipped):continue
-            value=measure(f'/api/dev-v2/experiments/{eid}/cells/{cell["key"]}/view',eid,True)
-            row=rows.pop()
+        # 11-29 (deploy speed): all views in ONE worker, then all first-screen files in ONE worker. Before, each of
+        # ~140 cells and ~140 file groups had its own process, and every process first copied all ~155 run ledgers
+        # (~2 s each), which was most of a 12-minute gate. Same requests, same refusal rules.
+        cells=[(eid,cell) for _,eid,cell in reversed(prime) if cell.get('dev_mode')=='agent' and not any(s['run']==eid for s in skipped)]
+        def prime_worker(urls):
+            if not urls:return []
+            done=subprocess.run(base+['--prime','--discover','--batch',json.dumps(urls)],capture_output=True,text=True)
+            if done.returncode:raise RuntimeError(f'cache preparation worker failed\n{done.stderr[-4000:]}')
+            return json.loads(done.stdout)
+        views=prime_worker([f'/api/dev-v2/experiments/{eid}/cells/{cell["key"]}/view' for eid,cell in cells])
+        for (eid,cell),row in zip(cells,views):
+            value=row.pop('value',None)
+            print(f"{row['request']}: {row['cold']['seconds']:.3f}/{row['warm']['seconds']:.3f}s (cache)",file=sys.stderr,flush=True)
             if row['cold']['status']!=200:
                 if old_failure(row['request'],eid,row,value):continue
                 raise RuntimeError('cache preparation failed: '+row['request'])
             fills.append(dict(run=eid,cell=cell['key'],seconds=row['cold']['seconds']))
             # 11-28: also the files its first screen reads (disk-cached for finished cells, daily_dev_v2._terminal_compat),
             # so after a deploy no finished run's first screen rebuilds them from its run files.
-            names=first_screen_names(value)
+            names=first_screen_names(value or {})
             if names:warm.append((eid,[f'/api/dev-v2/experiments/{eid}/cells/{cell["key"]}/agent/files/'+n for n in sorted(names)]))
-        def warm_one(item):
-            eid,urls=item
-            done=subprocess.run(base+['--batch',json.dumps(urls),'--run-id',eid],capture_output=True,text=True)
-            return dict(run=eid,files=len(urls),ok=done.returncode==0,error=None if done.returncode==0 else done.stderr[-500:])
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(4) as pool:warmed.extend(pool.map(warm_one,warm))
+        files=prime_worker([u for _,urls in warm for u in urls])
+        status={row['request']:row['cold']['status'] for row in files}
+        for eid,urls in warm:
+            bad=[u for u in urls if status.get(u)!=200]
+            warmed.append(dict(run=eid,files=len(urls),ok=True,error=None,**({'not_200':len(bad)} if bad else {})))
     if skipped:picked=choose()
     if not picked:p.error('no eligible runs: refusing an empty performance gate')
     index=0

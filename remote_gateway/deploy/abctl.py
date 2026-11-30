@@ -989,6 +989,15 @@ def cmd_stage(cfg, args):
         cfg['stage_state'].write_text(json.dumps(dict(ref=args.target, commit=commit, at=now(), live_data=live_data, **who(args))))
         log(cfg, action='stage', ref=args.target, commit=commit, result='ok', **who(args))
         say(f'staging {stage_line(cfg)}')
+    # 11-29 (owner, "what was tested is not tested again"): the release checks run in the background while people look
+    # at staging. A pass is remembered by tree hash + live commit (release_checks), so merging this branch --no-ff onto
+    # an unmoved main deploys without running them again. Same checks as abctl test; nothing is skipped here.
+    if not getattr(args, 'no_checks', False):
+        out_path = cfg['state']/f'stage-checks-{commit[:12]}.log';cfg['state'].mkdir(parents=True, exist_ok=True)
+        with open(out_path, 'w') as handle:
+            subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), 'test', commit], stdout=handle, stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, start_new_session=True, cwd=str(Path(__file__).resolve().parents[2]))
+        say(f'release checks for {commit[:12]} started in the background: {out_path} (a pass lets a --no-ff merge deploy without re-testing)')
     return 0
 
 
@@ -1178,6 +1187,7 @@ def main(argv=None):
     stage.add_argument('target', nargs='?', help="a branch or commit to start staging on, 'down', or 'invite'; nothing shows staging")
     stage.add_argument('--days', type=int, default=7, help='with invite: days the code works')
     stage.add_argument('--now', action='store_true', help='switch or stop although staging runs are executing (asks you to type yes)')
+    stage.add_argument('--no-checks', action='store_true', help='do not start the release checks in the background')
     stage.add_argument('--own-data', action='store_true', help="run on staging's own data, where test runs can start (default: the live site's runs, read-only)")
     stage2 = sub.add_parser('stage2', help='stage 2: the live runs read-only next to its own: abctl stage2 <branch> | down')
     stage2.add_argument('target', nargs='?', help="a branch or commit to start stage 2 on, or 'down'; nothing shows stage 2")
