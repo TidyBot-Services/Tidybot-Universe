@@ -625,8 +625,8 @@ For these two policies pending_ask is a mandatory question obligation. run and
 probes remain available. A new submit is refused as ask_required BEFORE charging
 any version or execution. Use ask_help, then submit with a new request id. The
 refused request id always replays its refusal. If you have not asked at the next
-submit or normal run end, the system tries a forced_fallback question. Hard wall,
-quota, cancellation or fatal stops can block it (forced_fallback_blocked); a blocked
+submit, the system tries a forced_fallback question. The run's normal end, hard wall,
+quota, cancellation or fatal stops block it (forced_fallback_blocked); a blocked
 fallback is not a provider request and costs nothing.
 budget_matched_random_escalation: system-injected hints at preregistered cumulative
 Eval failure slots, default target_request_count=1, total_failure_slots=10, seed=101.
