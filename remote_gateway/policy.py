@@ -8,7 +8,7 @@ UNLIMITED_HELP = 1000  # = benchmarks/attention_harness/dev_agent_ledger.UNLIMIT
 
 EXPERIMENT = re.compile(r'/api/dev-v2/experiments/(devexp-[a-f0-9]{24})(?:/(.+))?')
 READABLE = re.compile(r'report|export\.json|cells/[a-f0-9]{64}/(?:view|agent/view|live|live/frame|agent/files/.+)')
-FREE_VIEW = re.compile(r'(?:(?:e[0-9]+|v[0-9]{4}/scene-(?:[2-9]|[1-9][0-9]+))/(?:scene\.json|geom\.bin\.gz|poses\.bin\.gz)|live/(?:scene\.json|geom\.bin\.gz|status\.json|poses-[0-9]{1,7}\.bin))')
+FREE_VIEW = re.compile(r'(?:(?:e[0-9]+|v[0-9]{4}/scene-(?:[2-9]|[1-9][0-9]+))/(?:scene\.json|geom\.bin\.gz|poses\.bin\.gz|geom\.sha256)|live/(?:scene\.json|geom\.bin\.gz|status\.json|poses-[0-9]{1,7}\.bin))')
 COMMANDS = {'run', 'cancel', 'pause'}
 CELL = re.compile(r'[a-f0-9]{64}')
 EXECUTION = re.compile(r'e\d{6}')

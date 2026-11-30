@@ -59,7 +59,7 @@ def test_first_request_builds_once_and_later_ones_read(tmp_path, calls, episode_
     assert kind == 'application/json' and scene.read_text() == '{"format":"test"}'
     assert calls == [episode]
     folder = episode/free_view.FOLDER
-    assert sorted(p.name for p in folder.iterdir()) == ['geom.bin.gz', 'poses.bin.gz', 'scene.json']
+    assert sorted(p.name for p in folder.iterdir()) == ['geom.bin.gz', 'geom.sha256', 'poses.bin.gz', 'scene.json']  # 11-29: geometry fingerprint
     assert not folder.with_name(folder.name+'.tmp').exists()
 
 
@@ -290,10 +290,10 @@ def test_run_page_and_viewer_use_the_route():
     ui = Path(free_view.__file__).with_name('ui')
     assert '/agent/files/free-view/${bundle}' in (ui/'live.js').read_text()
     page = (ui/'free_view.html').read_text()
-    assert "get('geom.bin.gz'" in page and "get('poses.bin.gz'" in page
+    assert "get('geom.bin.gz'" in page and "'poses.bin.gz'" in page and "'geom.sha256'" in page
     import re
     # The route check in load(): found by its own text, since other `if (!/…/` checks exist in the page (11-23).
-    allowed = re.compile(re.search(r"if \(!/(\^.*?)/\.test\(base\)\) throw", page).group(1).replace('\\/', '/'))
+    allowed = re.compile(re.search(r"const BASE_RE = /(\^.*?)/;", page).group(1).replace('\\/', '/'))
     cell = '/api/dev-v2/experiments/devexp-'+'a'*24+'/cells/'+'b'*64+'/agent/files/free-view/'
     for route in ('e000003', 'live', 'v0001/scene-2', 'v0001/scene-3'):assert allowed.fullmatch(cell+route)
     for route in ('v0001/scene-1', 'v0001/scene-02', 'v0001/scene-2/..', 'v001/scene-2', '../e000003'):assert not allowed.fullmatch(cell+route)
@@ -561,3 +561,15 @@ def test_legacy_fixture_observations_and_upright_find_objects_still_work(motion_
     np.testing.assert_allclose(xquat[2, b], world('expected.json', .7, 0).xquat[b], atol=1e-6)
     np.testing.assert_allclose(xpos[:, model.body('obj_main').id], [[1, 2, 3]]*5)
     np.testing.assert_allclose(xquat[:, model.body('obj_main').id], [[1, 0, 0, 0]]*5)
+
+
+def test_geometry_fingerprint_is_the_unpacked_geometry(tmp_path):
+    """11-29: geom.sha256 hashes geom.bin unpacked (gzip headers differ between builds of the same geometry)."""
+    import gzip, hashlib, time
+    from benchmarks.attention_harness import free_view
+    for i, folder in enumerate((tmp_path/'a', tmp_path/'b')):
+        folder.mkdir()
+        with gzip.GzipFile(folder/'geom.bin.gz', 'wb', mtime=1000+i) as handle:handle.write(b'G'*5000)
+        assert free_view.geom_hash(folder).read_text() == hashlib.sha256(b'G'*5000).hexdigest()
+    assert (tmp_path/'a'/'geom.bin.gz').read_bytes() != (tmp_path/'b'/'geom.bin.gz').read_bytes()
+    assert (tmp_path/'a'/'geom.sha256').read_text() == (tmp_path/'b'/'geom.sha256').read_text()
