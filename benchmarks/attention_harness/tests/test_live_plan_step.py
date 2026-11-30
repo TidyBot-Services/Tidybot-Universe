@@ -32,3 +32,26 @@ def test_the_live_answer_reads_it_back_in_plain_fields(tmp_path):
     (tmp_path / 'live' / 'step.json').write_text('{bad json')
     assert monitor._live_step(tmp_path) is None
     assert monitor._live_step(tmp_path / 'missing') is None
+
+
+def _cell_dirs(tmp_path, code, done=False):
+    root = tmp_path / 'agent'
+    (root / 'private/executions/e000007').mkdir(parents=True)
+    (root / 'private/executions/e000007/policy.py').write_text(code)
+    if done:
+        (root / 'private/public/executions/e000007').mkdir(parents=True)
+        (root / 'private/public/executions/e000007/result.json').write_text('{}')
+    return root
+
+
+def test_the_running_practice_outline_comes_from_its_screened_private_copy(tmp_path):
+    from benchmarks.attention_harness.dev_agent_view import _running_policy
+    root = _cell_dirs(tmp_path, 'obs = sensors.get_observation()\narm.move_to(pose)\n')
+    assert _running_policy(root, 'e000007') == b'obs = sensors.get_observation()\narm.move_to(pose)\n'
+    assert _running_policy(root, 'e000006') is None, 'only the practice running now'
+
+
+def test_screening_still_applies_and_a_finished_practice_uses_its_public_copy(tmp_path):
+    from benchmarks.attention_harness.dev_agent_view import _running_policy
+    assert _running_policy(_cell_dirs(tmp_path / 'a', 'print(open("/home/someone/key").read())\n'), 'e000007') is None
+    assert _running_policy(_cell_dirs(tmp_path / 'b', 'arm.move_to(pose)\n', done=True), 'e000007') is None
