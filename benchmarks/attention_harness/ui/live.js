@@ -475,7 +475,7 @@
       policy_ids:session.policy_segments?.length?session.policy_segments:session.policy_id?[session.policy_id]:(session.attention_control?.segments||[]).map(s=>s.policy_id),
       attempts_used:agent?(()=>{const value=Number(counts?.formal_versions??versions.length)||0,high=Math.max(value,versionsSeen.get(session.session_id)||0);versionsSeen.set(session.session_id,high);return high;})():session.used?.executions,attempts_limit:agent?(session.agent?.limits?.formal_versions??session.agent_resources?.limits?.formal_versions??session.agent_versions_limit??10):session.budget?.executions,
       first_success:session.first_success||null,best_scene:session.best_scene||null,
-      // 11-25 (user): the money score the run list ranks by (Dev + Eval tokens + the owner's time on the run's page; 11-28: the total, not per scene)
+      // 11-25 (user): the money score the run list ranks by; 11-29 (owner, paper eq. 1): its parts, J(w) = (C_DE + w·T_adv) / S
       cost:typeof LiteModel!=='undefined'&&LiteModel.runScore?LiteModel.runScore(session):null,
       scenes_v3:versions.some(v=>v.scenes_total===3),
       pending_seed_drawn:!!session.pending_seed_drawn,tiers_unknown:!!session.tiers_unknown,
@@ -773,11 +773,16 @@
     const c=personOfRun(r);
     return `<span class="ab-tr-rank" title="Place ${rank.place} in this task">${rank.place}</span>${c?window.Lobby.avatar(c,'sm'):''}`;
   }
+  // 11-29 (owner, paper eq. 1): the score is the cost per solve J(w) = (C_DE + w·T_adv) / S. A run that solved nothing
+  // has no J; it shows its total in grey and is listed after the solved runs.
   function treeScore(rank){
     const L=LiteModel,mins=Math.round(rank.helpSeconds/60);
-    const why=rank.score==null?(rank.tokens===0?'This run has not used any tokens yet, so it has no score; it is listed after the scored runs.':'Token use not recorded for this run (or its model has no list price), so it has no score; it is listed after the scored runs.')
-      :`Dev + Eval tokens ${L.money(rank.tokens)} + time on its page ${mins} min (${L.money(rank.help)} at $${L.WAGE}/h) = ${L.money(rank.score)} in total. Ranked by scenes solved, then lower total.`;
-    return `<span class="ab-tr-score" data-scored="${rank.score!=null}" title="${esc(why)}">${esc(L.money(rank.score))}</span>`;
+    const parts=`Dev + Eval tokens ${L.money(rank.tokens)} + your active time ${mins} min (${L.money(rank.help)} at $${L.WAGE}/h) = ${L.money(rank.total)}`;
+    const adv=rank.advisorStatus==='ok'||rank.advisorStatus==='none'?` The AI Advisor's tokens (${L.money(rank.advisor)}) are counted apart.`:rank.advisorStatus==='unpriced'?' The AI Advisor\'s model has no list price.':' This run has no separate record of the AI Advisor\'s tokens.';
+    const why=!rank.priced?(rank.tokens===0?'This run has not used any tokens yet, so it has no score; it is listed after the scored runs.':'Token use not recorded for this run (or its model has no list price), so it has no score; it is listed after the scored runs.')
+      :rank.score==null?`${parts}. Not solved, so there is no cost per solve; listed after the solved runs, by scenes passed, then lower total.${adv}`
+      :`Cost per solve: ${parts} ÷ ${rank.solved} solved = ${L.money(rank.score)}. Ranked by cost per solve, lowest first.${adv}`;
+    return `<span class="ab-tr-score" data-scored="${rank.score!=null}" title="${esc(why)}">${esc(L.money(rank.score!=null?rank.score:rank.total))}</span>`;
   }
   // 11-25 (user): "a toggle to show just your run and your place for the task". Remembered in this browser.
   let treeMine=(()=>{try{return localStorage.getItem('attention.runs.mine')==='1';}catch(_){return false;}})();
@@ -822,12 +827,14 @@
     }
     const entries=[...byKey.values()].map(e=>{
       for(const t of bundle.tasks){const list=e.all.filter(r=>r.task_id===t);if(list.length)e.best.set(t,LiteModel.rankRuns(list)[0]);}
-      const best=[...e.best.values()],priced=best.filter(x=>x.score!=null);
+      const best=[...e.best.values()],priced=best.filter(x=>x.priced);
+      const money=priced.reduce((a,x)=>a+(x.total||0),0),solved=priced.reduce((a,x)=>a+(x.solved||0),0);
       return Object.assign(e,{scenes:best.reduce((a,x)=>a+(x.scenes||0),0),tasks:best.length,priced:priced.length,unpriced:best.length-priced.length,
-        money:priced.reduce((a,x)=>a+(x.tokens||0)+(x.help||0),0),mine:e.all.some(r=>window.Lobby?.isMine?.(r)),live:e.all.some(recordIsActive)});
+        money,solved,j:solved?money/solved:null,mine:e.all.some(r=>window.Lobby?.isMine?.(r)),live:e.all.some(recordIsActive)});
     });
-    // More scenes solved first; then more of the 5 tasks tried; then less money (an entry with no priced run last).
-    entries.sort((a,b)=>b.scenes-a.scenes||b.tasks-a.tasks||(a.priced?a.money:Infinity)-(b.priced?b.money:Infinity));
+    // 11-29 (owner, paper eq. 1): by J(w) = the entry's total over its solved tasks (the best run of each task), lowest
+    // first; entries with no solve after, by more scenes solved, more tasks tried, then less money (no priced run last).
+    entries.sort((a,b)=>(a.j==null)-(b.j==null)||(a.j!=null?a.j-b.j:0)||b.scenes-a.scenes||b.tasks-a.tasks||(a.priced?a.money:Infinity)-(b.priced?b.money:Infinity));
     entries.forEach((e,i)=>{e.place=i+1;});
     return entries;
   }
@@ -835,11 +842,11 @@
   const bundleTasksSolved=scenes=>{const whole=Math.floor(scenes/3),rest=scenes%3;return rest?`${whole||''}${rest===1?'⅓':'⅔'}`:String(whole);};
   function bundleEntryHtml(bundle,e,ranksByTask){
     const key=`bundle:${bundle.id}:${e.key}`,open=treeOpen.has(key)?treeOpen.get(key):false,max=bundle.tasks.length*3;
-    const money=e.priced?LiteModel.money(e.money)+(e.unpriced?'*':''):'—';
+    const money=e.priced?LiteModel.money(e.j!=null?e.j:e.money)+(e.unpriced?'*':''):'—';
     const who=`${bundlePerson(e.person)}${e.mine?' (you)':''}`;
     const sample=e.all.some(r=>String(r.session_id||'').startsWith('sample-'));
     const label=[sample?'SAMPLE':'',who,e.policy?policyShort(e.policy):'',modelShort(e.model)].filter(Boolean).join(' · ');
-    const why=`${bundleTasksSolved(e.scenes)} of ${bundle.tasks.length} tasks solved (${e.scenes} of ${max} scenes; each scene is a third of a task), ${e.tasks} of ${bundle.tasks.length} tasks tried · ${money}: tokens + time on the page of each task's best run${e.unpriced?' (* some runs have no price)':''}`;
+    const why=`${bundleTasksSolved(e.scenes)} of ${bundle.tasks.length} tasks solved (${e.scenes} of ${max} scenes; each scene is a third of a task), ${e.tasks} of ${bundle.tasks.length} tasks tried · ${e.j!=null?`${money} per solved task: Dev + Eval tokens + active time at $${LiteModel.WAGE}/h of each task's best run (${LiteModel.money(e.money)}) ÷ ${e.solved} solved`:`${money}: no task solved yet, so this is the total (Dev + Eval tokens + active time) of each task's best run`}${e.unpriced?' (* some runs have no price)':''}`;
     const tasks=bundle.tasks.map(t=>{
       const x=e.best.get(t),name=bundleTaskName(t,x?.row);
       if(!x)return `<div class="ab-tr-btask" data-bundle-task="${esc(t)}"><span>${esc(name)}</span><span class="ab-tr-out" data-o="idle">Not run yet</span></div>`;
@@ -3032,7 +3039,8 @@
     const reason=agentOptionGate({channel:values.channel,tier:values.tier});
     if(reason)throw new Error(reason);
     return {...selection,dev_mode:'agent',model_source:'codex',budget_tier:'dev',
-      dev_model:values.devModel||'gpt-6.1-sol',eval_model:values.evalModel||'gpt-6.1-sol',advisor_model:values.advisorModel||'gpt-6.1-sol',quota_stop_percent:90,
+      // 11-29 (owner, paper III): Eval is Dev's model in its own context (the harness enforces it too).
+      dev_model:values.devModel||'gpt-6.1-sol',eval_model:values.devModel||'gpt-6.1-sol',advisor_model:values.advisorModel||'gpt-6.1-sol',quota_stop_percent:90,
       wall_limit:21600,...(values.limits?{agent_limits:{versions:values.limits.versions,wall_seconds:values.limits.wall_seconds}}:{})};
   }
   function runConfigDefaultsFromSelection(selection) {
@@ -3137,7 +3145,8 @@
   }
   // 11-25: the three 5-task bundles of the notes' plans/task-bundle-15.md. The run list's bundle leaderboards and
   // New run's bundle start both use this list.
-  const TASK_BUNDLES=[
+  // 11-29: the bundles (= the paper's tiers) are defined once, in lite_model.js, for the Analysis page too.
+  const TASK_BUNDLES=(typeof LiteModel!=='undefined'&&LiteModel.TASK_BUNDLES)||[
     {id:'easy',name:'Easy bundle',tasks:['pick_place_counter_to_stove','turn_on_electric_kettle','turn_off_stove','slide_dishwasher_rack','stack_bowls_cabinet']},
     {id:'medium',name:'Medium bundle',tasks:['open_drawer','open_cabinet','open_stand_mixer_head','coffee_setup_mug','searing_meat']},
     {id:'hard',name:'Hard bundle',tasks:['turn_on_sink_faucet','close_toaster_oven_door','scrub_cutting_board','load_dishwasher','separate_freezer_rack']}];
@@ -7509,7 +7518,7 @@
   // goes back. The header carries no number (the run page is redrawn only when its HTML changes); attnClockTick fills it.
   const attnClock={key:null,base:0,local:0,shown:0,at:0};
   function attnClockHtml(){
-    return `<span class="op-attn-clock" data-attn-clock data-active="false" title="Your time on this run's page while it ran: it counts while the run is going, the page is open and in front, and you used the mouse or keys in the last minute, and adds $${LiteModel.WAGE}/h to this run's score. It stops when the run ends."><i aria-hidden="true"></i><span>Your time</span> <b data-attn-clock-time></b><small data-attn-clock-state></small></span>`;
+    return `<span class="op-attn-clock" data-attn-clock data-active="false" title="Your time on this run's page while it ran: it counts while the run is going, the page is open and in front, and you used the mouse or keys in the last 10 seconds, and adds $${LiteModel.WAGE}/h to this run's cost per solve. It stops when the run ends."><i aria-hidden="true"></i><span>Your time</span> <b data-attn-clock-time></b><small data-attn-clock-state></small></span>`;
   }
   function attnClockText(sec){
     sec=Math.floor(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60,pad=n=>String(n).padStart(2,'0');
@@ -7535,6 +7544,32 @@
     if(w&&w.textContent!==word)w.textContent=word;
   }
   setInterval(attnClockTick,1000);
+  // 11-29 (owner, paper III-B and eq. 1): what the run cost, with Dev + Eval (C_DE) and the AI Advisor (C_adv) apart, the
+  // owner's active time T_adv by class, and the cost per solve J(w). Under "Human cost" at the top of Details.
+  function costSplitHtml(record){
+    const L=globalThis.LiteModel;if(!record?.cost||!L?.atWage)return '';
+    const c=L.atWage(record.cost),mins=sec=>sec>=3600?`${Math.floor(sec/3600)} h ${Math.round(sec%3600/60)} min`:sec>=60||!sec?`${Math.round(sec/60)} min`:`${Math.round(sec)} s`;
+    const adv=c.advisorStatus==='ok'||c.advisorStatus==='none'?L.money(c.advisor):c.advisorStatus==='unpriced'?'No list price':'Not separable';
+    const advNote=c.advisorStatus==='unsplit'?'This run has no separate record of the AI Advisor\'s tokens (an older run, or an answer recorded only as a total), so its cost cannot be split from Eval.':'Priced at the Advisor model\'s public list price. Not part of the run\'s $35 limit or its cost per solve.';
+    const sp=c.split,classes=sp?[['watch','watching'],['draw','drawing'],['type','typing'],['peer','other runs']].filter(([k])=>sp[k]>=1).map(([k,w])=>`${w} ${mins(sp[k])}`):[];
+    if(sp&&sp.legacy>=1)classes.push(`${mins(sp.legacy)} before the split`);
+    const time=`${mins(c.helpSeconds)}${classes.length?' · '+classes.join(', '):''}`;
+    const rows=[['Dev + Eval tokens',c.priced?L.money(c.tokens):'—','C_DE: Dev and Eval tokens at public list prices. The run\'s $35 limit counts these only.','de'],
+      ['AI Advisor tokens',adv,advNote,'adv'],
+      ['Active human time',`${time} · ${L.money(c.help)}`,`T_adv: the run owner's time on the page while it was in front and they used the mouse or keys in the last 10 seconds, at $${L.WAGE}/h: watching the run, drawing a hint, typing, and their time on other people's runs while this run was going.`,'time'],
+      ['Cost per solve',c.score!=null?L.money(c.score):c.priced?'Not solved':'—',`J(w) = (Dev + Eval tokens + active time × wage) ÷ tasks solved, at $${L.WAGE}/h. The run list ranks by it.`,'j']];
+    return `<h5>Spending</h5><dl>${rows.map(([dt,dd,note,key])=>`<div class="rd-row" data-cost="${key}" title="${esc(note)}"><dt>${esc(dt)}</dt><dd><b>${esc(dd)}</b></dd></div>`).join('')}</dl>`;
+  }
+  function placeCostSplit(){
+    const body=view.querySelector('[data-c2] .c2-details .op-run-details-body');if(!body)return;
+    const record=navigationRecords().find(r=>r.development?r.session_id===selectedDev:!selectedDev&&r.run_id===selectedRun);
+    const html=costSplitHtml(record);
+    let box=body.querySelector(':scope>.op-cost-split');
+    if(!html){box?.remove();return;}
+    if(!box){box=document.createElement('div');box.className='op-cost-split';body.prepend(box);}
+    const human=body.querySelector(':scope>.op-attn-costbox');if(human&&human.nextElementSibling!==box)human.after(box);  // under Human cost
+    if(box.innerHTML!==html)box.innerHTML=html;
+  }
   function placeAttnSummary(){
     view.querySelectorAll('.op-page-title .op-title-actions .op-attn-chip').forEach(chip=>chip.remove());
     const cards=[...view.querySelectorAll('[data-b1] .op-attn-filters>.op-attn-filter')];
@@ -7548,7 +7583,7 @@
       if(box.innerHTML!==html)box.innerHTML=html;
     }
   }
-  {let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;placeAttnSummary();attnClockTick();});}).observe(view,{childList:true,subtree:true});}
+  {let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;placeAttnSummary();placeCostSplit();attnClockTick();});}).observe(view,{childList:true,subtree:true});}
   // 11-18 (user): the "whose run" bubble sits on the right of the top bar, just left of the theme / you buttons.
   function placeReadonly(){const actions=root.querySelector('.op-top-actions');if(!actions)return;const r=actions.getBoundingClientRect();if(r.width)root.style.setProperty('--ro-right',`${Math.max(16,innerWidth-r.left+12)}px`);}
   new MutationObserver(()=>placeReadonly()).observe(view,{childList:true});window.addEventListener('resize',placeReadonly);

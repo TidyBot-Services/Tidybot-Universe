@@ -281,7 +281,11 @@ class DailyDevV2:
                 if row.get('artifact_dir'):
                     from .run_usage import token_usage
                     usage=token_usage(Path(row['artifact_dir'])/'agent/private')
-                    if usage:row['token_usage']=usage
+                    if usage:
+                        row['token_usage']=usage
+                        # 11-29 (owner, paper III-B): Dev + Eval (C_DE) and the Advisor (C_adv) in dollars, apart.
+                        from .run_usage import cost_split
+                        row['cost_split']=cost_split(usage,(((row.get('locked') or {}).get('config') or {}).get('agent_provider') or {}).get('roles'),row.get('model'))
                 wait=pending(Path(row['artifact_dir'])/'agent/private',cell=row['key']) if row.get('state')=='running' and row.get('artifact_dir') else None
                 if wait:row['human_wait']=wait
                 if getattr(self,'sim_lock',None) and row.get('state')=='running' and row.get('artifact_dir'):
@@ -309,7 +313,8 @@ class DailyDevV2:
         selection=selection if franka else prepare_selection(selection)
         fixture=selection.get('rules_profile')==PROFILE
         if selection.get('dev_mode')=='agent':
-            from .dev_agent_config import normalize
+            from .dev_agent_config import normalize,eval_follows_dev
+            selection=eval_follows_dev(selection)  # 11-29 (owner, paper III): a new run's Eval is Dev's model
             # Refuse legacy/formal/matrices before any conversion or writes. A new run with no version is v2 in
             # experiments.create; check it as that, or New run's default help ('You first, then AI') is refused as v1 (11-22).
             normalize(dict(selection,agent_policy_version=selection.get('agent_policy_version','agent-policy-v2')))

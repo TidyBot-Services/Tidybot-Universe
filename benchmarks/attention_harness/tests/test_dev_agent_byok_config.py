@@ -90,3 +90,28 @@ def test_run_provider_binding(monkeypatch):
     assert provider_for_run({}) is None
     bad=dict(manifest,agent_provider=dict(roles=dict(dev=dict(role,model='different'))))
     with pytest.raises(ProviderError,match='differs'):provider_for_run(bad)
+
+
+def test_a_new_runs_eval_takes_devs_source_and_model_and_older_or_forked_runs_are_left_alone():
+    """11-29 (owner, paper III): Eval is Dev's vision model in its own context. Applied only where a run is created."""
+    import inspect
+    from pathlib import Path
+    from benchmarks.attention_harness.dev_agent_config import eval_follows_dev
+    dev = dict(credential='mine', provider='deepseek', model='deepseek-v4')
+    sent = dict(dev_mode='agent', dev_model='gpt-6.2-sol', eval_model='gpt-6.1-sol', advisor_model='gpt-6.2-astra',
+                agent_provider=dict(roles=dict(dev=dev, eval=dict(credential='lab', provider='parcc', model='parcc/Qwen'),
+                                               advisor=dict(credential='lab', provider='parcc', model='parcc/Qwen'))))
+    got = eval_follows_dev(sent)
+    assert got['agent_provider']['roles']['eval'] == dev and got['agent_provider']['roles']['eval'] is not dev
+    assert got['eval_model'] == 'gpt-6.2-sol' and got['advisor_model'] == 'gpt-6.2-astra'
+    assert got['agent_provider']['roles']['advisor'] == sent['agent_provider']['roles']['advisor']
+    assert sent['eval_model'] == 'gpt-6.1-sol', 'the request itself is not changed in place'
+    assert eval_follows_dev(dict(sent, fork=dict(experiment_id='x'))) == dict(sent, fork=dict(experiment_id='x')), 'a fork keeps its request'
+    assert eval_follows_dev(dict(dev_mode='legacy', eval_model='x')) == dict(dev_mode='legacy', eval_model='x')
+    assert eval_follows_dev(dict(dev_mode='agent', eval_model='gpt-6.1-sol'))['eval_model'] == 'gpt-6.1-sol', 'no Dev model sent: the default Dev model'
+    # only at creation: the product create path and the local API call it; reading stored runs does not
+    root = Path(__file__).resolve().parents[1]
+    create = (root / 'daily_dev_v2.py').read_text().split('    def create(self,body,*,keys=None):', 1)[1].split('\n    def ', 1)[0]
+    assert 'selection=eval_follows_dev(selection)' in create
+    assert 'body=eval_follows_dev(body)' in (root / 'dev_ui_server.py').read_text()
+    assert 'eval_follows_dev(' not in inspect.getsource(__import__('benchmarks.attention_harness.dev_agent_config', fromlist=['normalize']).normalize)

@@ -126,11 +126,12 @@ def test_the_test_gateway_runs_gpt_6_1_sol_high_when_the_person_picks_lab_codex(
     assert final['eval_agent']['model'] == final['advisor_proxy']['model'] == 'gpt-6.1-sol'
 
 
-def test_the_test_gateway_keeps_each_role_where_the_person_put_it(monkeypatch):
+def test_the_test_gateway_keeps_dev_and_advisor_where_the_person_put_them_and_eval_follows_dev(monkeypatch):
+    # 11-29 (owner, paper III): Eval is Dev's source and model; a Codex Dev makes a real Codex Eval (no placeholder left)
     made = test_gateway_run(monkeypatch, dev=CODEX)
-    assert made['agent_provider']['roles'] == dict(dev=CODEX, eval=LAB, advisor=LAB) and (made['dev_model'], made['eval_model']) == ('gpt-6.1-sol', 'parcc/GLM')
+    assert made['agent_provider']['roles'] == dict(dev=CODEX, eval=CODEX, advisor=LAB) and (made['dev_model'], made['eval_model']) == ('gpt-6.1-sol', 'gpt-6.1-sol')
     made = test_gateway_run(monkeypatch, eval=CODEX)
-    assert made['agent_provider']['roles'] == dict(dev=LAB, eval=CODEX, advisor=LAB)
+    assert made['agent_provider']['roles'] == dict(dev=LAB, eval=LAB, advisor=LAB), 'an Eval-only Codex choice follows Dev back to the lab'
     made = test_gateway_run(monkeypatch, advisor=dict(CODEX))
     assert made['agent_provider']['roles'] == dict(dev=LAB, eval=LAB, advisor=CODEX)
 
@@ -138,7 +139,9 @@ def test_the_test_gateway_keeps_each_role_where_the_person_put_it(monkeypatch):
 def test_the_test_gateway_offers_only_its_one_codex_model(monkeypatch):
     from remote_gateway.policy import Refused
     with pytest.raises(Refused, match='gpt-6.1-sol only'):test_gateway_run(monkeypatch, dev=dict(CODEX, model='gpt-6-astra'))
-    with pytest.raises(Refused):test_gateway_run(monkeypatch, eval=dict(CODEX, credential='someone-else'))
+    with pytest.raises(Refused):test_gateway_run(monkeypatch, advisor=dict(CODEX, credential='someone-else'))
+    # an Eval choice is replaced by Dev's, so a wrong one there is not refused (11-29, paper III)
+    assert test_gateway_run(monkeypatch, eval=dict(CODEX, credential='someone-else'))['agent_provider']['roles']['eval'] == LAB
 
 
 def test_the_test_gateway_tells_the_page_and_the_public_gateway_still_refuses_codex():

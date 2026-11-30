@@ -8,16 +8,22 @@
 <main class="pg" id="analysis">
 <p class="pg-eyebrow"><span class="dot live"></span>Live results · updates when a run finishes</p>
 <h1>What human help <em>buys</em></h1>
-<p class="pg-lead">Every finished run on this site, priced in money: the models' tokens at public prices, and a person's time at the wage you choose. AI help is priced like the rest of the agent, by its tokens.</p>
+<p class="pg-lead">Every finished run on this site, priced in money: the models' tokens at public prices, and a person's active time at the wage you choose. AI help is priced by its own tokens.</p>
 
 <section class="pg-card">
 <div class="an-inputs">
-<label class="an-field">Human wage<span class="in">$<input id="an-wage" type="number" min="0" step="1" inputmode="decimal" value="30"><small>/ hour</small></span></label>
+<label class="an-field">Human wage<span class="in">$<input id="an-wage" type="number" min="0" step="0.01" inputmode="decimal" value="24.51"><small>/ hour</small></span><small class="an-wage-note">Default $24.51, the US median hourly wage</small></label>
 <p class="an-status" id="an-status">Loading runs…</p>
 </div>
 </section>
 
 <div class="an-kpis" id="an-kpis"></div>
+
+<section class="pg-card">
+<h2>Human help or AI help, by tier</h2>
+<p class="pg-muted">Cost per solve J(w) for each kind of help, and the break-even wage w*: the hourly wage at which a person's help costs the same per solve as AI help. Below w*, human help is cheaper.</p>
+<div class="an-table-wrap"><table class="an-table" id="an-tiers"></table></div>
+</section>
 
 <section class="pg-card">
 <h2>Cost of a solved task, by kind of help</h2>
@@ -39,7 +45,7 @@
 
 <section class="pg-card">
 <h2>How this is counted</h2>
-<p class="pg-muted">A run is finished once it ends for any reason; it is solved when the simulator's own check passes on all three scenes. Cost of a run = the agent's tokens at list price (Dev, Eval and the AI Advisor) + the time a person spent answering × the wage. Dev's tokens are split into new input, cached input and output; Eval and Advisor calls are recorded only as a total, so they are priced as new input (an upper bound). AI help costs only its tokens; "if a person had helped" prices the same help at the wage, using the benchmark's estimate of the time it would take (video shown, words read and written). Cost of a solved task = the group's total cost ÷ its solved runs, so failed runs are paid for too.</p>
+<p class="pg-muted">A run is finished once it ends for any reason; it is solved when the simulator's own check passes on all three scenes. Cost per solve J(w) = (Dev + Eval tokens at list price + the owners' active time × the wage) ÷ the group's solved runs, so failed runs are paid for too. Active time counts only while the run's page is shown and in front and the person used the mouse, keys, drawing or the video controls in the last 10 seconds: watching their run, drawing a hint, typing, and their time on other people's runs while their run was going. Dev, Eval and Advisor tokens are each split into new input, cached input and output. The AI Advisor's tokens are priced at its model's list price and shown apart; they are added to the AI-help cost per solve by tier, and are not part of a run's $35 limit. Older runs without a separate Advisor record say "not separable". "If a person had helped" prices the AI help given at the wage, using the benchmark's estimate of the time it would take (video shown, words read and written). Break-even wage w*: J_human(w*) = J_AI; N/A when no human-helped run solved its task, or human help costs more even at $0/h.</p>
 </section>
 </main>
 <script src="./shell.js" defer></script><script src="./lite_model.js" defer></script><script src="./analysis.js" defer></script>

@@ -191,6 +191,16 @@ def google_claims_ok(claims, *, client_id, nonce, now):
             and isinstance(claims.get('email'), str) and valid_email(claims['email']) is not None)
 
 
+
+def with_help_split(row, clock):
+    """The owner's active seconds per class during each help request of the run (attention.helps, from the ledger)."""
+    att = (row.get('agent_resources') or {}).get('attention') if isinstance(row.get('agent_resources'), dict) else None
+    helps = att.get('helps') if isinstance(att, dict) else None
+    if not isinstance(helps, list) or not helps:return row
+    eid = row.get('experiment_id')
+    helps = [dict(h, active=clock.help_split(eid, h.get('requested_at'), h.get('answered_at'))) if isinstance(h, dict) else h for h in helps]
+    return dict(row, agent_resources=dict(row['agent_resources'], attention=dict(att, helps=helps)))
+
 class Gateway:
     def __init__(self, config, *, clock=time.time, secret=None):
         self.openrouter_exchange = openrouter_exchange  # 11-24: tests stand in for OpenRouter here
@@ -334,6 +344,13 @@ class Gateway:
         try:rows = [row for row in self.listing().get('dev_sessions', []) if row.get('experiment_id') == experiment_id]
         except Exception:return False
         return bool(rows) and all((row.get('experiment_state') or row.get('state')) in policy.ENDED_STATES | {'timed_out'} for row in rows)
+
+    def going_runs(self, user):
+        """11-29 (owner, paper III-B): the person's own runs that are going, for their time on other people's runs (peer)."""
+        try:rows = self.listing().get('dev_sessions', [])
+        except Exception:return []
+        owned = self.store.runs_of(user)
+        return sorted({row.get('experiment_id') for row in rows if row.get('experiment_id') in owned and policy.running(row)})
 
     def run_uncounted(self, experiment_id):
         """No owner time counts on this run: it has ended, or it is Zero shot throughout (11-25, user: a Zero shot run gets
@@ -581,7 +598,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:raise policy.Refused('invalid_body', 'JSON required.', 400) from None
         try:result = self.gateway.attention_log.append(batch, user=self.user, session=self.session_tag, admin=self.admin, ua=self.headers.get('User-Agent'))
         except attention_log.Refused as refused:raise policy.Refused(refused.code, 'Not recorded.', refused.status) from None
-        try:self.gateway.active_clock.observe(batch, user=self.user, resolve=self.gateway.run_of_page, owner_of=self.gateway.store.owner, ended=self.gateway.run_uncounted)
+        try:self.gateway.active_clock.observe(batch, user=self.user, resolve=self.gateway.run_of_page, owner_of=self.gateway.store.owner, ended=self.gateway.run_uncounted, going_of=self.gateway.going_runs)
         except Exception as error:print('active clock:', type(error).__name__, file=sys.stderr, flush=True)  # the log line is kept either way
         return self.send_json(result)
 
@@ -770,8 +787,13 @@ class Handler(BaseHTTPRequestHandler):
         listing = self.gateway.listing()
         value = policy.filter_runs(listing, self.gateway.store.owners(), self.gateway.board(self.user, listing, manager=self.admin))
         # 11-25 (user): how long each owner has spent on their own run's page (attention_log.ActiveClock), for the run list's score.
-        active = self.gateway.active_clock.seconds()
-        value['dev_sessions'] = [dict(row, owner_active_seconds=round(active.get(row.get('experiment_id'), 0.0))) for row in value['dev_sessions']]
+        # 11-29 (owner, paper III-B): T_adv = active time (shown, focused, input in the last 10 s) in four classes; the
+        # seconds counted before 11-29 by the old rule are kept unsplit (owner_active_split.legacy). Each help request
+        # carries the owner's time in each class while it was open (paper V-d).
+        clock = self.gateway.active_clock;active = clock.seconds()
+        value['dev_sessions'] = [with_help_split(dict(row, owner_active_seconds=round(active.get(row.get('experiment_id'), 0.0)),
+                                                      owner_active_split=clock.detail(row.get('experiment_id'))), clock)
+                                 for row in value['dev_sessions']]
         # 11-25 (user): every run is priced at OpenRouter's list price for its model(s); only the models in this list are sent.
         value['prices'] = dict(source='openrouter', read_at=self.gateway.prices.read_at_time(),
                                models=self.gateway.prices.for_models(set().union(*map(prices.run_models, value['dev_sessions'])) if value['dev_sessions'] else set()))

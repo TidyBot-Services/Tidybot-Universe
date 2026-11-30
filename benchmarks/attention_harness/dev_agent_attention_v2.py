@@ -14,6 +14,7 @@ from dataclasses import asdict
 from . import dev_agent_policies as policies
 from .dev_agent_attention import Helper, flat_usage, request_view
 from . import dev_agent_human_reply as human_reply
+from .dev_agent_ledger import reply_type
 from .dev_agent_eval import feedback
 from .dev_agent_workspace import atomic_write, encode, read_beneath, shared_name
 from .dev_help import DEV_AUTHORED_VIEW_FIELDS, public_screen, screen_help_view, withhold_dev_event_fields, withhold_words  # noqa: F401 (name kept for importers)
@@ -423,6 +424,8 @@ class HelperV2(Helper):
                         hint['picture'] = None
                 row['hint'] = hint
                 if outcome.get('text') is not None:row['typed'] = outcome['text']
+            # 11-29 (owner, paper V-d): how the person answered: words only, a drawn hint only, or both.
+            row['reply_type'] = reply_type(row)
             atomic_write(self.workspace.private, 'help/'+eid+'/human.json', encode(dict(content=reply)))
         elif self.config.get('help_mode')=='human_only':
             # 11-20 (user): Human only — a skip, a forced stop or the run ending means no help; the Advisor is
@@ -436,7 +439,7 @@ class HelperV2(Helper):
                     cache_dir=self.workspace.private/'advisor-cache')
                 # User 11-24: whichever Advisor answered, a reserved word in its text is replaced, never drops the help.
                 record = dict(record, feedback=withhold_words(record['feedback']));public_screen(record['feedback'])
-                row.update(status='delivered', delivered=True, provider='advisor', content=record['feedback'],
+                row.update(status='delivered', delivered=True, provider='advisor', content=record['feedback'], reply_type='ai',
                     cache_hit=record.get('cache_hit', False), **human_seconds(view, record['feedback']))
                 atomic_write(self.workspace.private, 'help/'+eid+'/advisor.json', encode(record))
                 try:usage=flat_usage(record.get('usage'))

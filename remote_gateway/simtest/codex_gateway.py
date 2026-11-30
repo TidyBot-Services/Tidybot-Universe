@@ -29,13 +29,16 @@ def lab_codex(role):
 
 def with_lab_codex_roles(roles_check, *, model=MODEL):
     """The public role check, plus one more lab source: the lab's Codex on exactly `model`."""
-    def checked(value, credentials):
+    def checked(value, credentials, **kwargs):
         roles = value.get('roles') if isinstance(value, dict) else None
-        if not isinstance(roles, dict):return roles_check(value, credentials)
+        if not isinstance(roles, dict):return roles_check(value, credentials, **kwargs)
+        # 11-29 (owner, paper III): a new run's Eval is Dev's source and model (policy._roles); apply it here first, so
+        # an Eval that follows a lab Codex Dev gets the real Codex descriptor, never the placeholder.
+        if kwargs.get('eval_follows_dev', True) and 'dev' in roles and 'eval' in roles:roles = dict(roles, eval=roles['dev'])
         codex = [role for role, desc in roles.items() if lab_codex(desc)]
         for role in codex:
             if roles[role].get('model') != model:raise policy.Refused('lab_model_not_offered', f'Lab Codex here is {model} only.', 400)
-        result = roles_check(dict(value, roles={role: _PLACEHOLDER if role in codex else desc for role, desc in roles.items()}), credentials)
+        result = roles_check(dict(value, roles={role: _PLACEHOLDER if role in codex else desc for role, desc in roles.items()}), credentials, **kwargs)
         return {**result, **{role: dict(credential='lab', provider='openai', model=model) for role in codex}}
     return checked
 

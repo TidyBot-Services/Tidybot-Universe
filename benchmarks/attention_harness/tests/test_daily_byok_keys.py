@@ -91,7 +91,7 @@ def fake_probe_transport(*, fail=False, blind=False, canary=''):
         body=json.loads(req.data)
         if body.get('stream'):
             return io.BytesIO(b'data: {"choices":[{"delta":{"tool_calls":[{"function":{"name":"ping"}}]}}]}\n\ndata: [DONE]\n')
-        answer='ok' if blind and body.get('model')=='fake-eval' else 'HELLO 4821'
+        answer='ok' if blind and body.get('model')=='fake-dev' else 'HELLO 4821'  # 11-29: Eval is Dev's model, so a blind Dev model is a blind Eval too
         return io.BytesIO(json.dumps(dict(choices=[dict(message=dict(content=answer))])).encode())
     return send
 
@@ -138,7 +138,7 @@ def test_daily_http_refuses_before_dispatch_and_remains_startable(tmp_path,monke
     if failure in ('401','blind'):
         assert value['checks'] and value['errors']
         if failure=='401':assert value['detail']['redacted'] and key.reveal() not in json.dumps(value)
-        else:assert value['detail']['role']=='eval' and value['checks']['vision']=='fail'
+        else:assert value['detail']['role'] in ('dev','eval') and value['checks']['vision']=='fail'
     directory=tmp_path/'daily'/eid
     assert not launched and not list(directory.glob('scheduler-process-*.json'))
     assert not (directory/'run-authorization.json').exists() and not (directory/'scheduler.log').exists()
@@ -170,7 +170,8 @@ def test_unstarted_agent_view_returns_frozen_configuration_readonly(tmp_path,mon
     assert view['state']=='created' and view['status']=='not started' and view['versions']==[]
     assert view['configuration']['model_source']=='byok'
     assert view['agent']['model_source']=='byok' and view['agent']['dev_model']=='fake-dev'
-    assert view['agent']['eval_model']=='fake-eval' and view['agent']['advisor_model']=='fake-advisor'
+    # 11-29 (owner, paper III): a new run's Eval is Dev's model, whatever was sent for Eval
+    assert view['agent']['eval_model']=='fake-dev' and view['agent']['advisor_model']=='fake-advisor'
     assert view['agent']['quota']=={} and view['agent']['phase']=='not started'
     compat=view['dev_v2_compat']
     assert compat['run_controls']['can_start'] and compat['lifecycle']['phase']=='prepared' and compat['lifecycle']['can_start'] and not compat['lifecycle']['can_stop'] and compat['lifecycle']['scope_count']==1 and compat['lifecycle']['start_label']=='Start run'
@@ -402,7 +403,7 @@ def test_real_daily_server_worker_pipe_and_three_role_chats(tmp_path,monkeypatch
             assert not scan([key],roots=[directory],sqlite_paths=[directory/'ledger.sqlite3'],
                 extra_blobs=[*responses,json.dumps(argv),json.dumps(kwargs['env'])],include_processes=True)
             chats=[b for _,b in fake.requests if any(m.get('content','').startswith('daily offline ') for m in b.get('messages',[]) if isinstance(m.get('content'),str))]
-            assert {b['model'] for b in chats}=={'fake-dev','fake-eval','fake-advisor'}
+            assert {b['model'] for b in chats}=={'fake-dev','fake-advisor'}  # 11-29: Eval talks to Dev's model
             assert fake.authorizations and all(a=='Bearer '+key.reveal() for a in fake.authorizations)
             (directory/'offline-release').touch()
             assert processes[0].wait(timeout=10)==0,(directory/'scheduler.log').read_text()
