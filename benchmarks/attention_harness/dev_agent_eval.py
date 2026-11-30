@@ -157,10 +157,9 @@ def build_workspace(workspace, execution, success_condition=None, native_criteri
         view=eval_view(success_condition)
         if hide_seed:view.pop('seed',None)
         atomic_write(ws,FILE,encode(view))
-    if native_criteria:
-        # Eval-only (standard eval-vs-native-success v1): this seed's simulator success criteria; never in Dev's workspace.
-        from .dev_native_criteria import write
-        write(ws,{k:v for k,v in native_criteria.items() if not (hide_seed and k=='seed')})
+    # Standard eval-vs-native-success v2 (owner 11-29): the simulator's per-seed criteria never reach Eval's workspace,
+    # whoever passes them; Eval sees no more than Dev.
+    if native_criteria:raise ValueError('eval_native_criteria_forbidden')
     return ws
 
 
