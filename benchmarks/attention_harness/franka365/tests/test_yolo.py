@@ -43,6 +43,7 @@ def scene(tmp_path, monkeypatch):
     model.body_name2id = {'apple_root': 1, 'drawer_root': 2}.__getitem__
     model.camera_name2id = list(CAMERAS.values())[2:].index  # four native cameras
     model.geom_id2name = lambda i: ['obj_visual', 'private_drawer_base', 'private_drawer_handle_visual'][i]
+    model.body_id2name = lambda i: ['world', 'apple_root', 'drawer_root', 'private_drawer_handle'][i]
     data = NS(body_xpos=np.array([[0., 0., 0.], [.2, .1, .5], [0., .4, .5], [0., .4, .6]]),
               geom_xpos=np.array([[.2, .1, .5], [0., .4, .5], [0., .4, .6]]),
               cam_xpos=np.array([[.1, -.2, 3.]] * 4),

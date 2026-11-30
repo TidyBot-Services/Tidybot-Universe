@@ -418,4 +418,89 @@ class CollisionPartTests(unittest.TestCase):
         np.testing.assert_array_equal(self.groups, self.saved_groups)
 
 
+DISHWASHER_MJCF = """<mujoco>
+<visual><global offwidth="640" offheight="480"/></visual>
+<worldbody><light pos="0 0 3"/>
+<camera name="robot0_agentview_left" pos="0 -.3 2.5" fovy="60"/>
+<body name="dishwasher_main">
+  <geom name="dishwasher_g0" type="box" pos="0 .45 0" size=".3 .05 .3" group="1"/>
+  <geom name="dishwasher_reg_main" type="box" size=".3 .3 .3" group="1" rgba="0 1 0 0" contype="0" conaffinity="0"/>
+  <body name="dishwasher_door" pos="0 -.5 0">
+    <geom name="dishwasher_door_handle_main" type="box" pos="0 -.05 .1" size=".1 .02 .02" group="0"/>
+  </body>
+  <body name="dishwasher_rack0" pos="0 .1 -.1">
+    <geom name="dishwasher_reg_rack0" type="box" size=".2 .2 .1" group="1" rgba="0 1 0 0" contype="0" conaffinity="0"/>
+    <geom name="dishwasher_g10" type="box" size=".2 .15 .03" group="1"/>
+    <geom name="dishwasher_g11" type="box" pos="0 -.15 0" size=".2 .005 .03" group="0"/>
+  </body>
+  <body name="dishwasher_rack1" pos="0 -.3 .1">
+    <geom name="dishwasher_reg_rack1" type="box" size=".2 .2 .1" group="1" rgba="0 1 0 0" contype="0" conaffinity="0"/>
+    <geom name="dishwasher_g20" type="box" size=".2 .15 .03" group="1"/>
+    <geom name="dishwasher_g21" type="box" pos="0 -.15 0" size=".2 .005 .03" group="0"/>
+  </body>
+</body>
+</worldbody></mujoco>"""
+
+
+class Dishwasher:
+    name = 'dishwasher'
+    root_body = 'dishwasher_main'
+
+
+class DishwasherRackTests(unittest.TestCase):
+    """RoboCasa racks are named bodies with unnamed wire geoms."""
+    def setUp(self):
+        self.sim = TinySim(DISHWASHER_MJCF)
+        self.addCleanup(self.sim.close)
+        self.executor = NS(sequence=0, physics_steps=0, held=None)
+        self.env = NS(sim=self.sim, fixtures={'dishwasher': Dishwasher()})
+        self.tmp = tempfile.TemporaryDirectory(prefix='oracle-rack-')
+        self.addCleanup(self.tmp.cleanup)
+        self.provider = OraclePerception(self.env, self.executor, self.tmp.name)
+
+    def gid(self, name):
+        return mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_GEOM, name)
+
+    def test_racks_are_parts_named_by_height(self):
+        targets = {t.label: t for t in self.provider._targets()}
+        self.assertEqual(set(targets), {'dishwasher', 'dishwasher handle', 'dishwasher top rack',
+                                        'dishwasher bottom rack'})
+        top, bottom = targets['dishwasher top rack'], targets['dishwasher bottom rack']
+        # Visual geoms form the mask; collision wires and region volumes do not.
+        self.assertEqual(top.geoms, [self.gid('dishwasher_g20')])
+        self.assertEqual(bottom.geoms, [self.gid('dishwasher_g10')])
+        self.assertFalse(top.collision_only)
+        np.testing.assert_allclose(top.centre, self.sim.data.geom_xpos[self.gid('dishwasher_g20')])
+        fixture = targets['dishwasher'].geoms
+        self.assertIn(self.gid('dishwasher_reg_rack1'), fixture)
+        self.assertNotIn(self.gid('dishwasher_g21'), fixture)
+
+    def test_rack_queries_and_generic_matching(self):
+        before = state_fingerprint(self.env, self.executor)
+        top = self.provider.segment_camera_3d('dishwasher top rack')
+        self.assertEqual(top.class_names, ['dishwasher top rack'])
+        np.testing.assert_allclose(self.provider.to_world(top.detections[0], 'overview'),
+                                   self.sim.data.geom_xpos[self.gid('dishwasher_g20')], atol=.001)
+        for prompt in ('dishwasher rack', 'the dishwasher racks', 'unknown, dishwasher rack'):
+            self.assertEqual(set(self.provider.segment_camera(prompt).class_names),
+                             {'dishwasher top rack', 'dishwasher bottom rack'})
+        self.assertEqual(self.provider.segment_camera('dishwasher bottom rack').class_names,
+                         ['dishwasher bottom rack'])
+        for prompt in ('rack', 'top rack', 'oven rack', 'dishwasher handle rack', 'dishwasher crossbar'):
+            self.assertEqual(self.provider.segment_camera(prompt).class_names, [], prompt)
+        self.assertFalse(matches('dishwasher top rack', 'dishwasher bottom rack'))
+        self.assertFalse(matches('dishwasher rack', 'dishwasher door'))
+        self.assertEqual(state_fingerprint(self.env, self.executor), before)
+
+    def test_single_rack_is_plain_rack(self):
+        xml = DISHWASHER_MJCF.replace('dishwasher_rack0', 'dishwasher_basket0')
+        sim = TinySim(xml)
+        try:
+            env = NS(sim=sim, fixtures={'dishwasher': Dishwasher()})
+            labels = {t.label for t in OraclePerception(env, self.executor, self.tmp.name)._targets()}
+            self.assertEqual(labels, {'dishwasher', 'dishwasher handle', 'dishwasher rack'})
+        finally:
+            sim.close()
+
+
 if __name__ == '__main__': unittest.main()
