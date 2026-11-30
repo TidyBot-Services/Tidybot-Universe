@@ -1863,7 +1863,8 @@ html body #attentionbench-clear#attentionbench-clear .c2-plan>summary .c2-plan-n
 .c2-plan[open] .c2-plan-chev{transform:rotate(180deg)}
 .c2-plan[open] ol{margin-top:2px;padding:4px 6px 6px;border-radius:8px;background:var(--sh-card)}
 /* 11-29 (owner: "做成白橙配色"): the plan bar is a white card with an orange edge and an orange "Plan", like the page's accent. */
-html body #attentionbench-clear#attentionbench-clear .c2-plan-pin{background:var(--sh-panel)!important;border-bottom:1px solid var(--sh-line2)!important;padding:8px 14px!important}
+/* 11-29 (owner: "a visible box, not the page colour"): the plan strip has no band of its own; only the white plan card shows. */
+html body #attentionbench-clear#attentionbench-clear .c2-plan-pin{background:transparent!important;border-bottom:0!important;padding:8px 14px!important}
 html body #attentionbench-clear#attentionbench-clear .c2-plan{border:1px solid var(--sh-line2)!important;border-left:3px solid var(--sh-acc)!important;border-radius:10px!important;background:var(--sh-card)!important;box-shadow:0 1px 2px #0000000d}
 html body #attentionbench-clear#attentionbench-clear .c2-plan>summary{padding:7px 10px!important}
 html body #attentionbench-clear#attentionbench-clear .c2-plan-k{color:var(--sh-acc)}

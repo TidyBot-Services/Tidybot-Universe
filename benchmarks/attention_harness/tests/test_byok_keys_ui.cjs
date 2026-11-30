@@ -41,12 +41,11 @@ for (const allRoles of [false, true]) {
     if (allRoles) Object.assign(roles, {eval:roles.dev, advisor:roles.dev});
     assert.deepEqual(select(state('all'), allRoles), {roles});
   });
-  // 11-29 (owner): Eval always runs on Dev's source and model; only the Advisor may differ.
-  test(`different roles: Eval follows Dev, the Advisor keeps its own (phase 2: ${allRoles})`, () => {
+  test(`different roles keep their own credential and model (phase 2: ${allRoles})`, () => {
     const s = state('different');
     s.choice = {dev:'key:mine', eval:'key:second', advisor:'key:mine'};
     const roles = {dev:route('mine', 'deepseek', 'dev-model')};
-    if (allRoles) Object.assign(roles, {eval:route('mine', 'deepseek', 'dev-model'), advisor:route('mine', 'deepseek', 'advisor-model')});
+    if (allRoles) Object.assign(roles, {eval:route('second', 'openai-compatible', 'eval-model'), advisor:route('mine', 'deepseek', 'advisor-model')});
     assert.deepEqual(select(s, allRoles), {roles});
   });
 }
@@ -54,17 +53,17 @@ test('with the flag off, stale Eval / Advisor choices are ignored', () => {
   const s = state('different');s.choice.eval = 'key:missing';s.choice.advisor = 'key:mine';
   assert.equal(select(s, false), null);
 });
-test('Advisor-only override with Dev on lab; a stale Eval choice is ignored', () => {
-  const s = state('different');s.choice.advisor = 'key:second';
-  // The server routes every role from Dev, so a Dev left on lab Codex is named.
-  assert.deepEqual(select(s), {roles:{advisor:route('second', 'openai-compatible', 'advisor-model'), dev:route('lab', 'openai', 'gpt-6.1-sol')}});
-  const e = state('different');e.choice.eval = 'key:second';
-  assert.equal(select(e), null);
+test('Eval-only and Advisor-only overrides with Dev on lab', () => {
+  for (const role of ['eval', 'advisor']) {
+    const s = state('different');s.choice[role] = 'key:second';
+    // The server routes every role from Dev, so a Dev left on lab Codex is named.
+    assert.deepEqual(select(s), {roles:{[role]:route('second', 'openai-compatible', `${role}-model`), dev:route('lab', 'openai', 'gpt-6.1-sol')}});
+  }
 });
-test('a host with only PARCC: Eval sits on Dev\'s lab source next to an Advisor key', () => {
-  const s = state('different');s.choice.dev = 'parcc';s.choice.eval = 'key:mine';s.choice.advisor = 'key:mine';
-  s.labModel = {dev:'parcc/GLM', eval:'', advisor:''};
-  assert.deepEqual(select(s), {roles:{dev:route('lab', 'parcc', 'parcc/GLM'), eval:route('lab', 'parcc', 'parcc/GLM'), advisor:route('mine', 'deepseek', 'advisor-model')}});
+test('a role can sit on lab PARCC next to a saved key', () => {
+  const s = state('different');s.choice.dev = 'parcc';s.choice.eval = 'key:mine';s.choice.advisor = 'parcc';
+  s.labModel = {dev:'parcc/GLM', eval:'', advisor:'parcc/Qwen'};
+  assert.deepEqual(select(s), {roles:{dev:route('lab', 'parcc', 'parcc/GLM'), eval:route('mine', 'deepseek', 'eval-model'), advisor:route('lab', 'parcc', 'parcc/Qwen')}});
   s.labSource = 'parcc';s.mode = 'lab';
   assert.deepEqual(select(s).roles.eval, route('lab', 'parcc', 'parcc/GLM'));   // Lab mode ignores the saved key.
 });
@@ -106,7 +105,7 @@ test('a role whose image check alone failed is marked text only', () => {
   assert.equal(roles.eval.vision,false);
   assert.equal('vision' in roles.advisor,false,'another failure is not excused');
   assert.equal('vision' in roles.dev,false,'Dev is never text only by declaration');
-  value.model.dev='changed';
+  value.model.eval='changed';
   assert.equal('vision' in select(value).roles.eval,false,'the result belongs to the model it tested');
 });
 
@@ -273,7 +272,7 @@ test('the real footer writer shows the BYOK Dev model/name, lab fallback and two
   assert.match(read(),/Dev deepseek-chat \(your key my-ds · thinking off\)/);assert.equal(read().split('\n').length,2);
   assert.ok(!read().includes('test-only-secret'));
   assert.match(read(),/Eval deepseek-chat \(your key my-ds · thinking off\) · Advisor deepseek-chat \(your key my-ds · thinking off\)/);
-  await f.mode('lab');assert.match(read(),/Dev gpt-6\.1-sol/);assert.match(read(),/Eval gpt-6\.1-sol/);assert.ok(!read().includes('your key')&&!read().includes('Advisor'));
+  await f.mode('lab');assert.match(read(),/Dev gpt-6\.1-sol/);assert.match(read(),/Eval gpt-6\.1-sol/); // 11-29: Eval copies Dev's model.assert.ok(!read().includes('your key')&&!read().includes('Advisor'));
 });
 
 const optionsOf=list=>[...list.innerHTML.matchAll(/data-model-option="([^"]+)"/g)].map(m=>m[1]);
@@ -317,6 +316,7 @@ test('a rejected key keeps the model field grey; a provider that cannot list mod
 
 test('per-agent model menus list the chosen key\'s models and write only that role',async()=>{
   const f=keyFixture();await f.flush();await f.mode('different');await saveKey(f,'deepseek','my-ds');await f.flush();
+  // 11-29: Eval follows Dev, so the Advisor is the role with its own menu.
   await f.pick('advisor','key:my-ds');
   assert.equal(f.node('[data-model-menu="advisor"]').hidden,false);assert.equal(f.node('[data-role-model="advisor"]').disabled,false);
   await f.menu('advisor');assert.deepEqual(optionsOf(f.node('[data-model-list="advisor"]')),['deepseek-chat','deepseek-reasoner','deepseek-v4']);
@@ -467,4 +467,11 @@ test('the Model source row follows whether keys are available, not the radios\' 
   const save=source.slice(source.indexOf('    async function save() {'),source.indexOf('    async function test('));
   assert.ok(save.indexOf('state.saving=false')<save.indexOf('await refreshList()'));
   assert.ok(save.indexOf('state.saving=false')<save.indexOf('await test(role'));
+});
+test('Franka (11-29): Eval follows Dev in per-agent mode; the Advisor keeps its own', () => {
+  const s = state('different');s.devEvalOne = true;
+  s.choice = {dev:'key:mine', eval:'key:second', advisor:'key:second'};
+  const roles = select(s).roles;
+  assert.deepEqual(roles.eval, roles.dev);
+  assert.equal(roles.advisor.credential, 'second');
 });

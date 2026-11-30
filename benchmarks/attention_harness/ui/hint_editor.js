@@ -99,7 +99,7 @@
         <button type="button" class="he-x" data-he-close aria-label="${ctx.readOnly ? 'Close' : 'Close without sending'}">✕</button></div>
       ${steps}
       <div class="he-main"><div class="he-col">
-        <div class="he-recrow"><span class="he-rec" data-he-recwrap></span><span class="he-views" data-he-views></span><span class="he-grow"></span><span class="he-about" data-he-about></span></div>
+        <div class="he-recrow"><span class="he-rec" data-he-recwrap></span><span class="he-views" data-he-views></span><span class="he-grow"></span><span class="he-about" data-he-about hidden></span></div>
         <div class="he-player"><div class="he-stage" data-he-stage></div><div class="he-scrub" data-he-scrub></div></div></div>
         <aside class="he-side"><b>Marks</b><ol class="he-marks" data-he-marks></ol><p class="he-note" data-he-note></p></aside></div>
       ${foot}<p class="he-err" role="alert" data-he-err></p></div>`;
@@ -341,10 +341,10 @@
         : [...state.marks3d.map((m, i) => ({m, n: i + 1, colour: (m.kind === 'draw3d' && m.colour) || KIND_COLOUR[m.kind], src: '3d', i})), ...state.marksCam.map((m, i) => ({m, n: camNo(i), colour: m.colour, src: 'cam', i}))];
       list.innerHTML = rows.length ? rows.map(r => `<li><span class="he-num" style="--c:${r.colour}">${r.n}</span><span class="he-what"><span>${markText(r.m)}</span>${r.src === 'sent' ? '' : `<input class="he-name" data-he-name="${r.src}:${r.i}" value="${esc(r.m.label || '')}" placeholder="${esc(r.m.object ? 'Rename ' + r.m.object : 'Name it (optional)')}" aria-label="Name for mark ${r.n}" maxlength="80">`}</span>${r.src === 'sent' ? '' : `<button type="button" class="he-del" data-he-del="${r.src}:${r.i}" aria-label="Delete mark ${r.n}">✕</button>`}</li>`).join('')
         : ctx.readOnly ? '<li class="he-none">No marks · words only.</li>'
-          : `<li class="he-none he-example"><p>No marks yet. Marks are optional: a sentence alone is a fine hint. A good hint often is one or two marks and a sentence that uses their numbers, for example:</p>
-            <div class="he-ex"><span><span class="he-num" style="--c:#f5b800">1</span><span><b>handle</b> · picked in 3D</span></span><span><span class="he-num" style="--c:#2f6fd6">2</span><span><b>drawn</b> in 3D · over the drawer</span></span><q>Grip ① from the front, then pull the drawer out along ②.</q></div></li>`;
+          : `<li class="he-none he-example"><p>No marks yet. Optional: a sentence alone is fine.</p>
+            <div class="he-ex"><span><span class="he-num" style="--c:#f5b800">1</span><span><b>handle</b></span></span><span><span class="he-num" style="--c:#2f6fd6">2</span><span><b>path</b></span></span><q>Grip ① and pull along ②.</q></div></li>`;
       drawSteps();
-      $('[data-he-note]').textContent = ctx.readOnly ? '' : state.mode === '3d' ? 'Names come from the scene. Clicks and drawn lines land on real surfaces, so there is no guessing depth. Type a name to rename a mark.' : 'Marks on the camera picture are numbered after the 3D marks. Type a name to say what a mark points at.';
+      $('[data-he-note]').textContent = ctx.readOnly ? '' : '';
     }
     el.addEventListener('input', e => {
       const name = e.target.closest('[data-he-name]');
