@@ -266,10 +266,16 @@ def test_lab_codex_preserves_each_role_and_sets_effort_and_stop_only_for_codex(a
     response = request(app, 'POST', '/api/dev-v2/experiments', value, headers=headers)
     assert response.status == 200
     selected = next(call[3]['selection'] for call in app.calls if call[1:3] == ('POST', '/api/dev-v2/experiments'))
-    assert selected['agent_provider']['roles'] == value['selection']['agent_provider']['roles']
-    assert all(selected[role + '_model'] == (CODEX['model'] if role in roles else LAB['model']) for role in ('dev', 'eval', 'advisor'))
-    assert selected['dev_reasoning_effort'] == 'high' and selected['quota_stop_percent'] == 77
-    assert app.gateway.store.codex_run(response.value['experiment_id']) and app.gateway.store.codex_today() == 1
+    # 11-29 (owner, paper III): Eval takes Dev's source and model; what was sent for Eval is replaced, not refused.
+    sent = value['selection']['agent_provider']['roles']
+    assert selected['agent_provider']['roles'] == dict(sent, eval=sent['dev'])
+    codex = ({'dev', 'eval'} if 'dev' in roles else set()) | ({'advisor'} & set(roles))
+    assert all(selected[role + '_model'] == (CODEX['model'] if role in codex else LAB['model']) for role in ('dev', 'eval', 'advisor'))
+    if codex:
+        assert selected['dev_reasoning_effort'] == 'high' and selected['quota_stop_percent'] == 77
+        assert app.gateway.store.codex_run(response.value['experiment_id']) and app.gateway.store.codex_today() == 1
+    else:  # only Eval asked for Codex: it follows Dev onto the lab PARCC model, so this is not a Codex run
+        assert not app.gateway.store.codex_run(response.value['experiment_id']) and app.gateway.store.codex_today() == 0
 
 
 def test_lab_codex_model_list_is_offered_and_each_role_may_pick_any_listed_model(app):
@@ -282,9 +288,19 @@ def test_lab_codex_model_list_is_offered_and_each_role_may_pick_any_listed_model
     for role, model in zip(('dev', 'eval', 'advisor'), ('gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-sol')):
         value['selection']['agent_provider']['roles'][role]['model'] = model
     assert request(app, 'POST', '/api/dev-v2/experiments', value, headers=headers).status == 200
+    selected = [call[3]['selection'] for call in app.calls if call[1:3] == ('POST', '/api/dev-v2/experiments')][-1]
+    assert selected['agent_provider']['roles']['eval']['model'] == 'gpt-6.2-sol', 'Eval takes Dev\'s model (11-29, paper III)'
+    # an Eval model that is not offered is replaced by Dev's, not refused; Dev and the Advisor are still checked
     value['selection']['agent_provider']['roles']['eval']['model'] = 'gpt-6-astra'
-    response = request(app, 'POST', '/api/dev-v2/experiments', value, headers=headers)
-    assert response.status == 400 and response.value['code'] == 'lab_model_not_offered'
+    response = request(app, 'POST', '/api/dev-v2/experiments', dict(value, selection=dict(value['selection'], request_key='client-key-eval')), headers=headers)
+    assert response.status == 200, response.value
+    selected = [call[3]['selection'] for call in app.calls if call[1:3] == ('POST', '/api/dev-v2/experiments')][-1]
+    assert selected['agent_provider']['roles']['eval'] == selected['agent_provider']['roles']['dev']
+    other, _ = person(app)  # someone with no run going (two already run for the first person)
+    for role in ('dev', 'advisor'):
+        bad = codex_body(roles=('dev', 'eval', 'advisor'));bad['selection']['agent_provider']['roles'][role]['model'] = 'gpt-6-astra'
+        response = request(app, 'POST', '/api/dev-v2/experiments', bad, headers=other)
+        assert response.status == 400 and response.value['code'] == 'lab_model_not_offered'
 
 
 @pytest.mark.parametrize('bad', [dict(models=[]), dict(models=['gpt-6.2-sol', 'gpt-6.2-sol']), dict(models=['gpt-9']), dict(model='gpt-6.2-sol', models=['gpt-6.1-sol', 'gpt-6.2-sol'])])
@@ -314,6 +330,12 @@ def test_lab_codex_wrong_model_is_refused(app, role, model):
     value = codex_body(roles=(role,))
     value['selection']['agent_provider']['roles'][role]['model'] = model
     response = request(app, 'POST', '/api/dev-v2/experiments', value, headers=headers)
+    if role == 'eval':
+        # 11-29 (owner, paper III): Eval's own choice is replaced by Dev's (here the lab PARCC model), never refused
+        assert response.status == 200
+        selected = next(call[3]['selection'] for call in app.calls if call[1:3] == ('POST', '/api/dev-v2/experiments'))
+        assert selected['agent_provider']['roles']['eval'] == selected['agent_provider']['roles']['dev']
+        return
     assert response.status == 400 and response.value['code'] == 'lab_model_not_offered'
     assert not any(call[1:3] == ('POST', '/api/dev-v2/experiments') for call in app.calls)
 
