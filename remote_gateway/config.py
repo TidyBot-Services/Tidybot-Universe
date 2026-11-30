@@ -12,6 +12,11 @@ SUFFIX = re.compile(r'(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z
 NOMINAL_WALL_SECONDS = 21600
 
 
+# 11-29 (owner: offer every ChatGPT model Codex lists, e.g. luna and terra): all support effort high and read images,
+# so each can be Dev, Eval or Advisor. Prices for the $35 cap: harness dev_agent_token_caps.PRICES.
+LAB_CODEX_MODELS = ('gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna')
+
+
 @dataclass(frozen=True)
 class Limits:
     versions: int = 3          # what a run gets when it asks for nothing
@@ -112,7 +117,7 @@ class Config:
             models = value['models'] if 'models' in value else [value['model']]
             if not isinstance(models, list) or not models or len(set(models)) != len(models) or ('model' in value and value['model'] != models[0]):raise ValueError('lab_codex models must be a non-empty list without repeats, default first')
             # Eval and Advisor currently fix Codex effort at high, so only offer a setting all three roles can honour.
-            if any(m not in ('gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.2-astra') for m in models) or value['effort'] != 'high':raise ValueError('unsupported lab_codex model or effort (must be high)')
+            if any(m not in LAB_CODEX_MODELS for m in models) or value['effort'] != 'high':raise ValueError('unsupported lab_codex model or effort (must be high)')
             object.__setattr__(self, 'lab_codex', {**value, 'model': models[0], 'models': list(models)})
             value = self.lab_codex
             if type(value['runs_per_day']) is not int or value['runs_per_day'] < 1:raise ValueError('lab_codex runs_per_day must be a positive integer')
