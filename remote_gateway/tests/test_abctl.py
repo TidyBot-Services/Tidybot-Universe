@@ -1012,6 +1012,21 @@ def test_a_pass_is_remembered_by_tree_and_live_commit(host, monkeypatch):
     assert abctl.release_checks(cfg, tree) is None and len(ran) == 3, 'an old pass expires'
 
 
+def test_a_pass_is_not_remembered_when_live_moves_during_the_checks(host, monkeypatch, capsys):
+    """11-30: a deploy while the checks ran left a pass that compared against two live releases; it must not be kept."""
+    cfg, _ = host
+    commit, tree = abctl.release_for(cfg, 'main');_, older = abctl.release_for(cfg, 'main~1');abctl.point_live(cfg, older)
+    ran = []
+    def deploy_meanwhile(*a):ran.append(1);abctl.point_live(cfg, tree)
+    monkeypatch.setattr(abctl, 'test_tree', deploy_meanwhile);monkeypatch.setattr(abctl, 'perf_tree', lambda *a:None)
+    monkeypatch.setattr(abctl, 'old_run_tree', lambda *a:None)
+    assert abctl.release_checks(cfg, tree) is None and abctl.read_passes(cfg) == {}
+    assert 'live moved from' in capsys.readouterr().out
+    monkeypatch.setattr(abctl, 'test_tree', lambda *a:ran.append(1))
+    assert abctl.release_checks(cfg, tree) is None and len(ran) == 2, 'checked again against the new live release'
+    assert list(abctl.read_passes(cfg)) == [abctl.passed_key(cfg, tree)]
+
+
 def test_a_failure_is_never_remembered(host, monkeypatch):
     cfg, _ = host
     commit, tree = abctl.release_for(cfg, 'main');abctl.point_live(cfg, tree)
