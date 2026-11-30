@@ -22,9 +22,12 @@ from .episode_paths import RECORDING_SOURCES as SOURCES, episode_folders
 import gzip, json, os, re, shutil, subprocess, threading, time
 from pathlib import Path
 
-NAME = re.compile(r'free-view/(e\d+)/(scene\.json|geom\.bin\.gz|poses\.bin\.gz)')
-SCENE = re.compile(r'free-view/(v[0-9]{4})/scene-([2-9]|[1-9][0-9]+)/(scene\.json|geom\.bin\.gz|poses\.bin\.gz)')
-TYPES = {'scene.json': 'application/json', 'geom.bin.gz': 'application/octet-stream', 'poses.bin.gz': 'application/octet-stream'}
+NAME = re.compile(r'free-view/(e\d+)/(scene\.json|geom\.bin\.gz|poses\.bin\.gz|geom\.sha256)')
+SCENE = re.compile(r'free-view/(v[0-9]{4})/scene-([2-9]|[1-9][0-9]+)/(scene\.json|geom\.bin\.gz|poses\.bin\.gz|geom\.sha256)')
+# geom.sha256 (11-29, owner: switching tries in 3D lagged): the SHA-256 of the unpacked geometry. Tries of one scene usually
+# share it, so the page reuses the geometry it already has and fetches only the poses (~100 KB instead of ~8 MB).
+TYPES = {'scene.json': 'application/json', 'geom.bin.gz': 'application/octet-stream', 'poses.bin.gz': 'application/octet-stream',
+         'geom.sha256': 'text/plain; charset=utf-8'}
 FOLDER = 'free_view_v3'  # v2: rebuild bundles that predate recorded fixture/object reset poses. v3: bundles that predate scene.json's "overview" camera pose.
 EXPORT = Path(__file__).resolve().parents[2]/'scripts/attentionbench/free_view_export.py'
 TIMEOUT = 180
@@ -81,6 +84,7 @@ def build(episode, out, export=None):
                     with (tmp/name).open('rb') as source, gzip.open(tmp/(name+'.gz'), 'wb', compresslevel=6) as target:
                         shutil.copyfileobj(source, target, 1024*1024)
                     (tmp/name).unlink()
+                geom_hash(tmp)
             except OSError as exc:
                 problem = f'the built files could not be packed ({exc.__class__.__name__})'
         if problem:
@@ -92,6 +96,21 @@ def build(episode, out, export=None):
         shutil.rmtree(out, ignore_errors=True)
         tmp.rename(out)
     return out
+
+
+def geom_hash(out):
+    """Write <out>/geom.sha256 once (bundles built before 11-29 have none): hash of geom.bin.gz unpacked."""
+    target = out/'geom.sha256'
+    if target.is_file() and not target.is_symlink():return target
+    source = out/'geom.bin.gz'
+    if source.is_symlink() or not source.is_file():raise FileNotFoundError('3D view unavailable')
+    import hashlib
+    digest = hashlib.sha256()
+    with gzip.open(source, 'rb') as handle:
+        for block in iter(lambda: handle.read(1024*1024), b''):digest.update(block)
+    tmp = out/f'.geom.sha256.{os.getpid()}.{threading.get_ident()}'
+    tmp.write_text(digest.hexdigest(), encoding='utf-8');tmp.replace(target)
+    return target
 
 
 def scene_episode(cell, vid, number):
@@ -133,7 +152,9 @@ def bundle_file(cell, name):
     for source in SOURCES:
         for suffix in ('', '.zst', '.derived'):
             if (episode/(source+suffix)).is_symlink():raise FileNotFoundError('3D view unavailable')
-    path = build(episode, episode/FOLDER)/filename
+    out = build(episode, episode/FOLDER)
+    if filename == 'geom.sha256':geom_hash(out)
+    path = out/filename
     if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(episode.resolve()):
         raise FileNotFoundError('3D view unavailable')
     return path, TYPES[filename]
