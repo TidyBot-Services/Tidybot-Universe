@@ -33,6 +33,17 @@ you were given. Judge whether this execution meets the task's requirements in th
 write "这一项无法确认", because other scenes are not shown to you or have not run: the harness combines the scenes'
 results. Every other rule above still applies to this scene.
 '''
+# 11-30 (owner: "按论文给 Eval 看", paper Sec. III-A): the simulator passes each scene's pass/fail to a fresh Eval,
+# which writes the diagnostic report around it. Overrides the v2 rule above for runs with eval_simulator_result.
+SIMULATOR_RESULT_RULE = """
+
+## The simulator's result (this overrides every rule above about setting `passed`)
+simulator_result.json gives the simulator's own pass/fail for this execution's scene (`scene_passed`), the same
+result Dev receives. Set `passed` to exactly that value. Your job is the diagnostic report: from the frames, the
+public logs and Dev's code, explain why this execution passed or failed, which part of the task (and of task.json
+success_rule, when present) was missed and where you saw it (frame file, log entry), and what Dev should change.
+If the records cannot show why, say plainly what you could not see.
+"""
 from .dev_agent_replay import freeze_origin
 from .dev_agent_session import CodexAgentSession
 from .dev_agent_workspace import Workspace, atomic_write, encode
@@ -125,6 +136,10 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         from .dev_agent_policies import memory_exposed
         memory_visible=memory_exposed(policy)
     thread_versions=None  # item 10: accepted versions when the current Dev thread began (fresh_session runs only)
+    from .dev_capability_switches import enabled as cap_on
+    # 11-30 (owner): only the paper's stops (success, the $35 cap, the submission limit) end such a run.
+    paper=bool(own_config) and cap_on(own_config,'paper_stops')
+    eval_gt=bool(own_config) and cap_on(own_config,'eval_simulator_result')
     stop=None;successful={};completion_failures={};delivered=0;idle=0;quiet_turns=0;saved_streak=None;broker=None;events=[];session_failures=0;export_errors=[];memory_errors=[]
     state_path=workspace.private/'loop.json'
     if state_path.exists():
@@ -273,7 +288,8 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
                                 run['eval_rule']=rule
                                 futures[pool.submit(evaluator.evaluate,dict(version_id=scene_vid,execution_id=response.get('execution_id')),
                                     deadline=time.monotonic()+broker.timeouts['evaluate'],source_prefix=base,
-                                    eval_root=f'{scene_vid}/scene-{number}',hide_seed=True)]=(number,run,evaluator)
+                                    eval_root=f'{scene_vid}/scene-{number}',hide_seed=True,
+                                    simulator_passed={'pass':True,'fail':False}.get(run.get('outcome')) if eval_gt else None)]=(number,run,evaluator)
                             except Exception as exc:
                                 run.update(eval='unavailable',eval_reason=type(exc).__name__+': '+public_error(exc),eval_advice='Inspect the scene files.',eval_rule='none')
                                 workspace.publish(base+'eval.json',unavailable(scene_vid,run['eval_reason']))
@@ -380,7 +396,7 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
         if success:
             stop='native_success';broker.stop_reason='run_complete'
             session.cancel('run_complete')
-        elif disagreement_streak(json.loads(p.read_bytes()) for p in (workspace.private/'versions').glob('v*.json'))>=DISAGREEMENT_LIMIT:
+        elif not paper and disagreement_streak(json.loads(p.read_bytes()) for p in (workspace.private/'versions').glob('v*.json'))>=DISAGREEMENT_LIMIT:
             stop='eval_native_disagreement';broker.stop_reason='eval_native_disagreement'
             session.cancel('eval_native_disagreement')
         elif value.get('eval',{}).get('passed') is True and cross is None:
@@ -453,8 +469,11 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             before_step=before_step,agent_policy_version=agent_policy_version,validation=validation,sim_token=sim_token,
             prespawn=prespawn,cross_seed=cross_seed,scene_prober_factory=scene_prober_factory,
             scene_executor_factory=scene_executor_factory,on_scenes_start=scenes_start if cross_seed and cross_seed.v3 and sim_token is not None else None)
+        broker.paper_stops=paper
+        if eval_gt and evaluator is not None:evaluator.simulator_result=lambda execution:successful.get(execution.get('version_id'))
         broker.rejection_streak=saved_streak  # the same-rejection count survives pause/resume
         def stalled():
+            if paper:return False  # 11-30: the paper has no no-progress stop
             snap=ledger.snapshot()
             return 'no_progress_seconds' in snap and snap['idle_seconds']>=snap['no_progress_seconds'] and broker.active is None
         watching=None
@@ -598,11 +617,11 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
             # A turn the person interrupted is theirs, not Dev idling: it counts toward neither idle nor quiet turns.
             idle=idle if interrupted else idle+1 if all(r['response'].get('error')=='unchanged_source' for r in new) else 0
             save()
-            if idle>=3:stop='agent_idle';break
+            if idle>=3 and not paper:stop='agent_idle';break
             if moved(ledger.snapshot())!=progress_before:quiet_turns=0;broker.rejection_streak=None
             elif not interrupted:quiet_turns+=1
             save()
-            if quiet_turns>=QUIET_TURN_LIMIT:stop='no_progress_turns';break
+            if quiet_turns>=QUIET_TURN_LIMIT and not paper:stop='no_progress_turns';break
             if token_caps is not None:
                 capped=token_caps.check(accepted_versions(broker));save()
                 if capped:stop=capped;break
@@ -856,6 +875,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         from .franka365.success_rules import EVAL_RULE as PUBLIC_RULE, rule as public_rule
         # 11-30 (owner): a run with a public success rule gives Eval that rule (task.json success_rule) to judge by.
         public_rule_text=PUBLIC_RULE if capability_on(config,'public_success_rule') and public_rule(cell['task_id']) else ''
+        if capability_on(config,'eval_simulator_result'):public_rule_text+=SIMULATOR_RESULT_RULE  # appended last: it overrides
         evaluator=Evaluator(workspace,model=manifest['eval_model'],quota=quota if providers['eval'] is None else None,success_condition=dev_condition,
             **({'provider':providers['eval']} if providers['eval'] else {}),
             redact=dev_condition is None,
@@ -896,7 +916,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         scene_executor_factory=(lambda seed:Executor(manifest['cross_seed']['configs'][str(seed)],sim_python=SIM_PYTHON,
             runner_factory=runner_factory)) if cross_seed and cross_seed.v3 else None
         result=drive(workspace,session,ledger,executor=Executor(config,sim_python=SIM_PYTHON,runner_factory=runner_factory,**execution_options),
-            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,token_caps=TokenCaps(ledger,dollar_cap=manifest.get('dollar_cap_usd'),dev_model=manifest['dev_model'],eval_model=manifest.get('eval_model'),private=workspace.private),policy=cell['policy_id'],
+            prober=Prober(config,sim_python=SIM_PYTHON,private_dir=workspace.private,vision=dev_vision_enabled(manifest),run_seconds=None if sim_lock is not None else ledger.wall_seconds,planner_slots=planners),sim_token=sim_token,evaluator=evaluator,helper=helper,quota=quota if providers['dev'] is None else None,token_caps=TokenCaps(ledger,**(dict(before_first=None,without_version=None,total=None) if capability_on(config,'paper_stops') else {}),dollar_cap=manifest.get('dollar_cap_usd'),dev_model=manifest['dev_model'],eval_model=manifest.get('eval_model'),private=workspace.private),policy=cell['policy_id'],
             fresh_session=agent_policy_version=='agent-policy-v2' and capability_enabled(config,'fresh_session_per_version'),
             control=control,external_deadline=outer_deadline_epoch,version_record=lambda row:store.version(key,row),
             progress=lambda row:store.update_cell(key,agent_resources=row),memory=memory,exporter=exporter,before_step=before_step,

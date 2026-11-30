@@ -267,7 +267,7 @@ class Broker:
         streak=self.rejection_streak
         if streak and streak['key']==key:streak.update(count=streak['count']+1,last=seq)
         else:streak=self.rejection_streak=dict(key=key,count=1,last=seq)
-        if streak['count']>=REPEATED_REJECTION_LIMIT:
+        if streak['count']>=REPEATED_REJECTION_LIMIT and not getattr(self,'paper_stops',False):
             self.repeated_rejection=dict(error=key[0],validation_error=key[1],count=streak['count'],op=response.get('op'))
             self.stop_reason='repeated_rejection'
         return response
@@ -888,7 +888,7 @@ class Broker:
                         except Exception as exc:
                             value['help'] = dict(status='help_error',**soft_error(exc))
                         if not isinstance(value['help'], dict):value['help']=dict(status='help_error',error_class='TypeError',message='invalid help value')
-                        if value['help'].get('decision',{}).get('action')=='stop':self.stop_reason='help_policy_stop'
+                        if value['help'].get('decision',{}).get('action')=='stop' and not getattr(self,'paper_stops',False):self.stop_reason='help_policy_stop'
                         step('help_file', self.workspace.publish, base + 'help.json', value['help'])
             else:
                 value = self._bounded(self.helper, self.helper.ask, payload, timeout=self.timeouts['ask_help'], quarantine=False)

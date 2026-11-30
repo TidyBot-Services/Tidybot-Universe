@@ -164,7 +164,7 @@ def test_v2_stages_and_real_service_accepts(rig, tmp_path, mode):
         answer = f.call('ask_help', {'question':'How to lift?'})['result']
         assert answer['delivered']
     if mode == 'fallback':
-        answer = f.helper.force_pending(trigger='run_end', deadline=time.monotonic()+10)
+        answer = f.helper.force_pending(trigger='next_submit', deadline=time.monotonic()+10)
         assert answer['delivered'] and answer['forced_fallback']
     f.call('submit')
     value = proposal(f)

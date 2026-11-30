@@ -68,6 +68,10 @@ RECOVERY_STILL_RAD_S = .01
 RECOVERY_LIMIT_MARGIN_RAD = .01  # 11-27: a joint past its range is driven this far back inside it
 
 
+# 11-30: an arm_contact stop whose contact point is at the move's own target (the program meant to touch it).
+TARGET_TOUCH_HINT = 'this contact is at the move target; to touch a target, use contact=True'
+
+
 class FrankaExecutor:
     contact_details = False  # 11-28 switches (set in __init__); class defaults for executors built without it
     contact_stop_force_n = None
@@ -634,9 +638,10 @@ class FrankaExecutor:
                 joint_margin_limit_rad=solved['joint_margin_limit_rad'])))
         return self.joint_move(np.asarray(solved['qpos'], float), speed, request_id=request_id, primitive='move_to',
                                allowed_bodies=allowed_bodies, ik_margin=solved['minimum_joint_margin_rad'],
-                               contact=contact)
+                               contact=contact, target_position=target)
 
-    def joint_move(self, goal, speed, *, request_id, primitive, allowed_bodies=None, ik_margin=None, contact=False):
+    def joint_move(self, goal, speed, *, request_id, primitive, allowed_bodies=None, ik_margin=None, contact=False,
+                   target_position=None):
         """Straight joint-space drive to `goal` with the robosuite joint-position controller (move_to's motion)."""
         from . import motion_tools as tools
         start, before = self.sequence, self.planner.state().copy()
@@ -695,6 +700,10 @@ class FrankaExecutor:
             if touched is not None:
                 site = sim.model.site_name2id(names.GRIP_SITE)
                 touched['hand_stopped_at'] = [round(float(v), 4) for v in sim.data.site_xpos[site]]
+                # 11-30: only with contact_details (no run created before 11-30 has it on), so paused runs are unchanged.
+                if (self.contact_details and target_position is not None
+                        and tools.contact_near(self.env, pair, target_position, tools.TARGET_TOUCH_RADIUS_M)):
+                    touched['hint'] = TARGET_TOUCH_HINT
             if touched is not None or light:
                 # Logged in every run (the measurement for choosing a force threshold); returned only when switched on.
                 self.log('native-actions.jsonl', dict(event='arm_contact', sequence=self.sequence, request_id=request_id,

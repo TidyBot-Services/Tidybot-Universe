@@ -8,9 +8,9 @@ from pathlib import Path
 import re
 
 try:
-    from .dev_agent_exec_summary import _moved, _objects
+    from .dev_agent_exec_summary import _moved, _objects, call_failed
 except ImportError:  # standalone docs/devtool.py
-    from dev_agent_exec_summary import _moved, _objects
+    from dev_agent_exec_summary import _moved, _objects, call_failed
 
 
 def _storage_text(path):
@@ -120,7 +120,7 @@ def failure(trace, planner, notes, trace_path='trace.json'):
             continue
         result = row.get('result')
         if not (row.get('status') in ('failed', 'rejected') or row.get('error')
-                or isinstance(result, dict) and result.get('rejected')):
+                or isinstance(result, dict) and result.get('rejected') or call_failed(result)):
             continue
         out = dict(index=i, call=call_name(row),
                    arguments=row.get('arguments'), previous=[dict(call=call_name(trace[j]), status=trace[j].get('status')) for j in range(max(0, i-2), i)
@@ -132,8 +132,10 @@ def failure(trace, planner, notes, trace_path='trace.json'):
             result = reason_fields(row['result'])
             if isinstance(row['result'], str):
                 result['message'] = row['result']
-            if isinstance(row['result'], dict) and 'rejected' in row['result']:
-                result['rejected'] = row['result']['rejected']
+            if isinstance(row['result'], dict):
+                for key in ('rejected', 'ok', 'status'):
+                    if key in row['result']:
+                        result[key] = row['result'][key]
             result['full'] = f'{trace_path}[{i}]'
             out['result'] = result
         if 'arguments' not in row:
@@ -159,7 +161,7 @@ def failure(trace, planner, notes, trace_path='trace.json'):
         else:
             notes.append('first_failure.planner_reason: no matching published planner reason')
         return out, row
-    notes.append('first_failure: no failed or rejected SDK call found')
+    notes.append('first_failure: no failed, rejected, stopped or dropped SDK call found')
     return None, None
 
 

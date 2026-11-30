@@ -211,9 +211,10 @@ def test_manual_fallback_race_once(rig):
     assert len(r.advisor.calls)==1 and r.ledger.snapshot()['used']['help']==1
 
 
-# 2: normal/session endings can dispatch, hard stop causes cannot charge.
+# 2: next submit / session failure can dispatch; the run's normal end (after its final version, 11-30) and hard
+# stop causes cannot charge.
 @pytest.mark.parametrize('reason,charged',[
-    ('run_end',1),('next_submit',1),('session_failure',1),('wall_stop',0),
+    ('run_end',0),('next_submit',1),('session_failure',1),('wall_stop',0),
     ('quota_stop',0),('quota_unavailable',0),('fatal',0),('cancel',0),('pause',0)])
 def test_fallback_termination_table(rig,reason,charged):
     r=rig;r.submit();before=r.helper.pending_ask
@@ -306,14 +307,14 @@ def test_crash_recovery_idempotence(rig,monkeypatch,point):
     assert len(r.advisor.calls)==before and r.ledger.snapshot()['used']['help']==used
     if point in ('claim','answer'):
         assert r.helper.state['active_help']['phase']=='unknown'
-        r.helper.finish(reason='run_end')
+        r.helper.finish(reason='session_failure')
         assert len(r.advisor.calls)==before
     elif point in ('settle','publish'):
         assert r.helper.state['requests']['help:e000001']['delivered']
         assert not r.helper.pending_ask
     else:
         assert r.helper.pending_ask
-        r.helper.finish(reason='run_end');assert len(r.advisor.calls)==before+1
+        r.helper.finish(reason='session_failure');assert len(r.advisor.calls)==before+1
 
 
 # 5: per-execution identities, immutable code/frames/logs, withheld and errored executions.
@@ -564,7 +565,13 @@ def test_loop_final_snapshot_and_stop_reason(tmp_path,mode):
         'session_failure':'fatal_error','cancel':'operator_cancel','pause':'operator_paused','wall':'wall_stop'}[mode]
     assert result['reason']==expected
     assert result['resources']['attention']==r.ledger.snapshot()['attention']
-    assert result['resources']['used']['help']==(mode in ('idle','versions','executions','session_failure'))
+    # 11-30 (owner): a normal end (idle, versions or executions used up) comes after the final version, so the pending
+    # ask is not sent and no help or human time is charged; only a session failure still sends it.
+    assert result['resources']['used']['help']==(mode=='session_failure')
+    if mode!='session_failure':assert result['resources']['attention']['hint_human_seconds']==0
+    if mode in ('idle','versions','executions'):
+        blocked=json.loads((r.ws.canonical/'events'/'forced-fallback.json').read_bytes())
+        assert blocked['forced_fallback_blocked']=='run_end' and not blocked['requested'] and r.advisor.calls==[]
     if mode=='session_failure':assert result['fatal_cause']=='session_failure'
 
 @pytest.mark.parametrize('policy',[p for p in policies.AGENT_POLICY_IDS if p not in ('agent_initiated_help','shared_help')])  # both newer than d1d50d1
@@ -837,7 +844,7 @@ def test_a_run_ending_does_not_wait_for_a_person(tmp_path):
     r=human_rig(tmp_path)
     try:
         r.submit();started=time.monotonic()
-        r.helper.force_pending(trigger='run_end',deadline=time.monotonic()+20)
+        r.helper.force_pending(trigger='session_failure',deadline=time.monotonic()+20)
         assert time.monotonic()-started<5 and len(r.advisor.calls)==1
     finally:r.close()
 

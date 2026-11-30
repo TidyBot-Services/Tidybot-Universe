@@ -325,7 +325,9 @@ def capability_text(config):
 CONTACT_DETAILS_TEXT = '''An arm move stopped by contact also says what touched:
 {"ok": false, "status": "stopped", "reason": "arm_contact", "contact": {"robot_part": "arm link 6"|"hand"|
 "left finger"|"right finger"|..., "touched": "<scene body name>", "force_n": <contact force, N>,
-"hand_stopped_at": [x, y, z] (TCP, WORLD)}}. Use it to move that part clear of that body.
+"hand_stopped_at": [x, y, z] (TCP, WORLD)}}. Use it to move that part clear of that body. When the contact
+is at the move's own target (within 5 cm of its goal), "contact" also has "hint": "this contact is at the move
+target; to touch a target, use contact=True".
 '''
 CONTACT_FORCE_STOP_TEXT = '''Contact stop threshold: a new arm or hand contact stops a move only when its force is above
 10 N; a lighter touch lets the move continue.

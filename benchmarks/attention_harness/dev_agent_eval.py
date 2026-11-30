@@ -119,7 +119,8 @@ def embedded_verdict(text):
     return found
 
 
-def build_workspace(workspace, execution, success_condition=None, native_criteria=None, *, source_prefix=None, eval_root=None, hide_seed=False):
+def build_workspace(workspace, execution, success_condition=None, native_criteria=None, *, source_prefix=None, eval_root=None, hide_seed=False,
+                    simulator_passed=None):
     vid,eid = execution['version_id'],execution['execution_id']
     root = workspace.private/'eval'/(eval_root or vid)
     ws = root/'ws'; ws.mkdir(parents=True,exist_ok=False)
@@ -160,6 +161,10 @@ def build_workspace(workspace, execution, success_condition=None, native_criteri
     # Standard eval-vs-native-success v2 (owner 11-29): the simulator's per-seed criteria never reach Eval's workspace,
     # whoever passes them; Eval sees no more than Dev.
     if native_criteria:raise ValueError('eval_native_criteria_forbidden')
+    if simulator_passed is not None:
+        # 11-30 (owner, paper Sec. III-A): the simulator's own pass/fail for this scene, the same outcome Dev receives.
+        atomic_write(ws,'simulator_result.json',encode(dict(scene_passed=bool(simulator_passed),
+            note="The simulator's own success check for this execution's scene.")))
     return ws
 
 
@@ -172,18 +177,22 @@ class Evaluator:
         if provider is not None:self.model=provider.model
         self.success_condition,self.redact=success_condition,redact
         self.native_criteria=native_criteria
+        self.simulator_result=None  # 11-30: callable(execution) -> True/False/None, own-scene simulator outcome
         self.command_factory=command_factory or controller_command
         self.preflight=command_factory is None
         self.process=None;self.reader=None;self.usage=None;self.cancelled=threading.Event()
 
-    def evaluate(self, execution, *, deadline, source_prefix=None, eval_root=None, success_condition=None, hide_seed=False):
+    def evaluate(self, execution, *, deadline, source_prefix=None, eval_root=None, success_condition=None, hide_seed=False,
+                 simulator_passed=None):
         vid=execution['version_id'];self.usage=None;self.usage_counted=False;self.process=None;self.cancelled.clear()
         if not try_ran(self.workspace,source_prefix or 'executions/'+execution['execution_id']+'/'):return not_evaluated(vid)
         root=self.workspace.private/'eval'/(eval_root or vid)
         condition = self.success_condition if success_condition is None else success_condition
         error=None;answer=None;completed=False
         try:
-            ws=build_workspace(self.workspace,execution,condition,self.native_criteria,source_prefix=source_prefix,eval_root=eval_root,hide_seed=hide_seed)
+            if simulator_passed is None and self.simulator_result is not None:simulator_passed=self.simulator_result(execution)
+            ws=build_workspace(self.workspace,execution,condition,self.native_criteria,source_prefix=source_prefix,eval_root=eval_root,hide_seed=hide_seed,
+                               simulator_passed=simulator_passed)
             if self.preflight:
                 import socket
                 from .dev_agent_isolation import verify_runtime

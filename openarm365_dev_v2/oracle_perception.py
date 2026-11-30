@@ -26,6 +26,8 @@ CAMERAS = MappingProxyType({
     'right_wrist': 'gripper0_left_eye_in_hand',
 })
 ROLE = re.compile(r'^(?:obj\d*|distr(?:actor)?(?:_.*)?|container)$')
+RACK_BODY = re.compile(r'rack\d*')
+RACK_NAME = re.compile(r'(?:top|middle|bottom) rack')
 
 
 def normalize(text):
@@ -51,6 +53,9 @@ def matches(prompt, class_name):
     return any(term == name or any(term in group and name in group for group in SYNONYMS)
                or (term.endswith(' button') and name.startswith(term[:-6])
                    and name.endswith(' button'))
+               # Likewise a generic fixture rack query selects its top/bottom racks.
+               or (term.endswith(' rack') and name.startswith(term[:-4])
+                   and RACK_NAME.fullmatch(name[len(term) - 4:]))
                for term in (normalize(p) for p in prompt.split(',')) if term)
 
 
@@ -142,6 +147,13 @@ class OraclePerception:
                 name = _name(m, 'geom', gid)
                 suffix = name.removeprefix(f.name + '_')
                 part = next((p for p in ('handle', 'button', 'knob', 'spout', 'door') if p in suffix), None)
+                body_suffix = _name(m, 'body', bid).removeprefix(f.name + '_')
+                if (not part and RACK_BODY.fullmatch(body_suffix)
+                        and not suffix.startswith('reg_')):
+                    # RoboCasa names rack bodies (rack0, rack1) but not their
+                    # wire geoms; region volumes stay with the fixture.
+                    groups.setdefault(('rack', bid, body_suffix), []).append(gid)
+                    continue
                 if part:
                     if part == 'button':
                         qualifier = next((p for p in ('start', 'stop') if p in suffix.split('_')), None)
@@ -150,7 +162,12 @@ class OraclePerception:
                     key = (part, bid, re.sub(r'(?:_g?\d+|_main|_visual|_collision)+$', '', suffix))
                 else: key = ('fixture', root, '')
                 groups.setdefault(key, []).append(gid)
+            racks = sorted((key for key in groups if key[0] == 'rack'),
+                           key=lambda key: float(np.mean(d.geom_xpos[groups[key]][:, 2])))
+            rack_names = ({racks[0]: 'bottom rack', racks[-1]: 'top rack',
+                           **{key: 'middle rack' for key in racks[1:-1]}} if len(racks) > 1 else {})
             for (part, bid, _), geoms in sorted(groups.items()):
+                if part == 'rack': part = rack_names.get((part, bid, _), 'rack')
                 collision_only = False
                 if part != 'fixture':
                     visual = [gid for gid in geoms if m.geom_group[gid] == 1]

@@ -296,7 +296,7 @@ def test_agent_initiated_interval_budget_concurrency_and_probe():
         event(policy, state, "execution", "e000003", op="plan_dry_run", parameters=params)
 
 
-@pytest.mark.parametrize("reason,allowed", [(reason, reason in {p.TerminationReason.RUN_END, p.TerminationReason.NEXT_SUBMIT, p.TerminationReason.SESSION_FAILURE}) for reason in p.TerminationReason])
+@pytest.mark.parametrize("reason,allowed", [(reason, reason in {p.TerminationReason.NEXT_SUBMIT, p.TerminationReason.SESSION_FAILURE}) for reason in p.TerminationReason])
 def test_fallback_hard_stops_are_free(reason, allowed):
     pending = submit("reactive_help").next_state.pending_ask
     result = p.forced_fallback(pending, reason)
