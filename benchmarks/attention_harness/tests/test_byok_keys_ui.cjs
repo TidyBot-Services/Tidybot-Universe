@@ -272,7 +272,7 @@ test('the real footer writer shows the BYOK Dev model/name, lab fallback and two
   assert.match(read(),/Dev deepseek-chat \(your key my-ds · thinking off\)/);assert.equal(read().split('\n').length,2);
   assert.ok(!read().includes('test-only-secret'));
   assert.match(read(),/Eval deepseek-chat \(your key my-ds · thinking off\) · Advisor deepseek-chat \(your key my-ds · thinking off\)/);
-  await f.mode('lab');assert.match(read(),/Dev gpt-6\.1-sol/);assert.match(read(),/Eval gpt-6-astra/);assert.ok(!read().includes('your key')&&!read().includes('Advisor'));
+  await f.mode('lab');assert.match(read(),/Dev gpt-6\.1-sol/);assert.match(read(),/Eval gpt-6\.1-sol/); // 11-29: Eval copies Dev's model.assert.ok(!read().includes('your key')&&!read().includes('Advisor'));
 });
 
 const optionsOf=list=>[...list.innerHTML.matchAll(/data-model-option="([^"]+)"/g)].map(m=>m[1]);
@@ -316,15 +316,14 @@ test('a rejected key keeps the model field grey; a provider that cannot list mod
 
 test('per-agent model menus list the chosen key\'s models and write only that role',async()=>{
   const f=keyFixture();await f.flush();await f.mode('different');await saveKey(f,'deepseek','my-ds');await f.flush();
-  assert.equal(f.node('[data-role-model="eval"]').disabled,false);
-  await f.pick('eval','key:my-ds');
-  assert.equal(f.node('[data-model-menu="eval"]').hidden,false);assert.equal(f.node('[data-role-model="eval"]').disabled,false);
-  assert.equal(f.node('[data-model-menu="advisor"]').hidden,true); // Advisor still uses the lab.
-  await f.menu('eval');assert.deepEqual(optionsOf(f.node('[data-model-list="eval"]')),['deepseek-chat','deepseek-reasoner','deepseek-v4']);
+  // 11-29: Eval follows Dev, so the Advisor is the role with its own menu.
+  await f.pick('advisor','key:my-ds');
+  assert.equal(f.node('[data-model-menu="advisor"]').hidden,false);assert.equal(f.node('[data-role-model="advisor"]').disabled,false);
+  await f.menu('advisor');assert.deepEqual(optionsOf(f.node('[data-model-list="advisor"]')),['deepseek-chat','deepseek-reasoner','deepseek-v4']);
   await f.option('deepseek-v4');
-  assert.equal(f.binding.selection().roles.eval.model,'deepseek-v4');
+  assert.equal(f.binding.selection().roles.advisor.model,'deepseek-v4');
   assert.notEqual(f.binding.selection().roles.dev.model,'deepseek-v4');
-  assert.equal(f.node('[data-role-act="eval"]').hidden,false);assert.equal(f.node('[data-role-act="advisor"]').hidden,true);
+  assert.equal(f.node('[data-role-act="advisor"]').hidden,false);
 });
 
 test('Escape closes an open model menu',async()=>{
@@ -468,4 +467,11 @@ test('the Model source row follows whether keys are available, not the radios\' 
   const save=source.slice(source.indexOf('    async function save() {'),source.indexOf('    async function test('));
   assert.ok(save.indexOf('state.saving=false')<save.indexOf('await refreshList()'));
   assert.ok(save.indexOf('state.saving=false')<save.indexOf('await test(role'));
+});
+test('Franka (11-29): Eval follows Dev in per-agent mode; the Advisor keeps its own', () => {
+  const s = state('different');s.devEvalOne = true;
+  s.choice = {dev:'key:mine', eval:'key:second', advisor:'key:second'};
+  const roles = select(s).roles;
+  assert.deepEqual(roles.eval, roles.dev);
+  assert.equal(roles.advisor.credential, 'second');
 });

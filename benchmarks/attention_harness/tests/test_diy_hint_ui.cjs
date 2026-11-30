@@ -117,7 +117,7 @@ test('the editor opens with a 1-2-3 strip, tools with icons and tips, an example
   assert.match(editor,/\['draw3d', 'Draw', '<path[^']*', 'Drag over the scene to draw · the line sticks to the surfaces under it'\]/);
   assert.match(editor,/title="\$\{esc\(tip\)\}"><svg viewBox="0 0 18 18" aria-hidden="true">\$\{icon\}<\/svg>\$\{l\}<\/button>/,'each 3D tool: icon, name, tip');
   assert.match(editor,/class="he-tip" data-he-tip>/);
-  assert.match(editor,/No marks yet\. Marks are optional: a sentence alone is a fine hint\./);
+  assert.match(editor,/No marks yet\. Optional: a sentence alone is fine\./);
   assert.match(editor,/send\.disabled = !ready;[^\n]*'Type what to do, or add a mark'/);
   assert.match(css,/\.he-steps\{/);
 });

@@ -93,7 +93,7 @@ test('the dialog styles live in the run-dialog block and use theme tokens only',
 
 test('the 03 summary describes whoever pays: no quota stop next to an own key, no hard-coded limits',()=>{
   const lab={versions:'2',wall:'7200',stop:'90',source:'codex'};
-  assert.match(api.agentReasonText('lab',lab),/^2 formal versions .* 2 hours · stops at 90% quota\. Eval picks its own model/);
+  assert.match(api.agentReasonText('lab',lab),/^2 formal versions .* 2 hours · stops at 90% quota\. Eval uses Dev's model/);
   assert.doesNotMatch(api.agentReasonText('lab',{...lab,source:'parcc'}),/quota/);
   for(const mode of ['all','different']){
     const text=api.agentReasonText(mode,lab);
