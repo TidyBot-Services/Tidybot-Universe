@@ -266,7 +266,9 @@ def artifact(cell,name,*,_internal=False,wire_json=False):
             raw=read_beneath(root/'ws',source_name,DOWNLOAD_LIMIT,shared=linked)
             if raw!=read_beneath(root/'private/public',source_name,DOWNLOAD_LIMIT,shared=linked):
                 raise FileNotFoundError('Agent public evidence digest mismatch')
-        except (OSError,ValueError) as exc:raise FileNotFoundError(f'Code outline unavailable: {exc}') from None
+        except (OSError,ValueError) as exc:
+            raw=_running_policy(root,m[1]) if m[1] else None
+            if raw is None:raise FileNotFoundError(f'Code outline unavailable: {exc}') from None
         from .code_outline import outline
         rows=outline(raw.decode('utf-8','replace'))
         if rows is None:raise FileNotFoundError('Code outline unavailable')
@@ -763,3 +765,19 @@ def projection(store,cell,*,api='/api/dev-v2',now=None):
             if terminal_signature(store,cell,api)==key:save(store,key,value)
         _CACHE[key]=value
     return copy.deepcopy(_CACHE[key])
+
+
+def _running_policy(root,execution_id):
+    """11-29 (owner: the plan follows a running practice): while a practice runs its code is not published yet, so the outline of
+    the practice running now (and only that one) is built from its private copy after the same screening publishing applies
+    (dev_agent_eval.feedback) plus the scene-seed strip, so nothing reaches the page that publishing would not let through."""
+    from .dev_agent_try_story import active_execution
+    from .dev_agent_eval import feedback
+    from .dev_agent_cross_seed import strip_seed
+    private=root/'private'
+    if active_execution(private)!=execution_id:return None
+    try:raw=read_beneath(private,f'executions/{execution_id}/policy.py',DOWNLOAD_LIMIT)
+    except (OSError,ValueError):return None
+    text=raw.decode('utf-8','replace');shown=strip_seed(feedback(text))
+    if not isinstance(shown,str) or shown.startswith('[withheld') or 'withheld by public screening' in shown:return None
+    return shown.encode()

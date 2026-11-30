@@ -7709,8 +7709,11 @@
   // The practice running now, when the live stream names it and the cell says it is executing that one.
   function livePlanFor(snap){
     const run=livePlanStep,executing=String(snap?.station?.camera_monitor_identity||'').split(':')[1];
-    if(!run||!executing||executing!==run.execution_id||!snap.agent?.files_base)return null;
-    const url=`${snap.agent.files_base}code-outline/${run.execution_id}.json`,got=codeOutlinesMap().get(url);
+    // Agent views may carry no files_base; the live stream's own address names the same cell.
+    const cellUrl=/^(\/api\/dev-v2\/experiments\/devexp-[a-f0-9]{24}\/cells\/[a-f0-9]{64})\/live/.exec(String(snap?.station?.camera_state_url||''))?.[1];
+    const base=snap.agent?.files_base||(cellUrl?`${cellUrl}/agent/files/`:null);
+    if(!run||!executing||executing!==run.execution_id||!base)return null;
+    const url=`${base}code-outline/${run.execution_id}.json`,got=codeOutlinesMap().get(url);
     if(!got){const entry={state:'loading',tries:0};codeOutlinesMap().set(url,entry);
       fetch(url,{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(v=>{entry.state='ok';entry.rows=v.rows||[];entry.pseudo=v.pseudo||null;entry.pseudoState=v.pseudo_state||'unavailable';entry.tools=v.tools||null;})
         .catch(()=>{if(entry.state!=='ok')entry.state='none';}).finally(()=>{if(entry.state==='ok')scheduleLivePlan();});
