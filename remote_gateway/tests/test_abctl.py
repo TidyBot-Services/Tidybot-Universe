@@ -42,7 +42,7 @@ def test_templates_render_every_placeholder(host):
     cfg, _ = host
     units = abctl.render_units(cfg, ROOT)
     assert set(units) == {'ab-gateway-live.service', 'ab-harness-live.service', 'ab-harness-stage.service', 'ab-tunnel-live.service', 'tunnel-run.sh', 'abctl',
-                          'ab-autodeploy.service', 'ab-autodeploy.timer', 'ab-gateway-stage.service', 'gateway.json',
+                          'ab-autodeploy.service', 'ab-autodeploy.timer', 'ab-janitor.service', 'ab-janitor.timer', 'ab-gateway-stage.service', 'gateway.json',
                           'ab-harness-stage2.service', 'ab-harness-stage2-live.service', 'ab-gateway-stage2.service'}
     assert f'{cfg["ws"]}/repos/attentionbench-stage/remote_gateway/deploy/run_host_harness.py' in units['ab-harness-stage.service'], 'staging runs its own link'
     assert f'--code {cfg["ws"]}/repos/attentionbench-stage' in units['ab-harness-stage.service']

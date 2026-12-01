@@ -1,0 +1,11 @@
+[Unit]
+Description=AttentionBench run janitor: clean ended runs, sweep paused ones, end runs paused 7 days or abandoned, drop staging runs after 7 days
+[Service]
+Type=oneshot
+WorkingDirectory=@WS@
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=ATTENTIONBENCH_RUN_COMPACT=1
+# Runs from the live release, like abctl; one pass decodes videos for at most a few runs.
+ExecStart=/usr/bin/python3 -B @WS@/repos/attentionbench/remote_gateway/deploy/run_janitor.py
+TimeoutStartSec=50min
+Nice=10

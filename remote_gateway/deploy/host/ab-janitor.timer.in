@@ -1,0 +1,7 @@
+[Unit]
+Description=AttentionBench run janitor every hour (remote_gateway/deploy/run_janitor.py)
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=1h
+[Install]
+WantedBy=timers.target
