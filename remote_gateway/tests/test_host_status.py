@@ -67,7 +67,7 @@ def test_reports_what_it_cannot_read(cfg, monkeypatch):
 def test_main_prints_one_json_object(cfg, monkeypatch, capsys):
     monkeypatch.setattr(abctl, 'config', lambda: cfg)
     assert hs.main() == 0
-    assert set(json.loads(capsys.readouterr().out)) == {'at', 'host', 'live', 'stage', 'stage2', 'executing_workers', 'sim', 'disk', 'errors'}
+    assert set(json.loads(capsys.readouterr().out)) == {'at', 'host', 'live', 'stage', 'stage2', 'executing_workers', 'sim', 'disk', 'errors', 'janitor', 'alerts'}
 
 
 def test_sim_slots_reads_the_live_template_and_in_use(tmp_path, monkeypatch):

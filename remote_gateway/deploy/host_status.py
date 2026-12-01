@@ -91,7 +91,8 @@ def status_value(cfg):
                 stage_data_gb=safe('staging data size', lambda: dir_gb(cfg['stage_data'])),
                 stage2_data_gb=safe('stage 2 data size', lambda: dir_gb(cfg['stage2_data'])) if cfg['stage2_data'].exists() else 0)
     # 11-30: the hourly run janitor's last pass (run_janitor.py); its alerts go on the Now bar.
-    janitor = safe('run janitor', lambda: json.loads((cfg['data']/'janitor/status.json').read_text()), {}) or {}
+    jpath = cfg['data']/'janitor/status.json'  # absent until the janitor's first pass: not an error
+    janitor = (safe('run janitor', lambda: json.loads(jpath.read_text()), {}) if jpath.exists() else {}) or {}
     return dict(at=abctl.now(), host=os.uname().nodename, live=live, stage=stage, stage2=stage2, executing_workers=count,
                 sim=dict(in_use=used, slots=total), disk=disk, errors=errors,
                 janitor=dict(at=janitor.get('at'), actions=len(janitor.get('actions', [])), errors=janitor.get('errors', [])),
