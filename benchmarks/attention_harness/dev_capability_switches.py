@@ -40,6 +40,8 @@ CAPABILITIES = {
     'paper_stops': (('franka',), 'a run ends only as the paper says: success (3/3), the $35 Dev+Eval token cap, or the '
                     'submission limit; no token caps, no Eval/simulator disagreement, no-progress, idle-turn, '
                     'repeated-rejection or help-policy stops (crashes, quota protection and the person\'s stop remain)'),
+    'live_frame_cleanup': (('franka', 'openarm'), 'raw recording frames of finished executions are deleted while the run '
+                           'goes, once their video decodes to the recorded count (storage only; Dev/Eval frames stay)'),
     # Experimental (owner 11-25): smaller context, not a new skill; switchable like the others.
     'fresh_session_per_version': (('franka', 'openarm'), 'experimental: a new Dev session after each accepted version, '
                                   'seeded with the brief, notes.md and a harness summary of that version (item 10)'),
@@ -91,6 +93,7 @@ ADDED_LATER = frozenset({
     'fixture_state',
     'eval_simulator_result',
     'paper_stops',
+    'live_frame_cleanup',
 })
 
 

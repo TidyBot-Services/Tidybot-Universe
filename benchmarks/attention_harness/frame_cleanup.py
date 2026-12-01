@@ -467,9 +467,13 @@ def state(run_dir):
                  (Path(c['artifact_dir']) == root or Path(c['artifact_dir']).is_relative_to(root))]
         if not cells:
             continue
-        paused = any(c.get('reason') == 'operator_paused' or c['state'] == 'paused' or
-                     exps[c['experiment_id']].get('state') == 'paused' or
-                     exps[c['experiment_id']].get('pause_requested_at') for c in cells)
+        # 11-30: a run paused and then cancelled keeps pause_requested_at, but it can never resume; treating it as
+        # paused left 6 EASY15-terra runs with 10-35 GB of frames each (qifei disk down to 14 GB).
+        def cancelled(c):
+            return c['state'] == 'cancelled' or exps[c['experiment_id']].get('cancelled') is True
+        paused = any((c.get('reason') == 'operator_paused' or c['state'] == 'paused' or
+                      exps[c['experiment_id']].get('state') == 'paused' or
+                      exps[c['experiment_id']].get('pause_requested_at')) and not cancelled(c) for c in cells)
         owners = [c.get('owner') for c in cells]+[exps[c['experiment_id']].get('owner') for c in cells]
         active = any(_owner_alive(o) for o in owners if o) or _cleanup_alive(root)
         tokens = {str(root), root.name, *(c['key'] for c in cells), *(c['experiment_id'] for c in cells)}
@@ -786,6 +790,69 @@ def notices(root):
         except (OSError, ValueError, KeyError, TypeError) as exc:
             rows.append(f'{path.name}: {type(exc).__name__}: {exc}')
     return rows
+
+
+SWEEP_RECEIPT = 'recording-sweep.json'
+SWEEP_MIN_AGE = 1800     # a finished execution's raw frames wait 30 min (a help request may still pick frames from them)
+SWEEP_KEEP_LATEST = 3    # and the newest three executions are never touched
+
+
+def _episodes(root):
+    agent = root/'agent'
+    found = [*(agent/'private/executions').glob('*/*/camera_recording.json'),
+             *(agent/'private/cross-seed').glob('v*/*/*/camera_recording.json')]
+    return sorted((p.parent for p in found), key=lambda e: (e/'camera_recording.json').stat().st_mtime)
+
+
+def sweep_recordings(run_dir, *, min_age=SWEEP_MIN_AGE, keep_latest=SWEEP_KEEP_LATEST, now=None):
+    """While a run is going (11-30, owner): delete the raw recording frames of its finished executions.
+
+    Only recording_frames/ and recording_views/<view>/ images of an execution whose result is written, that is
+    older than `min_age` and not among the newest `keep_latest`, and only for a view whose mp4 decodes to the
+    recorded frame count (the same check as the end-of-run cleanup). The first frame of each view, the journals,
+    the mp4s and every frame Dev, Eval or a help request sees (ws/, private/public/, eval/) stay; the end-of-run
+    cleanup still runs as before. Returns {'episodes': n, 'deleted': n, 'bytes': n}.
+    """
+    root = safe(run_dir); now = time.time() if now is None else now
+    total = dict(episodes=0, deleted=0, bytes=0)
+    with run_lock(root):
+        episodes = _episodes(root)
+        for episode in episodes[:-keep_latest] if keep_latest else episodes:
+            if (episode/SWEEP_RECEIPT).exists():continue
+            if not ((episode/'native_result.json').is_file() or (episode/'result.json').is_file()):continue
+            if now-(episode/'camera_recording.json').stat().st_mtime < min_age:continue
+            views = [('overview', episode/'recording_frames')]
+            views += [(f.name, f) for f in sorted((episode/'recording_views').glob('*')) if f.is_dir() and not f.is_symlink()]
+            receipt = dict(schema='attentionbench.recording-sweep.v1', at=now, views={})
+            for view, folder in views:
+                if not folder.is_dir() or folder.is_symlink():continue
+                images = sorted(p for p in folder.iterdir() if p.suffix.lower() in IMAGES and not p.is_symlink() and p.is_file()
+                                and is_frame_image(p.relative_to(root)))
+                if len(images) < 2:
+                    receipt['views'][view] = dict(skipped='nothing to delete');continue
+                video = episode/('advisor_replay.mp4' if view == 'overview' else f'advisor_replay_{view}.mp4')
+                try:
+                    expected = _expected(episode, view); actual = probe_count(video)
+                    if actual != expected:raise ValueError(f'mp4 count mismatch: expected {expected}, decoded {actual}')
+                except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+                    receipt['views'][view] = dict(skipped=f'{type(exc).__name__}: {exc}');continue
+                deleted = freed = 0
+                for path in images[1:]:  # the first frame stays, as in the end-of-run cleanup
+                    info = path.stat()
+                    if info.st_nlink == 1:freed += info.st_size
+                    path.unlink();deleted += 1
+                receipt['views'][view] = dict(expected=expected, decoded=actual, deleted=deleted, bytes=freed)
+                total['deleted'] += deleted;total['bytes'] += freed
+            atomic(episode/SWEEP_RECEIPT, receipt);total['episodes'] += 1
+    return total
+
+
+def sweeper(run_dir, stop, *, interval=300):
+    """Daemon loop for a running cell; a failed pass is logged and retried next interval."""
+    while not stop.wait(interval):
+        try:sweep_recordings(run_dir)
+        except Exception as exc:
+            if 'another frame_cleanup process' not in str(exc):_notice_error(run_dir, exc)
 
 
 def _schedule(run_dir, *, wait_parent=True):

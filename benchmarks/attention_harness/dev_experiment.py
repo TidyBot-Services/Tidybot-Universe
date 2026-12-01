@@ -705,6 +705,12 @@ def cancel(store,exp_id):
         store.event(db,'experiment_cancelled',{'experiment_id':exp_id})
     from .dev_wait_recovery import reconcile_waits
     reconcile_waits(store,exp_id)
+    # 11-30: a paused run has no worker whose exit would clean its frames, so cancelling it schedules the cleanup.
+    # A running cell is refused here (live worker) and cleaned when that worker exits, as before.
+    from .frame_cleanup import schedule
+    with store.tx() as db:artifacts=[json.loads(p).get('artifact_dir') for p, in db.execute('SELECT payload FROM v2_cells WHERE exp=?',(exp_id,)).fetchall()]
+    for artifact in artifacts:
+        if artifact:schedule(artifact,wait_parent=False)
     return snapshot(store,exp_id)
 def switch(store,key,policy):
     with store.tx() as db:
