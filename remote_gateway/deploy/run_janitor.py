@@ -111,22 +111,30 @@ def plan_site(site, *, now, keep, alive, gateway=None):
     out = []
     if not site.runs.is_dir():return out
     for run in sorted(p for p in site.runs.iterdir() if p.name.startswith('devexp-') and p.is_dir() and not p.is_symlink()):
+        try:out += plan_run(site, run, rows=rows, queued=queued, now=now, keep=keep, alive=alive)
+        except Exception as exc:out.append(('error', run, f'{type(exc).__name__}: {exc}'))  # one bad run never stops a pass
+    return out
+
+
+def plan_run(site, run, *, rows, queued, now, keep, alive):
+    out = []
+    if True:
         eid = run.name
         try:
             cells, exp = ledger_state(run)
         except sqlite3.Error as exc:
-            out.append(('error', run, f'ledger unreadable: {exc}'));continue
+            out.append(('error', run, f'ledger unreadable: {exc}'));return out
         gw = rows.get(eid, {})
-        cell_dirs = [Path(c['artifact_dir']) for c in cells if c.get('artifact_dir') and Path(c['artifact_dir']).is_dir()]
+        cell_dirs = sorted(p for p in run.glob('artifacts/*/cells/*') if p.is_dir() and not p.is_symlink())
         cancelled = bool(exp and exp.get('cancelled'))
         ended = bool(cells) and (cancelled or all(c.get('state') in TERMINAL for c in cells))
         paused = not ended and bool(exp) and (exp.get('state') == 'paused' or any(c.get('reason') == 'operator_paused' for c in cells))
         if site.name == 'staging' and ended and gw.get('created') and now-gw['created'] > STAGE_KEEP_DAYS*DAY and eid not in keep:
-            out.append(('delete', run, f'staging run older than {STAGE_KEEP_DAYS} days'));continue
+            out.append(('delete', run, f'staging run older than {STAGE_KEEP_DAYS} days'));return out
         if ended:
             for cell in cell_dirs:
                 if needs_cleanup(cell):out.append(('cleanup', cell, 'ended, not cleaned or compacted'))
-            continue
+            return out
         if paused:
             since = next((v for v in (exp.get('paused_at'), exp.get('pause_requested_at')) if isinstance(v, (int, float))),
                          (run/'ledger.sqlite3').stat().st_mtime)
@@ -137,11 +145,11 @@ def plan_site(site, *, now, keep, alive, gateway=None):
             elif days >= PAUSE_WARN_DAYS:
                 out.append(('alert', run, f'paused {days:.1f} days ({gw.get("user") or "?"}); ends automatically at {PAUSE_END_DAYS} days'
                             + (' — kept (janitor-keep.txt)' if eid in keep else '')))
-            continue
+            return out
         started = bool(gw.get('started')) or any((c/'agent').is_dir() for c in cell_dirs)
-        if not started or eid in queued or eid in keep or not gw.get('user'):continue
+        if not started or eid in queued or eid in keep or not gw.get('user'):return out
         owners = [c.get('owner') for c in cells] + [exp.get('owner') if exp else None]
-        if any(alive(o) for o in owners if o):continue
+        if any(alive(o) for o in owners if o):return out
         idle_h = (now-(run/'ledger.sqlite3').stat().st_mtime)/3600 if (run/'ledger.sqlite3').exists() else None
         lost = any(c.get('reason') == 'worker_lost_no_automatic_redispatch' for c in cells)
         if (site.name == 'staging' and lost) or (idle_h is not None and idle_h >= ABANDON_HOURS):

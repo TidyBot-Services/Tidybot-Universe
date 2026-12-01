@@ -5,6 +5,8 @@ Type=oneshot
 WorkingDirectory=@WS@
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=ATTENTIONBENCH_RUN_COMPACT=1
+# Same old-data alias as the harness, so runs recorded under the pre-11-22 path resolve.
+Environment=ATTENTIONBENCH_DATA_ROOT_ALIAS=@OLD_DATA@/harness=@DATA@/harness
 # Runs from the live release, like abctl; one pass decodes videos for at most a few runs.
 ExecStart=/usr/bin/python3 -B @WS@/repos/attentionbench/remote_gateway/deploy/run_janitor.py
 TimeoutStartSec=50min
