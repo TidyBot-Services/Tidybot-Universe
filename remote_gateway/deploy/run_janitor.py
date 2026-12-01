@@ -14,6 +14,10 @@ Every pass, for each run of each site:
 - staging only: a run created more than STAGE_KEEP_DAYS ago and ended is deleted (test data);
 - free disk under ALARM_GB: an alert.
 
+LIVE IS REVIEW-ONLY (owner 11-30: "所有live的先不删 就算过了7天也是 给我审核"): on live the janitor never cancels or
+deletes a run. A live run that would be ended (paused 7 days, abandoned) is listed for review instead
+(<data>/janitor/review.json and the Now bar); the owner decides. Cleaning frames that the run's videos keep is unchanged.
+
 Runs listed in <data>/janitor-keep.txt (one experiment id per line) are never cancelled or deleted. Nothing outside
 the sites' run folders is touched. Every action and error goes to <data>/janitor/log.jsonl; the latest pass to
 <data>/janitor/status.json, which host_status.py puts on the log page's Now bar.
@@ -113,6 +117,9 @@ def plan_site(site, *, now, keep, alive, gateway=None):
     for run in sorted(p for p in site.runs.iterdir() if p.name.startswith('devexp-') and p.is_dir() and not p.is_symlink()):
         try:out += plan_run(site, run, rows=rows, queued=queued, now=now, keep=keep, alive=alive)
         except Exception as exc:out.append(('error', run, f'{type(exc).__name__}: {exc}'))  # one bad run never stops a pass
+    if site.name == 'live':
+        # Owner 11-30: live runs are experiment results; ending or deleting one waits for the owner's review.
+        out = [('review', p, d+' (waiting for owner review; nothing done)') if a in ('cancel', 'delete') else (a, p, d) for a, p, d in out]
     return out
 
 
@@ -162,14 +169,17 @@ def apply_site(site, actions, *, dry_run, say):
     rows, _ = site_rows(site)
     done, scheduled = [], 0
     for action, path, detail in actions:
-        rec = dict(site=site.name, action=action, run=path.name if action in ('cancel', 'delete', 'alert', 'error') else str(path), detail=detail)
+        rec = dict(site=site.name, action=action, run=path.name if action in ('cancel', 'delete', 'alert', 'error', 'review') else str(path), detail=detail)
+        if action == 'review':rec['owner'] = rows.get(path.name, {}).get('user')
         try:
-            if dry_run or action in ('alert', 'error'):pass
+            if dry_run or action in ('alert', 'error', 'review'):pass
             elif action == 'cleanup':
                 if scheduled >= SCHEDULE_PER_PASS:rec['skipped'] = 'later pass'
                 else:fc.schedule(path, wait_parent=False);scheduled += 1
             elif action == 'sweep':
                 rec['result'] = fc.sweep_recordings(path, min_age=0, keep_latest=0)
+            elif action in ('cancel', 'delete') and site.name == 'live':
+                raise RuntimeError('live runs are never cancelled or deleted by the janitor (owner review only)')
             elif action == 'cancel':
                 site.cancel(path.name, rows[path.name]['user'])
             elif action == 'delete':
@@ -202,6 +212,9 @@ def run_pass(sites, data, *, dry_run=False, now=None, alive=None, say=print):
         except Exception as exc:
             record['errors'].append(f'{site.name}: {type(exc).__name__}: {exc}')
     record['alerts'] = [f'{a["site"]} {a["run"]}: {a["detail"]}' for a in record['actions'] if a['action'] == 'alert']
+    review = [dict(run=a['run'], owner=a.get('owner'), why=a['detail']) for a in record['actions'] if a['action'] == 'review']
+    record['review'] = review
+    if review:record['alerts'].append(f'{len(review)} live run(s) wait for the owner\'s review (janitor/review.json)')
     record['errors'] += [f'{a["site"]} {a["run"]}: {a.get("error") or a["detail"]}' for a in record['actions'] if a.get('error') or a['action'] == 'error']
     free_gb = shutil.disk_usage(data).free/1e9
     record['free_gb'] = round(free_gb)
@@ -210,6 +223,7 @@ def run_pass(sites, data, *, dry_run=False, now=None, alive=None, say=print):
         folder = Path(data)/'janitor';folder.mkdir(parents=True, exist_ok=True)
         with (folder/'log.jsonl').open('a') as stream:stream.write(json.dumps(record, ensure_ascii=False)+'\n')
         tmp = folder/'.status.json.tmp';tmp.write_text(json.dumps(record, ensure_ascii=False));os.replace(tmp, folder/'status.json')
+        tmp = folder/'.review.json.tmp';tmp.write_text(json.dumps(dict(at=record['at'], runs=review), ensure_ascii=False, indent=1));os.replace(tmp, folder/'review.json')
     return record
 
 
