@@ -503,4 +503,101 @@ class DishwasherRackTests(unittest.TestCase):
             sim.close()
 
 
+# 12-01 (owner, EASY15-luna kettle): every task-relevant actuator is perceivable by name. Names follow RoboCasa's
+# fixture models: ElectricKettle* bodies switch/button_lid with geoms switch_main/button_lid_main, Stove* knob_<burner>,
+# StandMixer* body head with unnamed geoms and button_head_lock_main.
+ACTUATORS_MJCF = """<mujoco>
+<visual><global offwidth="640" offheight="480"/></visual>
+<worldbody><light pos="0 0 3"/>
+<camera name="robot0_agentview_left" pos="0 -.3 2.5" fovy="70"/>
+<body name="kettle_main" pos="-.4 .2 0">
+  <geom type="box" size=".08 .08 .1" group="1"/>
+  <geom name="kettle_handle_main" type="box" pos=".1 0 .05" size=".02 .03 .05" group="0"/>
+  <body name="kettle_button_lid" pos="0 0 .12"><geom type="box" size=".02 .02 .01" group="1"/>
+    <geom name="kettle_button_lid_main" type="box" size=".03 .03 .015" group="0"/></body>
+  <body name="kettle_switch" pos=".1 -.06 -.06"><geom type="box" size=".02 .02 .01" group="1"/>
+    <geom name="kettle_switch_main" type="box" size=".03 .03 .015" group="0"/></body>
+</body>
+<body name="stove_main" pos=".3 .2 0">
+  <geom type="box" size=".2 .2 .02" group="1"/>
+  <body name="stove_knob_front_left" pos="-.1 -.25 .03"><geom name="stove_knob_front_left_main" type="box" size=".03 .03 .02" group="1"/></body>
+  <body name="stove_knob_rear_right" pos=".1 -.25 .03"><geom name="stove_knob_rear_right_main" type="box" size=".03 .03 .02" group="1"/></body>
+  <body name="stove_knob_temp" pos="0 -.25 .03"><geom name="stove_knob_temp_main" type="box" size=".03 .03 .02" group="1"/></body>
+</body>
+<body name="mixer_main" pos="0 -.4 0">
+  <geom type="box" size=".1 .08 .05" group="1"/>
+  <body name="mixer_head" pos="0 0 .12"><geom type="box" size=".1 .06 .05" group="1"/>
+    <geom type="box" size=".1 .06 .05" group="0"/></body>
+  <body name="mixer_button_head_lock" pos=".15 0 .05"><geom name="mixer_button_head_lock_main" type="box" size=".03 .03 .02" group="1"/></body>
+</body>
+</worldbody></mujoco>"""
+
+
+class ActuatorPartTests(unittest.TestCase):
+    def setUp(self):
+        self.sim = TinySim(ACTUATORS_MJCF)
+        self.addCleanup(self.sim.close)
+        self.sim._render_context_offscreen.vopt.geomgroup[:] = [0, 1, 0, 1, 0, 1]  # RoboCasa hides collision
+        fixtures = {'kettle': type('ElectricKettle', (), dict(name='kettle', root_body='kettle_main'))(),
+                    'stove': type('Stove', (), dict(name='stove', root_body='stove_main'))(),
+                    'mixer': type('StandMixer', (), dict(name='mixer', root_body='mixer_main'))()}
+        self.executor = NS(sequence=0, physics_steps=0, held=None)
+        self.env = NS(sim=self.sim, fixtures=fixtures)
+        self.tmp = tempfile.TemporaryDirectory(prefix='oracle-actuators-')
+        self.addCleanup(self.tmp.cleanup)
+        self.provider = OraclePerception(self.env, self.executor, self.tmp.name)
+
+    def gid(self, name):
+        return mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_GEOM, name)
+
+    def test_actuator_parts_are_named_targets(self):
+        targets = {t.label: t for t in self.provider._targets()}
+        self.assertEqual(set(targets), {
+            'kettle', 'kettle handle', 'kettle lid button', 'kettle switch',
+            'stove', 'stove front left knob', 'stove rear right knob', 'stove temperature knob',
+            'stand mixer', 'stand mixer head', 'stand mixer head lock button'})
+        switch = targets['kettle switch']
+        self.assertEqual(switch.geoms, [self.gid('kettle_switch_main')])
+        self.assertTrue(switch.collision_only)
+        self.assertEqual(targets['kettle lid button'].geoms, [self.gid('kettle_button_lid_main')])
+        self.assertNotIn(self.gid('kettle_switch_main'), targets['kettle'].geoms)
+        head = targets['stand mixer head']  # unnamed geoms of the head body; visual ones form the mask
+        self.assertFalse(head.collision_only)
+        self.assertEqual(len(head.geoms), 1)
+        self.assertEqual(self.sim.model.geom_group[head.geoms[0]], 1)
+
+    def test_kettle_switch_and_lid_button_queries(self):
+        before = state_fingerprint(self.env, self.executor)
+        for prompt in ('kettle switch', 'kettle lever', 'kettle power switch', 'electric kettle switch',
+                       'the electric kettle power switch', 'kettle levers'):
+            result = self.provider.segment_camera_3d(prompt)
+            self.assertEqual(result.class_names, ['kettle switch'], prompt)
+            np.testing.assert_allclose(self.provider.to_world(result.detections[0], 'overview'),
+                                       self.sim.data.geom_xpos[self.gid('kettle_switch_main')], atol=.001)
+        for prompt in ('kettle button', 'kettle lid button', 'electric kettle button', 'electric kettle lid button'):
+            self.assertEqual(self.provider.segment_camera(prompt).class_names, ['kettle lid button'], prompt)
+        for prompt in ('kettle power button', 'kettle start button', 'switch', 'lever', 'lid button', 'button'):
+            self.assertEqual(self.provider.segment_camera(prompt).class_names, [], prompt)
+        self.assertEqual(self.provider.segment_camera('electric kettle').class_names, ['kettle'])
+        self.assertFalse(matches('kettle switch', 'kettle lid button'))
+        self.assertFalse(matches('kettle button', 'kettle switch'))
+        self.assertEqual(state_fingerprint(self.env, self.executor), before)
+
+    def test_per_burner_knob_queries(self):
+        self.assertEqual(set(self.provider.segment_camera('stove knob').class_names),
+                         {'stove front left knob', 'stove rear right knob', 'stove temperature knob'})
+        for prompt in ('stove front left knob', 'stove front left burner knob', 'cooktop front left knob'):
+            self.assertEqual(self.provider.segment_camera(prompt).class_names, ['stove front left knob'], prompt)
+        for prompt in ('stove rear knob', 'stove front right knob', 'front left knob', 'stove left',
+                       'stove front left burner'):
+            self.assertNotIn('stove front left knob', self.provider.segment_camera(prompt).class_names, prompt)
+        self.assertFalse(matches('toaster knob', 'toaster oven time knob'))
+        self.assertTrue(matches('toaster knob', 'toaster doneness knob'))
+
+    def test_stand_mixer_head_and_lock_button(self):
+        self.assertEqual(self.provider.segment_camera('stand mixer head').class_names, ['stand mixer head'])
+        self.assertEqual(self.provider.segment_camera('stand mixer button').class_names,
+                         ['stand mixer head lock button'])
+
+
 if __name__ == '__main__': unittest.main()

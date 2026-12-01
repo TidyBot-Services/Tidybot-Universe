@@ -5,5 +5,7 @@
   ["cabinet", "hinge cabinet", "single cabinet"],
   ["fridge", "refrigerator"],
   ["stove", "cooktop"],
-  ["coffee machine", "coffee maker"]
+  ["coffee machine", "coffee maker"],
+  ["kettle", "electric kettle"],
+  ["switch", "power switch", "lever"]
 ]
