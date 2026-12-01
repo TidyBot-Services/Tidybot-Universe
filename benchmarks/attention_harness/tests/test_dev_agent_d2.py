@@ -357,12 +357,66 @@ def test_final_slot_race(tmp_path):
 def test_execution_usage_boundaries(tmp_path,name,cap):
     ledger=AgentLedger(tmp_path/'db','cell')
     ledger.reserve('r','execute',{'moving_executions':1},execution=True);ledger.claim('r')
-    ledger.record_execution('r',{name:cap})
-    assert ledger.jobs()[0]['execution_usage'][name]==cap
-    with pytest.raises(ValueError,match='execution_budget_exceeded'):ledger.record_execution('r',{name:cap+1})
+    assert ledger.record_execution('r',{name:cap})=={}
+    assert ledger.jobs()[0]['execution_usage'][name]==cap and 'execution_overshoot' not in ledger.jobs()[0]
+    # 12-01: over the cap is recorded at the measured value with the overshoot kept; it no longer raises.
+    assert ledger.record_execution('r',{name:cap+1})=={name:1}
+    assert ledger.jobs()[0]['execution_usage'][name]==cap+1 and ledger.jobs()[0]['execution_overshoot']=={name:1}
+    assert ledger.jobs()[0]['execution_held'][name]==0
     other=next(k for k in ('sdk_calls','control_steps','wall_seconds') if k!=name)
     assert ledger.jobs()[0]['execution_usage'][other]=='unknown'
     assert ledger.jobs()[0]['execution_held'][other]>0
+
+
+@pytest.mark.parametrize('value',[-1,float('nan'),float('inf'),'9600',True,[1]])
+def test_execution_usage_malformed_still_rejected(tmp_path,value):
+    ledger=AgentLedger(tmp_path/'db','cell')
+    ledger.reserve('r','execute',{'moving_executions':1},execution=True);ledger.claim('r')
+    with pytest.raises(ValueError,match='execution_budget_exceeded|invalid_execution_count'):
+        ledger.record_execution('r',{'control_steps':value})
+    with pytest.raises(ValueError,match='invalid_execution_count'):ledger.record_execution('r',{'control_steps':9600.5})
+    assert 'execution_usage' not in ledger.jobs()[0]
+
+
+class OvershootExecutor(Executor):
+    """EASY15-luna2b e000226: the last primitives carried a solved practice to 9660 control steps (cap 9600)."""
+    def execute(self,source,directory,*,deadline):
+        value=super().execute(source,directory,deadline=deadline)
+        self.execution_usage=dict(sdk_calls=270,control_steps=9660,wall_seconds=317.5)
+        return dict(value,initial_observation=dict(robot={}),final_observation=dict(robot={}))
+
+
+@pytest.mark.parametrize('op,payload',[('run',dict(entry='work/main.py')),('submit',{'summary':'Try the planned motion.'})])
+def test_control_step_overshoot_fails_that_execution_not_the_run(ws,op,payload):
+    ledger=AgentLedger(ws.private/'db','c')
+    completions=[]
+    b=Broker(ws,executor=OvershootExecutor(successes=(1,)),prober=FakeProber(),evaluator=FakeEvaluator(),agent_mode=True,
+             budget=LedgerBudget(ledger),on_execution=lambda response,directory,result:completions.append(result))
+    try:
+        b.accept(dict(schema=SCHEMA,request_id='over',op=op,payload=payload))
+        until=time.monotonic()+10
+        while b.records['over']['response']['status'] not in ('completed','needs_review') and time.monotonic()<until:time.sleep(.02)
+        response=b.records['over']['response']
+        assert response['status']=='completed' and not b.quarantined and b.failure is None, (response,b.failure)
+        outcome=response['result']['outcome']
+        assert outcome['status']=='failed' and outcome['completed'] is False
+        assert outcome.get('limit_exceeded')==['control_steps'], (outcome,b.step_errors)
+        assert outcome['reason']=='exceeded the control-step limit'
+        eid=response['execution_id']
+        stderr=(ws.ws/'executions'/eid/'stderr.txt').read_text()
+        assert 'exceeded the control-step limit (9660 control steps used, limit 9600)' in stderr
+        assert completions and completions[0]['limit_exceeded']==['control_steps']
+        job=next(j for j in ledger.jobs() if j['id']=='request:over')
+        assert job['state']=='settled' and job['execution_usage']['control_steps']==9660
+        assert job['execution_overshoot']=={'control_steps':60}
+        snap=ledger.snapshot()
+        assert snap['used']['moving_executions']==1 and snap['held']['moving_executions']==0
+        # The run goes on: the next request is accepted and dispatched.
+        b.accept(dict(schema=SCHEMA,request_id='next',op='run',payload=dict(entry='work/main.py')))
+        until=time.monotonic()+10
+        while b.records['next']['response']['status'] not in ('completed','needs_review') and time.monotonic()<until:time.sleep(.02)
+        assert b.records['next']['response']['status']=='completed' and not b.quarantined
+    finally:b.close()
 
 
 def test_broker_republishes_settled_receipt_without_dispatch(ws):

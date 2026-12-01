@@ -215,6 +215,11 @@ def drive(workspace, session, ledger, *, executor, prober, evaluator=None, helpe
     def execution(response,directory,result):
         if response['op']=='submit':
             if result.get('memory_revoked'):return
+            if result.get('limit_exceeded'):
+                # 12-01: over a per-execution cap counts as failed, even when the scene was solved.
+                successful[response['version_id']]=False
+                atomic_write(workspace.private,'completion/'+response['version_id']+'.json',encode(dict(success=False,error=None,limit_exceeded=list(result['limit_exceeded']))))
+                return
             try:successful[response['version_id']]=completion_reader(executor,directory,result)
             except Exception as exc:
                 # Unevaluated/unreadable native: not completed, recorded privately only.
