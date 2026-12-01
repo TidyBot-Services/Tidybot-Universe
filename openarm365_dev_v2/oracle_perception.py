@@ -28,6 +28,18 @@ CAMERAS = MappingProxyType({
 ROLE = re.compile(r'^(?:obj\d*|distr(?:actor)?(?:_.*)?|container)$')
 RACK_BODY = re.compile(r'rack\d*')
 RACK_NAME = re.compile(r'(?:top|middle|bottom) rack')
+# 12-01 (owner, EASY15-luna kettle): every task-relevant actuator must be perceivable by name. RoboCasa names these
+# parts in its fixture models; the words below are semantic qualifiers taken from those names (burner location,
+# knob/button function), never instance ids. A part name keeps only these words, in model order.
+QUALIFIERS = {'start': 'start', 'stop': 'stop', 'lid': 'lid', 'power': 'power', 'cancel': 'cancel', 'pulse': 'pulse',
+              'head': 'head', 'lock': 'lock', 'front': 'front', 'rear': 'rear', 'left': 'left', 'right': 'right',
+              'center': 'center', 'time': 'time', 'temp': 'temperature', 'function': 'function',
+              'doneness': 'doneness', 'speed': 'speed'}
+QUALIFIER_WORDS = frozenset(QUALIFIERS.values())
+# Named part geoms that carry no handle/button/knob/spout/door word (ElectricKettle* switch_main).
+NAMED_PARTS = ('switch',)
+# Parts RoboCasa names only by body, with unnamed geoms (StandMixer* head), like racks.
+PART_BODY = re.compile(r'head')
 
 
 def normalize(text):
@@ -42,12 +54,36 @@ def normalize(text):
     return ' '.join(words)
 
 
-SYNONYMS = tuple(frozenset(normalize(w) for w in group) for group in
-                 json.loads(Path(__file__).with_name('perception_synonyms.json').read_text()))
+_GROUPS = [[normalize(w) for w in group] for group in
+           json.loads(Path(__file__).with_name('perception_synonyms.json').read_text())]
+SYNONYMS = tuple(frozenset(group) for group in _GROUPS)
+
+
+def _canonical(text):
+    """One spelling per synonym group for a leading fixture phrase and a trailing part phrase, e.g.
+    'electric kettle power switch' -> 'kettle switch', 'refrigerator door' -> 'fridge door' (first group member)."""
+    for edge in ('lead', 'trail'):
+        best = None
+        for group in _GROUPS:
+            for word in group:
+                hit = text.startswith(word + ' ') if edge == 'lead' else text.endswith(' ' + word)
+                if hit and (best is None or len(word) > len(best[0])): best = (word, group[0])
+        if best:
+            text = (best[1] + text[len(best[0]):]) if edge == 'lead' else (text[:-len(best[0])] + best[1])
+    return text.replace(' burner knob', ' knob')
+
+
+def _qualified(term, name, part):
+    """A generic '<fixture> <part>' query selects '<fixture> <qualifier words> <part>' (front left knob, ...)."""
+    stem = term[:-len(part)]
+    if not (term.endswith(' ' + part) and name.startswith(stem) and name.endswith(' ' + part)): return False
+    middle = name[len(stem):-len(part) - 1].split()
+    return bool(middle) and all(word in QUALIFIER_WORDS for word in middle)
 
 
 def matches(prompt, class_name):
     name = normalize(class_name)
+    canon = _canonical(name)
     # Frozen, directional synonym rule: a generic fixture button query also
     # selects its qualified buttons; a start query never selects a stop button.
     return any(term == name or any(term in group and name in group for group in SYNONYMS)
@@ -56,7 +92,16 @@ def matches(prompt, class_name):
                # Likewise a generic fixture rack query selects its top/bottom racks.
                or (term.endswith(' rack') and name.startswith(term[:-4])
                    and RACK_NAME.fullmatch(name[len(term) - 4:]))
+               # 12-01: fixture/part synonyms (electric kettle, lever, power switch) and per-burner knobs.
+               or (_canonical(term) == canon) or _qualified(_canonical(term), canon, 'knob')
+               or (_canonical(term) != term and _qualified(_canonical(term), canon, 'button'))
                for term in (normalize(p) for p in prompt.split(',')) if term)
+
+
+def _part_name(part, stem):
+    """'knob_front_left' -> 'front left knob', 'button_lid' -> 'lid button'; unqualified parts keep their word."""
+    words = [QUALIFIERS[w] for w in stem.split('_') if w != part and w in QUALIFIERS]
+    return ' '.join(words + [part]) if words and part in ('button', 'knob') else part
 
 
 def camera_name(camera_id, *, cameras=CAMERAS):
@@ -147,6 +192,7 @@ class OraclePerception:
                 name = _name(m, 'geom', gid)
                 suffix = name.removeprefix(f.name + '_')
                 part = next((p for p in ('handle', 'button', 'knob', 'spout', 'door') if p in suffix), None)
+                if not part: part = next((p for p in NAMED_PARTS if p in suffix.split('_')), None)
                 body_suffix = _name(m, 'body', bid).removeprefix(f.name + '_')
                 if (not part and RACK_BODY.fullmatch(body_suffix)
                         and not suffix.startswith('reg_')):
@@ -154,12 +200,16 @@ class OraclePerception:
                     # wire geoms; region volumes stay with the fixture.
                     groups.setdefault(('rack', bid, body_suffix), []).append(gid)
                     continue
+                if not part and PART_BODY.fullmatch(body_suffix) and not suffix.startswith('reg_'):
+                    groups.setdefault((body_suffix, bid, body_suffix), []).append(gid)
+                    continue
                 if part:
-                    if part == 'button':
-                        qualifier = next((p for p in ('start', 'stop') if p in suffix.split('_')), None)
-                        if qualifier: part = qualifier + ' button'
+                    stem = re.sub(r'(?:_g?\d+|_main|_visual|_collision)+$', '', suffix)
+                    # 12-01: buttons and knobs carry their model qualifier (kettle lid button, stove front left
+                    # knob), so a fixture's buttons/knobs are told apart; start/stop as before.
+                    part = _part_name(part, stem)
                     # Multiple render/collision geoms of one part form one mask.
-                    key = (part, bid, re.sub(r'(?:_g?\d+|_main|_visual|_collision)+$', '', suffix))
+                    key = (part, bid, stem)
                 else: key = ('fixture', root, '')
                 groups.setdefault(key, []).append(gid)
             racks = sorted((key for key in groups if key[0] == 'rack'),
