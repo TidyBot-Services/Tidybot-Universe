@@ -96,6 +96,26 @@ def never_ran(result, not_dispatched=False):
     return 'initial_observation' in result and not result['initial_observation']
 
 
+LIMIT_NAMES = dict(control_steps=('control-step', 'control steps'), sdk_calls=('SDK-call', 'SDK calls'),
+                   wall_seconds=('time', 'seconds'))
+
+
+def limit_exceeded(result, overshoot):
+    """An execution whose measured usage went over a per-execution cap failed, whatever it reached. Its evidence
+    (trace, observations, frames) stays; the public reason is said plainly, and the completion read sees
+    limit_exceeded and records no success."""
+    from .dev_agent_ledger import EXECUTION_LIMITS
+    lines = []
+    for name in sorted(overshoot):
+        label, unit = LIMIT_NAMES.get(name, (name, ''))
+        cap = EXECUTION_LIMITS[name]
+        used = cap + overshoot[name]
+        shown = (f'{used:.1f}' if isinstance(used, float) else str(used)) + f' {unit} used, limit {cap}'
+        lines.append(f'execution_limit_exceeded: this execution exceeded the {label} limit ({shown}); it counts as failed.')
+    return dict(result, error='execution_limit_exceeded', limit_exceeded=sorted(overshoot),
+                stderr=result.get('stderr', '') + ''.join(line + '\n' for line in lines))
+
+
 class BrokerInvariant(RuntimeError):
     """The only failures allowed to end a run from inside one request."""
 
@@ -632,6 +652,9 @@ class Broker:
         outcome = public_outcome(result.get('status'), result.get('trace', []), error=result.get('error'))
         from openarm365_dev_v2.scene_instruction import public_instruction
         outcome.update(public_instruction(result))
+        if result.get('limit_exceeded'):
+            outcome.update(limit_exceeded=list(result['limit_exceeded']),
+                           reason='exceeded the '+' and '.join(LIMIT_NAMES.get(n,(n,))[0] for n in result['limit_exceeded'])+' limit')
         if scene:outcome = strip_seed(outcome)
         if scene_number is not None:outcome['scene']=scene_number
         artifacts['result.json'] = self.workspace.publish(base + 'result.json', outcome)
@@ -782,7 +805,9 @@ class Broker:
                     if hasattr(self.budget,'ledger'):
                         usage=(dict(sdk_calls=0,control_steps=0,wall_seconds=0) if not_dispatched else
                                getattr(active_executor,'execution_usage',None) if errored is None else None)
-                        self.budget.ledger.record_execution('request:'+rid,usage)
+                        overshoot=self.budget.ledger.record_execution('request:'+rid,usage)
+                        # 12-01: over a per-execution cap = this execution failed; the run goes on.
+                        if overshoot and not not_dispatched and errored is None:result=limit_exceeded(result,overshoot)
                     value = step('execution_artifacts', self._execution, eid, source, result,
                                  scene=first_scene!=1,scene_number=first_scene if op=='run' and self.cross_seed and self.cross_seed.v3 else None)
                     if (self.agent_policy_version=='agent-policy-v2' or self.cross_seed and self.cross_seed.v3) and value is not None:

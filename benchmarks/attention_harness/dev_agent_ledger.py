@@ -172,23 +172,33 @@ class AgentLedger:
             self._put_job(db,jid,'unknown' if unknown else 'settled',row)
 
     def record_execution(self, jid, usage):
-        """Known physical usage or explicit unknown, retaining per-execution holds."""
+        """Known physical usage or explicit unknown, retaining per-execution holds.
+
+        12-01 (EASY15-luna2b, run devexp-b52e5c95…): measured usage above a per-execution cap is that one
+        execution's failure, not a broken run. The sandbox enforces no cap while the policy runs, so the last
+        primitive can carry a practice past it (9580 -> 9660 control steps against 9600); raising here ended the
+        whole run as broker_invariant. The actual measured value is charged (it matches the sandbox receipt, which
+        later checks compare against), the amount over each cap is kept as execution_overshoot, and the overshoot
+        is returned so the broker can fail that execution. Malformed values are still rejected."""
         usage=usage or {}
-        actual={}
+        actual={};overshoot={}
         for name,cap in EXECUTION_LIMITS.items():
             value=usage.get(name)
             if value is None:actual[name]='unknown';continue
-            if type(value) not in (int,float) or not math.isfinite(value) or not 0<=value<=cap:
+            if type(value) not in (int,float) or not math.isfinite(value) or value<0:
                 raise ValueError('execution_budget_exceeded:'+name)
             if name!='wall_seconds' and type(value) is not int:raise ValueError('invalid_execution_count')
             actual[name]=value
+            if value>cap:overshoot[name]=value-cap
         with self.tx() as db:
             row=next(r for r in self._jobs(db) if r['id']==jid)
             if row['state']!='claimed' or row['execution_limits']!=EXECUTION_LIMITS:
                 raise ValueError('execution_requires_claim')
             row['execution_usage']=actual
             row['execution_held']={k:EXECUTION_LIMITS[k] if v=='unknown' else 0 for k,v in actual.items()}
+            if overshoot:row['execution_overshoot']=overshoot
             self._put_job(db,jid,'claimed',row)
+        return overshoot
 
     def recover(self):
         """Never retry dispatched work. Unclaimed intents alone may be released."""
