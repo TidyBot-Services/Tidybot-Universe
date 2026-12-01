@@ -135,8 +135,8 @@ test('the picked practice on the timeline names itself above its breathing mark,
 
 test('11-27 (user): Franka scene chips are numbered 1-3 like Conversation, the rule says seeds, a clean run reads "Execution completed", a pick scrolls the timeline',()=>{
   const fs=require('fs'),p=require('path'),live=fs.readFileSync(p.join(__dirname,'../ui/live.js'),'utf8'),chat=fs.readFileSync(p.join(__dirname,'../ui/chat02.js'),'utf8');
-  assert.match(live,/`seed \$\{franka\?1:/);assert.match(live,/`seed \$\{franka\?i\+2:/);
-  assert.match(live,/Each submission runs on all \$\{esc\(cs\.extra\+1\)\} seeds of the task/);
+  assert.match(live,/franka\?'scene 1':`seed /);assert.match(live,/franka\?`scene \$\{i\+2\}`:`seed /);  // 11-30 (user): Franka says scene everywhere
+  assert.match(live,/Each submission runs on all \$\{esc\(cs\.extra\+1\)\} \$\{franka\?'scenes':'seeds'\} of the task/);
   assert.match(chat,/'Execution completed'/);assert.doesNotMatch(chat+live,/not a task check/);
   assert.match(live,/classList\.add\('selected'\);revealSoon\(sel\);\}/);assert.match(live,/function revealSoon\(sel\)/);
 });
