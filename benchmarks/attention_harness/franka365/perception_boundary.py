@@ -34,4 +34,15 @@ def public_observation(obs):
         if record['camera_id'] != 'overview' or record['operation'] != 'segment_camera_3d':
             raise ValueError('public snapshot requires overview 3D detections')
         value['perception'] = record
+    return with_fixture_state(value, obs)
+
+
+def with_fixture_state(value, obs):
+    """11-30 (owner): dev_capabilities.fixture_state is public (kettle on, burner on, door open ...). The worker adds it only
+    for runs with that capability; it was then dropped here, so Dev and Eval never saw it (EASY15-luna2). Screened as a
+    numeric tree like every other public observation."""
+    state = obs.get('fixture_state')
+    if isinstance(state, dict):
+        from benchmarks.attention_harness.dev_agent_diagnostics import public_observation as screen
+        value['fixture_state'] = screen(state)
     return value

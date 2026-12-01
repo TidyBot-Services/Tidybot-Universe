@@ -136,7 +136,8 @@ def probe(env, executor, observe, *, op, payload, vision=False, config=None):
         return dict(embodiment='franka', state_basis='reset_scene', physics_steps=0,
                     observation=value['robot'], instruction=value['instruction'], instruction_source='scene',
                     **(camera_images(env,franka=True) if vision else {}),
-                    **({'perception': value['perception']} if 'perception' in value else {}))
+                    **({'perception': value['perception']} if 'perception' in value else {}),
+                    **({'fixture_state': value['fixture_state']} if 'fixture_state' in value else {}))  # 11-30: public for runs with it
     finally:
         if state_fingerprint(env, executor) != before:
             raise RuntimeError('probe_mutated_scene')

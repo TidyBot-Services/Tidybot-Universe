@@ -160,7 +160,8 @@ def public_probe_reply(op, reply):
             if 'perception' in reply:
                 from benchmarks.attention_harness.franka365.perception_boundary import vision_record as franka_record
                 value['perception'] = franka_record(reply['perception'])
-            return value
+            from benchmarks.attention_harness.franka365.perception_boundary import with_fixture_state
+            return with_fixture_state(value, reply)
         return dict(state_basis='reset_scene', physics_steps=0, **public_instruction(reply),
                     observation=robot_values(reply['observation']),
                     perception={'source': 'vision', 'provider': 'oracle', 'values': {}})
