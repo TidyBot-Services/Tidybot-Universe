@@ -816,6 +816,15 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         setup_id='setup:'+uuid.uuid4().hex
         ledger.reserve(setup_id,'setup',{});ledger.claim(setup_id)
         workspace=Workspace(root/'agent')
+        # 11-30 (owner): raw recording frames of finished executions are deleted while the run goes (dev_capabilities
+        # live_frame_cleanup); before, a running run reached 15-27 GB until its end.
+        sweep_stop=None
+        from .dev_capability_switches import enabled as cap_enabled
+        if cap_enabled(manifest['configs'][f"{cell['task_id']}:{cell['seed']}"],'live_frame_cleanup'):
+            import threading
+            from .frame_cleanup import sweeper
+            sweep_stop=threading.Event()
+            threading.Thread(target=sweeper,args=(root,sweep_stop),daemon=True,name='recording-sweep').start()
         condition=manifest.get('success_conditions',{}).get(f"{cell['task_id']}:{cell['seed']}")
         # Dev also reads the public rule (10-29 step 6); earlier manifests kept it Eval-only.
         dev_condition=condition if manifest.get('success_condition_dev_visible') else None
@@ -939,6 +948,7 @@ def run_agent_cell(store, exp, manifest, key, through_version=None, owner=None, 
         print('agent cell %s ended: state=%s reason=%s error=%s'%(key,state,reason,exc),file=sys.stderr,flush=True)
         return dict(state=state,reason=reason,error=str(exc))
     finally:
+        if locals().get('sweep_stop') is not None:sweep_stop.set()
         from .frame_cleanup import schedule
         schedule(root)
 
