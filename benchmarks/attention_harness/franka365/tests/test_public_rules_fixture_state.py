@@ -91,3 +91,21 @@ def test_task_json_and_eval_prompt_wiring():
     assert "capability_on(config, 'public_success_rule')" in ws and "task_json.update(success_rule=text" in ws
     loop = (root/'dev_agent_loop.py').read_text()
     assert "+UNCONFIRMED_RULE+public_rule_text\n" in loop and "+UNCONFIRMED_RULE+public_rule_text+SCENE_SCOPE_RULE)" in loop
+
+
+ROBOT = {'robot0_eef_pos': [1, 2, 3], 'robot0_eef_quat': [0, 0, 0, 1], 'gripper_width': 0.05, 'robot0_joint_pos': [0]*7,
+         'robot0_gripper_qpos': [0, 0], 'base_pose': {'position': [0, 0, 0], 'quaternion_xyzw': [0, 0, 0, 1]}}
+
+
+def test_fixture_state_reaches_the_public_observation_and_observe_probe():
+    # EASY15-luna2: the worker added it, the public filters dropped it, Eval wrote "no fixture_state".
+    from benchmarks.attention_harness.franka365.perception_boundary import public_observation
+    from openarm365_dev_v2.perception_boundary import public_probe_reply
+    state = {'electric_kettle': {'turned_on': True, 'switch': 1.0, 'lid': 0.0}}
+    assert public_observation(dict(embodiment='franka', robot=ROBOT, fixture_state=state))['fixture_state'] == state
+    assert 'fixture_state' not in public_observation(dict(embodiment='franka', robot=ROBOT))
+    reply = public_probe_reply('observe', dict(embodiment='franka', observation=ROBOT, instruction='Turn on the kettle.',
+                                               instruction_source='scene', fixture_state=state))
+    assert reply['fixture_state'] == state
+    src = (Path(__file__).resolve().parents[1]/'agent_probe.py').read_text()
+    assert "**({'fixture_state': value['fixture_state']} if 'fixture_state' in value else {})" in src
